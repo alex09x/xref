@@ -27,18 +27,25 @@ pub struct FdLimit {
     pub open: usize,
 }
 
+/// Samplers the soft limit leaves room for, before the floor and the ceiling apply.
+#[must_use]
+pub fn fd_budget(limit: FdLimit) -> usize {
+    let soft = usize::try_from(limit.soft).unwrap_or(usize::MAX);
+    soft.saturating_sub(limit.open).saturating_sub(FD_RESERVE)
+}
+
 /// Session cap under `limit`.
 #[must_use]
 pub fn sampler_cap(limit: FdLimit) -> usize {
-    let soft = usize::try_from(limit.soft).unwrap_or(usize::MAX);
-    soft.saturating_sub(limit.open).saturating_sub(FD_RESERVE).clamp(WATCH_SAMPLER_FLOOR, WATCH_SAMPLER_CEILING)
+    fd_budget(limit).clamp(WATCH_SAMPLER_FLOOR, WATCH_SAMPLER_CEILING)
 }
 
 /// Soft limit to ask for so that `required` samplers fit, with room up to the ceiling for threads
 /// the target starts later; `None` when the current limit already fits them or raising cannot help.
+/// Decided on the open-file budget itself, so a soft limit below the floor is raised too.
 #[must_use]
 pub fn wanted_soft_limit(required: usize, limit: FdLimit) -> Option<u64> {
-    if required <= sampler_cap(limit) || required > WATCH_SAMPLER_CEILING {
+    if required <= fd_budget(limit) || required > WATCH_SAMPLER_CEILING {
         return None;
     }
     let want = WATCH_SAMPLER_CEILING.saturating_add(limit.open).saturating_add(FD_RESERVE);
@@ -51,27 +58,34 @@ pub fn wanted_soft_limit(required: usize, limit: FdLimit) -> Option<u64> {
 pub fn sampler_cap_error(pid: u32, slots: usize, threads: usize, cap: usize, limit: FdLimit) -> String {
     let required = slots.saturating_mul(threads);
     let head = format!(
-        "target process {pid} requires {required} hardware watchpoint samplers ({slots} slots * {threads} threads), exceeding session cap {cap}"
+        "target process {pid} requires {required} hardware watchpoint samplers ({slots} slots * {threads} threads)"
     );
     if required > WATCH_SAMPLER_CEILING {
         return format!(
-            "{head}, the most one session opens; watch fewer addresses at once (each <ADDR> and --follow slot takes one sampler per thread)"
+            "{head}, more than the {WATCH_SAMPLER_CEILING} one session opens; watch fewer addresses at once (each <ADDR> and --follow slot takes one sampler per thread)"
         );
     }
     let need = required.saturating_add(limit.open).saturating_add(FD_RESERVE);
+    let advice = if u64::try_from(need).unwrap_or(u64::MAX) > limit.hard {
+        format!("raise the hard limit to at least {need} (as root: `ulimit -n {need}` in the shell that runs xref)")
+    } else {
+        format!("raise the soft limit to at least {need} (`ulimit -Sn {need}` in the shell that runs xref)")
+    };
     format!(
-        "{head}: each sampler is one open file and the open-file limit is {} (hard {}); raise it to at least {need} (`ulimit -n {need}` in the shell that runs xref; above the hard limit only root can) and rerun",
+        "{head}, exceeding session cap {cap}: each sampler is one open file and the open-file limit is {} (hard {}); {advice} and rerun",
         limit.soft, limit.hard
     )
 }
 
 #[cfg(target_os = "linux")]
-fn read_fd_limit() -> FdLimit {
+fn read_fd_limit() -> Result<FdLimit, String> {
     use rustix::process::{Resource, getrlimit};
 
     let lim = getrlimit(Resource::Nofile);
-    let open = std::fs::read_dir("/proc/self/fd").map_or(0, Iterator::count);
-    FdLimit { soft: lim.current.unwrap_or(u64::MAX), hard: lim.maximum.unwrap_or(u64::MAX), open }
+    let open = std::fs::read_dir("/proc/self/fd")
+        .map_err(|e| format!("cannot count open files in /proc/self/fd for the watchpoint sampler budget: {e}"))?
+        .count();
+    Ok(FdLimit { soft: lim.current.unwrap_or(u64::MAX), hard: lim.maximum.unwrap_or(u64::MAX), open })
 }
 
 /// Returns the session cap for `slots` watchpoints on `threads` threads, first raising the soft
@@ -81,7 +95,7 @@ pub fn reserve_watch_samplers(pid: u32, slots: usize, threads: usize) -> Result<
     use rustix::process::{Resource, Rlimit, setrlimit};
 
     let required = slots.saturating_mul(threads);
-    let mut limit = read_fd_limit();
+    let mut limit = read_fd_limit()?;
     if let Some(soft) = wanted_soft_limit(required, limit) {
         let maximum = (limit.hard != u64::MAX).then_some(limit.hard);
         if setrlimit(Resource::Nofile, Rlimit { current: Some(soft), maximum }).is_ok() {
@@ -142,6 +156,8 @@ mod tests {
         // 4 slots * 300 threads on soft 1024: ask for the ceiling plus headroom, under the hard limit.
         assert_eq!(wanted_soft_limit(1200, limit(1024, 524_288, 12)), Some(4096 + 12 + 64));
         assert_eq!(wanted_soft_limit(1200, limit(1024, 2048, 12)), Some(2048));
+        // A soft limit below the floor is raised too, so 200 samplers do not run out of files.
+        assert_eq!(wanted_soft_limit(200, limit(128, 1024, 10)), Some(1024));
         // Hard limit already reached, or more than any session opens: nothing to ask for.
         assert_eq!(wanted_soft_limit(1200, limit(1024, 1024, 12)), None);
         assert_eq!(wanted_soft_limit(5000, limit(1024, 524_288, 12)), None);
@@ -154,10 +170,16 @@ mod tests {
             "target process 42 requires 1200 hardware watchpoint samplers (4 slots * 300 threads), exceeding session cap 950"
         ));
         assert!(msg.contains("open-file limit is 1024 (hard 1024)"), "{msg}");
-        assert!(msg.contains("raise it to at least 1274 (`ulimit -n 1274`"), "{msg}");
+        assert!(msg.contains("raise the hard limit to at least 1274 (as root: `ulimit -n 1274`"), "{msg}");
 
-        let msg = sampler_cap_error(42, 4, 2000, WATCH_SAMPLER_CEILING, limit(u64::MAX, u64::MAX, 10));
-        assert!(msg.contains("exceeding session cap 4096, the most one session opens"), "{msg}");
+        // Under the hard limit (raising it in-process failed): only the soft limit, so a plain
+        // `ulimit -n` does not lower the shell's hard limit.
+        let msg = sampler_cap_error(42, 4, 300, 950, limit(1024, 1_048_576, 10));
+        assert!(msg.contains("raise the soft limit to at least 1274 (`ulimit -Sn 1274`"), "{msg}");
+
+        // Above the ceiling the message names 4096, not the open-file cap.
+        let msg = sampler_cap_error(42, 4, 2000, 950, limit(1024, 1024, 10));
+        assert!(msg.contains("(4 slots * 2000 threads), more than the 4096 one session opens"), "{msg}");
         assert!(!msg.contains("ulimit"), "{msg}");
     }
 }

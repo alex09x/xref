@@ -351,7 +351,9 @@ pub fn attach_pending_watch_tids(
         if ctx.attached_tids.contains(&tid) {
             continue;
         }
-        if samplers.len().saturating_add(per_tid_slots) > ctx.sampler_cap {
+        // Every slot is reserved per thread, also a --follow slot not bound yet, so a later rebind
+        // that opens it on every attached thread stays within the cap.
+        if ctx.attached_tids.len().saturating_add(1).saturating_mul(per_tid_slots) > ctx.sampler_cap {
             ctx.unattached_fork_tids = ctx.unattached_fork_tids.saturating_add(1);
             push_unique_reason(&mut ctx.coverage_gap_reasons, "sampler_session_cap_exceeded_for_dynamic_tid");
             continue;
