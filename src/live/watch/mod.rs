@@ -15,6 +15,8 @@
 #[cfg(any(target_os = "linux", test))]
 pub mod arm;
 #[cfg(any(target_os = "linux", test))]
+pub mod budget;
+#[cfg(any(target_os = "linux", test))]
 pub mod perf;
 #[cfg(any(target_os = "linux", test))]
 pub mod perf_stream;
@@ -108,6 +110,13 @@ pub fn execute_watch(bin: Option<&Path>, args: &WatchCliArgs<'_>, out: &mut dyn 
     let mut arm_wait_ms = 0;
     if let Some(input) = args.arm_at {
         let target = arm::resolve_arm_target(&session, input)?;
+        // Refuse now rather than once the arm address has run and the moment has passed.
+        let follow_slots = args
+            .follow
+            .iter()
+            .map(|raw| rebind::parse_follow_spec(raw, args.len_bytes, args.access).map(|d| d.hardware_slots_required()))
+            .sum::<Result<usize, String>>()?;
+        budget::check_before_arm(args.pid, args.addrs.len() + follow_slots)?;
         match arm::arm_session(&mut session, target, &mut cfg)? {
             Ok(after_ms) => {
                 arm_result = Some(arm::WatchArmResult::new(target, Some(after_ms)));
