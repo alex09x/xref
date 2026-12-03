@@ -40,6 +40,14 @@ pub fn sampler_cap(limit: FdLimit) -> usize {
     fd_budget(limit).clamp(WATCH_SAMPLER_FLOOR, WATCH_SAMPLER_CEILING)
 }
 
+/// Whether `required` more files fit under the soft limit at all. The floor keeps what fitted the
+/// old fixed cap working, but it cannot make files appear: past this, the attach would fail midway.
+#[must_use]
+pub fn fits_open_files(required: usize, limit: FdLimit) -> bool {
+    let wanted = u64::try_from(required.saturating_add(limit.open)).unwrap_or(u64::MAX);
+    wanted <= limit.soft
+}
+
 /// Soft limit to ask for so that `required` samplers fit, with room up to the ceiling for threads
 /// the target starts later; `None` when the current limit already fits them or raising cannot help.
 /// Decided on the open-file budget itself, so a soft limit below the floor is raised too.
@@ -71,8 +79,9 @@ pub fn sampler_cap_error(pid: u32, slots: usize, threads: usize, cap: usize, lim
     } else {
         format!("raise the soft limit to at least {need} (`ulimit -Sn {need}` in the shell that runs xref)")
     };
+    let over_cap = if required > cap { format!(", exceeding session cap {cap}") } else { String::new() };
     format!(
-        "{head}, exceeding session cap {cap}: each sampler is one open file and the open-file limit is {} (hard {}); {advice} and rerun",
+        "{head}{over_cap}: each sampler is one open file and the open-file limit is {} (hard {}); {advice} and rerun",
         limit.soft, limit.hard
     )
 }
@@ -103,7 +112,7 @@ pub fn reserve_watch_samplers(pid: u32, slots: usize, threads: usize) -> Result<
         }
     }
     let cap = sampler_cap(limit);
-    if required > cap {
+    if required > cap || !fits_open_files(required, limit) {
         return Err(sampler_cap_error(pid, slots, threads, cap, limit));
     }
     Ok(cap)
@@ -176,6 +185,14 @@ mod tests {
         // `ulimit -n` does not lower the shell's hard limit.
         let msg = sampler_cap_error(42, 4, 300, 950, limit(1024, 1_048_576, 10));
         assert!(msg.contains("raise the soft limit to at least 1274 (`ulimit -Sn 1274`"), "{msg}");
+
+        // Within the cap (its floor) but more files than the limit has: refused without claiming
+        // the cap was exceeded.
+        let tight = limit(128, 128, 10);
+        assert!(200 <= sampler_cap(tight) && !fits_open_files(200, tight));
+        assert!(fits_open_files(110, tight) && !fits_open_files(119, tight));
+        let msg = sampler_cap_error(42, 2, 100, sampler_cap(tight), tight);
+        assert!(msg.starts_with("target process 42 requires 200 hardware watchpoint samplers (2 slots * 100 threads): each sampler is one open file and the open-file limit is 128 (hard 128); raise the hard limit to at least 274"), "{msg}");
 
         // Above the ceiling the message names 4096, not the open-file cap.
         let msg = sampler_cap_error(42, 4, 2000, 950, limit(1024, 1024, 10));
