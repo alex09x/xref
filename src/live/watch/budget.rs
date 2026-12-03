@@ -91,10 +91,20 @@ fn read_fd_limit() -> Result<FdLimit, String> {
     use rustix::process::{Resource, getrlimit};
 
     let lim = getrlimit(Resource::Nofile);
-    let open = std::fs::read_dir("/proc/self/fd")
+    let soft = lim.current.unwrap_or(u64::MAX);
+    let numbers = std::fs::read_dir("/proc/self/fd")
         .map_err(|e| format!("cannot count open files in /proc/self/fd for the watchpoint sampler budget: {e}"))?
-        .count();
-    Ok(FdLimit { soft: lim.current.unwrap_or(u64::MAX), hard: lim.maximum.unwrap_or(u64::MAX), open })
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u64>().ok())
+        .collect::<Vec<_>>();
+    Ok(FdLimit { soft, hard: lim.maximum.unwrap_or(u64::MAX), open: occupied_below(&numbers, soft) })
+}
+
+/// Descriptor numbers that take room under the soft limit: a new file gets a number below it, so
+/// an inherited descriptor numbered above it does not count. One of `numbers` is the directory
+/// handle that listed them, closed again before any sampler opens.
+#[must_use]
+pub fn occupied_below(numbers: &[u64], soft: u64) -> usize {
+    numbers.iter().filter(|&&n| n < soft).count().saturating_sub(1)
 }
 
 /// Returns the session cap for `slots` watchpoints on `threads` threads, first raising the soft
@@ -108,7 +118,8 @@ pub fn reserve_watch_samplers(pid: u32, slots: usize, threads: usize) -> Result<
     if let Some(soft) = wanted_soft_limit(required, limit) {
         let maximum = (limit.hard != u64::MAX).then_some(limit.hard);
         if setrlimit(Resource::Nofile, Rlimit { current: Some(soft), maximum }).is_ok() {
-            limit.soft = soft;
+            // Descriptors between the old and the new limit now take room too.
+            limit = read_fd_limit()?;
         }
     }
     let cap = sampler_cap(limit);
@@ -173,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn refusal_names_the_limit_to_raise_or_the_ceiling() {
+    fn refusal_names_the_open_file_limit_to_raise() {
         let msg = sampler_cap_error(42, 4, 300, 950, limit(1024, 1024, 10));
         assert!(msg.starts_with(
             "target process 42 requires 1200 hardware watchpoint samplers (4 slots * 300 threads), exceeding session cap 950"
@@ -193,8 +204,21 @@ mod tests {
         assert!(fits_open_files(110, tight) && !fits_open_files(119, tight));
         let msg = sampler_cap_error(42, 2, 100, sampler_cap(tight), tight);
         assert!(msg.starts_with("target process 42 requires 200 hardware watchpoint samplers (2 slots * 100 threads): each sampler is one open file and the open-file limit is 128 (hard 128); raise the hard limit to at least 274"), "{msg}");
+    }
 
-        // Above the ceiling the message names 4096, not the open-file cap.
+    #[test]
+    fn open_files_count_only_numbers_under_the_soft_limit_without_the_listing_handle() {
+        // stdin/stdout/stderr, the listing handle 3, and 100 inherited descriptors at 200..300.
+        let mut numbers = vec![0, 1, 2, 3];
+        numbers.extend(200..300);
+        assert_eq!(occupied_below(&numbers, 128), 3);
+        assert!(fits_open_files(125, limit(128, 128, occupied_below(&numbers, 128))));
+        assert_eq!(occupied_below(&numbers, 1024), 103);
+        assert_eq!(occupied_below(&[], 1024), 0);
+    }
+
+    #[test]
+    fn refusal_above_the_ceiling_names_it_not_the_open_file_cap() {
         let msg = sampler_cap_error(42, 4, 2000, 950, limit(1024, 1024, 10));
         assert!(msg.contains("(4 slots * 2000 threads), more than the 4096 one session opens"), "{msg}");
         assert!(!msg.contains("ulimit"), "{msg}");
