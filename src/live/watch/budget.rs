@@ -24,7 +24,11 @@ pub const FD_RESERVE: usize = 64;
 pub struct FdLimit {
     pub soft: u64,
     pub hard: u64,
+    /// Descriptors numbered under `soft`: these take room a new file could get.
     pub open: usize,
+    /// Every open descriptor, also those numbered above `soft`. A new limit is computed from this,
+    /// so descriptors that a higher limit brings under it are already counted.
+    pub open_total: usize,
 }
 
 /// Samplers the soft limit leaves room for, before the floor and the ceiling apply.
@@ -56,7 +60,7 @@ pub fn wanted_soft_limit(required: usize, limit: FdLimit) -> Option<u64> {
     if required <= fd_budget(limit) || required > WATCH_SAMPLER_CEILING {
         return None;
     }
-    let want = WATCH_SAMPLER_CEILING.saturating_add(limit.open).saturating_add(FD_RESERVE);
+    let want = WATCH_SAMPLER_CEILING.saturating_add(limit.open_total).saturating_add(FD_RESERVE);
     let want = u64::try_from(want).unwrap_or(u64::MAX).min(limit.hard);
     (want > limit.soft).then_some(want)
 }
@@ -73,7 +77,7 @@ pub fn sampler_cap_error(pid: u32, slots: usize, threads: usize, cap: usize, lim
             "{head}, more than the {WATCH_SAMPLER_CEILING} one session opens; watch fewer addresses at once (each <ADDR> and --follow slot takes one sampler per thread)"
         );
     }
-    let need = required.saturating_add(limit.open).saturating_add(FD_RESERVE);
+    let need = required.saturating_add(limit.open_total).saturating_add(FD_RESERVE);
     let advice = if u64::try_from(need).unwrap_or(u64::MAX) > limit.hard {
         format!("raise the hard limit to at least {need} (as root: `ulimit -n {need}` in the shell that runs xref)")
     } else {
@@ -96,7 +100,12 @@ fn read_fd_limit() -> Result<FdLimit, String> {
         .map_err(|e| format!("cannot count open files in /proc/self/fd for the watchpoint sampler budget: {e}"))?
         .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u64>().ok())
         .collect::<Vec<_>>();
-    Ok(FdLimit { soft, hard: lim.maximum.unwrap_or(u64::MAX), open: occupied_below(&numbers, soft) })
+    Ok(FdLimit {
+        soft,
+        hard: lim.maximum.unwrap_or(u64::MAX),
+        open: occupied_below(&numbers, soft),
+        open_total: occupied_below(&numbers, u64::MAX),
+    })
 }
 
 /// Descriptor numbers that take room under the soft limit: a new file gets a number below it, so
@@ -148,7 +157,7 @@ mod tests {
     use super::*;
 
     const fn limit(soft: u64, hard: u64, open: usize) -> FdLimit {
-        FdLimit { soft, hard, open }
+        FdLimit { soft, hard, open, open_total: open }
     }
 
     #[test]
@@ -215,6 +224,19 @@ mod tests {
         assert!(fits_open_files(125, limit(128, 128, occupied_below(&numbers, 128))));
         assert_eq!(occupied_below(&numbers, 1024), 103);
         assert_eq!(occupied_below(&[], 1024), 0);
+    }
+
+    #[test]
+    fn new_limits_count_descriptors_numbered_above_the_old_one() {
+        // Soft 128 with 3 low descriptors and 4000 inherited at 200..4200, hard 8192.
+        let split = FdLimit { soft: 128, hard: 8192, open: 3, open_total: 4003 };
+        // The raise asks for room for the ceiling on top of every open descriptor.
+        assert_eq!(wanted_soft_limit(1000, split), Some(4096 + 4003 + 64));
+        // The advice for 200 samplers on soft = hard = 128 with 170 inherited at 130..300 leaves
+        // room for them all: 200 + 173 + 64.
+        let split = FdLimit { soft: 128, hard: 128, open: 3, open_total: 173 };
+        let msg = sampler_cap_error(42, 2, 100, sampler_cap(split), split);
+        assert!(msg.contains("raise the hard limit to at least 437"), "{msg}");
     }
 
     #[test]
