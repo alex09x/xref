@@ -106,4 +106,11 @@ hardware watchpoints only report stores made by the process's own code.
 - Needs privileged perf access (root, or capabilities and
   `kernel.perf_event_paranoid` settings that allow it).
 - At most four watched addresses (the CPU has four debug registers).
+- Each watched address (and each `--follow` slot) takes one perf event per
+  thread, and each event is one open file. A session opens as many as the
+  open-file limit allows, at least 256 and at most 4096; when the target's
+  threads need more than the soft limit allows, xref raises it towards the
+  hard limit. If that is not enough it refuses before attaching (with
+  `--arm-at`, before waiting) and prints the `ulimit -n` value to use.
+  Four addresses on a 93-thread process need 372 events.
 - Writes made by the kernel (system calls such as `read`) are not reported.

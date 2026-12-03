@@ -341,7 +341,7 @@ pub fn attach_pending_watch_tids(
     samplers: &mut Vec<crate::live::watch::perf::ActiveWatchSampler>,
     ctx: &mut crate::live::watch::perf_stream::WatchDrainCtx<'_>,
 ) {
-    use crate::live::watch::perf::{MAX_WATCH_SAMPLERS_PER_SESSION, attach_watch_samplers_for_tid};
+    use crate::live::watch::perf::attach_watch_samplers_for_tid;
     use crate::live::watch::perf_stream::push_unique_reason;
 
     let candidates: Vec<u32> = ctx.pending_new_tids.iter().copied().collect();
@@ -351,7 +351,7 @@ pub fn attach_pending_watch_tids(
         if ctx.attached_tids.contains(&tid) {
             continue;
         }
-        if samplers.len().saturating_add(per_tid_slots) > MAX_WATCH_SAMPLERS_PER_SESSION {
+        if samplers.len().saturating_add(per_tid_slots) > ctx.sampler_cap {
             ctx.unattached_fork_tids = ctx.unattached_fork_tids.saturating_add(1);
             push_unique_reason(&mut ctx.coverage_gap_reasons, "sampler_session_cap_exceeded_for_dynamic_tid");
             continue;

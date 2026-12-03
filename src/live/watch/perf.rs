@@ -58,8 +58,6 @@ pub const XREF_WATCH_INTR_REGS_MASK: u64 = (1_u64 << PERF_REG_X86_AX)
     | (1_u64 << PERF_REG_X86_R15);
 
 #[cfg(target_os = "linux")]
-pub const MAX_WATCH_SAMPLERS_PER_SESSION: usize = 256;
-#[cfg(target_os = "linux")]
 const RING_DATA_BYTES_PER_SAMPLER: usize = 32 * 1024;
 
 #[derive(Clone, Copy, Debug)]
@@ -266,14 +264,8 @@ pub fn run_perf_watch(
     }
     let total_slots = specs.len() + dependent.iter().map(|d| d.spec.hardware_slots_required()).sum::<usize>();
     let required = total_slots.saturating_mul(initial_tids.len());
-    if required > MAX_WATCH_SAMPLERS_PER_SESSION {
-        return Err(format!(
-            "target process {} requires {required} hardware watchpoint samplers ({} slots * {} threads), exceeding session cap {MAX_WATCH_SAMPLERS_PER_SESSION}",
-            session.process.pid,
-            total_slots,
-            initial_tids.len()
-        ));
-    }
+    let sampler_cap =
+        crate::live::watch::budget::reserve_watch_samplers(session.process.pid, total_slots, initial_tids.len())?;
 
     let sample_type = PERF_SAMPLE_IP | PERF_SAMPLE_TID | PERF_SAMPLE_TIME | PERF_SAMPLE_REGS_INTR;
     let intr_regs_mask = XREF_WATCH_INTR_REGS_MASK;
@@ -299,6 +291,7 @@ pub fn run_perf_watch(
         initial_tids,
     );
     ctx.keep = cfg.keep;
+    ctx.sampler_cap = sampler_cap;
     let started = Instant::now();
     let deadline = (!cfg.duration.is_zero()).then(|| started + cfg.duration);
     let stop_reason = run_watch_loop(session, &task_dir, &mut samplers, &mut ctx, mem_reader, cfg, deadline);

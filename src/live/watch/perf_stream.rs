@@ -80,6 +80,8 @@ pub struct WatchDrainCtx<'a> {
     pub keep: SampleKeep,
     /// `--json-lines` stdout was closed by its reader; the watch stops like `live probe`.
     pub stream_closed: bool,
+    /// Most samplers this session opens, threads started later included (`budget::sampler_cap`).
+    pub sampler_cap: usize,
 }
 
 impl<'a> WatchDrainCtx<'a> {
@@ -133,6 +135,7 @@ impl<'a> WatchDrainCtx<'a> {
             writer_cache: WriterStaticCache::default(),
             keep: SampleKeep::default(),
             stream_closed: false,
+            sampler_cap: crate::live::watch::budget::WATCH_SAMPLER_FLOOR,
         }
     }
 }
