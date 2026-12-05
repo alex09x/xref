@@ -1,0 +1,294 @@
+# xref schema
+
+The shape serde gives the types of a stripped Rust binary: fields in declaration order, the ones a short input may leave out, the ones the serializer leaves out, enum variants with their indices and tagging, and the types each type goes on to read.
+
+`#[derive(Deserialize)]` and `#[derive(Serialize)]` leave a lot behind. Every visitor carries a text such as `struct Slice with 6 elements`. A struct read by key has an array of its field names and a `missing field` message per required field. An enum has an array of its variant names and, when it is tagged inside the object, a text naming the enum. A serializer that writes keys writes them in declaration order and goes around the ones marked `skip_serializing_if`. `schema` reads all of that and prints one entry per type.
+
+Use it when a program's wire format is all you have: to learn which fields a message has and in which order, which of them may be absent, what an enum variant is called on the wire and what it carries, and what changed between two builds.
+
+## Usage
+
+<!-- xref:usage schema -->
+```text
+xref schema [OPTIONS] [ROOT]
+```
+<!-- /xref -->
+
+Without `ROOT` every type is listed. With one, the output is the tree under it: the root, then the types it goes on to read, each indented under the type that reads it.
+
+`ROOT` is an address (`0x...`) of a visitor or of anything listed as evidence, or a name. A name is compared with the Rust type names and with the wire names of enum variants, and every match of either kind becomes a root. Field names are tried only when neither matched. The comparison is exact at first; when nothing matched at all, the same steps run again without case, `_` and `-`. A wire name of a variant leads to what the variant carries, so `schema slice` prints the struct behind `{"operation": "slice", ...}`.
+
+## Arguments and options
+
+<!-- xref:options schema -->
+**Arguments**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `[ROOT]` | A Rust type name, the wire name of a variant or a field, or an address (`0x...`) of a visitor or of its evidence; every type when omitted. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--diff <OTHER_BIN>` | Compare with the types of another build: `this` is the binary given with --bin, `other` is this one. |  |
+| `--json` | Emit the structured report as JSON. |  |
+<!-- /xref -->
+
+## Examples
+
+All examples were recorded on public binaries; see [Provenance](#provenance). `xref-0.4.0` is an xref release, so every line can be checked against [its source](https://github.com/alex09x/xref/tree/v0.4.0/src).
+
+### An enum by its Rust name
+
+<!-- xref:run max=18 -->
+```console
+$ xref -b xref-0.4.0 schema Query
+```
+
+```text output
+root: enum Query
+enum Query  14 variants  internally tagged, tag = "operation"  (derived)
+   0  info          struct  Query::Info
+   1  strings       struct, 2 fields  Query::Strings
+   2  refs          struct, 3 fields  Query::Refs
+   3  function      struct, 1 field  Query::Function
+   4  calls         struct, 2 fields  Query::Calls
+   5  callers       struct, 2 fields  Query::Callers
+   6  call_context  struct, 2 fields  Query::CallContext
+   7  investigate   struct, 1 field  Query::Investigate
+   8  field_origin  struct, 1 field  Query::FieldOrigin
+   9  symbolize     struct, 1 field  Query::Symbolize
+  10  asm           struct, 2 fields  Query::Asm
+  11  c             struct, 5 fields  Query::C
+  12  field         struct, 1 field  Query::Field
+  13  slice         struct, 6 fields  Query::Slice
+  evidence: tagging text 0x3af12, VARIANTS array 0x688e70, variant match 0x24138
+  struct Arguments  1 field  (inferred)
+```
+*Output cut here: lines 1–18 of 325 shown.*
+
+```stderr
+xref: load 2.8ms, total 48.8ms
+```
+<!-- /xref -->
+
+The request enum of `xref query` is tagged inside the object by the key `operation`. Each line is one variant: its index, its name on the wire, and what it carries. `Query::Slice` is the name of the variant's own visitor, printed further down as a type of its own.
+
+### A variant by its wire name
+
+<!-- xref:run max=20 -->
+```console
+$ xref -b xref-0.4.0 schema slice
+```
+
+```text output
+root: variant "slice" of enum Query
+struct variant Query::Slice  6 fields  (derived)
+   0  address     sequence required  map required
+   1  to          sequence optional  map optional
+   2  to_field    sequence optional  map optional
+   3  fields      sequence optional  map optional
+   4  keep_gotos  sequence optional  map optional
+   5  page        sequence optional  map optional
+  order: the FIELDS array
+  evidence: expecting text 0x6894f0, visitor 0x2630b0, FIELDS array 0x689490
+  struct TextPage  2 fields  (derived)
+     0  offset  sequence unknown   map optional
+     1  limit   sequence unknown   map optional
+    order: the FIELDS array
+    evidence: expecting text 0x4a356, visitor 0x20c290, FIELDS array 0x688b80
+    note: no positional reader of it was found: what a short sequence may leave out is not known
+2 types
+```
+
+```stderr
+xref: load 2.8ms, total 39.8ms
+```
+<!-- /xref -->
+
+`address` is the only field a `slice` request must have. The other five may be left out of an object (`map optional`) and of an array form (`sequence optional`). There is no serializer column: `Query` does not derive `Serialize`. `TextPage` is indented because the variant goes on to read it: it is the type of `page`.
+
+### Fields the serializer leaves out
+
+<!-- xref:run max=10 -->
+```console
+$ xref -b uv schema Requirement
+```
+
+```text output
+root: struct Requirement
+struct Requirement  4 fields  (inferred)
+   0  name    sequence unknown   map required  always written by the serializer
+   1  extras  sequence unknown   map optional  left out by the serializer under a condition
+   2  groups  sequence unknown   map optional  left out by the serializer under a condition
+   3  marker  sequence unknown   map optional  left out by the serializer under a condition
+  order: the order a serializer writes the keys in
+  evidence: expecting text 0x32c7c5, visitor 0x903970, visitor 0x18f1bc0, visitor 0x1ac0750, visitor 0x1ac07c0, serializer 0xa2fdf0
+  note: the function the order is read from writes other keys too (46): it may write another type that has these keys
+  note: whether the last field is left out by the serializer was read from what its branch tests
+```
+*Output cut here: lines 1–10 of 269 shown.*
+
+```stderr
+xref: load 13.4ms, total 574.6ms
+```
+<!-- /xref -->
+
+`extras`, `groups` and `marker` are written only under a condition: the mark of `skip_serializing_if`, which [the uv source](https://github.com/astral-sh/uv/blob/0.13.7/crates/uv-distribution-types/src/requirement.rs) has on all three. The entry is `inferred` for the two reasons its notes give. `marker` is the last key, so no later key shows a way around it, and the answer comes from what the branch before it tests. And the order comes from the serializer, a function that writes other keys as well, because no positional reader of this struct was found. For the same reason nothing is said about a sequence.
+
+A field that may be absent from the input is not always left out of the output. `Reply` in xref 0.4.0 has an `Option<String>` without the attribute:
+
+<!-- xref:run -->
+```console
+$ xref -b xref-0.4.0 schema Reply
+```
+
+```text output
+root: struct Reply
+struct Reply  3 fields  (derived)
+   0  ok      sequence required  map required  always written by the serializer
+   1  stdout  sequence required  map required  always written by the serializer
+   2  error   sequence required  map optional  always written by the serializer
+  order: the order a serializer writes the keys in
+  evidence: expecting text 0x689020, visitor 0x125390, serializer 0x350a80
+1 type
+```
+
+```stderr
+xref: load 2.9ms, total 43.0ms
+```
+<!-- /xref -->
+
+`error` may be missing from an object that is read, and is written every time: as `null` in JSON when it is `None`.
+
+### As JSON
+
+<!-- xref:run max=44 -->
+```console
+$ xref -b xref-0.4.0 schema Seed --json
+```
+
+```json output
+{
+  "roots": [
+    {
+      "type": "Seed",
+      "why": "enum Seed"
+    }
+  ],
+  "schema_version": 1,
+  "truncated": false,
+  "types": [
+    {
+      "confidence": "derived",
+      "depth": 0,
+      "evidence": [
+        {
+          "address": "0x3b7b8",
+          "what": "tagging text"
+        },
+        {
+          "address": "0x688fd0",
+          "what": "VARIANTS array"
+        }
+      ],
+      "kind": "enum",
+      "name": "Seed",
+      "reaches": [
+        "Seed::Function",
+        "Seed::Text"
+      ],
+      "tagging": {
+        "mode": "internal",
+        "tag": "kind"
+      },
+      "variants": [
+        {
+          "ident": "Text",
+          "index": 0,
+          "name": "text",
+          "payload": {
+            "fields": 1,
+            "kind": "struct"
+          }
+        },
+        {
+```
+*Output cut here: lines 1–44 of 116 shown.*
+
+```stderr
+xref: load 3.1ms, total 52.9ms
+```
+<!-- /xref -->
+
+### What a newtype variant carries
+
+A variant written `Transfer(Transfer)` has no visitor of its own, so nothing in the binary ties its name to its payload type directly. The deserializer does: after it reads the variant's name it goes through a `match` with one arm per variant, in declaration order, and the arm of a newtype variant calls the deserializer of the payload. This output is from the repository's test fixture (`tests/fixtures/serde_schema`), whose source declares `Cancel(Cancel)`, `Transfer(Transfer)` and so on:
+
+```text
+enum Routed  7 variants  internally tagged, tag = "type"  (inferred)
+   0  noop        unit or newtype
+   1  cancel      newtype of Cancel
+   2  transfer    newtype of Transfer
+   3  grant       newtype of Grant
+   4  plainData   newtype of Plain
+   5  strictData  newtype of Strict
+   6  stop        unit or newtype
+  note: its list of variant names is the one its deserializer reads, of the 2 lists that long: as many names as the match in the deserializer has arms (7)
+```
+
+The enum is `inferred` because of the note. An enum with only unit and newtype variants is named in the binary by its tagging text alone, and its list of variant names stands apart from it. The two are joined when the match has as many arms as the list has names and the deserializer gets to the code that reads that list.
+
+### Two builds
+
+`--diff OTHER_BIN` prints only what differs between the types of the two binaries. With a `ROOT` the comparison covers the tree under it. The fixture built without and with its `next` feature, which adds one field and one variant:
+
+```text
+enum External
+  variant added (only in other): [6] resume: unit or newtype
+struct Optionals
+  field added (only in other): [6] extra: sequence optional, map optional, always written by the serializer
+2 changes between this binary (29 types) and the other (29 types)
+```
+
+`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root.
+
+## Reading the output
+
+- A heading is `KIND NAME  SIZE  (TIER)`. The kinds are `struct`, `tuple struct`, `newtype struct`, `struct variant`, `tuple variant` and `enum`. An enum's heading also carries its tagging: `externally tagged`, `internally tagged, tag = "type"`, `adjacently tagged` with its two keys, or `untagged`.
+- `derived` means every part of the entry was read from what the derive left in the binary. `inferred` means at least one part was worked out some other way, and a `note:` line says which and how.
+- A field line is `INDEX  NAME  sequence P  map P  SERIALIZER`. The index is the declaration position, which is also the position in an array form. `sequence` says whether an array may end before the field, `map` whether an object may leave the key out; each is `required`, `optional` or `unknown`. The last column is `always written by the serializer`, `left out by the serializer under a condition`, or empty: no serializer of the type was found, or the code does not tell for this field.
+- A line starting with `?` is a name the type reads whose position is not known.
+- `order:` says where the order came from: `the FIELDS array` (the derive's own list), `the order a serializer writes the keys in`, `presence only` (some names placed by their `missing field` checks), `positions only` (no names in the binary), or `unknown`.
+- A variant line is `INDEX  NAME  PAYLOAD`. The payload is `struct, N fields` or `tuple, N elements` followed by the variant's own type, `newtype of T` when the arm of the match reads `T`, and `unit or newtype` otherwise: a unit variant and a newtype of a plain value look the same.
+- `enum {a|b|c|…}` is an enum whose Rust name is not in the binary. It is shown by its first variants.
+- `evidence:` lists the addresses the entry was read from. Each can be given to `schema` as a root, and to [`asm`](asm.md), [`refs`](refs.md) or [`c`](c.md).
+- In a tree every type appears once, at its least depth. At most 400 types under 16 roots are printed; the last line says when more were read. A diff has no such cap.
+- In a diff, a change is `field added`, `field removed`, `field changed`, the same three for variants, `kind changed`, `tagging changed`, `type added` or `type removed`. With `--json` the same names use `_`.
+- The JSON form has `schema_version` (1), `roots`, `types` and `truncated`. Each type carries `kind`, `name`, `confidence`, `fields` or `variants`, `evidence`, `notes`, and its `depth` in the tree. A field carries `index`, `name`, `in_sequence`, `in_map` and, when it is known, `skipped_on_serialize`. A variant's `reads` lists the types its arm goes on to read.
+
+## Limits
+
+- Only what serde's derive macros write is recognized on the reading side. A hand-written `Deserialize` leaves none of these marks.
+- A type is named by a text of its visitor. When the compiler dropped that text, the type is missing, and an enum may be shown without its Rust name.
+- Field names are the wire names, after `rename` and `rename_all`. The Rust identifiers are not in the binary.
+- Field types are not printed. The tree lists the types a type goes on to read, not which field holds which. When several variants are read by one function, the types that function reads are listed under each of them.
+- `sequence` is `unknown` when no positional reader of the type was found, and `map` when the type is read by position only.
+- Nothing in the binary names the serializer of a type. It is taken to be the function that writes every field name of the type once as a key, in the order of the `FIELDS` array when there is one. A name that is compared with a key, reported in a `missing field` message or put into a JSON Schema is not counted as written. A hand-written function that writes the same keys is still shown as the serializer, and so is the serializer of another struct with the same field names.
+- When there is no `FIELDS` array, the order of the fields is the order that function writes them in. If it writes other keys too, the entry is `inferred` and a note says so: the writer of a larger struct that has these keys among its own looks the same.
+- A type with two fields shows a serializer only when the function writes no other key, and a type with one field never shows one. A positional serializer (bincode, a tuple) loads no names and is never found.
+- A field is `left out by the serializer under a condition` when a branch on the data goes around its key and comes straight back. Any other way around, such as a serializer that writes one struct in several forms, leaves the column empty.
+- Whether the last field of a struct is left out is told from what the branch before its key tests. Such an entry is `inferred`.
+- A serializer that can write a struct as a map or as an array (MessagePack) tests that setting before every key. Those tests are told apart from tests of a field, and the column is empty for the last field of such a struct.
+- A tuple struct whose visitor reads one element is shown as a `newtype struct`, also when its other elements are skipped on input.
+- Two enums with the same list of variant names share the functions that read the list. The tree under one of them may then list types only the other reads.
+- `newtype of T` needs a match compiled to a jump table, which takes about four variants, and a payload type that has a shape of its own. Two tables of one size that read different types in the same arms are taken for two enums, and neither is used.
+- The two keys of an adjacently tagged enum are shown as `?` when they are passed in registers.
+- x86-64 only.
+
+## Provenance
+
+<!-- xref:provenance -->
+Recorded with a development build of xref after 0.7.0 (branch schema on main 1beb621) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+<!-- /xref -->

@@ -53,7 +53,7 @@ fn identifiers(image: &Image, listing: &[Instruction], range: &Range<u64>) -> Ve
 
 /// The literal loaded by the `lea` at `listing[at]` when its address and an immediate length are
 /// stored next to each other on the stack.
-fn stacked_literal(image: &Image, listing: &[Instruction], at: usize) -> Option<String> {
+pub fn stacked_literal(image: &Image, listing: &[Instruction], at: usize) -> Option<String> {
     use iced_x86::{OpKind, Register};
     let lea = listing[at];
     let held = lea.op0_register().full_register();
