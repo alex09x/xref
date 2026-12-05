@@ -34,6 +34,7 @@ mod data;
 mod diffc;
 mod disp;
 mod dump;
+mod errors_table;
 mod expr;
 mod field_daemon;
 mod field_result_cache;

@@ -169,6 +169,9 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             }
         }
         Command::Error { text, back } => error(image, &text, back, out),
+        Command::Errors { target, table, back, diff, json } => {
+            crate::errors_table::run(image, &crate::errors_table::Options { target, table, back, diff, json }, out)
+        }
         Command::Origin { target, back, depth, limit, slice, arg_depth } => crate::origin::origin(
             image,
             &target,

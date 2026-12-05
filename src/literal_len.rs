@@ -32,12 +32,21 @@ fn len_register(reg: Register) -> Option<Register> {
 /// when the next ABI register gets an immediate before any call or other write to either register.
 #[must_use]
 pub fn literal_len(listing: &[Instruction], ip: u64) -> Option<usize> {
+    length(listing, ip, None)
+}
+
+/// [`literal_len`]; with `arm` (the address a `match` arm starts at), a jump through a register
+/// or a pointer takes the pair as a call does, and a length set before the arm is not the
+/// literal's: the dispatch enters the arm without running it.
+fn length(listing: &[Instruction], ip: u64, arm: Option<u64>) -> Option<usize> {
     let at = listing.binary_search_by_key(&ip, Instruction::ip).ok()?;
     let lea = listing[at];
     if lea.code() != Code::Lea_r64_m || !lea.is_ip_rel_memory_operand() {
         return None;
     }
     let (ptr, len) = (lea.op0_register(), len_register(lea.op0_register())?);
+    let floor = arm.map_or(0, |start| listing.partition_point(|i| i.ip() < start).min(at));
+    let set_before = || len_before(&listing[floor..at], len);
     let mut i = at + 1;
     let mut jumped = false;
     // The length seen so far; it counts only when a call then takes both registers unchanged.
@@ -48,7 +57,8 @@ pub fn literal_len(listing: &[Instruction], ip: u64) -> Option<usize> {
             insn.op_count() > 0 && insn.op0_kind() == OpKind::Register && insn.op0_register().full_register() == reg
         };
         match insn.flow_control() {
-            FlowControl::Call | FlowControl::IndirectCall => return found.or_else(|| len_before(listing, at, len)),
+            FlowControl::Call | FlowControl::IndirectCall => return found.or_else(set_before),
+            FlowControl::IndirectBranch if arm.is_some() => return found.or_else(set_before),
             FlowControl::UnconditionalBranch if !jumped => {
                 jumped = true;
                 match listing.binary_search_by_key(&insn.near_branch_target(), Instruction::ip) {
@@ -78,10 +88,10 @@ pub fn literal_len(listing: &[Instruction], ip: u64) -> Option<usize> {
     None
 }
 
-/// The length set just before the `lea` at `at` (`mov edx, 1; lea rsi, [text]; call`), looking
-/// back through straight-line code only.
-fn len_before(listing: &[Instruction], at: usize, len: Register) -> Option<usize> {
-    for insn in listing[..at].iter().rev().take(MAX_STEPS) {
+/// The length set just before the `lea` that follows `before` (`mov edx, 1; lea rsi, [text];
+/// call`), looking back through straight-line code only.
+fn len_before(before: &[Instruction], len: Register) -> Option<usize> {
+    for insn in before.iter().rev().take(MAX_STEPS) {
         if insn.flow_control() != FlowControl::Next {
             return None;
         }
@@ -101,10 +111,24 @@ fn len_before(listing: &[Instruction], at: usize, len: Register) -> Option<usize
 /// printable UTF-8, however short (a `"e"` followed by other data still reads as `"e"`).
 #[must_use]
 pub fn literal_at(image: &crate::image::Image, listing: &[Instruction], ip: u64) -> Option<String> {
+    let text = text_of(image, listing, ip, literal_len(listing, ip)?)?;
+    text.chars().all(|c| !c.is_control()).then_some(text)
+}
+
+/// The message a `match` arm starting at `arm` writes with the `lea` at `ip`: [`literal_at`],
+/// also when a jump through a register or a pointer takes the pair. That is the tail call of a
+/// method of a `dyn` value, as `f.write_str("...")` at the end of a `Display` arm
+/// (`lea rsi, [text]; mov edx, N; jmp rax`). A message may hold newlines and tabs, and its
+/// length is never one set before the arm.
+#[must_use]
+pub fn literal_at_tail(image: &crate::image::Image, listing: &[Instruction], ip: u64, arm: u64) -> Option<String> {
+    let text = text_of(image, listing, ip, length(listing, ip, Some(arm))?)?;
+    text.chars().all(|c| !c.is_control() || c == '\n' || c == '\t').then_some(text)
+}
+
+fn text_of(image: &crate::image::Image, listing: &[Instruction], ip: u64, len: usize) -> Option<String> {
     let lea = listing[listing.binary_search_by_key(&ip, Instruction::ip).ok()?];
-    let len = literal_len(listing, ip)?;
-    let text = std::str::from_utf8(image.read(lea.ip_rel_memory_address(), len)?).ok()?;
-    text.chars().all(|c| !c.is_control()).then(|| text.to_owned())
+    std::str::from_utf8(image.read(lea.ip_rel_memory_address(), len)?).ok().map(str::to_owned)
 }
 
 /// The identifier-like literals (`[A-Za-z0-9_.-]`, 1..=64 bytes) the function passes as
@@ -132,10 +156,27 @@ pub fn passed_keys(image: &crate::image::Image, function: &std::ops::Range<u64>)
 mod tests {
     use iced_x86::{Decoder, DecoderOptions, Instruction};
 
-    use super::literal_len;
+    use super::{length, literal_len};
 
     fn decode(bytes: &[u8], ip: u64) -> Vec<Instruction> {
         Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE).into_iter().collect()
+    }
+
+    #[test]
+    fn a_jump_through_a_register_takes_the_pair_only_when_asked() {
+        // lea rsi,[rip]; mov edx,0x28; add rsp,0x38; jmp rax: `f.write_str("...")` as a tail call
+        let listing =
+            decode(&[0x48, 0x8d, 0x35, 0, 0, 0, 0, 0xba, 0x28, 0, 0, 0, 0x48, 0x83, 0xc4, 0x38, 0xff, 0xe0], 0x8000);
+        assert_eq!(literal_len(&listing, 0x8000), None);
+        assert_eq!(length(&listing, 0x8000, Some(0x8000)), Some(0x28));
+    }
+
+    #[test]
+    fn a_length_set_before_the_arm_is_not_the_literals() {
+        // 0x9000 mov edx,5; 0x9005 lea rsi,[rip]; 0x900c jmp rax
+        let listing = decode(&[0xba, 5, 0, 0, 0, 0x48, 0x8d, 0x35, 0, 0, 0, 0, 0xff, 0xe0], 0x9000);
+        assert_eq!(length(&listing, 0x9005, Some(0x9000)), Some(5), "the arm sets it");
+        assert_eq!(length(&listing, 0x9005, Some(0x9005)), None, "the arm starts at the lea");
     }
 
     #[test]

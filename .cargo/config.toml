@@ -1,0 +1,5 @@
+# Unoptimized builds keep every temporary of the clap parser for all subcommands in one stack
+# frame, which is larger than the 2 MiB a test thread gets by default: a unit test that parses a
+# command line overflows its stack. Test threads get the 8 MiB of a main thread instead.
+[env]
+RUST_MIN_STACK = "8388608"
