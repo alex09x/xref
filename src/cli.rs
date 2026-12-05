@@ -20,7 +20,8 @@ use clap::{Parser, Subcommand};
     about = "Ultra blazing fast cross-references and pseudo-C for x86-64 ELF and Mach-O binaries"
 )]
 pub struct Cli {
-    /// The ELF or supported thin x86-64 Mach-O binary (optional for `xref live`, required for static commands).
+    /// The ELF or supported thin x86-64 Mach-O binary (optional for `xref live`, not read by `xref changes`, which
+    /// takes its two builds as paths; required for the other static commands).
     #[arg(short, long, env = "XREF_BIN")]
     pub bin: Option<PathBuf>,
     #[command(subcommand)]
@@ -436,6 +437,10 @@ pub enum Command {
         #[arg(long, default_value_t = 1)]
         back: u64,
     },
+    /// What changed between two builds of one program, in one ranked report: serde shapes, error tables, constants, block and instruction counts, new and removed functions.
+    ///
+    /// Takes the two binaries as paths, OLD first, and needs no `--bin`.
+    Changes(crate::changes::ChangesArgs),
     /// Every variant of the enum whose `Display` arm names a text: index, message template and placeholder count.
     Errors {
         /// Text (or part of it) one variant's message contains, or a `0x` address inside the `Display` function.

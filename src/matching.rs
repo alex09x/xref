@@ -21,23 +21,31 @@ use crate::image::{Image, Slot};
 use crate::locations::{Location, locations};
 use crate::scan::{decode, immediates};
 use crate::source::location_at;
-mod code_hash;
+pub mod code_hash;
 mod comparison;
 mod features;
 mod report;
 #[allow(unused_imports)]
 pub use report::{MatchCandidate, MatchOptions, MatchReport};
 
+#[derive(Clone)]
 pub struct FnSig {
     pub(crate) range: Range<u64>,
     pub(crate) locs: Vec<(String, u32)>,
+    /// Which instruction refers to which of `locs`: a hash of the number of each referring
+    /// instruction and the index in `locs` it names. Two functions with the same code and the
+    /// same value here refer to their k-th location from the same instructions.
+    pub(crate) loc_order: u64,
+    /// The length of each instruction, hashed in order. The code hash reads operands and not
+    /// their encoding: with the same value here too, every instruction is at the same offset.
+    pub(crate) layout: u64,
     pub(crate) strings: Vec<u64>,
     pub(crate) imms: Vec<u64>,
     pub(crate) disps: Vec<u64>,
     pub(crate) callees: Vec<u64>,
-    caller_files: Vec<String>,
-    callee_files: Vec<String>,
-    callee_imms64: Vec<u64>,
+    pub(crate) caller_files: Vec<String>,
+    pub(crate) callee_files: Vec<String>,
+    pub(crate) callee_imms64: Vec<u64>,
     /// The instruction stream with addresses abstracted (`code_hash`); 0 for a stub too short.
     pub(crate) code_hash: u64,
 }
@@ -51,12 +59,14 @@ fn fnv1a(bytes: &[u8]) -> u64 {
     h
 }
 
-const fn nontrivial_imm(v: u64) -> bool {
+pub const fn nontrivial_imm(v: u64) -> bool {
     v > 64 && !v.is_power_of_two() && v != u32::MAX as u64 && v != u64::MAX
 }
 
 fn extract_one(image: &Image, all_locs: &[Location], graph: &CallGraph, f: &Range<u64>) -> FnSig {
     let mut locs = Vec::new();
+    let mut loc_order = 0xcbf2_9ce4_8422_2325u64;
+    let mut layout = 0xcbf2_9ce4_8422_2325u64;
     let mut strings = Vec::new();
     let mut imms = Vec::new();
     let mut disps = Vec::new();
@@ -66,6 +76,7 @@ fn extract_one(image: &Image, all_locs: &[Location], graph: &CallGraph, f: &Rang
     decode(bytes, f.start, |instruction| {
         code_hash::add(image, f, instruction, &mut hasher);
         count += 1;
+        layout = (layout ^ instruction.len() as u64).wrapping_mul(0x0100_0000_01b3);
         for imm in immediates(instruction) {
             if nontrivial_imm(imm) && (imm > 0xffff_ffff || imms.len() < 64) && !imms.contains(&imm) {
                 imms.push(imm);
@@ -85,8 +96,13 @@ fn extract_one(image: &Image, all_locs: &[Location], graph: &CallGraph, f: &Rang
         }
         let place = instruction.ip_rel_memory_address();
         if let Some(loc) = location_at(all_locs, place) {
-            if !locs.iter().any(|(file, line)| file == &loc.file && *line == loc.line) {
+            let known = locs.iter().position(|(file, line)| file == &loc.file && *line == loc.line);
+            let named = known.unwrap_or_else(|| {
                 locs.push((loc.file.clone(), loc.line));
+                locs.len() - 1
+            });
+            for part in [count as u64, named as u64] {
+                loc_order = (loc_order ^ part).wrapping_mul(0x0100_0000_01b3);
             }
             return;
         }
@@ -111,6 +127,8 @@ fn extract_one(image: &Image, all_locs: &[Location], graph: &CallGraph, f: &Rang
     FnSig {
         range: f.clone(),
         locs,
+        loc_order,
+        layout,
         strings,
         imms,
         disps,
@@ -204,7 +222,27 @@ impl Freqs {
     }
 }
 
+/// The score of `c` as a match for `q`, 0 when they share no evidence: `score_pair` without the
+/// text that says where the points came from.
+pub fn score_of(q: &FnSig, c: &FnSig, freqs: &Freqs) -> u64 {
+    points(q, c, freqs).map_or(0, |(total, _)| total)
+}
+
 pub fn score_pair(q: &FnSig, c: &FnSig, freqs: &Freqs) -> (u64, String) {
+    let Some((total, [loc_pts, str_pts, imm_pts, disp_pts, nbr_pts])) = points(q, c, freqs) else {
+        return (0, String::new());
+    };
+    let c_sz = (c.range.end - c.range.start).max(1);
+    let info = format!(
+        "locs:{loc_pts} strs:{str_pts} imms:{imm_pts} disps:{disp_pts} nbrs:{nbr_pts} size:{c_sz:#x} callees:{}",
+        c.callees.len()
+    );
+    (total, info)
+}
+
+/// The score and the points for the locations, strings, immediates, displacements and
+/// neighbours the two share; `None` when they share none of them.
+fn points(q: &FnSig, c: &FnSig, freqs: &Freqs) -> Option<(u64, [u64; 5])> {
     let mut loc_pts = 0u64;
     for (qf, ql) in q.locs.iter().filter(|(qf, _)| !qf.starts_with("/rustc/")) {
         let f_freq = freqs.file.get(qf).copied().unwrap_or(1);
@@ -262,18 +300,13 @@ pub fn score_pair(q: &FnSig, c: &FnSig, freqs: &Freqs) -> (u64, String) {
     }
     let base = loc_pts + str_pts + imm_pts + disp_pts + nbr_pts;
     if base == 0 {
-        return (0, String::new());
+        return None;
     }
     let q_sz = (q.range.end - q.range.start).max(1);
     let c_sz = (c.range.end - c.range.start).max(1);
     let sz_pts = 15 * q_sz.min(c_sz) / q_sz.max(c_sz);
     let cal_pts = 10u64.saturating_sub(q.callees.len().abs_diff(c.callees.len()) as u64 * 3);
-    let total = base + sz_pts + cal_pts;
-    let info = format!(
-        "locs:{loc_pts} strs:{str_pts} imms:{imm_pts} disps:{disp_pts} nbrs:{nbr_pts} size:{c_sz:#x} callees:{}",
-        c.callees.len()
-    );
-    (total, info)
+    Some((base + sz_pts + cal_pts, [loc_pts, str_pts, imm_pts, disp_pts, nbr_pts]))
 }
 
 #[allow(dead_code)] // Compatibility accessor; current commands consume the richer report.
