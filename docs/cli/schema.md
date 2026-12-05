@@ -2,7 +2,7 @@
 
 The shape serde gives the types of a stripped Rust binary: fields in declaration order, the ones a short input may leave out, the ones the serializer leaves out, enum variants with their indices and tagging, and the types each type goes on to read.
 
-`#[derive(Deserialize)]` and `#[derive(Serialize)]` leave a lot behind. Every visitor carries a text such as `struct Slice with 6 elements`. A struct read by key has an array of its field names and a `missing field` message per required field. An enum has an array of its variant names and, when it is tagged inside the object, a text naming the enum. A serializer that writes keys writes them in declaration order and goes around the ones marked `skip_serializing_if`. `schema` reads all of that and prints one entry per type.
+`#[derive(Deserialize)]` and `#[derive(Serialize)]` leave a lot behind. Every visitor carries a text such as `struct Slice with 6 elements`. A struct read by key usually keeps an array of its field names, a `missing field` message per required field, and a field identifier that matches a key against each name and gives the field's index. An enum has an array of its variant names and, when it is tagged inside the object, a text naming the enum. A serializer that writes keys writes them in declaration order and goes around the ones marked `skip_serializing_if`. `schema` reads all of that and prints one entry per type.
 
 Use it when a program's wire format is all you have: to learn which fields a message has and in which order, which of them may be absent, what an enum variant is called on the wire and what it carries, and what changed between two builds.
 
@@ -69,7 +69,7 @@ enum Query  14 variants  internally tagged, tag = "operation"  (derived)
 *Output cut here: lines 1–18 of 325 shown.*
 
 ```stderr
-xref: load 2.8ms, total 48.8ms
+xref: load 7.0ms, total 92.2ms
 ```
 <!-- /xref -->
 
@@ -103,7 +103,7 @@ struct variant Query::Slice  6 fields  (derived)
 ```
 
 ```stderr
-xref: load 2.8ms, total 39.8ms
+xref: load 2.9ms, total 57.9ms
 ```
 <!-- /xref -->
 
@@ -128,10 +128,10 @@ struct Requirement  4 fields  (inferred)
   note: the function the order is read from writes other keys too (46): it may write another type that has these keys
   note: whether the last field is left out by the serializer was read from what its branch tests
 ```
-*Output cut here: lines 1–10 of 269 shown.*
+*Output cut here: lines 1–10 of 246 shown.*
 
 ```stderr
-xref: load 13.4ms, total 574.6ms
+xref: load 16.3ms, total 1.0s
 ```
 <!-- /xref -->
 
@@ -156,7 +156,7 @@ struct Reply  3 fields  (derived)
 ```
 
 ```stderr
-xref: load 2.9ms, total 43.0ms
+xref: load 3.9ms, total 77.3ms
 ```
 <!-- /xref -->
 
@@ -218,7 +218,7 @@ $ xref -b xref-0.4.0 schema Seed --json
 *Output cut here: lines 1–44 of 116 shown.*
 
 ```stderr
-xref: load 3.1ms, total 52.9ms
+xref: load 5.5ms, total 63.7ms
 ```
 <!-- /xref -->
 
@@ -260,7 +260,7 @@ struct Optionals
 - `derived` means every part of the entry was read from what the derive left in the binary. `inferred` means at least one part was worked out some other way, and a `note:` line says which and how.
 - A field line is `INDEX  NAME  sequence P  map P  SERIALIZER`. The index is the declaration position, which is also the position in an array form. `sequence` says whether an array may end before the field, `map` whether an object may leave the key out; each is `required`, `optional` or `unknown`. The last column is `always written by the serializer`, `left out by the serializer under a condition`, or empty: no serializer of the type was found, or the code does not tell for this field.
 - A line starting with `?` is a name the type reads whose position is not known.
-- `order:` says where the order came from: `the FIELDS array` (the derive's own list), `the order a serializer writes the keys in`, `presence only` (some names placed by their `missing field` checks), `positions only` (no names in the binary), or `unknown`.
+- `order:` says where the order came from: `the FIELDS array` (the derive's own list), `the index the field identifier gives each name`, `the order a serializer writes the keys in`, `presence only` (some names placed by their `missing field` checks), `positions only` (no names in the binary), or `unknown`. With the field identifier, a name it gives no index may still be placed by the one index left over or by its `missing field` check. With `--json` the values are `fields_array`, `identifier`, `serializer`, `presence`, `positional` and `unknown`.
 - A variant line is `INDEX  NAME  PAYLOAD`. The payload is `struct, N fields` or `tuple, N elements` followed by the variant's own type, `newtype of T` when the arm of the match reads `T`, and `unit or newtype` otherwise: a unit variant and a newtype of a plain value look the same.
 - `enum {a|b|c|…}` is an enum whose Rust name is not in the binary. It is shown by its first variants.
 - `evidence:` lists the addresses the entry was read from. Each can be given to `schema` as a root, and to [`asm`](asm.md), [`refs`](refs.md) or [`c`](c.md).
@@ -276,7 +276,8 @@ struct Optionals
 - Field types are not printed. The tree lists the types a type goes on to read, not which field holds which. When several variants are read by one function, the types that function reads are listed under each of them.
 - `sequence` is `unknown` when no positional reader of the type was found, and `map` when the type is read by position only.
 - Nothing in the binary names the serializer of a type. It is taken to be the function that writes every field name of the type once as a key, in the order of the `FIELDS` array when there is one. A name that is compared with a key, reported in a `missing field` message or put into a JSON Schema is not counted as written. A hand-written function that writes the same keys is still shown as the serializer, and so is the serializer of another struct with the same field names.
-- When there is no `FIELDS` array, the order of the fields is the order that function writes them in. If it writes other keys too, the entry is `inferred` and a note says so: the writer of a larger struct that has these keys among its own looks the same.
+- Without a `FIELDS` array the field identifier is read: code that compares a key with one name, sets one small number, and goes where that number is read in full, returned, or stored and read back gives that name's index. Code that calls anything from its first compare on is taken for the field's own, so a long name compared by a call gets no index there. A reader that jumps from each compare straight to the field's code sets no such number (serde_json reading text does this). A name given two indices, or one another name has, is not placed by the identifier, and a note says so. When every other name has an index of its own, the one name left takes the one index left. A function that writes a name at another index than the identifier gives it is not taken for the serializer.
+- When there is neither a `FIELDS` array nor a field identifier that gives every index, the order of the fields is the order that function writes them in. If it writes other keys too, the entry is `inferred` and a note says so: the writer of a larger struct that has these keys among its own looks the same. When no such function is found, the names the identifier gives keep their index, and presence places what it can of the rest.
 - A type with two fields shows a serializer only when the function writes no other key, and a type with one field never shows one. A positional serializer (bincode, a tuple) loads no names and is never found.
 - A field is `left out by the serializer under a condition` when a branch on the data goes around its key and comes straight back. Any other way around, such as a serializer that writes one struct in several forms, leaves the column empty.
 - Whether the last field of a struct is left out is told from what the branch before its key tests. Such an entry is `inferred`.
@@ -290,5 +291,5 @@ struct Optionals
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with a development build of xref after 0.7.0 (branch schema on main 1beb621) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with a development build of xref after 0.7.0 (branch schema-identifier on main 14751be) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

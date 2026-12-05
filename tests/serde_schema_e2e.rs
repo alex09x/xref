@@ -368,3 +368,24 @@ fn schema_diff_reports_exactly_the_added_field_and_the_added_variant() {
     assert!(rooted.contains("\n1 change between this binary"), "{rooted}");
     fs::metadata(&builds.next).unwrap();
 }
+
+/// `Listing` is only read, by JSON, which keeps no FIELDS array for it, and presence leaves its
+/// `Option` and its default each with two places. `serde_json` jumps from each compare of a name
+/// straight to the field's code: whatever a compiler makes of that, a name is placed where the
+/// source declares it or not at all.
+#[test]
+fn schema_places_a_name_only_where_the_field_identifier_puts_it() {
+    let report = json(&builds().base, &["schema", "--json"]);
+    let listing = named(&report, "Listing");
+    let presence: Vec<(String, String)> = fields(listing).into_iter().map(|field| (field.1, field.2)).collect();
+    assert_eq!(
+        presence.iter().map(|(sequence, _)| sequence.as_str()).collect::<Vec<_>>(),
+        ["required", "required", "required", "optional"]
+    );
+    let declared = ["displayName", "quoteToken", "updater", "extension"];
+    for (at, field) in fields(listing).into_iter().enumerate() {
+        assert!(field.0 == "-" || field.0 == declared[at], "{listing:#}");
+    }
+    let placed = fields(listing).iter().any(|field| field.0 != "-");
+    assert_eq!(listing["order"] == "identifier", placed, "{listing:#}");
+}

@@ -200,9 +200,15 @@ fn write_order(body: &Body, window: &[(u64, usize)]) -> Option<Vec<usize>> {
     (0..sites.len().saturating_sub(1)).all(next_written).then_some(sites)
 }
 
-/// The serializer evidence for a type whose field names are `names`. With `order`, only a
-/// serializer writing the names in that order counts.
-pub fn emission(index: &Index<'_>, names: &[String], order: Option<&[String]>) -> Option<Emission> {
+/// Whether `window`, the key loads of one writer, puts each name whose index is `known` at that
+/// index.
+fn agrees(window: &[(u64, usize)], names: &[String], known: &[Option<&str>]) -> bool {
+    window.iter().zip(known).all(|((_, name), want)| want.is_none_or(|want| want == names[*name]))
+}
+
+/// The serializer evidence for a type whose field names are `names`. `known` is the name at each
+/// index as far as it is known: only a serializer writing those names there counts.
+pub fn emission(index: &Index<'_>, names: &[String], known: &[Option<&str>]) -> Option<Emission> {
     if names.is_empty() {
         return None;
     }
@@ -211,8 +217,7 @@ pub fn emission(index: &Index<'_>, names: &[String], order: Option<&[String]>) -
     for (function, sites) in candidates(index, names) {
         for window in sites.windows(names.len()) {
             let each_once = (0..names.len()).all(|name| window.iter().filter(|(_, found)| *found == name).count() == 1);
-            let in_order = order.is_none_or(|order| window.iter().map(|(_, name)| &names[*name]).eq(order.iter()));
-            if each_once && in_order {
+            if each_once && agrees(window, names, known) {
                 windows.push((window[window.len() - 1].0 - window[0].0, function, window.to_vec()));
             }
         }
@@ -331,5 +336,18 @@ mod tests {
         let always = [&KEY[..], &WRITE, &WRITE, &KEY, &WRITE, &END].concat();
         let (body, previous, site) = serializer(&always);
         assert_eq!(trailing_skip(&body, Some(previous), site), (Some(false), false));
+    }
+
+    #[test]
+    fn schema_a_writer_is_held_to_the_indices_known_before() {
+        let names = ["id".to_owned(), "label".to_owned(), "trace".to_owned()];
+        let known = [None, Some("label"), None];
+        // One writer puts `label` second, as the field identifier does; another puts it first.
+        assert!(agrees(&[(0x10, 0), (0x20, 1), (0x30, 2)], &names, &known));
+        assert!(!agrees(&[(0x10, 1), (0x20, 0), (0x30, 2)], &names, &known));
+        // With nothing known every order agrees, and with all known only that one.
+        assert!(agrees(&[(0x10, 2), (0x20, 0), (0x30, 1)], &names, &[]));
+        let every = [Some("id"), Some("label"), Some("trace")];
+        assert!(!agrees(&[(0x10, 0), (0x20, 2), (0x30, 1)], &names, &every));
     }
 }
