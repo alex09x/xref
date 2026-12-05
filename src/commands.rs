@@ -134,6 +134,9 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             None => crate::graph::tree(image, &addr, callers, depth, out),
         },
         Command::Match(args) => crate::matching_cli::run(image, &args, out),
+        Command::Twins { addr, top, min_score, json } => {
+            crate::twins::run(image, &addr, &crate::twins::TwinsOptions { top, min_score, json }, out)
+        }
         Command::Asm { addr, from, to } => {
             listing::asm(image, addr.or(from).ok_or("asm needs <ADDR> or --from")?, from, to, out)
         }

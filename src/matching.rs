@@ -28,18 +28,18 @@ mod report;
 #[allow(unused_imports)]
 pub use report::{MatchCandidate, MatchOptions, MatchReport};
 
-struct FnSig {
-    range: Range<u64>,
-    locs: Vec<(String, u32)>,
-    strings: Vec<u64>,
-    imms: Vec<u64>,
-    disps: Vec<u64>,
-    callees: Vec<u64>,
+pub struct FnSig {
+    pub(crate) range: Range<u64>,
+    pub(crate) locs: Vec<(String, u32)>,
+    pub(crate) strings: Vec<u64>,
+    pub(crate) imms: Vec<u64>,
+    pub(crate) disps: Vec<u64>,
+    pub(crate) callees: Vec<u64>,
     caller_files: Vec<String>,
     callee_files: Vec<String>,
     callee_imms64: Vec<u64>,
     /// The instruction stream with addresses abstracted (`code_hash`); 0 for a stub too short.
-    code_hash: u64,
+    pub(crate) code_hash: u64,
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {
@@ -122,7 +122,7 @@ fn extract_one(image: &Image, all_locs: &[Location], graph: &CallGraph, f: &Rang
     }
 }
 
-fn build_sigs(image: &Image) -> (Vec<FnSig>, CallGraph) {
+pub fn build_sigs(image: &Image) -> (Vec<FnSig>, CallGraph) {
     let (all_locs, graph) = rayon::join(|| locations(image), || CallGraph::build(image));
     let mut sigs: Vec<FnSig> = image.functions.par_iter().map(|f| extract_one(image, &all_locs, &graph, f)).collect();
     let by_start: HashMap<u64, usize> = sigs.iter().enumerate().map(|(i, s)| (s.range.start, i)).collect();
@@ -169,15 +169,15 @@ fn build_sigs(image: &Image) -> (Vec<FnSig>, CallGraph) {
     (sigs, graph)
 }
 
-struct Freqs {
+pub struct Freqs {
     file: HashMap<String, usize>,
-    str_h: HashMap<u64, usize>,
-    imm: HashMap<u64, usize>,
+    pub(crate) str_h: HashMap<u64, usize>,
+    pub(crate) imm: HashMap<u64, usize>,
     disp: HashMap<u64, usize>,
 }
 
 impl Freqs {
-    fn from_sigs(sigs: &[FnSig]) -> Self {
+    pub(crate) fn from_sigs(sigs: &[FnSig]) -> Self {
         let mut file = HashMap::new();
         let mut str_h = HashMap::new();
         let mut imm = HashMap::new();
@@ -204,7 +204,7 @@ impl Freqs {
     }
 }
 
-fn score_pair(q: &FnSig, c: &FnSig, freqs: &Freqs) -> (u64, String) {
+pub fn score_pair(q: &FnSig, c: &FnSig, freqs: &Freqs) -> (u64, String) {
     let mut loc_pts = 0u64;
     for (qf, ql) in q.locs.iter().filter(|(qf, _)| !qf.starts_with("/rustc/")) {
         let f_freq = freqs.file.get(qf).copied().unwrap_or(1);
