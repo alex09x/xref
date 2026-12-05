@@ -260,3 +260,5 @@ fn origin_same_value_at_another_tag_offset_is_traced_as_its_own_layout() -> Test
     assert!(lines.iter().any(|l| l.contains("| ") && l.contains('7')), "{text}");
     Ok(())
 }
+
+mod sign_niche;

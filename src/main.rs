@@ -68,6 +68,7 @@ mod provenance;
 mod reach;
 mod reduce;
 mod relr;
+mod route;
 mod runtime;
 mod scan;
 mod schema;

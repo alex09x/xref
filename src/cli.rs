@@ -326,6 +326,21 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// The chain of one enum variant by its wire name: the enums holding it with its index, the functions writing and reading the name, the jump tables dispatching over the enum and the handlers of its arm.
+    Route {
+        /// Wire name of the variant (its serde name), matched exactly.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// Maximum number of dispatch tables listed per enum.
+        #[arg(long, default_value_t = 10, value_parser = crate::twins::parse_top)]
+        top: usize,
+        /// Calls from the arm listed below it: 1 lists the handlers, up to 4 their callees too.
+        #[arg(long, default_value_t = 1, value_parser = crate::route::parse_depth)]
+        depth: usize,
+        /// Emit the report as JSON (`schema_version` 1).
+        #[arg(long)]
+        json: bool,
+    },
     /// Annotated disassembly of the function containing an address.
     Asm {
         /// An address inside the function; optional with --from, whose function is used.
