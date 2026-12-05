@@ -34,6 +34,7 @@ mod data;
 mod diffc;
 mod disp;
 mod dump;
+mod emu;
 mod errors_table;
 mod expr;
 mod field_daemon;
@@ -163,8 +164,9 @@ fn main() -> ExitCode {
     if let Some(code) = field_shortcut(&cli.command, bin, result_cache.as_deref(), started) {
         return code;
     }
-    // `deps` and `data` read sections and segments only; they work without unwind tables.
-    let sections_only = matches!(cli.command, cli::Command::Deps(_) | cli::Command::Data { .. });
+    // `deps`, `data` and `run` read sections and segments only; they work without unwind tables.
+    let sections_only =
+        matches!(cli.command, cli::Command::Deps(_) | cli::Command::Data { .. } | cli::Command::Run { .. });
     // Profile commands also read arm64 Mach-O images (for attribution, without disassembly).
     let profile = matches!(cli.command, cli::Command::Profile { .. });
     let loaded = if sections_only {
