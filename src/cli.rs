@@ -474,6 +474,42 @@ pub enum Command {
         #[arg(long, value_parser = parse_number)]
         names_from: Option<u64>,
     },
+    /// Execute a function in an x86-64 interpreter and print what it returns or why it stopped.
+    ///
+    /// Registers start at zero except those given with `--arg` and `rsp`, which points into a private
+    /// stack and cannot be set; the image's data is mapped, writable data copied per run. Calls to
+    /// imports stop unless stubbed or covered by a native helper
+    /// (libm rounding, `sqrt`, `fmod`, `mem*`, `strlen`), which gives the result and the memory
+    /// effects of its C function but sets no `errno`. Any instruction not reproduced exactly
+    /// (system calls, AVX, unknown instructions) is a stop, not a guess.
+    Run {
+        /// The function: an address or a symbol name.
+        addr: String,
+        /// A register value `REG=VALUE`: `rdi=0x10`, `edi=-1` (zero-extended), `xmm0=1.5` (f64),
+        /// `xmm0=f32:1.5` or `xmm0=bits:0x3ff8000000000000`.
+        #[arg(long = "arg", value_name = "REG=VALUE")]
+        args: Vec<String>,
+        /// Bytes written at an address before the run (`0x500000000000=2a000000`); the pages appear on demand.
+        #[arg(long, value_name = "ADDR=HEX")]
+        mem: Vec<String>,
+        /// A call to ADDR (a function, PLT stub or GOT slot address, or an import name) returns RET in
+        /// rax instead (`xmm0:1.5` returns a float).
+        #[arg(long = "stub", value_name = "ADDR=RET")]
+        stubs: Vec<String>,
+        /// Run one case per line of a JSON-lines file (`-` reads stdin): `{"args": [...], "mem": [...],
+        /// "stubs": [...]}` on top of the flags above; prints one JSON line per case.
+        #[arg(long, value_name = "FILE")]
+        cases: Option<String>,
+        /// Step budget before the run stops with `step_limit`: an instruction is one step, a `rep`
+        /// string instruction one per element (one when the count is 0); a repeat that would not
+        /// fit in what is left stops before it starts.
+        #[arg(long, default_value_t = 1_000_000)]
+        max_steps: u64,
+        /// Print one JSON object (`schema_version` 1) for the single run; `--cases` prints JSON
+        /// lines with or without it.
+        #[arg(long)]
+        json: bool,
+    },
     /// Jump-table indices whose arm holds each address (closest preceding arm of every table, best first).
     Arm {
         /// Code addresses to place in jump-table arms.
