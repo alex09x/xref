@@ -137,6 +137,9 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Twins { addr, top, min_score, json } => {
             crate::twins::run(image, &addr, &crate::twins::TwinsOptions { top, min_score, json }, out)
         }
+        Command::Route { name, top, depth, json } => {
+            crate::route::run(image, &name, &crate::route::Options { top, depth, json }, out)
+        }
         Command::Asm { addr, from, to } => {
             listing::asm(image, addr.or(from).ok_or("asm needs <ADDR> or --from")?, from, to, out)
         }
