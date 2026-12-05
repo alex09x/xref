@@ -311,6 +311,21 @@ pub enum Command {
     /// Counterpart of each function in another build of the binary, scored by shared locations, strings, immediates and call graph.
     #[command(visible_alias = "diff")]
     Match(crate::matching_cli::MatchArgs),
+    /// Other monomorphized copies of a function in the same binary, scored by shared locations, strings, control flow, instruction classes and callees.
+    Twins {
+        /// Function address or symbol name.
+        #[arg(value_name = "ADDR")]
+        addr: String,
+        /// Maximum number of twins listed, and of related rows.
+        #[arg(long, default_value_t = 20, value_parser = crate::twins::parse_top)]
+        top: usize,
+        /// Minimum twin score (0 to 1).
+        #[arg(long, default_value_t = crate::twins::DEFAULT_MIN_SCORE, value_parser = crate::twins::parse_min_score)]
+        min_score: f64,
+        /// Emit the report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Annotated disassembly of the function containing an address.
     Asm {
         /// An address inside the function; optional with --from, whose function is used.
