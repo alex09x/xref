@@ -524,6 +524,20 @@ pub enum Command {
         #[arg(long)]
         layout_only: bool,
     },
+    /// Serde type shapes: fields in declaration order with the ones a short input may leave out,
+    /// enum variants with their indices and tagging, and the types each one goes on to read.
+    Schema {
+        /// A Rust type name, the wire name of a variant or a field, or an address (`0x...`) of
+        /// a visitor or of its evidence; every type when omitted.
+        root: Option<String>,
+        /// Compare with the types of another build: `this` is the binary given with --bin,
+        /// `other` is this one.
+        #[arg(long, value_name = "OTHER_BIN")]
+        diff: Option<std::path::PathBuf>,
+        /// Emit the structured report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspect a live Linux process via procfs (maps, address translation, and xref memory scan).
     Live(crate::live::cli::LiveCommand),
     /// Read typed data at a virtual address.

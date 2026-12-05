@@ -185,6 +185,10 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Files { pattern } => source::files(image, pattern.as_deref(), out),
         Command::Layout { addr, reg, callees } => crate::layout::layout(image, &addr, &reg, callees, out),
         field @ Command::Field { .. } => run_field(image, field, out),
+        Command::Schema { root, diff, json } => {
+            let options = crate::schema::Options { root: root.as_deref(), diff: diff.as_deref(), json };
+            crate::schema::schema(image, &options, out)
+        }
         Command::FieldDaemon => Err("field-daemon is started by `xref field`; it is not a query".into()),
         Command::Data { va, as_type, count, max_len } => crate::data::run(image, va, as_type, count, max_len, out),
     }

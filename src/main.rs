@@ -69,6 +69,7 @@ mod reduce;
 mod relr;
 mod runtime;
 mod scan;
+mod schema;
 mod serde_fields;
 mod sig;
 mod simplify;
