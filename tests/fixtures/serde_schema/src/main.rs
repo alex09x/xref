@@ -186,6 +186,33 @@ struct Logged {
     trace: Option<String>,
 }
 
+/// Read only, and from JSON text: no FIELDS array is kept, and what a short sequence may leave
+/// out tells the `Option` (required there) and the default apart from the rest, but not from
+/// each other. serde_json inlines the field identifier into the reader, each compare jumping
+/// straight to its field's code, so no index of a name is set anywhere.
+#[derive(Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct Listing {
+    display_name: String,
+    quote_token: u32,
+    updater: Option<String>,
+    #[serde(default)]
+    extension: Option<Extension>,
+}
+
+#[derive(Deserialize, Debug)]
+struct Extension {
+    level: u8,
+}
+
+#[inline(never)]
+fn read_only<T: DeserializeOwned + std::fmt::Debug>(json: &str) {
+    match serde_json::from_str::<T>(black_box(json)) {
+        Ok(value) => println!("{value:?}"),
+        Err(error) => println!("error: {error}"),
+    }
+}
+
 #[inline(never)]
 fn to_stdout<T: Serialize + DeserializeOwned>(json: &str) {
     let written = serde_json::from_str::<T>(black_box(json))
@@ -226,6 +253,7 @@ fn main() {
             "untagged" => round_trip::<Untagged>(json),
             "tail" => round_trip::<Tail>(json),
             "logged" => to_stdout::<Logged>(json),
+            "listing" => read_only::<Listing>(json),
             _ => println!("unknown kind {kind}"),
         }
     }
