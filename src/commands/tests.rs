@@ -15,8 +15,8 @@ use crate::tables::Table;
 #[test]
 #[allow(clippy::too_many_lines)] // One table-driven smoke list of every command variant.
 fn the_closest_arm_across_tables_wins() {
-    let far = Table { dispatch: 0x10, base: 0x900, arms: vec![0x100, 0x200] };
-    let near = Table { dispatch: 0x20, base: 0xa00, arms: vec![0x2f0, 0x300] };
+    let far = Table { dispatch: 0x10, base: 0x900, arms: vec![0x100, 0x200], bounded: false };
+    let near = Table { dispatch: 0x20, base: 0xa00, arms: vec![0x2f0, 0x300], bounded: false };
     let tables = [far, near];
     assert_eq!(closest_arm(&tables, 0x2f8).map(|(d, t, i, a)| (d, t.base, i, a)), Some((8, 0xa00, vec![0], 0x2f0)));
     let mut data = vec![0u8; 0x200];

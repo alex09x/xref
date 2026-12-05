@@ -23,6 +23,8 @@ pub struct Table {
     pub base: u64,
     /// Arm address of every index.
     pub arms: Vec<u64>,
+    /// Whether a range check before the dispatch gave the entry count and every entry was read.
+    pub bounded: bool,
 }
 
 /// The jump tables dispatched inside `function`. Entries are read while their target stays in it,
@@ -116,8 +118,9 @@ pub fn tables(image: &Image, function: &Range<u64>) -> Vec<Table> {
                     let arm = base.checked_add_signed(i64::from(offset))?;
                     function.contains(&arm).then_some(arm)
                 })
-                .collect();
-            Table { dispatch, base, arms }
+                .collect::<Vec<u64>>();
+            let bounded = bound.is_some_and(|bound| u64::try_from(arms.len()).is_ok_and(|n| n == bound));
+            Table { dispatch, base, arms, bounded }
         })
         .collect()
 }

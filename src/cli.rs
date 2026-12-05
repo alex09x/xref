@@ -406,6 +406,23 @@ pub enum Command {
         #[arg(long, default_value_t = 1)]
         back: u64,
     },
+    /// Every variant of the enum whose `Display` arm names a text: index, message template and placeholder count.
+    Errors {
+        /// Text (or part of it) one variant's message contains, or a `0x` address inside the `Display` function.
+        target: String,
+        /// The jump table (or data table) to read, when the text is referenced from several.
+        #[arg(long, value_parser = parse_number)]
+        table: Option<u64>,
+        /// Also accept references this many bytes before the text (rustc format pieces start with a length byte).
+        #[arg(long, default_value_t = 1)]
+        back: u64,
+        /// Find the same enum in another binary and compare the two variant lists by template.
+        #[arg(long, value_name = "OTHER_BIN")]
+        diff: Option<std::path::PathBuf>,
+        /// Emit the result as JSON (`schema_version` 1).
+        #[arg(long)]
+        json: bool,
+    },
     /// Candidate checks that build an error: stores of the message's enum tag (value, width, layout), possible inner→outer conversions, and the conditions guarding each.
     Origin {
         /// Text (or part of it) the variant's message contains, or an address inside its `Display` arm.
