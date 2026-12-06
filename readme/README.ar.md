@@ -565,27 +565,27 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## الاقتباس
 
-القيد أدناه يمثل أحدث لقطة مؤرشفة (`v0.7.0`)؛ اللقطة المؤرشفة السابقة للإصدار `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)؛ `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)؛ `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)؛ `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)؛ واللقطة `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+القيد أدناه يمثل أحدث لقطة مؤرشفة (`v0.8.0`)؛ اللقطة المؤرشفة السابقة للإصدار `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)؛ `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)؛ `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)؛ `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)؛ واللقطة `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_24578947,
+@software{panasenko_2026_24886466,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
                    and Local MCP
                   },
-  month        = nov,
+  month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.7.0},
-  doi          = {10.5281/zenodo.24578947},
-  url          = {https://doi.org/10.5281/zenodo.24578947}
+  version      = {0.8.0},
+  doi          = {10.5281/zenodo.24886466},
+  url          = {https://doi.org/10.5281/zenodo.24886466}
 }
 ```
 
 </div>
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.7.0). Zenodo. https://doi.org/10.5281/zenodo.24578947 ([معرّف DOI الجامع لجميع الإصدارات: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.8.0). Zenodo. https://doi.org/10.5281/zenodo.24886466 ([معرّف DOI الجامع لجميع الإصدارات: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
