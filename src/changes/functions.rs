@@ -1,5 +1,5 @@
 /*
- * XRef — `changes`: rows of the constants, control flow, new and removed functions sections
+ * XRef — `changes`: rows of the constants, immediates, control flow, new and removed functions sections
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -9,8 +9,8 @@
 
 //! Every pair whose code differs lands in at most one of `constants` (same counts, other
 //! constants), `control flow` (other block or instruction count) and `immediates` (same shape,
-//! other immediates of any size); a pair with none of them is only counted. Unpaired functions with a panic location or a string are listed
-//! ([`super::unpaired`]), the rest counted.
+//! other immediates of any size); a pair with none of them is only counted. Unpaired functions
+//! with a panic location or a string are listed ([`super::unpaired`]), the rest counted.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
