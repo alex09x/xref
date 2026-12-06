@@ -42,7 +42,7 @@ fn word(image: &Image, at: u64) -> Option<u64> {
 /// The method slots of a vtable starting at `start`: a pointer to a function (`drop_in_place`)
 /// or a zero word without a relocation, a plain size, a power-of-two alignment, then pointers to
 /// function starts.
-fn vtable_methods(image: &Image, start: u64) -> Vec<(u64, u64)> {
+pub fn vtable_methods(image: &Image, start: u64) -> Vec<(u64, u64)> {
     let pointer =
         |at: u64| image.pointers.binary_search_by_key(&at, |(place, _)| *place).ok().map(|i| image.pointers[i].1);
     let function = |at: u64| pointer(at).filter(|&target| image.function_at(target).is_some_and(|f| f.start == target));

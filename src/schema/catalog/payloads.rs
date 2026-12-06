@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+use super::expects::Memo as Reached;
 use super::{Catalog, readers};
 use crate::graph::CallGraph;
 use crate::schema::dispatch::{Dispatch, callers_within, dispatches};
@@ -36,6 +37,8 @@ type Memo = HashMap<u64, BTreeSet<usize>>;
 struct Match {
     table: u64,
     reads: Vec<BTreeSet<String>>,
+    /// Every function each arm reaches a call of, also through code it shares with other arms.
+    calls: Vec<Vec<u64>>,
 }
 
 fn unnamed(found: &Type) -> bool {
@@ -59,7 +62,11 @@ fn agreed(tables: &[Match], size: usize) -> Option<Match> {
         .filter_map(|found| {
             let spare = found.reads.len() == size + 1 && found.reads[size].is_empty();
             let fits = found.reads.len() == size || spare;
-            fits.then(|| Match { table: found.table, reads: found.reads[..size].to_vec() })
+            fits.then(|| Match {
+                table: found.table,
+                reads: found.reads[..size].to_vec(),
+                calls: found.calls[..size.min(found.calls.len())].to_vec(),
+            })
         })
         .collect();
     // Every two copies are compared as they were found, so the order they come in decides
@@ -82,6 +89,11 @@ fn agreed(tables: &[Match], size: usize) -> Option<Match> {
     let mut copies = copies.into_iter();
     let mut best = copies.next()?;
     for copy in copies {
+        for (into, calls) in best.calls.iter_mut().zip(copy.calls) {
+            if into.is_empty() {
+                *into = calls;
+            }
+        }
         for (into, read) in best.reads.iter_mut().zip(copy.reads) {
             if into.is_empty() {
                 *into = read;
@@ -184,7 +196,7 @@ impl Catalog<'_> {
                 }
                 let reads = self.arm_reads(at, &dispatch, memo);
                 if reads.iter().any(|read| !read.is_empty()) {
-                    tables.push(Match { table: dispatch.table, reads });
+                    tables.push(Match { table: dispatch.table, reads, calls: dispatch.reached_by_index() });
                 }
             }
         }
@@ -247,7 +259,7 @@ impl Catalog<'_> {
     }
 
     /// Write down what each variant of the enum at `at` carries.
-    fn carry(&mut self, at: usize, found: &Match) {
+    fn carry(&mut self, at: usize, found: &Match, reached: &mut Reached<'_>) {
         let prefix = format!("{}::", self.types[at].name);
         // The enum's own struct and tuple variants, by identifier.
         let own: BTreeMap<String, Payload> = self
@@ -303,6 +315,7 @@ impl Catalog<'_> {
             variant.index.is_some() || !variant.ident.as_ref().is_some_and(|ident| placed.contains(ident))
         });
         named.evidence.push(Evidence { what: "variant match", address: found.table });
+        reached.fill(self.image, &found.calls, &mut named.variants);
     }
 
     /// Read what each variant carries from the match in its enum's deserializer, and give an
@@ -316,6 +329,7 @@ impl Catalog<'_> {
         let lists: BTreeSet<usize> =
             enums.iter().filter(|at| unnamed(&self.types[**at])).map(|at| self.types[*at].variants.len()).collect();
         let mut memo = Memo::new();
+        let mut reached = Reached::new(&graph);
         let mut matches: Vec<(usize, Match)> = Vec::new();
         // The named enums without a list that want each unnamed list, with why.
         let mut wanted: BTreeMap<usize, Vec<(usize, String)>> = BTreeMap::new();
@@ -359,7 +373,7 @@ impl Catalog<'_> {
         }
         for (at, found) in &matches {
             if listed(&self.types[*at]) == found.reads.len() {
-                self.carry(*at, found);
+                self.carry(*at, found, &mut reached);
             }
         }
         if !taken.is_empty() {

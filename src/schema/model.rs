@@ -198,12 +198,23 @@ pub struct Variant {
     /// variant carries.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reads: Vec<String>,
+    /// For a unit or newtype variant: what serde's visitors that its arm of the deserializer
+    /// reaches expect, in the order the arm's calls go (`a sequence`, `a tuple of size 2`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub expects: Vec<Expect>,
 }
 
 impl Variant {
     pub const fn new(index: Option<usize>, name: Option<String>, ident: Option<String>, payload: Payload) -> Self {
-        Self { index, name, ident, payload, reads: Vec::new() }
+        Self { index, name, ident, payload, reads: Vec::new(), expects: Vec::new() }
     }
+}
+
+/// What one visitor reached from a variant's arm expects, with how many calls below the arm.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Expect {
+    pub text: String,
+    pub depth: usize,
 }
 
 /// Where a fact came from, as an address the reader can open with `asm` or `data`.

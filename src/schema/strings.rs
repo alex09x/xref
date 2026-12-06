@@ -227,6 +227,20 @@ impl<'a> Strings<'a> {
         self.keys.get(text).map_or(&[], Vec::as_slice)
     }
 
+    /// Every name each of `functions` loads with a length, by the function, in address order.
+    pub fn loads_in(&self, functions: &HashSet<u64>) -> HashMap<u64, Vec<(u64, &str)>> {
+        let mut found: HashMap<u64, Vec<(u64, &str)>> = HashMap::new();
+        for (text, loads) in &self.keys {
+            for load in loads.iter().filter(|load| functions.contains(&load.function)) {
+                found.entry(load.function).or_default().push((load.ip, text.as_str()));
+            }
+        }
+        for loads in found.values_mut() {
+            loads.sort_unstable();
+        }
+        found
+    }
+
     /// How many names the function at `function` loads with a length, whatever the names.
     pub fn names_loaded_in(&self, function: u64) -> usize {
         self.written.get(&function).copied().unwrap_or(0)

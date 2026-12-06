@@ -78,6 +78,21 @@ impl Dispatch {
         own.into_iter().map(|targets| targets.into_iter().collect()).collect()
     }
 
+    /// For each index, every call out of the function its arm reaches, in code order. Variants
+    /// that carry one type often share the code that reads it: each arm sets its tag and jumps
+    /// on into that code.
+    pub fn reached_by_index(&self) -> Vec<Vec<u64>> {
+        let mut by_index = vec![Vec::new(); self.arms.len()];
+        for (target, reaching) in &self.leaving {
+            for (index, arm) in self.arms.iter().enumerate() {
+                if reaching.contains(arm) {
+                    by_index[index].push(*target);
+                }
+            }
+        }
+        by_index
+    }
+
     /// How many of the first `variants` indices have an arm that calls a function the arm of no
     /// other variant reaches, at any of its call sites. [`Self::calls_within`] goes by the call
     /// site: a function one arm calls from its own code is listed for it, even when another arm
