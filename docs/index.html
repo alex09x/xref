@@ -361,6 +361,15 @@ sha256sum -c xref-v0.8.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -
           <article class="card"><div class="card-code">variant --names-from / disp --who-serializes</div>
             <h3>Enum Variants &amp; Serialized Keys</h3>
             <p>List every arm of an enum jump table with its calls and literals, named from another dispatcher's table; name the key a struct field is serialized under; list the constants each field is tested against. Keys built at run time are not found. <a href="/docs/cli/variant">variant</a> · <a href="/docs/cli/disp">disp</a>.</p></article>
+          <article class="card"><div class="card-code">schema / schema --diff</div>
+            <h3>Serde Wire Formats</h3>
+            <p>Read what serde's derive macros leave in a stripped Rust binary: each type's fields in declaration order, the ones an input may leave out and the ones the serializer leaves out, enum variants with their indices and tagging, and what a newtype variant carries; compare two builds with <code>--diff</code>. A hand-written <code>Deserialize</code> leaves none of these marks. <a href="/docs/cli/schema">schema</a>.</p></article>
+          <article class="card"><div class="card-code">errors --diff / route</div>
+            <h3>Error Enums &amp; Variant Routes</h3>
+            <p>List every variant of an error enum from one of its messages, with its message template and placeholder count, and pair the rows of two builds; go from a variant's wire name to the enums holding it, the jump tables dispatching over them and the handlers of its arm. <a href="/docs/cli/errors">errors</a> · <a href="/docs/cli/route">route</a>.</p></article>
+          <article class="card"><div class="card-code">twins / run / changes</div>
+            <h3>Copies, Execution &amp; Build Changes</h3>
+            <p>Find the other monomorphized copies of a function in the same binary; run one function in an x86-64 interpreter on given registers, memory and stubbed imports, without executing the input; rank what changed between two builds: serde shapes, error tables, constants, control flow, new and removed functions. <a href="/docs/cli/twins">twins</a> · <a href="/docs/cli/run">run</a> · <a href="/docs/cli/changes">changes</a>.</p></article>
           <article class="card"><div class="card-code">investigate / field_origin</div>
             <h3>Bounded Evidence Trails</h3>
             <p>Keep alternative call sites, CFG guards and instruction definitions visible; distinguish field addresses from loaded values. <a href="https://github.com/alex09x/xref/blob/main/docs/investigations.md">Investigations</a> · <a href="https://github.com/alex09x/xref/blob/main/docs/field-origin.md">Field origins</a>.</p></article>
@@ -438,6 +447,12 @@ xref -b ./app path 0x401230 --to-any 0x402000,0x403000                   # which
 xref -b ./app path 0x401230 0x402000 --via-vtables                       # chains also through dyn calls, marked as candidate edges
 xref -b ./app variant 0x401230 --names-from 0x404000                     # every enum arm, named from another dispatcher's table
 xref -b ./app disp 0x20 0x40 --who-serializes --in 0x401230              # the key each field is serialized under
+xref -b ./app schema Query                                               # serde shape of a type: fields, optionality, variants, tagging
+xref -b ./app errors "queue is full" --diff ./app-old                    # every variant of an error enum, paired with another build
+xref -b ./app route deposit                                              # a variant's wire name -&gt; enums, dispatch tables, handlers
+xref -b ./app twins 0x401230                                             # other monomorphized copies of a function, scored
+xref -b ./app run 0x401230 --arg edi=7                                   # run a function in an x86-64 interpreter (--mem, --stub, --cases)
+xref changes ./app-old ./app                                             # ranked report of what changed between two builds
 sudo xref -b ./app live heap --pid PID --duration 60s                   # Linux: call stacks holding the process's anonymous memory</pre>
       </section>
       <section class="section" id="citation">
