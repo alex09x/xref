@@ -72,6 +72,7 @@ constants (14):
   old 0x107790..0x107b85  new 0x1155b0..0x1159a5  gone 6309900510019685914 (0x5791451523c78e1a), 14664730316120991531 (0xcb839686834b272b)  new 2378619908449709705 (0x21028e344ad12e89), 7606584876687398199 (0x699004a4d8cf9537)  at /build/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:166
   old 0x107b90..0x107f85  new 0x1159b0..0x115da5  gone 4094081414212451723 (0x38d1195ad7a97d8b), 17326031708689217075 (0xf0726e0ab3933633)  new 1116053736723862120 (0xf7d04f5dfac5268), 17099790206429820942 (0xed4ea8981bf3f80e)  at /build/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:166
   11 more not shown (--top)
+immediates: none
 control flow (73):
   old 0x3a4dc0..0x3a83e8  new 0x455da0..0x45cf7c  blocks 389 -> 1007 (+618)  instructions 2612 -> 5548 (+2936)  at src/profile/resolve.rs:98  constants gone 88 (0x58), 264 (0x108), 2232 (0x8b8) new 68 (0x44), 80 (0x50), 89 (0x59), 133 (0x85), 191 (0xbf), 192 (0xc0), and 28 more
   old 0x579e20..0x57d073  new 0x5dc1d0..0x5e1469  blocks 573 -> 846 (+273)  instructions 2496 -> 3920 (+1424)  at src/profile/diff.rs:136  constants gone 67 (0x43), 68 (0x44), 72 (0x48), 80 (0x50), 92 (0x5c), 872 (0x368), and 4 more new 74 (0x4a), 91 (0x5b), 93 (0x5d), 104 (0x68), 106 (0x6a), 112 (0x70), and 18 more
@@ -117,6 +118,7 @@ errors (2):
   1 more not shown (--top)
 constants (1):
   old 0x21640..0x216a4  new 0x21bb0..0x21c14  gone 1000 (0x3e8)  new 1500 (0x5dc)  at src/main.rs:92
+immediates: none
 control flow (3):
   old 0x22000..0x22121  new 0x225a0..0x226e1  blocks 10 -> 12 (+2)  instructions 72 -> 79 (+7)  at src/main.rs:104
   2 more not shown (--top)
@@ -194,5 +196,5 @@ In the four function sections a function with a panic location in the program's 
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped); `xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit da06193, made before the tag) on Linux x86-64, on `xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped); `xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
