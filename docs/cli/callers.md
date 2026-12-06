@@ -127,10 +127,20 @@ xref: load 543.0µs, total 2.8ms
 ```
 <!-- /xref -->
 
+### Callers in an aarch64 build
+
+`same_caller_a` of the fixture `tests/fixtures/arm64/same.rs`, built for aarch64 Linux: one `bl`, and the slot of a function table that holds its address, with the code that loads that slot.
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b same.aarch64.elf callers 0x108e4
+```
+<!-- /xref -->
+
 ## Reading the output
 
-- `branches`: direct `call`/`jmp` instructions to the address, each with the containing function.
-- `address taken`: code that loads the address itself (`lea`), for example to pass a callback.
+- `branches`: direct `call`/`jmp` instructions to the address (`bl`/`b` on arm64), each with the containing function.
+- `address taken`: code that loads the address itself (`lea`; `adr`, or `adrp` with the `add` that completes it, on arm64), for example to pass a callback.
 - `pointer slots`: data slots holding the address (vtables, function tables) and the code that loads those slots.
 - Each section ends with its hit count.
 

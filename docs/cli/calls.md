@@ -122,6 +122,16 @@ xref: load 564.0µs, total 836.6µs
 ```
 <!-- /xref -->
 
+### A call through an arm64 stub
+
+`same_import` of the same fixture, built for arm64 macOS, ends in a tail jump to its `__stubs` entry. The stub loads the slot that dyld binds to `getpid`, and the jump is named after it.
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b same.arm64.macho calls 0x100000844
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - The first line is the function range; then every call and tail jump in code order: instruction address and target.

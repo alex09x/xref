@@ -39,6 +39,8 @@ INPUTS = {
     "xref-0.7.0": "`xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped)",
     "uv": "`uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable)",
     "gh": "`gh` = GitHub CLI 2.103.3 (official linux_amd64 release, a static Go binary)",
+    "same.aarch64.elf": "`same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux",
+    "same.arm64.macho": "`same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS",
 }
 BLOCK = re.compile(r"(<!-- xref:(usage|options|run|provenance)([^>]*?) -->\n)(.*?)(<!-- /xref -->)", re.S)
 ENTRY = re.compile(r"^ {2,6}(?:(-[A-Za-z0-9])(?:, |$|(?=\s)))?(--[A-Za-z0-9-]+)?((?:\s?[<\[][^\]>]+[>\]](?:\.\.\.)?)*)(?:\s{2,}(.*))?$")

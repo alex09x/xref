@@ -255,10 +255,21 @@ xref: load 586.9µs, total 1.1ms
 ```
 <!-- /xref -->
 
+### An arm64 function
+
+`same_seed` of the fixture `tests/fixtures/arm64/same.rs`, built for arm64 macOS. `adrp` puts a 4 KiB page in `x8`; the `add` after it completes the address of the string, shown in parentheses. See [ARM64 code](../arm64.md).
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b same.arm64.macho asm 0x100000874
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - The first line is the function range from `.eh_frame`.
 - Each line is one instruction: address, Intel-syntax text, and after `;` the resolved target or referenced data (string previews, pointer slots, call targets).
+- On an arm64 image the text is A64 as yaxpeax-arm prints it, PC-relative operands are absolute addresses, and the address an `add`, load or store completes follows in parentheses. An arm64 Mach-O function ends where the next function starts.
 - `--from` / `--to` print a part of the function; the annotations stay the same.
   With `--from` the function address can be left out: `xref asm --from 0x1200 --to 0x1240`
   prints that part of the function containing `0x1200`.
