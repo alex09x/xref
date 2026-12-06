@@ -190,6 +190,19 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             crate::variant::variants_named(image, addr, &indices, table, names_from, out)
         }
         Command::Arm { addrs } => crate::variant::arms(image, &addrs, out),
+        Command::Run { addr, args, mem, stubs, cases, max_steps, json } => crate::emu::run(
+            image,
+            &crate::emu::RunOptions {
+                addr: &addr,
+                args: &args,
+                mem: &mem,
+                stubs: &stubs,
+                cases: cases.as_deref(),
+                max_steps,
+                json,
+            },
+            out,
+        ),
         Command::Src { addr } => source::src(image, addr, out),
         Command::Where { pattern, line } => source::places(image, &pattern, line, out),
         Command::Files { pattern } => source::files(image, pattern.as_deref(), out),

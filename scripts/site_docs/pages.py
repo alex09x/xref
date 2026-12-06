@@ -13,7 +13,7 @@ import json
 GROUPS = [
     ("Search", ["cli/refs", "cli/istr", "cli/imm", "cli/const", "cli/disp", "cli/find", "cli/sym", "cli/field", "cli/data"]),
     ("Functions", ["cli/stats", "cli/deps", "cli/func", "cli/card", "cli/c", "cli/asm", "cli/slice", "cli/layout",
-                   "cli/dump", "cli/twins", "cli/route"]),
+                   "cli/dump", "cli/twins", "cli/route", "cli/run"]),
     ("Call graph", ["cli/callers", "cli/calls", "cli/table", "cli/args", "cli/callargs", "cli/path", "cli/tree"]),
     ("Rust source & enums", ["cli/where", "cli/src", "cli/files", "cli/error", "cli/errors", "cli/origin", "cli/variant",
                              "cli/arm", "cli/schema"]),
