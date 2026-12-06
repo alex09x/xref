@@ -22,6 +22,11 @@ use crate::macho::linkage::chained::FixupRange;
 use crate::macho::linkage::commands::parse_commands;
 use util::{add, bytes, u32_at, u64_at};
 
+/// `CPU_TYPE_X86_64`.
+const CPU_X86_64: u32 = 0x0100_0007;
+/// `CPU_TYPE_ARM64`: its chained pointers have the formats of x86-64, its stubs other code.
+const CPU_ARM64: u32 = 0x0100_000c;
+
 #[derive(Clone)]
 struct Segment {
     vmaddr: u64,
@@ -219,6 +224,14 @@ fn symbols(
     Ok(result)
 }
 
+/// The slot the arm64 stub at file offset and address `stub` loads: `adrp x16, page;
+/// ldr x16, [x16, #offset]; br x16` loads page + offset. `None` for another encoding.
+fn arm64_stub_slot(data: &[u8], stub: (u64, u64), stride: u64) -> Result<Option<u64>, String> {
+    let offset = usize::try_from(stub.0).map_err(|_| "Mach-O stub offset overflow")?;
+    let found = crate::arm64::flow::facts(bytes(data, offset, 8)?, stub.1);
+    Ok(found.get(1).and_then(|load| load.memory).filter(|_| stride >= 12))
+}
+
 fn indirect(
     data: &[u8],
     cmds: &Commands,
@@ -272,8 +285,16 @@ fn indirect(
                 continue;
             }
             let position = i.checked_mul(stride).ok_or("Mach-O slot overflow")?;
-            let slot = if section.kind == 8 {
-                if cpu != 0x0100_0007 || stride < 6 {
+            let slot = if section.kind == 8 && cpu == CPU_ARM64 {
+                let stub = (add(u64::from(section.fileoff), position)?, add(section.addr, position)?);
+                let Some(slot) = arm64_stub_slot(data, stub, stride)? else {
+                    out.imports_complete = false;
+                    out.warning("Unsupported Mach-O stub encoding");
+                    continue;
+                };
+                slot
+            } else if section.kind == 8 {
+                if cpu != CPU_X86_64 || stride < 6 {
                     out.imports_complete = false;
                     out.warning("Unsupported Mach-O stub encoding");
                     continue;

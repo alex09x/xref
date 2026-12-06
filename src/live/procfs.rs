@@ -59,7 +59,8 @@ pub fn parse_elf_image_bytes(data: Vec<u8>) -> Result<Image, String> {
             return Err(err.to_string());
         }
     };
-    if image.metadata.kind != Kind::Elf {
+    // An aarch64 ELF is read for static analysis; live inspection walks x86-64 code and registers.
+    if image.metadata.kind != Kind::Elf || image.metadata.arm64 {
         return Err(ELF_REQUIRED_ERROR.to_owned());
     }
     Ok(image)

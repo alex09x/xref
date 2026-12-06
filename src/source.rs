@@ -27,6 +27,9 @@ pub fn location_at(locations: &[Location], addr: u64) -> Option<&Location> {
 }
 
 pub fn src(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
+    if image.metadata.arm64 {
+        return crate::arm64::listing::src(image, addr, out);
+    }
     let f = function(image, addr)?;
     let code = image.code(&f).ok_or("function outside the image")?;
     let all = locations(image);

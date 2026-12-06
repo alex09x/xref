@@ -8,7 +8,7 @@
  */
 
 //! The ELF image: loadable segments for reads by virtual address, the exact function ranges of
-//! `.eh_frame`, the `R_X86_64_RELATIVE` pointers stored in data and the imported symbol slots.
+//! `.eh_frame`, the pointers relative relocations store in data and the imported symbol slots.
 
 use std::error::Error;
 use std::ops::Range;
@@ -85,6 +85,11 @@ fn parse_eh_frame_section(
 
 type UnwindFunctions = (Vec<Range<u64>>, Option<&'static str>);
 
+/// Whether an ELF relocation of this type stores the load base plus its addend.
+const fn relative(r_type: u32, arm64: bool) -> bool {
+    if arm64 { r_type == object::elf::R_AARCH64_RELATIVE } else { r_type == object::elf::R_X86_64_RELATIVE }
+}
+
 fn function_ranges(file: &object::File<'_>, require_eh_frame: bool) -> Result<UnwindFunctions, Box<dyn Error>> {
     let Some(section) = file.section_by_name(".eh_frame") else {
         if require_eh_frame {
@@ -138,7 +143,12 @@ impl Image {
     }
 
     fn parse_inner(data: Vec<u8>, require_eh_frame: bool) -> Result<Self, Box<dyn Error>> {
+        // An arm64 Mach-O has no DWARF unwind table to bound its functions: its function starts do.
+        if crate::macho::arm64::is_arm64(&data) {
+            return crate::macho::arm64::code_image(data);
+        }
         let file = crate::image_format::parse(&data)?;
+        let arm64 = file.architecture() == object::Architecture::Aarch64;
         let segments = file
             .segments()
             .filter(|segment| segment.file_range().1 > 0)
@@ -154,6 +164,7 @@ impl Image {
             .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
         let (functions, unwind_warning) = function_ranges(&file, require_eh_frame)?;
         let mut metadata = crate::image_format::metadata(&file, &data, &segments, &functions)?;
+        metadata.arm64 = arm64;
         if let Some(warning) = unwind_warning {
             metadata.warn(warning);
         }
@@ -166,7 +177,7 @@ impl Image {
                     let name = symbols.as_ref().and_then(|table| table.symbol_by_index(index).ok()?.name().ok());
                     imports.push((place, name.unwrap_or("?").to_owned()));
                 }
-                _ if matches!(relocation.flags(), object::RelocationFlags::Elf { r_type } if r_type == object::elf::R_X86_64_RELATIVE) =>
+                _ if matches!(relocation.flags(), object::RelocationFlags::Elf { r_type } if relative(r_type, arm64)) =>
                 {
                     pointers.push((place, relocation.addend().cast_unsigned()));
                 }
@@ -180,25 +191,7 @@ impl Image {
             Err(_) => metadata.warn("relr_table_malformed_ignored"),
         }
         if let object::File::MachO64(macho) = &file {
-            let linkage = crate::macho::linkage::collect(macho, &data, metadata.base)?;
-            imports = linkage.imports;
-            pointers = linkage.pointers;
-            metadata.exports.extend(linkage.exports);
-            if let Some(entry) = metadata.entry {
-                metadata.exports.insert(entry);
-            }
-            if !linkage.imports_complete {
-                metadata.warn("macho_import_metadata_incomplete");
-            }
-            if !linkage.fixups_complete {
-                metadata.warn("macho_fixup_metadata_incomplete");
-            }
-            if !linkage.exports_complete {
-                metadata.warn("macho_export_metadata_incomplete");
-            }
-            for warning in linkage.warnings {
-                metadata.warn(warning);
-            }
+            (imports, pointers) = crate::macho::link(macho, &data, &mut metadata)?;
         }
         pointers.sort_unstable();
         pointers.dedup();

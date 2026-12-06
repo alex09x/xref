@@ -63,7 +63,8 @@ pub(super) fn collect(
     } else {
         parse_imports(blob, imports_off, symbols_off, imports_count, imports_format, le, out)?
     };
-    if cpu != 0x0100_0007 {
+    // x86-64 and arm64 (not arm64e) share the plain 64-bit pointer formats.
+    if !matches!(cpu, super::CPU_X86_64 | super::CPU_ARM64) {
         out.imports_complete = false;
         out.fixups_complete = false;
         out.warning("Unsupported Mach-O chained fixups architecture");

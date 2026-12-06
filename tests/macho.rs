@@ -127,8 +127,9 @@ fn macho_rejects_wrong_architecture_kind_encryption_and_bad_commands() -> Result
         assert!(!out.status.success());
         Ok(())
     };
+    // CPU_TYPE_POWERPC64: an architecture xref does not read (arm64 is read by its own path).
     let mut bytes = source.clone();
-    bytes[4..8].copy_from_slice(&0x0100_000cu32.to_le_bytes());
+    bytes[4..8].copy_from_slice(&0x0100_0012u32.to_le_bytes());
     check(&bytes, "unsupported_image")?;
     let mut bytes = source.clone();
     bytes[12..16].copy_from_slice(&1u32.to_le_bytes());

@@ -8,6 +8,7 @@
  */
 
 mod agentic_types;
+mod arm64;
 mod callers;
 mod card_types;
 mod context;
@@ -172,7 +173,7 @@ impl Analysis {
             sha256,
             bytes: image.data.len(),
             format: image.metadata.format(),
-            architecture: "x86_64",
+            architecture: if image.metadata.arm64 { "aarch64" } else { "x86_64" },
             base_address: format!("{base:#x}"),
             rva_basis: image.metadata.rva_basis(),
         };
@@ -239,7 +240,12 @@ impl Analysis {
             end: format!("{:#x}", range.end),
             rva: format!("{:#x}", range.start.saturating_sub(self.base)),
             size_bytes: range.end.saturating_sub(range.start),
-            range_origin: "eh_frame_fde",
+            // An arm64 Mach-O is bounded by `LC_FUNCTION_STARTS`: a function ends where the next starts.
+            range_origin: if self.image.metadata.arm64 && self.image.metadata.kind == crate::image_format::Kind::MachO {
+                "function_starts"
+            } else {
+                "eh_frame_fde"
+            },
             symbol: name.as_ref().map(|n| n.0.clone()),
             symbol_truncated: name.is_some_and(|n| n.1),
         }

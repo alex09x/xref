@@ -5,9 +5,11 @@ package at version 0.1.0 remain ELF-only.
 
 Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and
 bundles with usable DWARF `__eh_frame`. An arm64 macOS host can analyze these
-x86-64 inputs. ARM64 input, 32-bit, fat/universal, encrypted, relocatable,
-kernel/cache/fileset and compact-unwind-only images are rejected. Input
-binaries are read and never executed.
+x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by
+`LC_FUNCTION_STARTS`; see [ARM64 code analysis](arm64.md). 32-bit,
+fat/universal, encrypted, relocatable, kernel/cache/fileset and x86-64
+compact-unwind-only images are rejected. Input binaries are read and never
+executed.
 
 ## Addresses and function evidence
 

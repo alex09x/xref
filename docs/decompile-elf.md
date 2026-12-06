@@ -168,8 +168,10 @@ Lifecycle, response shapes and limits:
 
 ## Limits
 
-- x86-64 only: ELF, and thin x86-64 Mach-O. arm64 Mach-O is read only for its
-  symbols, and there is no 32-bit x86, ARM or PE support.
+- Pseudo-C is x86-64 only: ELF, and thin x86-64 Mach-O. An arm64 image answers
+  the search, call-graph, listing and source-line commands only (see
+  [ARM64 code analysis](arm64.md)), and there is no 32-bit x86, 32-bit ARM or
+  PE support.
 - One function at a time from an address you choose, not a whole-program C
   file. Function ranges come from `.eh_frame`; where it is missing, ranges
   are recovered from code spans and are less exact.

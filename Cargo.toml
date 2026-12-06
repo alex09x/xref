@@ -49,6 +49,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
 tempfile = "3"
+# AArch64 instruction text; the addresses instructions name are decoded by `src/arm64`.
+yaxpeax-arch = { version = "0.3", default-features = false }
+yaxpeax-arm = { version = "0.5", default-features = false, features = ["std"] }
 zstd-safe = "7.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]

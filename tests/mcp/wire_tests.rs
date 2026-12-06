@@ -127,8 +127,8 @@ fn mcp_json_cli_rejects_unsupported_images_and_invalid_json() -> Result<(), Erro
     let value: Value = serde_json::from_slice(&bad.stdout)?;
     check(value["error"]["code"] == "invalid_request", "invalid JSON lacked structured error")?;
     let mut data = std::fs::read(&image)?;
-    data[18..20].copy_from_slice(&183u16.to_le_bytes()); // ELF EM_AARCH64
-    let unsupported = image.with_extension("arm64");
+    data[18..20].copy_from_slice(&243u16.to_le_bytes()); // ELF EM_RISCV: neither x86-64 nor aarch64
+    let unsupported = image.with_extension("riscv");
     std::fs::write(&unsupported, &data)?;
     let output = cli(&unsupported, &["query", r#"{"operation":"info"}"#])?;
     let value: Value = serde_json::from_slice(&output.stdout)?;

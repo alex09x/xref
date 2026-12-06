@@ -24,7 +24,7 @@ GROUPS = [
                            "cli/symbolize", "cli/edges"]),
     ("Machine interfaces", ["cli/query", "cli/mcp"]),
     ("Static analysis", ["decompile-elf", "field-search", "serde-fields", "field-origin", "function-matching", "investigations",
-                         "advanced-options", "macho"]),
+                         "advanced-options", "macho", "arm64"]),
     ("Live & profiles", ["live", "trace-analysis"]),
     ("Agents", ["mcp"]),
 ]

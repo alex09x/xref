@@ -55,6 +55,9 @@ pub fn is_call(instruction: &Instruction, function: &Range<u64>) -> bool {
 }
 
 pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
+    if image.metadata.arm64 {
+        return crate::arm64::listing::calls(image, addr, out);
+    }
     let f = function(image, addr)?;
     let code = image.code(&f).ok_or("function outside the image")?;
     let dispatches = crate::vtables::dispatches(image, f.start);
@@ -100,6 +103,9 @@ fn annotation(image: &Image, instruction: &Instruction, function: &Range<u64>) -
 }
 
 pub fn asm(image: &Image, addr: u64, from: Option<u64>, to: Option<u64>, out: &mut dyn Write) -> Res {
+    if image.metadata.arm64 {
+        return crate::arm64::listing::asm(image, addr, from, to, out);
+    }
     let f = function(image, addr)?;
     let code = image.code(&f).ok_or("function outside the image")?;
     let shown = from.unwrap_or(f.start)..to.unwrap_or(f.end);
