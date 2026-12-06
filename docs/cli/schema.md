@@ -240,19 +240,32 @@ enum Routed  7 variants  internally tagged, tag = "type"  (inferred)
 
 The enum is `inferred` because of the note. An enum with only unit and newtype variants is named in the binary by its tagging text alone, and its list of variant names stands apart from it. The two are joined when the match has as many arms as the list has names and the deserializer gets to the code that reads that list.
 
+A payload of a std type (`Vec<(String, u64)>`, a map, a number) has no derive to name it, but serde's own visitor for it still shows. The code that reads the payload passes the visitor as `&dyn Expected` to the error of a wrong input, and the one method of that vtable writes what the visitor expects. The texts an arm reaches follow `its arm expects`, in the order its calls go. The fixture's `Deploy` declares `SetRates(Vec<(String, String)>)`, `SetCaps(Vec<(String, u64)>)`, `SetFlags(BTreeMap<String, bool>)` and the unit variant `Pause`:
+
+```text
+   0  setRates  unit or newtype; its arm expects a sequence, a tuple of size 2, a string
+   1  setCaps   unit or newtype; its arm expects a sequence, a tuple of size 2, a string, u64
+   2  setFlags  unit or newtype; its arm expects a map, a boolean
+   3  pause     unit or newtype; its arm expects unit
+```
+
+serde_json reads the keys of a map without a visitor that checks them, so `setFlags` shows no `a string`. A visitor the program defines itself shows the same way when its text reads as such a phrase (`an integer or a string`).
+
+The struct variants of `Deploy` have one and two fields. Their keys are written by the enum's one serializer, which writes every variant's keys, so the keys alone do not tell whose they are. The arm of the serializer's `match` that loads exactly a variant's keys, and no other names but the ones most arms load, writes that variant, and the column is read from that arm on.
+
 ### Two builds
 
 `--diff OTHER_BIN` prints only what differs between the types of the two binaries. With a `ROOT` the comparison covers the tree under it. The fixture built without and with its `next` feature, which adds one field and one variant:
 
 ```text
 enum External
-  variant added (only in other): [6] resume: unit or newtype
+  variant added (only in other): [6] resume: unit or newtype; its arm expects unit
 struct Optionals
   field added (only in other): [6] extra: sequence optional, map optional, always written by the serializer
-2 changes between this binary (29 types) and the other (29 types)
+2 changes between this binary (35 types) and the other (35 types)
 ```
 
-`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root.
+`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root. Whether the serializer writes a field, and what a variant's arm expects, are compared only where both builds read them: read in one build only, they are no change.
 
 ## Reading the output
 
@@ -261,12 +274,12 @@ struct Optionals
 - A field line is `INDEX  NAME  sequence P  map P  SERIALIZER`. The index is the declaration position, which is also the position in an array form. `sequence` says whether an array may end before the field, `map` whether an object may leave the key out; each is `required`, `optional` or `unknown`. The last column is `always written by the serializer`, `left out by the serializer under a condition`, or empty: no serializer of the type was found, or the code does not tell for this field.
 - A line starting with `?` is a name the type reads whose position is not known.
 - `order:` says where the order came from: `the FIELDS array` (the derive's own list), `the index the field identifier gives each name`, `the order a serializer writes the keys in`, `presence only` (some names placed by their `missing field` checks), `positions only` (no names in the binary), or `unknown`. With the field identifier, a name it gives no index may still be placed by the one index left over or by its `missing field` check. With `--json` the values are `fields_array`, `identifier`, `serializer`, `presence`, `positional` and `unknown`.
-- A variant line is `INDEX  NAME  PAYLOAD`. The payload is `struct, N fields` or `tuple, N elements` followed by the variant's own type, `newtype of T` when the arm of the match reads `T`, and `unit or newtype` otherwise: a unit variant and a newtype of a plain value look the same.
+- A variant line is `INDEX  NAME  PAYLOAD`. The payload is `struct, N fields` or `tuple, N elements` followed by the variant's own type, `newtype of T` when the arm of the match reads `T`, and `unit or newtype` otherwise: a unit variant and a newtype of a plain value look the same. Then `; its arm expects` lists the texts of the visitors the arm reaches: `unit` for a unit variant, and for a payload the parts it is read as, outermost first.
 - `enum {a|b|c|…}` is an enum whose Rust name is not in the binary. It is shown by its first variants.
 - `evidence:` lists the addresses the entry was read from. Each can be given to `schema` as a root, and to [`asm`](asm.md), [`refs`](refs.md) or [`c`](c.md).
 - In a tree every type appears once, at its least depth. At most 400 types under 16 roots are printed; the last line says when more were read. A diff has no such cap.
 - In a diff, a change is `field added`, `field removed`, `field changed`, the same three for variants, `kind changed`, `tagging changed`, `type added` or `type removed`. With `--json` the same names use `_`.
-- The JSON form has `schema_version` (1), `roots`, `types` and `truncated`. Each type carries `kind`, `name`, `confidence`, `fields` or `variants`, `evidence`, `notes`, and its `depth` in the tree. A field carries `index`, `name`, `in_sequence`, `in_map` and, when it is known, `skipped_on_serialize`. A variant's `reads` lists the types its arm goes on to read.
+- The JSON form has `schema_version` (1), `roots`, `types` and `truncated`. Each type carries `kind`, `name`, `confidence`, `fields` or `variants`, `evidence`, `notes`, and its `depth` in the tree. A field carries `index`, `name`, `in_sequence`, `in_map` and, when it is known, `skipped_on_serialize`. A variant's `reads` lists the types its arm goes on to read, and its `expects` the visitors' texts, each with `text` and `depth` (the calls between the arm and the function that names the visitor).
 
 ## Limits
 
@@ -278,13 +291,14 @@ struct Optionals
 - Nothing in the binary names the serializer of a type. It is taken to be the function that writes every field name of the type once as a key, in the order of the `FIELDS` array when there is one. A name that is compared with a key, reported in a `missing field` message or put into a JSON Schema is not counted as written. A hand-written function that writes the same keys is still shown as the serializer, and so is the serializer of another struct with the same field names.
 - Without a `FIELDS` array the field identifier is read: code that compares a key with one name, sets one small number, and goes where that number is read in full, returned, or stored and read back gives that name's index. Code that calls anything from its first compare on is taken for the field's own, so a long name compared by a call gets no index there. A reader that jumps from each compare straight to the field's code sets no such number (serde_json reading text does this). A name given two indices, or one another name has, is not placed by the identifier, and a note says so. When every other name has an index of its own, the one name left takes the one index left. A function that writes a name at another index than the identifier gives it is not taken for the serializer.
 - When there is neither a `FIELDS` array nor a field identifier that gives every index, the order of the fields is the order that function writes them in. If it writes other keys too, the entry is `inferred` and a note says so: the writer of a larger struct that has these keys among its own looks the same. When no such function is found, the names the identifier gives keep their index, and presence places what it can of the rest.
-- A type with two fields shows a serializer only when the function writes no other key, and a type with one field never shows one. A positional serializer (bincode, a tuple) loads no names and is never found.
+- A type with two fields shows a serializer only when the function writes no other key, and a type with one field never shows one. A struct variant is the exception: one arm of the match in its enum's serializer that loads its keys and no other names, or the keys written after the variant's own name and before another variant's, are taken for its serializer. A serializer that loads its keys in some other way than a pointer with a length shows nothing. A positional serializer (bincode, a tuple) loads no names and is never found.
 - A field is `left out by the serializer under a condition` when a branch on the data goes around its key and comes straight back. Any other way around, such as a serializer that writes one struct in several forms, leaves the column empty.
 - Whether the last field of a struct is left out is told from what the branch before its key tests. Such an entry is `inferred`.
 - A serializer that can write a struct as a map or as an array (MessagePack) tests that setting before every key. Those tests are told apart from tests of a field, and the column is empty for the last field of such a struct.
 - A tuple struct whose visitor reads one element is shown as a `newtype struct`, also when its other elements are skipped on input.
 - Two enums with the same list of variant names share the functions that read the list. The tree under one of them may then list types only the other reads.
 - `newtype of T` needs a match compiled to a jump table, which takes about four variants, and a payload type that has a shape of its own. Two tables of one size that read different types in the same arms are taken for two enums, and neither is used.
+- `its arm expects` lists texts, not types, and the shape of a payload is read from their order. A text counts when a vtable shaped as `[drop, size, align, method]` has a short method that writes it. Code that more than three in four arms reach belongs to the match and is left out, and so is whatever a function called from more than 24 places calls in turn. Variants that carry one type often share the code that reads it, and show the same texts.
 - The two keys of an adjacently tagged enum are shown as `?` when they are passed in registers.
 - x86-64 only.
 

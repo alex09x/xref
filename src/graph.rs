@@ -12,6 +12,7 @@
 mod indirect;
 pub mod reach;
 mod vtable_paths;
+pub use vtable_paths::vtable_methods;
 
 use std::collections::{HashMap, VecDeque};
 use std::error::Error;

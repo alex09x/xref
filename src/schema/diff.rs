@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde::Serialize;
 
-use super::model::{Kind, Tagging, Type};
+use super::model::{Field, Kind, Tagging, Type, Unplaced, Variant};
 use super::render::{field_line, heading, unplaced_line, variant_line};
 
 /// One difference.
@@ -52,21 +52,51 @@ impl Change {
 /// Compared parts of a type: `(key, description)` pairs.
 type Parts = Vec<(String, String)>;
 
-/// The fields and the variants of a type, as compared parts.
-fn parts(found: &Type) -> (Parts, Parts) {
+fn field_key(field: &Field) -> String {
+    field.name.clone().unwrap_or_else(|| format!("#{}", field.index))
+}
+
+fn variant_key(variant: &Variant) -> String {
+    let key = variant.name.clone().or_else(|| variant.ident.clone());
+    key.unwrap_or_else(|| format!("#{}", variant.index.unwrap_or(usize::MAX)))
+}
+
+/// The fields and the variants of `found`, as compared parts. A fact read in one build only is no
+/// change: whether the serializer writes a field, and what the visitors a variant's arm reaches
+/// expect, are shown for a field or a variant `other` has too only when `other` reads them.
+fn parts(found: &Type, other: &Type) -> (Parts, Parts) {
     let named = matches!(found.kind, Kind::Struct | Kind::StructVariant);
+    let written: HashMap<String, bool> = (other.fields.iter())
+        .map(|field| (field_key(field), field.skipped_on_serialize.is_some()))
+        .chain(other.unplaced.iter().map(|field| (field.name.clone(), field.skipped_on_serialize.is_some())))
+        .collect();
+    let unread = |key: &String| written.get(key) == Some(&false);
     let mut fields: Parts = found
         .fields
         .iter()
-        .map(|field| (field.name.clone().unwrap_or_else(|| format!("#{}", field.index)), field_line(field, named)))
+        .map(|field| {
+            let key = field_key(field);
+            let skipped_on_serialize = field.skipped_on_serialize.filter(|_| !unread(&key));
+            (key, field_line(&Field { skipped_on_serialize, ..field.clone() }, named))
+        })
         .collect();
-    fields.extend(found.unplaced.iter().map(|field| (field.name.clone(), unplaced_line(field))));
+    fields.extend(found.unplaced.iter().map(|field| {
+        let skipped_on_serialize = field.skipped_on_serialize.filter(|_| !unread(&field.name));
+        (field.name.clone(), unplaced_line(&Unplaced { skipped_on_serialize, ..field.clone() }))
+    }));
+    let expecting: HashMap<String, bool> =
+        other.variants.iter().map(|variant| (variant_key(variant), !variant.expects.is_empty())).collect();
     let variants = found
         .variants
         .iter()
         .map(|variant| {
-            let key = variant.name.clone().or_else(|| variant.ident.clone());
-            (key.unwrap_or_else(|| format!("#{}", variant.index.unwrap_or(usize::MAX))), variant_line(variant))
+            let key = variant_key(variant);
+            let shown = if expecting.get(&key) == Some(&false) {
+                Variant { expects: Vec::new(), ..variant.clone() }
+            } else {
+                variant.clone()
+            };
+            (key, variant_line(&shown))
         })
         .collect();
     (fields, variants)
@@ -116,7 +146,7 @@ fn pair(this: &Type, other: &Type, into: &mut Vec<Change>) {
         let tagging = |found: &Type| found.tagging.as_ref().map_or_else(|| "none".to_owned(), Tagging::label);
         into.push(change("tagging_changed", tagging(this), tagging(other)));
     }
-    let ((my_fields, my_variants), (their_fields, their_variants)) = (parts(this), parts(other));
+    let ((my_fields, my_variants), (their_fields, their_variants)) = (parts(this, other), parts(other, this));
     compare(["field_added", "field_removed", "field_changed"], &my_fields, &their_fields, this, into);
     compare(["variant_added", "variant_removed", "variant_changed"], &my_variants, &their_variants, this, into);
 }

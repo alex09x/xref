@@ -11,11 +11,12 @@
 //! how many basic blocks (one at the entry, at every branch target inside it and after every
 //! branch, return or trap), and the set of its non-trivial immediates that are not addresses in
 //! the image (the code hash abstracts those the same way), and not a small negative number.
+//! A pair with the same shape is compared again by all its immediates, frame sizes left out.
 
 use std::collections::BTreeSet;
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Mnemonic};
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::image::Image;
 use crate::matching::code_hash::in_image;
@@ -27,6 +28,9 @@ pub struct Shape {
     pub instructions: usize,
     pub blocks: usize,
     pub constants: BTreeSet<u64>,
+    /// Every immediate that is not an address in the image, small ones and powers of two too,
+    /// without those of an instruction that sets the stack pointer (the frame size).
+    pub immediates: BTreeSet<u64>,
 }
 
 /// How two shapes of one function differ.
@@ -75,6 +79,9 @@ impl Shape {
                 _ => false,
             };
             shape.constants.extend(immediates(ins).filter(|&v| constant(image, v)));
+            if !frame(ins) {
+                shape.immediates.extend(immediates(ins).filter(|&v| !in_image(image, v)));
+            }
         });
         shape.instructions = starts.len();
         // A branch may point between two instructions of the linear decode, or out of the
@@ -93,10 +100,23 @@ impl Shape {
         }
     }
 
+    /// The immediates of `self` that `other` lacks.
+    pub fn immediates_without(&self, other: &Self) -> Vec<u64> {
+        self.immediates.difference(&other.immediates).copied().collect()
+    }
+
     /// The constants of `self` that `other` lacks.
     pub fn without(&self, other: &Self) -> Vec<u64> {
         self.constants.difference(&other.constants).copied().collect()
     }
+}
+
+/// Whether `ins` sets the stack pointer: `sub rsp, N`, `add rsp, N`, `and rsp, -16` and the like
+/// size or align the frame, and their immediate is no value of the program.
+fn frame(ins: &Instruction) -> bool {
+    ins.op_count() > 0
+        && ins.op0_kind() == OpKind::Register
+        && matches!(ins.op0_register(), Register::RSP | Register::ESP)
 }
 
 /// A non-trivial immediate (as `match` counts them) that is neither a small negative number nor
@@ -143,6 +163,16 @@ mod tests {
         // An image linked at 0x400000 names its data by address: mov eax, 0x402710 holds one.
         assert_eq!(constants(0x40_0000, &[0xb8, 0x10, 0x27, 0x40, 0x00, 0xc3]), [0u64; 0]);
         assert_eq!(constants(0x40_0000, &[0xb8, 0x10, 0x27, 0x00, 0x00, 0xc3]), [10_000]);
+    }
+
+    #[test]
+    fn changes_shape_reads_small_immediates_and_leaves_the_frame_size_out() {
+        let immediates = |code: &[u8]| -> Vec<u64> { shape_at(0, code, 0x3000).immediates.into_iter().collect() };
+        // sub rsp, 0x28; mov eax, 10; add rsp, 0x28; ret.
+        let code = [0x48, 0x83, 0xec, 0x28, 0xb8, 0x0a, 0x00, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x28, 0xc3];
+        assert_eq!(immediates(&code), [10]);
+        // lea rsp, [rsp+0x30]; and rsp, -16; ret: the frame only.
+        assert_eq!(immediates(&[0x48, 0x8d, 0x64, 0x24, 0x30, 0x48, 0x83, 0xe4, 0xf0, 0xc3]), [0u64; 0]);
     }
 
     #[test]

@@ -71,7 +71,8 @@ fn report(old: &Path, new: &Path) -> Value {
     serde_json::from_str(&changes(old, new, true)).unwrap()
 }
 
-const SECTIONS: [&str; 6] = ["serde", "errors", "constants", "control_flow", "new_functions", "removed_functions"];
+const SECTIONS: [&str; 7] =
+    ["serde", "errors", "constants", "immediates", "control_flow", "new_functions", "removed_functions"];
 
 fn rows<'a>(report: &'a Value, section: &str) -> &'a Vec<Value> {
     report[section]["rows"].as_array().unwrap_or_else(|| panic!("no {section} rows in {report:#}"))
@@ -135,6 +136,7 @@ fn changes_e2e_shows_each_of_the_four_changes_once_in_its_own_section() {
         let expected = usize::from(section == "control_flow");
         assert_eq!(located(&r, section, &returned).len(), expected, "checksum once, in control flow: {section}");
     }
+    assert!(located(&r, "immediates", &limited).is_empty(), "a pair in constants is not repeated");
     let others = lines("changes-fixture: others begin", "changes-fixture: others end");
     for section in FUNCTION_SECTIONS {
         assert!(located(&r, section, &others).is_empty(), "an unchanged function in {section}: {:#?}", r[section]);

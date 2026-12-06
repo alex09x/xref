@@ -141,6 +141,27 @@ pub fn decode_sample_raw(bytes: &[u8], sample_type: u64, register_mask: u64) -> 
     ))
 }
 
+/// The `sample_id` trailer of a non-sample record of an event opened with `sample_id_all` whose
+/// sample type has TID and TIME as its only `sample_id` fields: the thread and the time, after a
+/// record body of `body` bytes (`PERF_RECORD_LOST` 16, `PERF_RECORD_THROTTLE` 24, a switch 0).
+#[must_use]
+pub fn sample_id_tid_time(bytes: &[u8], body: usize) -> Option<(u32, u64)> {
+    if bytes.len() != body.checked_add(16)? {
+        return None;
+    }
+    let mut cursor = Cursor { bytes: &bytes[body..], offset: 0 };
+    let _pid = cursor.u32().ok()?;
+    Some((cursor.u32().ok()?, cursor.u64().ok()?))
+}
+
+/// `PERF_RECORD_LOST`: the number of records lost and, with a `sample_id` trailer of TID and
+/// TIME, the time the loss was written (after the records it stands for).
+#[must_use]
+pub fn decode_lost(bytes: &[u8]) -> Option<(u64, Option<u64>)> {
+    let count = u64::from_le_bytes(bytes.get(8..16)?.try_into().ok()?);
+    Some((count, sample_id_tid_time(bytes, 16).map(|(_, ts)| ts)))
+}
+
 /// Decode `PERF_RECORD_MMAP2` with the ordinary device/inode union. When
 /// `sample_id_all` is enabled, the requested TID and TIME fields are the suffix.
 pub fn decode_mmap2(bytes: &[u8], misc: u16, sample_id_all: bool) -> Result<Mapping, String> {

@@ -58,8 +58,8 @@ struct Probe {
 
 struct ThreadProbes {
     tid: u32,
-    /// Each probe's ring with the time of the newest record read from it.
-    rings: Vec<(Probe, Sampler, u64, bool)>,
+    /// Each probe's ring, and whether its stream broke at a point without a time.
+    rings: Vec<(Probe, Sampler, bool)>,
 }
 
 /// The retprobe bit of the uprobe PMU's `config` (`/sys/bus/event_source/devices/uprobe/format/retprobe`).
@@ -97,7 +97,15 @@ fn open_thread(
     let mut rings = Vec::new();
     for &(probe, offset) in probes {
         let mut builder = Builder::new(Software::DUMMY);
-        builder.observe_pid(pid).any_cpu().inherit(false).sample_period(1).clockid(Clock::MONOTONIC);
+        // With sample_id_all, a loss record carries its thread and time (every sample type here
+        // has TID and TIME).
+        builder
+            .observe_pid(pid)
+            .any_cpu()
+            .inherit(false)
+            .sample_period(1)
+            .clockid(Clock::MONOTONIC)
+            .sample_id_all(true);
         let entry_with_stack = !probe.exit && probe.call != Call::Free;
         {
             let attrs = builder.attrs_mut();
@@ -117,12 +125,12 @@ fn open_thread(
         let counter = builder.build().map_err(|error| format!("uprobe on {probe:?} at {offset:#x}: {error}"))?;
         let ring = if entry_with_stack { ENTRY_RING_BYTES } else { RETURN_RING_BYTES };
         let sampler = counter.sampled(ring).map_err(|error| format!("perf mmap: {error}"))?;
-        rings.push((probe, sampler, 0, false));
+        rings.push((probe, sampler, false));
     }
     // Returns are armed before entries: an entry seen without its return probe would make every
     // later call of the thread look nested inside it.
     for exits_first in [true, false] {
-        for (probe, sampler, _, _) in &mut rings {
+        for (probe, sampler, _) in &mut rings {
             if probe.exit == exits_first {
                 sampler.enable().map_err(|error| format!("perf enable: {error}"))?;
             }
@@ -377,48 +385,75 @@ const fn gap(ts: u64, tid: u32, probe: Probe) -> Hit {
     Hit { ts, tid, probe, a0: 0, a1: 0, chain: None, gap: true, block: None }
 }
 
+/// Records lost by the kernel and records that could not be decoded.
+#[derive(Default)]
+struct Counts {
+    lost: u64,
+    undecoded: u64,
+}
+
+/// Applies one record read from the ring of `probe` on thread `tid`; `broken` marks a ring whose
+/// stream broke at a point without a time, reset just before its next hit.
+fn on_record(
+    ty: u32,
+    bytes: &[u8],
+    (tid, probe): (u32, Probe),
+    broken: &mut bool,
+    applier: &mut Applier,
+    counts: &mut Counts,
+    decode: impl FnOnce(&[u8]) -> Result<Option<Hit>, ()>,
+) {
+    match ty {
+        9 => match decode(bytes) {
+            Ok(Some(hit)) => {
+                if std::mem::take(broken) {
+                    // The missing hit lies between the previous hit of this ring and this one: the
+                    // thread's open calls are dropped just before it.
+                    applier.push(gap(hit.ts.saturating_sub(1), tid, probe));
+                }
+                applier.push(hit);
+            }
+            Ok(None) => {}
+            Err(()) => {
+                counts.undecoded += 1;
+                *broken = true;
+            }
+        },
+        2 => match perf_decode::decode_lost(bytes) {
+            // The loss is written at its time, after the records it stands for: the thread's open
+            // calls are dropped there, even when it is the last record of its ring.
+            Some((count, Some(ts))) => {
+                counts.lost += count;
+                applier.push(gap(ts, tid, probe));
+            }
+            other => {
+                counts.lost += other.map_or(1, |(count, _)| count);
+                *broken = true;
+            }
+        },
+        _ => {}
+    }
+}
+
 /// Reads every ring once; returns the records read.
 fn drain(
     threads: &mut [ThreadProbes],
     pid: u32,
     applier: &mut Applier,
     unwind: &Unwind<'_>,
-    lost: &mut u64,
-    undecoded: &mut u64,
+    counts: &mut Counts,
 ) -> usize {
     let mut read = 0;
     for thread in threads {
         let tid = thread.tid;
-        for (probe, sampler, last, broken) in &mut thread.rings {
+        for (probe, sampler, broken) in &mut thread.rings {
             while let Some(record) = sampler.next_record() {
                 read += 1;
                 let bytes = record.to_contiguous();
-                match record.ty() {
-                    9 => match decode(*probe, &bytes, pid, unwind) {
-                        Ok(Some(hit)) => {
-                            *last = (*last).max(hit.ts);
-                            if std::mem::take(broken) {
-                                // The missing hits lie between the previous hit of this ring and
-                                // this one: the thread's open calls are dropped just before it, so
-                                // an entry whose return was lost is not left open.
-                                applier.push(gap(hit.ts.saturating_sub(1), tid, *probe));
-                            }
-                            applier.push(hit);
-                        }
-                        Ok(None) => {}
-                        Err(()) => {
-                            *undecoded += 1;
-                            *broken = true;
-                        }
-                    },
-                    2 => {
-                        *lost += bytes.get(8..16).and_then(|b| b.try_into().ok()).map_or(1, u64::from_le_bytes);
-                        // One reset, just before the next hit read from this ring: calls that
-                        // completed before the loss keep their pairs.
-                        *broken = true;
-                    }
-                    _ => {}
-                }
+                let probe = *probe;
+                on_record(record.ty(), &bytes, (tid, probe), broken, applier, counts, |bytes| {
+                    decode(probe, bytes, pid, unwind)
+                });
             }
         }
     }
@@ -470,8 +505,7 @@ fn observe_with(
     let mut applier = Applier { waiting: Vec::new(), newest_previous: 0, newest: 0, ledger: Ledger::default() };
     let mut threads: Vec<ThreadProbes> = Vec::new();
     let mut failed: BTreeSet<u32> = BTreeSet::new();
-    let mut lost = 0_u64;
-    let mut undecoded = 0_u64;
+    let mut counts = Counts::default();
     let mut stop_reason = "duration";
     let mut max_threads = 0;
     let mut first_error = None;
@@ -490,7 +524,7 @@ fn observe_with(
             }
             // Only a successful enumeration retires threads; their rings are drained first.
             if let Ok(live) = read_tid_set(&task_dir) {
-                drain(&mut threads, pid, &mut applier, &unwind, &mut lost, &mut undecoded);
+                drain(&mut threads, pid, &mut applier, &unwind, &mut counts);
                 threads.retain(|thread| live.contains(&thread.tid));
                 for tid in live {
                     if threads.iter().any(|thread| thread.tid == tid) || failed.contains(&tid) {
@@ -511,7 +545,7 @@ fn observe_with(
             max_threads = max_threads.max(threads.len());
             last_check = Some(Instant::now());
         }
-        let read = drain(&mut threads, pid, &mut applier, &unwind, &mut lost, &mut undecoded);
+        let read = drain(&mut threads, pid, &mut applier, &unwind, &mut counts);
         applier.settle(false);
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
             stop_reason = "cancelled";
@@ -527,11 +561,11 @@ fn observe_with(
     // The probes stop first, so the capture ends at one point for every ring; then what they wrote
     // is drained like any other pass.
     for thread in &mut threads {
-        for (_, sampler, _, _) in &mut thread.rings {
+        for (_, sampler, _) in &mut thread.rings {
             let _ = sampler.disable();
         }
     }
-    drain(&mut threads, pid, &mut applier, &unwind, &mut lost, &mut undecoded);
+    drain(&mut threads, pid, &mut applier, &unwind, &mut counts);
     drop(threads);
     applier.settle(true);
     let mut ledger = applier.ledger;
@@ -539,101 +573,12 @@ fn observe_with(
     ledger.stats.live_bytes = ledger.live.values().map(|(size, _, _)| *size).sum();
     ledger.stats.threads = max_threads;
     ledger.stats.unattached_threads = failed.len();
-    ledger.stats.lost = lost;
-    ledger.stats.undecoded = undecoded;
+    ledger.stats.lost = counts.lost;
+    ledger.stats.undecoded = counts.undecoded;
     ledger.stats.stop_reason = stop_reason;
     ledger.stats.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(Capture { stats: ledger.stats, chains: ledger.chains })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Call, Hit, Ledger, Probe};
-
-    fn hit(tid: u32, call: Call, exit: bool, a0: u64, a1: u64, chain: u64) -> Hit {
-        Hit {
-            ts: 0,
-            tid,
-            probe: Probe { call, exit },
-            a0,
-            a1,
-            chain: (!exit).then(|| vec![chain]),
-            gap: false,
-            block: None,
-        }
-    }
-
-    #[test]
-    fn a_moving_realloc_does_not_free_a_block_another_thread_got_at_the_old_address() {
-        let mut ledger = Ledger::default();
-        ledger.apply(hit(1, Call::Malloc, false, 32, 0, 1));
-        ledger.apply(hit(1, Call::Malloc, true, 0x1000, 0, 0));
-        // Thread 1 reallocs 0x1000; inside, the block is freed and thread 2 is handed 0x1000
-        // before thread 1's return is seen.
-        ledger.apply(hit(1, Call::Realloc, false, 0x1000, 64, 3));
-        ledger.apply(hit(2, Call::Malloc, false, 48, 0, 2));
-        ledger.apply(hit(2, Call::Malloc, true, 0x1000, 0, 0));
-        ledger.apply(hit(1, Call::Realloc, true, 0x3000, 0, 0));
-        assert_eq!(ledger.live.get(&0x1000).map(|(size, _, _)| *size), Some(48), "thread 2's block stays");
-        assert_eq!(ledger.live.get(&0x3000).map(|(size, _, _)| *size), Some(64));
-    }
-
-    #[test]
-    fn a_loss_drops_the_thread_s_open_calls() {
-        let mut ledger = Ledger::default();
-        ledger.apply(hit(1, Call::Malloc, false, 32, 0, 1));
-        let mut gap = hit(1, Call::Malloc, true, 0, 0, 0);
-        gap.gap = true;
-        ledger.apply(gap);
-        // Without the gap, the unmatched entry would make this call look nested and uncounted.
-        ledger.apply(hit(1, Call::Malloc, false, 16, 0, 2));
-        ledger.apply(hit(1, Call::Malloc, true, 0x2000, 0, 0));
-        assert_eq!(ledger.stats.allocations, 1);
-    }
-
-    #[test]
-    fn calls_pair_by_thread_and_only_the_outermost_call_counts() {
-        let mut ledger = Ledger::default();
-        // malloc(32) -> 0x1000 from chain 1; calloc(4, 8) -> 0x2000 from chain 2.
-        for h in [
-            hit(1, Call::Malloc, false, 32, 0, 1),
-            hit(1, Call::Malloc, true, 0x1000, 0, 0),
-            hit(1, Call::Calloc, false, 4, 8, 2),
-            hit(1, Call::Calloc, true, 0x2000, 0, 0),
-        ] {
-            ledger.apply(h);
-        }
-        // realloc(0x1000, 64) calls malloc and free inside: one move, counted once.
-        for h in [
-            hit(1, Call::Realloc, false, 0x1000, 64, 3),
-            hit(1, Call::Malloc, false, 64, 0, 9),
-            hit(1, Call::Malloc, true, 0x3000, 0, 0),
-            hit(1, Call::Free, false, 0x1000, 0, 0),
-            hit(1, Call::Realloc, true, 0x3000, 0, 0),
-        ] {
-            ledger.apply(h);
-        }
-        // free of the calloc block, and of a block from before the capture.
-        ledger.apply(hit(1, Call::Free, false, 0x2000, 0, 0));
-        ledger.apply(hit(1, Call::Free, false, 0x9999, 0, 0));
-        let stats = &ledger.stats;
-        assert_eq!((stats.allocations, stats.allocated_bytes), (3, 32 + 32 + 64));
-        assert_eq!((stats.frees, stats.frees_of_earlier_blocks, stats.reallocations), (2, 1, 1));
-        assert_eq!(ledger.live.len(), 1, "only the realloc'd block is live");
-        assert_eq!(ledger.live.get(&0x3000).map(|(size, _, _)| *size), Some(64));
-        let by_chain = |ip| ledger.chains.iter().find(|c| c.ips == vec![ip]).map(|c| (c.allocations, c.live_bytes));
-        assert_eq!(by_chain(1), Some((1, 0)), "the malloc block was moved by realloc");
-        assert_eq!(by_chain(3), Some((1, 64)));
-        assert_eq!(by_chain(9), None, "malloc inside realloc is not counted");
-    }
-
-    #[test]
-    fn a_thread_s_calls_do_not_pair_with_another_thread_s() {
-        let mut ledger = Ledger::default();
-        ledger.apply(hit(1, Call::Malloc, false, 16, 0, 1));
-        ledger.apply(hit(2, Call::Malloc, true, 0x5000, 0, 0));
-        assert_eq!(ledger.stats.allocations, 0);
-        ledger.apply(hit(1, Call::Malloc, true, 0x6000, 0, 0));
-        assert_eq!(ledger.stats.allocations, 1);
-    }
-}
+mod tests;

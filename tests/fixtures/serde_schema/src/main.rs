@@ -163,6 +163,30 @@ enum Source {
     Directory { install_path: String, editable: bool },
 }
 
+/// Newtype variants carrying std types, which no derive names, and struct variants of one and two
+/// fields, which the enum's one serializer writes after the name of each variant.
+#[derive(Serialize, Deserialize, Debug)]
+#[serde(rename_all = "camelCase")]
+enum Deploy {
+    SetRates(Vec<(String, String)>),
+    SetCaps(Vec<(String, u64)>),
+    SetFlags(std::collections::BTreeMap<String, bool>),
+    Pause,
+    SetOwner {
+        owner: String,
+    },
+    SetFee {
+        fee: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        note: Option<String>,
+    },
+    Register {
+        label: String,
+        decimals: u8,
+    },
+    Unpause,
+}
+
 /// The last key is written under a test and a flattened enum follows it: the way around the
 /// write goes on into the match of the enum's serializer.
 #[derive(Serialize, Deserialize, Debug)]
@@ -252,6 +276,7 @@ fn main() {
             "adjacent" => round_trip::<Adjacent>(json),
             "untagged" => round_trip::<Untagged>(json),
             "tail" => round_trip::<Tail>(json),
+            "deploy" => round_trip::<Deploy>(json),
             "logged" => to_stdout::<Logged>(json),
             "listing" => read_only::<Listing>(json),
             _ => println!("unknown kind {kind}"),

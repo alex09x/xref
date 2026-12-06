@@ -108,11 +108,11 @@ fn skipped_by_test(body: &Body, previous: Option<usize>, site: usize, next: usiz
 }
 
 /// Key loads of one function: the address of each and the index of the name it loads.
-type Sites = Vec<(u64, usize)>;
+pub type Sites = Vec<(u64, usize)>;
 
 /// Key loads of `names` in each function that loads every one of them, without the loads a
 /// deserializer makes for its messages.
-fn candidates(index: &Index<'_>, names: &[String]) -> BTreeMap<u64, Sites> {
+pub fn candidates(index: &Index<'_>, names: &[String]) -> BTreeMap<u64, Sites> {
     let mut loads: BTreeMap<u64, Sites> = BTreeMap::new();
     let mut reports: HashMap<u64, bool> = HashMap::new();
     for (name, text) in names.iter().enumerate() {
@@ -151,15 +151,16 @@ pub fn first_written(index: &Index<'_>, names: &[String]) -> Option<(u64, usize)
 }
 
 /// Whether each key write of `sites` can be gone around, with whether a skip was told from what
-/// a branch tests.
-fn skips(body: &Body, sites: &[usize]) -> (Vec<Option<bool>>, bool) {
+/// a branch tests. The ways are followed from `entry` (the write of a variant's name, which
+/// starts the arm of an enum's serializer that writes the keys), or from the function's entry.
+pub fn skips(body: &Body, entry: Option<usize>, sites: &[usize]) -> (Vec<Option<bool>>, bool) {
     // Under a setting of the serializer every key is gone around and its value is not: only a
     // way that goes around the test of the setting too leaves the field out.
     let setting = one_setting(body, sites);
     let mut skipped = Vec::with_capacity(sites.len());
     let mut guessed = false;
     for (at, site) in sites.iter().enumerate() {
-        let previous = at.checked_sub(1).map(|before| sites[before]);
+        let previous = at.checked_sub(1).map(|before| sites[before]).or(entry);
         let avoiding: Vec<usize> =
             std::iter::once(*site).chain(setting.as_ref().map(|branches| branches[at])).collect();
         if let Some(next) = sites.get(at + 1) {
@@ -182,7 +183,7 @@ fn skips(body: &Body, sites: &[usize]) -> (Vec<Option<bool>>, bool) {
 
 /// The function at `start` with its jump tables and the calls that never come back known: a
 /// serializer with an enum inlined jumps through a table between two key writes.
-fn flow_of(index: &Index<'_>, start: u64) -> Option<Body> {
+pub fn flow_of(index: &Index<'_>, start: u64) -> Option<Body> {
     let range = index.image.function_at(start)?;
     Some(Body::new(index.image, &range).with_tables(&tables(index.image, &range)).with_dead_ends(index.image))
 }
@@ -190,7 +191,7 @@ fn flow_of(index: &Index<'_>, start: u64) -> Option<Body> {
 /// The key loads of `window` as instruction indices, when they stand in the order of the
 /// writes. The loads are in address order, which is that order only when each one is reached
 /// from the one before it without another of them in between.
-fn write_order(body: &Body, window: &[(u64, usize)]) -> Option<Vec<usize>> {
+pub fn write_order(body: &Body, window: &[(u64, usize)]) -> Option<Vec<usize>> {
     let sites: Vec<usize> = window.iter().map(|(ip, _)| body.at(*ip)).collect::<Option<_>>()?;
     let next_written = |at: usize| {
         let others: Vec<usize> =
@@ -202,7 +203,7 @@ fn write_order(body: &Body, window: &[(u64, usize)]) -> Option<Vec<usize>> {
 
 /// Whether `window`, the key loads of one writer, puts each name whose index is `known` at that
 /// index.
-fn agrees(window: &[(u64, usize)], names: &[String], known: &[Option<&str>]) -> bool {
+pub fn agrees(window: &[(u64, usize)], names: &[String], known: &[Option<&str>]) -> bool {
     window.iter().zip(known).all(|((_, name), want)| want.is_none_or(|want| want == names[*name]))
 }
 
@@ -245,7 +246,7 @@ pub fn emission(index: &Index<'_>, names: &[String], known: &[Option<&str>]) -> 
     }
     let body = bodies.remove(&function).unwrap_or_else(|| flow_of(index, function))?;
     let sites = write_order(&body, &window)?;
-    let (skipped, guessed) = skips(&body, &sites);
+    let (skipped, guessed) = skips(&body, None, &sites);
     Some(Emission {
         function,
         order: window.iter().map(|(_, name)| names[*name].clone()).collect(),
