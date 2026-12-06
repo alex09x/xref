@@ -60,7 +60,7 @@ $ xref -b xref.stripped find --refs "goto L_" --imm 7
 ```
 
 ```stderr
-xref: load 532.4µs, total 2.4ms
+xref: load 561.8µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -80,7 +80,7 @@ $ xref -b xref.stripped find --src src/loops.rs --calls 0x160bb0
 ```
 
 ```stderr
-xref: load 494.5µs, total 2.2ms
+xref: load 562.7µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -138,7 +138,7 @@ $ xref -b xref.stripped find --disp 0x8 --disp 0x10 --size 600..850
 *Output cut here: lines 1–40 of 89 shown.*
 
 ```stderr
-xref: load 565.3µs, total 2.3ms
+xref: load 529.7µs, total 2.0ms
 ```
 <!-- /xref -->
 
@@ -154,5 +154,5 @@ xref: load 565.3µs, total 2.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.7.0 (the remapped release build of commit db9b69e, made by scripts/package-release.sh before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

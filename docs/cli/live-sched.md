@@ -67,7 +67,7 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 218654 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 1594749 --duration 2s --top 5
 ```
 
 ```text output
@@ -78,13 +78,13 @@ off-CPU: 2.00 s summed over threads
 note: 1 waits began before their thread was attached and count from the attachment
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  read                     191      95.5       190      1.97 s    10.4 ms    10.5 ms    10.5 ms    10.5 ms
-  write                    191      95.5       191     51.7 us     270 ns     247 ns     831 ns     1.1 us
+  read                     191      95.5       190      1.97 s    10.4 ms    10.5 ms    10.6 ms    10.6 ms
+  write                    191      95.5       191     79.6 us     416 ns     367 ns     2.8 us     2.9 us
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-    218654 rg                    2.00 s        191          0       191       382
+   1594749 rg                    2.00 s        191          0       191       382
 off-CPU stacks by time (root -> leaf):
-     1.97 s 100.00%  target:unknown
+     1.98 s 100.00%  target:unknown
 ```
 <!-- /xref -->
 
@@ -124,5 +124,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.7.0 (the remapped release build of commit db9b69e, made by scripts/package-release.sh before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). The live example ran against one ripgrep process reading a line every 10 ms; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -1,0 +1,8 @@
+{
+  "version": "0.8.0",
+  "new": ["schema", "changes"],
+  "headline": "Read the serde wire format of a stripped binary",
+  "subline": "Field order, optional and skipped fields, enum variants and tagging, read from x86-64 Rust code.",
+  "page": "schema",
+  "example": "An enum by its Rust name"
+}

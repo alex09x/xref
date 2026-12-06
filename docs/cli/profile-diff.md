@@ -49,15 +49,15 @@ $ xref -b rg profile diff rg.xprof rg-2.xprof --top 6
 ```text output
 sample-share delta (self samples); libraries and the kernel paired by name; cross-build target pairs are heuristic
  +51.59%  0.00% -> 51.59%   - -> [kernel]:unknown [only_after]
- -20.96%  20.96% -> 0.00%   [kernel]:entry_SYSCALL_64 -> - [only_before]
-  -4.74%  4.82% -> 0.07%    target:fn_de140 [same_image]
-  -3.50%  3.50% -> 0.00%    [kernel]:__fsnotify_parent -> - [only_before]
-  -2.72%  2.72% -> 0.00%    [kernel]:vfs_write -> - [only_before]
-  -2.41%  2.61% -> 0.20%    target:fn_4307b0 [same_image]
+ -32.17%  32.17% -> 0.00%   [kernel]:entry_SYSCALL_64 -> - [only_before]
+  -3.48%  3.48% -> 0.00%    [kernel]:ksys_write -> - [only_before]
+  -3.26%  3.26% -> 0.00%    [kernel]:__fsnotify_parent -> - [only_before]
+  -1.96%  1.96% -> 0.00%    [kernel]:syscall_exit_to_user_mode -> - [only_before]
+  -1.61%  1.61% -> 0.00%    [kernel]:arch_exit_to_user_mode_prepare.isra.0 -> - [only_before]
 ```
 
 ```stderr
-xref: load 2.7ms, total 163.2ms
+xref: load 2.5ms, total 141.6ms
 ```
 <!-- /xref -->
 
@@ -85,5 +85,5 @@ xref: load 2.7ms, total 163.2ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.7.0 (the remapped release build of commit db9b69e, made by scripts/package-release.sh before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -37,26 +37,25 @@ addresses belong to that run; ASLR changes them on every start.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live maps --pid 182538
+$ xref -b rg live maps --pid 1591507
 ```
 
 ```text output
-pid 182538  starttime 1670222043  match verified_sha256  pie_slide +0x7f1fcb600000  alive true  changed false
-0x555560df9000..0x555560dfa000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
-0x555560dfa000..0x555560dfb000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x7f1fcb200000..0x7f1fcb600000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7f1fcb600000..0x7f1fcbb86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
-0x7f1fcbd85000..0x7f1fcbe4b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
-0x7f1fcbe4b000..0x7f1fcbe97000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7f1fcbfc3000..0x7f1fcbfc4000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x7f1fcbfc4000..0x7f1fcbfc6000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7f1fcbfc6000..0x7f1fcbfc8000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7ffc7c0d2000..0x7ffc7c0f3000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7ffc7c168000..0x7ffc7c16c000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7ffc7c16c000..0x7ffc7c16e000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
-0x7fffffffe000..0x7ffffffff000  --xp  off 0x00000000  skipped_non_writable        -       [uprobes]
+pid 1591507  starttime 1747632687  match verified_sha256  pie_slide +0x7ef263800000  alive true  changed false
+0x55556e5b2000..0x55556e5b3000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
+0x55556e5b3000..0x55556e5b4000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x7ef263400000..0x7ef263800000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ef263800000..0x7ef263d86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
+0x7ef263f85000..0x7ef26404b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
+0x7ef26404b000..0x7ef264097000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ef264245000..0x7ef264246000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x7ef264246000..0x7ef264248000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ef264248000..0x7ef26424a000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ffe0e06e000..0x7ffe0e08f000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7ffe0e1e0000..0x7ffe0e1e4000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7ffe0e1e4000..0x7ffe0e1e6000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
-14 regions (7 scannable_rwp)
+13 regions (7 scannable_rwp)
 ```
 <!-- /xref -->
 
@@ -79,5 +78,5 @@ pid 182538  starttime 1670222043  match verified_sha256  pie_slide +0x7f1fcb6000
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.7.0 (the remapped release build of commit db9b69e, made by scripts/package-release.sh before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

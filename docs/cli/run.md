@@ -56,7 +56,7 @@ xmm0  f64 0.0  f32 0.0  bits 0x0
 ```
 
 ```stderr
-xref: load 2.7ms, total 9.5ms
+xref: load 2.5ms, total 8.9ms
 ```
 <!-- /xref -->
 
@@ -78,7 +78,7 @@ after 13 instructions
 ```
 
 ```stderr
-xref: load 2.8ms, total 4.9ms
+xref: load 2.7ms, total 4.4ms
 ```
 <!-- /xref -->
 
@@ -99,7 +99,7 @@ write 0x500000000200  5 bytes  68656c6c6f
 ```
 
 ```stderr
-xref: load 3.3ms, total 5.0ms
+xref: load 2.6ms, total 3.8ms
 ```
 <!-- /xref -->
 
@@ -269,5 +269,5 @@ Stop reasons:
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with a development build of xref after 0.7.0 (branch run on main 14751be) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

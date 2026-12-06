@@ -192,5 +192,5 @@ In the four function sections a function with a panic location in the program's 
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with a development build of xref after 0.7.0 (branch changes on main 14751be) on Linux x86-64, on `xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped); `xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped); `xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

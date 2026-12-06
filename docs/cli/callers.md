@@ -55,7 +55,7 @@ address taken
 ```
 
 ```stderr
-xref: load 568.9µs, total 3.0ms
+xref: load 639.0µs, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -75,7 +75,7 @@ address taken
 ```
 
 ```stderr
-xref: load 528.3µs, total 3.0ms
+xref: load 591.4µs, total 3.1ms
 ```
 <!-- /xref -->
 
@@ -96,7 +96,7 @@ address taken
 ```
 
 ```stderr
-xref: load 536.2µs, total 10.5ms
+xref: load 559.5µs, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -123,7 +123,7 @@ address taken
 ```
 
 ```stderr
-xref: load 568.2µs, total 3.1ms
+xref: load 543.0µs, total 2.8ms
 ```
 <!-- /xref -->
 
@@ -142,5 +142,5 @@ xref: load 568.2µs, total 3.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.7.0 (the remapped release build of commit db9b69e, made by scripts/package-release.sh before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

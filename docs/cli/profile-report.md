@@ -50,26 +50,24 @@ $ xref -b rg profile report rg.xprof --top 8
 ```
 
 ```text output
-7892 samples, 0 lost, 0 dropped; partial=true
+8007 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.96% self   20.96% total       1654 [kernel]:entry_SYSCALL_64
-  20.48% self   30.06% total       1616 target:fn_430060
-  11.05% self   12.02% total        872 target:fn_10b0c0
-   6.59% self   44.75% total        520 target:unknown
-   4.82% self   37.29% total        380 target:fn_de140
-   3.50% self    3.50% total        276 [kernel]:__fsnotify_parent
-   3.23% self    3.24% total        255 target:fn_4752a0
-   2.72% self    2.72% total        215 [kernel]:vfs_write
+  32.17% self   32.17% total       2576 [kernel]:entry_SYSCALL_64
+  19.60% self   27.08% total       1569 target:fn_430060
+  14.39% self   60.03% total       1152 target:unknown
+  12.38% self   12.40% total        991 target:fn_10b0c0
+   3.48% self    3.48% total        279 [kernel]:ksys_write
+   3.27% self    3.27% total        262 target:fn_4752a0
+   3.26% self    3.26% total        261 [kernel]:__fsnotify_parent
+   3.01% self    7.41% total        241 target:fn_4302b0
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
-warning: cfi_unwind_stopped_unverified_or_unmapped_module
 warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.4ms, total 165.9ms
+xref: load 2.4ms, total 125.1ms
 ```
 <!-- /xref -->
 
@@ -81,23 +79,22 @@ $ xref -b rg profile report rg.xprof --top 6 --by instruction
 ```
 
 ```text output
-7892 samples, 0 lost, 0 dropped; partial=true
+8007 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.21%       1595 0x43009e
-  10.77%        850 0x10b1fa
-   3.88%        306 0x469f32
-   1.44%        114 0x138ef1
-   1.39%        110 0xe2eae
-   1.23%         97 0x467b7d
+  19.56%       1566 0x43009e
+  12.36%        990 0x10b1fa
+   7.88%        631 0x469f32
+   6.43%        515 0x467b7d
+   3.13%        251 0x4752a1
+   2.24%        179 0x4302c1
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
+warning: unresolved_frames_preserved_by_module
 ```
-*Output cut here: lines 1–12 of 14 shown.*
 
 ```stderr
-xref: load 2.4ms, total 135.6ms
+xref: load 2.7ms, total 122.8ms
 ```
 <!-- /xref -->
 
@@ -166,5 +163,5 @@ it. A recording made with a trigger keeps its own windows, selected with
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.7.0 (the remapped release build of commit db9b69e, made by scripts/package-release.sh before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

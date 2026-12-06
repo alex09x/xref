@@ -57,7 +57,7 @@ related:
 ```
 
 ```stderr
-xref: load 3.1ms, total 31.3ms
+xref: load 2.8ms, total 30.2ms
 ```
 <!-- /xref -->
 
@@ -160,5 +160,5 @@ On the fixture the instantiations of `summarize` score 0.93 to 0.99 against each
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with a development build of xref after 0.7.0 (branch twins on main 14751be) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
