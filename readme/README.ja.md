@@ -1,5 +1,5 @@
-<!-- translation-source: c6f9e304c4adfd1f9a1a36997fe307e32d097acb -->
-> **注意**: このドキュメントは英語版コミット [c6f9e30](https://github.com/alex09x/xref/blob/c6f9e304c4adfd1f9a1a36997fe307e32d097acb/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
+<!-- translation-source: dc29bfbe513a322d080bfded61a731c6e9dd74ac -->
+> **注意**: このドキュメントは英語版コミット [dc29bfb](https://github.com/alex09x/xref/blob/dc29bfbe513a322d080bfded61a731c6e9dd74ac/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | **[日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md)** | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -51,6 +51,8 @@
 - **来歴と型付きデータ（`xref deps`、`xref data`）。** [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable) が Rust バイナリに埋め込む依存関係マニフェスト（`.dep-v0`）と Go モジュール一覧（`.go.buildinfo`）、コンパイラ／リンカの文字列と Build-ID を読みます。`data` は仮想アドレスの型付き値（`u8`..`u64`、`f32`/`f64`、バイト、文字列）を読みます。
 - **定数、呼び出し順序、到達可能性（`xref const`、`xref calls --order`、`xref path`）。** `const` はアドレスではなく値を検索します。データ内でアラインされた浮動小数点数、整数、バイト列のコピーとそれぞれを読み込む命令、同じビットを持つ即値、コードがバイト列を比較する際の各部分を示します。`calls --order` は大きな関数を、周囲のループと条件の中にある呼び出しに絞ります。`path --to-any` は複数の対象のうち関数が到達するものを調べます。`--via-vtables` は `dyn` 呼び出しをそのスロットの全 vtable メソッドへの候補エッジとして追加し、候補と明示します。経路がない場合、追跡できなかった間接呼び出しを示します。
 - **enum のバリアントとシリアライズされたキー（`xref variant`、`xref disp --who-serializes`、`xref layout`）。** `variant` はジャンプテーブルの各分岐を呼び出しとリテラルとともに列挙し、別のディスパッチャのテーブルから分岐に名前を付けることもできます（`--names-from`）。`disp --who-serializes` は構造体フィールドがシリアライズされる際のキーを示し、`layout` は各フィールドとの比較に使われる定数を列挙します。
+- **serde のワイヤ形式とエラー enum（`xref schema`、`xref errors`、`xref route`）。** `schema` は serde の derive マクロがバイナリに残す情報を読み取り、各型の形を出力します。宣言順のフィールド、短い入力で省略できるフィールドとシリアライザが省略するフィールド、インデックスとタグ付け方式を伴う enum のバリアント、newtype バリアントが運ぶ型です。`--diff` は 2 つのビルドを比較します。`errors` はエラー enum のメッセージの 1 つから、すべてのバリアントをそれぞれのメッセージテンプレートとともに一覧表示し、2 つのビルドの行を対応付けます。`route` はバリアントのワイヤ上の名前から、それを持つ enum、それらをディスパッチするジャンプテーブル、そのアームのハンドラまでをたどります。
+- **コピー、実行、ビルド間の変更（`xref twins`、`xref run`、`xref changes`）。** `twins` は同じバイナリ内にある関数の他の単相化コピーを、共通するパニック位置、文字列、制御フロー、呼び出し先でスコア付けして一覧表示します。`run` は指定したレジスタ、メモリ、スタブ化したインポートで 1 つの関数を x86-64 インタプリタ上で実行し、戻り値または停止理由を出力します。入力バイナリ自体が実行されることはありません。`changes` は 2 つのビルドを読み、差分を順位付けします。対象は serde の形、エラーテーブル、定数や制御フローが変わった関数、一方のビルドにしかない関数です。
 - **エージェント向け構造化出力（`xref query`、`xref mcp`）。** 一つの不変イメージに対するバージョン付き JSON です。`info` は初期診断（言語、ツールチェーン、埋め込み依存関係、実行可能な次のクエリ）から始まり、各回答は信頼度（`observed`、`derived`、`inferred`）と決定的な根拠 ID を持ち、バイナリ内容は信頼できないデータとしてマークされます。`--compact` は MCP 応答を短くします。
 - **実行中の Linux プロセス検査（`xref live`）。** 静的な解析結果を実行中の x86-64 Linux プロセスに結び付けます。メモリ内の値を探し、実行時ポインタを静的関数に解決し、上限付きの uprobe で呼び出しと呼び出し元を数え、ハードウェアウォッチポイントでフィールドに書き込む命令を特定し、スレッドごとに順序付けた呼び出しウィンドウ（`live trace`）、上限付きの CPU プロファイル（`live profile`。fork された子プロセスや、指定した名前で起動するすべてのプロセスも追跡できます）、プロセスが待機している箇所（`live sched`：ブロックしたスタック付きの off-CPU 時間、コンテキストスイッチ、ウェイクアップ、各システムコールとそのレイテンシ）、呼び出し箇所ごとのメモリ確保（`live alloc`：回数、バイト数、終了時点でまだ解放されていないバイト数）、匿名メモリを保持するコールスタック（`live heap`）を記録します。いずれの結果もカバー範囲と制限を明示します。Apple Silicon の macOS では、`live profile` はシステムの `sample` ツールでプロセスをサンプリングします。
 - **プロファイルとオフライントレース（`xref profile`、`xref symbolize`、`xref edges`）。** `.xprof` 記録を要約・注釈付け・比較し、共有ライブラリ、カーネル、vDSO 内のフレームに名前を付け、サンプルをスレッドごとに分け、`perf.data`（`perf record -- CMD` で起動したプログラムや上限付き Intel PT デコードを含む）と `perf script` テキストを取り込み、保存されたスタックと観測された呼び出しエッジを選択した実行ファイルに対応付けます。`profile diff` はライブラリとカーネルの関数を名前で対応付けるため、削除された `memset` は消えたものとして表示されます。
@@ -397,6 +399,18 @@ xref -b BIN table 0x1da3e0 --stride 0x20             # fixed-size records / vtab
 xref -b BIN const --f64 1e9                          # a constant by value (--f32, --u64, --u32, --bytes)
 ```
 
+### serde の形、エラー enum、コピー、ビルド間の変更
+```text
+xref -b BIN schema Query                             # serde shape of a type, variant or field and what it reads
+xref -b BIN schema --diff OLD_BIN                    # serde fields and variants added, removed or changed
+xref -b BIN errors "unclosed character class"        # every variant of an error enum: index, template, placeholders
+xref -b BIN errors "queue is full" --diff OLD_BIN    # the same enum in another build: shifted, new, removed rows
+xref -b BIN route slice                              # a variant's wire name -> enums, dispatch tables, handlers
+xref -b BIN twins 0x18eec0                           # other monomorphized copies of one function, scored
+xref -b BIN run 0x1234 --arg edi=0x2003              # run a function in an x86-64 interpreter (--mem, --stub, --cases)
+xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what changed between two builds
+```
+
 ### プロファイルとオフライントレース
 ```text
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
@@ -452,6 +466,7 @@ flowchart LR
 - **ライブ解析:** Linux x86-64 のみ、セッションごとに対象実行ファイルは 1 つです。共有ライブラリ内の書き込み命令や呼び出し元は、静的関数や書き込み値なしで対象実行ファイルの外部として報告されます。`probe`、`watch`、`trace` には perf または tracefs への特権アクセスが必要で、観測対象プロセスにトラップを追加します。`profile` を非特権で実行できるかは、カーネルの `perf_event_paranoid` ポリシー、対象への ptrace アクセス、選択したイベントに依存します。`--trigger-probe` モードにはシステム全体の perf アクセスと書き込み可能な tracefs が必要です。 例外は `live profile` で、Apple Silicon の macOS でも `sample` 経由で動作します（秒単位のタイマーサンプル、フレームポインタによるスタック、フレームごとのカウント）。`--follow-children`、`--comm`、`--argv-match` が追加するのは同じ実行ファイルのプロセスだけです。`sched` と `alloc` には特権付きの perf または tracefs アクセスが必要です。`alloc` はアロケータ呼び出しごとにスレッドを 2 回停止させ、`malloc` と `free` をエクスポートするアロケータしか認識しません。
 - **シリアライズ済みフィールド検索:** 書き込み関数のランク付けは命令の根拠に基づくヒューリスティックであり、関数が特定のオブジェクトを扱う証明ではありません。イメージ全体のスキャンには上限があり（262,144 関数、128 MiB のコード、エッジ数と 30 秒の予算）、上限に達した場合はカバレッジで報告します。
 - **エラーの起源:** `origin` はタグの値・幅・レイアウトの一致度順に候補箇所とその条件を列挙しますが、実行されることは証明しません。渡されたタグの追跡は最大 `--arg-depth` 回の呼び出しと 64 関数までです。16 または 32 バイトのベクトルロードで移動されたレコードフィールドはそのロード箇所に表示され、それ以上追跡されません。
+- **serde の形、コピー、実行:** `schema` は serde の derive マクロが書き込むものだけを認識し（手書きの `Deserialize` はそれを何も残しません）、フィールドの型ではなくワイヤ上の名前を出力し、各フィールド名をキーとしてちょうど 1 回書き込む関数をシリアライザとみなします。`route` はタグのエンコーディングまたはアーム数によってジャンプテーブルを enum に結び付けます。シンボルを除去したバイナリには、`match` の対象となる enum を示す情報がないためです。`twins` のスコアと related 行はヒューリスティックであり、コピーである証明ではありません。`run` はシステムコール、x87、MMX、AVX、`fs`/`gs` アクセスなしで 1 スレッドを実行します。動的ローダが書き込むはずの値は、ケースで与えない限り実行を停止させます。
 - **間接呼び出し：** `path --via-vtables` は具象型を知らずに、呼び出しのスロットオフセットに格納されたすべての vtable メソッドを呼び出し先の候補として扱い、エッジを候補として明示します。`disp --who-serializes` と `variant --names-from` はコード付近のリテラルからキーと名前を読み取るため、実行時に構築されるキーは見つかりません。
 - **来歴:** `deps` はバイナリに埋め込まれた情報のみを報告します。`cargo-auditable` なしでビルドした Rust バイナリにはマニフェストがなく、文字列から crate を推測しません。バージョンは記録された文字列であり、レジストリや勧告データベースとの照合は行いません。
 - **静的疑似 C およびオフセット推論:** パラメータシグネチャ（`arg_*`）、推論されたポインタ／整数型（`const void *`, `usize`, `unk64` など）、および `--fields` によるオフセットヒント（`->f_<off>`）は、マシン語の使用パターンから保守的に静的再構築されたものであり、DWARF ソース型情報ではありません。モデル化されていない SIMD／システム命令は、黙って破棄されることなく、明示的な `/* 0xaddr: ... */` アセンブリコメントとしてインラインに保持されます。重要な不変条件は常に `xref asm` でクロスチェックしてください。

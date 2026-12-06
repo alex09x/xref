@@ -1,5 +1,5 @@
-<!-- translation-source: c6f9e304c4adfd1f9a1a36997fe307e32d097acb -->
-> **참고**: 이 문서는 영어 원본 커밋 [c6f9e30](https://github.com/alex09x/xref/blob/c6f9e304c4adfd1f9a1a36997fe307e32d097acb/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
+<!-- translation-source: dc29bfbe513a322d080bfded61a731c6e9dd74ac -->
+> **참고**: 이 문서는 영어 원본 커밋 [dc29bfb](https://github.com/alex09x/xref/blob/dc29bfbe513a322d080bfded61a731c6e9dd74ac/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | **[한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md)** | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -51,6 +51,8 @@
 - **출처와 타입 지정 데이터 (`xref deps`, `xref data`).** [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable)이 Rust 바이너리에 삽입한 의존성 매니페스트(`.dep-v0`)와 Go 모듈 목록(`.go.buildinfo`), 컴파일러/링커 문자열과 Build-ID를 읽습니다. `data`는 가상 주소에서 타입 지정 값(`u8`..`u64`, `f32`/`f64`, 바이트, 문자열)을 읽습니다.
 - **상수, 호출 순서와 도달 가능성 (`xref const`, `xref calls --order`, `xref path`).** `const`는 주소가 아닌 값으로 검색합니다. 데이터에 정렬된 부동소수점 수, 정수 또는 바이트 문자열의 복사본과 각각을 읽는 명령어, 같은 비트를 가진 즉시값, 코드가 바이트 문자열을 비교하는 각 부분을 찾습니다. `calls --order`는 큰 함수를 주변 루프와 조건 안의 호출로 축약합니다. `path --to-any`는 함수가 여러 대상 중 어디에 도달하는지 확인합니다. `--via-vtables`는 `dyn` 호출을 해당 슬롯의 모든 vtable 메서드에 대한 후보 간선으로 추가하고 표시합니다. 경로가 없으면 따라가지 못한 간접 호출을 알려줍니다.
 - **enum 배리언트와 직렬화 키 (`xref variant`, `xref disp --who-serializes`, `xref layout`).** `variant`는 점프 테이블의 모든 분기를 호출 및 리터럴과 함께 나열하고 다른 디스패처의 테이블에서 분기 이름을 가져올 수 있습니다 (`--names-from`). `disp --who-serializes`는 구조체 필드가 직렬화되는 키를 알려주고, `layout`은 각 필드와 비교하는 상수를 나열합니다.
+- **serde 와이어 형식과 오류 enum (`xref schema`, `xref errors`, `xref route`).** `schema`는 serde의 derive 매크로가 바이너리에 남기는 정보를 읽어 각 타입의 형태를 출력합니다. 선언 순서대로의 필드, 짧은 입력이 생략할 수 있는 필드와 직렬화기가 생략하는 필드, 인덱스와 태깅 방식을 포함한 enum 변형, newtype 변형이 담는 타입입니다. `--diff`는 두 빌드를 비교합니다. `errors`는 오류 enum의 메시지 하나에서 시작해 모든 변형을 각각의 메시지 템플릿과 함께 나열하고 두 빌드의 행을 짝지어 줍니다. `route`는 변형의 와이어 이름에서 그 변형을 가진 enum, 그 enum을 분기하는 점프 테이블, 해당 arm의 핸들러까지 따라갑니다.
+- **복사본, 실행, 빌드 간 변경 (`xref twins`, `xref run`, `xref changes`).** `twins`는 같은 바이너리 안에서 한 함수의 다른 단형화 복사본을 공통된 패닉 위치, 문자열, 제어 흐름, 호출 대상으로 점수를 매겨 나열합니다. `run`은 주어진 레지스터, 메모리, 스텁 처리된 임포트로 한 함수를 x86-64 인터프리터에서 실행하고 반환값이나 멈춘 이유를 출력합니다. 입력 바이너리 자체는 절대 실행되지 않습니다. `changes`는 두 빌드를 읽고 달라진 점을 순위대로 보여 줍니다. 대상은 serde 형태, 오류 테이블, 상수나 제어 흐름이 바뀐 함수, 한쪽 빌드에만 있는 함수입니다.
 - **에이전트용 구조화 출력 (`xref query`, `xref mcp`).** 하나의 불변 이미지에 대한 버전 지정 JSON입니다. `info`는 초기 진단(언어, 도구 체인, 내장 의존성, 바로 실행할 다음 질의)으로 시작하고, 각 답변에는 신뢰 등급(`observed`, `derived`, `inferred`)과 결정적인 근거 ID가 있으며 바이너리 내용은 신뢰할 수 없는 데이터로 표시됩니다. `--compact`는 MCP 응답을 짧게 유지합니다.
 - **실행 중인 Linux 프로세스 검사(`xref live`).** 정적 분석 결과를 실행 중인 x86-64 Linux 프로세스에 연결합니다. 메모리에서 값을 찾고, 런타임 포인터를 정적 함수로 해석하고, 제한된 uprobe로 호출과 호출자를 세고, 하드웨어 워치포인트로 필드를 쓰는 명령어를 찾아내며, 스레드별로 정렬된 호출 창(`live trace`), 제한된 CPU 프로파일(`live profile`, fork된 자식 프로세스와 지정한 이름으로 시작하는 모든 프로세스도 따라갈 수 있음), 프로세스가 기다리는 위치(`live sched`: 차단된 스택과 함께 off-CPU 시간, 컨텍스트 스위치, 깨우기, 각 시스템 호출과 그 지연 시간), 호출 위치별 메모리 할당(`live alloc`: 횟수, 바이트, 끝까지 살아 있는 바이트), 익명 메모리를 보유한 호출 스택(`live heap`)을 기록합니다. 모든 결과는 적용 범위와 한계를 명시합니다. Apple Silicon macOS에서는 `live profile`이 시스템의 `sample` 도구로 프로세스를 샘플링합니다.
 - **프로파일 및 오프라인 트레이스(`xref profile`, `xref symbolize`, `xref edges`).** `.xprof` 기록을 요약·주석·비교하고, 공유 라이브러리·커널·vDSO의 프레임에 이름을 붙이고, 샘플을 스레드별로 나누며, `perf.data`(`perf record -- CMD`로 시작한 프로그램과 제한된 Intel PT 디코딩 포함)와 `perf script` 텍스트를 가져오고, 저장된 스택과 관찰된 호출 간선을 선택한 실행 파일에 매핑합니다. `profile diff`는 라이브러리와 커널 함수를 이름으로 짝지으므로, 제거된 `memset`은 사라진 것으로 표시됩니다.
@@ -397,6 +399,18 @@ xref -b BIN table 0x1da3e0 --stride 0x20             # fixed-size records / vtab
 xref -b BIN const --f64 1e9                          # a constant by value (--f32, --u64, --u32, --bytes)
 ```
 
+### serde 형태, 오류 enum, 복사본, 빌드 간 변경
+```text
+xref -b BIN schema Query                             # serde shape of a type, variant or field and what it reads
+xref -b BIN schema --diff OLD_BIN                    # serde fields and variants added, removed or changed
+xref -b BIN errors "unclosed character class"        # every variant of an error enum: index, template, placeholders
+xref -b BIN errors "queue is full" --diff OLD_BIN    # the same enum in another build: shifted, new, removed rows
+xref -b BIN route slice                              # a variant's wire name -> enums, dispatch tables, handlers
+xref -b BIN twins 0x18eec0                           # other monomorphized copies of one function, scored
+xref -b BIN run 0x1234 --arg edi=0x2003              # run a function in an x86-64 interpreter (--mem, --stub, --cases)
+xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what changed between two builds
+```
+
 ### 프로파일 및 오프라인 트레이스
 ```text
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
@@ -452,6 +466,7 @@ flowchart LR
 - **라이브 분석:** Linux x86-64 전용이며 세션당 대상 실행 파일은 하나입니다. 공유 라이브러리 내부의 쓰기 명령어와 호출자는 정적 함수나 기록된 값 없이 대상 실행 파일 외부로 보고됩니다. `probe`, `watch`, `trace`는 perf 또는 tracefs에 대한 권한 있는 접근이 필요하며 관찰 대상 프로세스에 트랩을 추가합니다. `profile`을 권한 없이 실행할 수 있는지는 커널의 `perf_event_paranoid` 정책, 대상에 대한 ptrace 접근, 선택한 이벤트에 따라 달라집니다. `--trigger-probe` 모드에는 시스템 전체 perf 접근과 쓰기 가능한 tracefs가 필요합니다. 예외는 `live profile`로, `sample`을 통해 Apple Silicon macOS에서도 실행됩니다(초 단위 타이머 샘플, 프레임 포인터 스택, 프레임별 카운트). `--follow-children`, `--comm`, `--argv-match`는 같은 실행 파일의 프로세스만 추가합니다. `sched`와 `alloc`은 특권 perf 또는 tracefs 접근이 필요합니다. `alloc`은 할당자 호출마다 스레드를 두 번 멈추고, `malloc`과 `free`를 내보내는 할당자만 볼 수 있습니다.
 - **직렬화된 필드 검색:** 쓰기 함수 순위는 명령어 근거에 기반한 휴리스틱이며, 함수가 특정 객체를 다룬다는 증명이 아닙니다. 전체 이미지 스캔에는 한도가 있으며(함수 262,144개, 코드 128 MiB, 엣지 및 30초 예산), 한도에 도달하면 커버리지에 보고합니다.
 - **오류 기원:** `origin`은 태그 값, 너비, 레이아웃의 일치 정도에 따라 후보 지점과 가드 조건을 나열하며 실행을 증명하지는 않습니다. 전달된 태그는 최대 `--arg-depth` 호출과 64개 함수까지 추적합니다. 16바이트 또는 32바이트 벡터 로드로 이동한 레코드 필드는 해당 로드에 표시되며 더 추적하지 않습니다.
+- **serde 형태, 복사본, 실행:** `schema`는 serde의 derive 매크로가 쓰는 것만 인식하며(직접 작성한 `Deserialize`는 이런 흔적을 남기지 않습니다), 필드 타입 없이 와이어 이름을 출력하고, 각 필드 이름을 키로 정확히 한 번 쓰는 함수를 직렬화기로 간주합니다. `route`는 태그 인코딩이나 arm 수로 점프 테이블을 enum에 연결합니다. 심볼이 제거된 바이너리에는 `match`가 다루는 enum의 이름이 남아 있지 않기 때문입니다. `twins` 점수와 related 행은 휴리스틱이며 복사본이라는 증거가 아닙니다. `run`은 시스템 호출, x87, MMX, AVX, `fs`/`gs` 접근 없이 단일 스레드를 실행합니다. 동적 로더가 썼을 값은 케이스가 제공하지 않는 한 실행을 멈춥니다.
 - **간접 호출:** `path --via-vtables`는 구체적인 타입을 알지 못하므로 호출의 슬롯 오프셋에 저장된 모든 vtable 메서드를 피호출 후보로 취급하고 해당 간선을 후보로 표시합니다. `disp --who-serializes`와 `variant --names-from`은 코드 근처의 리터럴에서 키와 이름을 읽으므로 실행 중에 만들어진 키는 찾지 못합니다.
 - **출처:** `deps`는 바이너리에 내장된 내용만 보고합니다. `cargo-auditable` 없이 빌드한 Rust 바이너리에는 매니페스트가 없으며 문자열에서 크레이트를 추측하지 않습니다. 버전은 기록된 문자열이며 레지스트리나 보안 권고 데이터베이스와 대조하지 않습니다.
 - **정적 의사 C 및 오프셋 추론:** 매개변수 서명(`arg_*`), 추론된 포인터/정수 타입(`const void *`, `usize`, `unk64` 등) 및 `--fields` 오프셋 힌트(`->f_<off>`)는 DWARF 소스 타입이 아니라 기계어 명령어 사용 패턴을 기반으로 보수적으로 정적 재구성한 것입니다. 모델링되지 않은 SIMD/시스템 명령어는 자동으로 무시되지 않고 명시적인 `/* 0xaddr: ... */` 어셈블리 주석으로 인라인 보존됩니다. 중요한 불변 조건은 항상 `xref asm`으로 교차 확인하십시오.

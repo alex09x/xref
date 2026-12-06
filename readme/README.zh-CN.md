@@ -1,5 +1,5 @@
-<!-- translation-source: c6f9e304c4adfd1f9a1a36997fe307e32d097acb -->
-> **注意**：本文档翻译自英文源提交 [c6f9e30](https://github.com/alex09x/xref/blob/c6f9e304c4adfd1f9a1a36997fe307e32d097acb/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
+<!-- translation-source: dc29bfbe513a322d080bfded61a731c6e9dd74ac -->
+> **注意**：本文档翻译自英文源提交 [dc29bfb](https://github.com/alex09x/xref/blob/dc29bfbe513a322d080bfded61a731c6e9dd74ac/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | **[简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md)** | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -51,6 +51,8 @@
 - **来源与类型化数据（`xref deps`、`xref data`）。** 读取 [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable) 嵌入 Rust 二进制文件的依赖清单（`.dep-v0`）和 Go 模块列表（`.go.buildinfo`），以及编译器/链接器字符串和 Build-ID；`data` 读取虚拟地址处的类型化值（`u8`..`u64`、`f32`/`f64`、字节、字符串）。
 - **常量、调用顺序与可达性（`xref const`、`xref calls --order`、`xref path`）。** `const` 按值而非地址查找：数据中对齐的浮点数、整数或字节串副本及加载它们的指令、具有相同位模式的立即数，以及代码比较字节串时使用的各个片段。`calls --order` 将大型函数简化为调用及其所在的循环和条件。`path --to-any` 检查函数可到达多个目标中的哪些；`--via-vtables` 将 `dyn` 调用作为候选边连接到该槽位的所有 vtable 方法，并标记这些边；没有路径时，它会指出无法继续追踪的间接调用。
 - **枚举变体与序列化键（`xref variant`、`xref disp --who-serializes`、`xref layout`）。** `variant` 列出跳转表的所有分支及其调用和字面量，并可使用另一个分派器表中的名称为分支命名（`--names-from`）；`disp --who-serializes` 指出结构体字段序列化时使用的键；`layout` 列出每个字段所比较的常量。
+- **Serde 线上格式与错误枚举（`xref schema`、`xref errors`、`xref route`）。** `schema` 读取 serde 派生宏留在二进制文件中的信息，输出每个类型的结构：按声明顺序排列的字段、短输入可以省略的字段和序列化器会跳过的字段、带索引和标记方式的枚举变体，以及 newtype 变体携带的类型；`--diff` 比较两个构建。`errors` 从错误枚举的一条消息出发，列出它的全部变体及各自的消息模板，并对两个构建的行进行配对。`route` 从变体的线上名称出发，找到包含它的枚举、在这些枚举上分派的跳转表以及该分支的处理函数。
+- **副本、执行与构建间变化（`xref twins`、`xref run`、`xref changes`）。** `twins` 列出同一二进制文件中某个函数的其他单态化副本，并按共享的 panic 位置、字符串、控制流和被调函数打分。`run` 在 x86-64 解释器中以给定的寄存器、内存和桩化的导入执行一个函数，输出其返回值或停止原因；输入的二进制文件本身从不被执行。`changes` 读取两个构建并对差异排序：serde 结构、错误表、常量或控制流发生变化的函数，以及只存在于一个构建中的函数。
 - **面向代理的结构化输出（`xref query`、`xref mcp`）。** 为一个不可变映像提供版本化 JSON：`info` 从初步诊断开始（语言、工具链、嵌入的依赖、可直接运行的后续查询），每个答案包含置信等级（`observed`、`derived`、`inferred`）和确定性的证据 ID，二进制内容标记为不可信数据。`--compact` 缩短 MCP 响应。
 - **运行中 Linux 进程检查（`xref live`）。** 将静态视图连接到正在运行的 x86-64 Linux 进程：在其内存中查找值，把运行时指针解析为静态函数，用有界 uprobe 统计调用次数和调用者，用硬件观察点指出写入某个字段的指令，并记录按线程排序的调用窗口（`live trace`）、有界 CPU 剖析（`live profile`，还可以跟随 fork 出的子进程以及以给定名称启动的每个进程）、进程在何处等待（`live sched`：带阻塞栈的 off-CPU 时间、上下文切换、唤醒以及每个系统调用及其延迟）、按调用点统计的内存分配（`live alloc`：次数、字节数以及结束时仍存活的字节数），以及持有匿名内存的调用栈（`live heap`）——每个结果都会说明其覆盖范围和限制。在 Apple Silicon macOS 上，`live profile` 通过系统的 `sample` 工具对进程采样。
 - **性能剖析与离线跟踪（`xref profile`、`xref symbolize`、`xref edges`）。** 汇总、标注并比较 `.xprof` 记录，为共享库、内核和 vDSO 中的帧命名，按线程拆分样本，导入 `perf.data`（包括由 `perf record -- CMD` 启动的程序和有界 Intel PT 解码）以及 `perf script` 文本，并把保存的调用栈和观测到的调用边映射到所选可执行文件。`profile diff` 按名称配对库函数和内核函数，因此被移除的 `memset` 会显示为消失。
@@ -397,6 +399,18 @@ xref -b BIN table 0x1da3e0 --stride 0x20             # fixed-size records / vtab
 xref -b BIN const --f64 1e9                          # a constant by value (--f32, --u64, --u32, --bytes)
 ```
 
+### Serde 结构、错误枚举、副本与构建变化
+```text
+xref -b BIN schema Query                             # serde shape of a type, variant or field and what it reads
+xref -b BIN schema --diff OLD_BIN                    # serde fields and variants added, removed or changed
+xref -b BIN errors "unclosed character class"        # every variant of an error enum: index, template, placeholders
+xref -b BIN errors "queue is full" --diff OLD_BIN    # the same enum in another build: shifted, new, removed rows
+xref -b BIN route slice                              # a variant's wire name -> enums, dispatch tables, handlers
+xref -b BIN twins 0x18eec0                           # other monomorphized copies of one function, scored
+xref -b BIN run 0x1234 --arg edi=0x2003              # run a function in an x86-64 interpreter (--mem, --stub, --cases)
+xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what changed between two builds
+```
+
 ### 性能剖析与离线跟踪
 ```text
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
@@ -452,6 +466,7 @@ flowchart LR
 - **实时分析：** 仅限 Linux x86-64，每个会话一个目标可执行文件。共享库中的写入指令和调用者会被报告为目标可执行文件之外，不提供静态函数或写入值。`probe`、`watch` 和 `trace` 需要 perf 或 tracefs 的特权访问，并会在被观察进程中加入陷阱。`profile` 能否以非特权方式运行取决于内核的 `perf_event_paranoid` 策略、对目标进程的 ptrace 访问权限以及所选事件；其 `--trigger-probe` 模式需要系统级 perf 访问和可写的 tracefs。 例外是 `live profile`，它也可以通过 `sample` 在 Apple Silicon macOS 上运行（按整秒的定时器样本、帧指针栈、按帧计数）。`--follow-children`、`--comm` 和 `--argv-match` 只会加入同一可执行文件的进程。`sched` 和 `alloc` 需要特权 perf 或 tracefs 访问；`alloc` 每次分配器调用会让线程停下两次，并且只能看到导出 `malloc` 和 `free` 的分配器。
 - **序列化字段搜索：** 写入者排序是基于指令证据的启发式方法，并不能证明某个函数处理特定对象。全映像扫描有界（262,144 个函数、128 MiB 代码、边数和 30 秒预算），达到上限时会在覆盖信息中报告。
 - **错误来源：** `origin` 按标签的值、宽度和布局的匹配程度排列候选位置并列出守卫条件；它不证明该位置会执行。传入标签最多追踪 `--arg-depth` 次调用和 64 个函数；由 16 或 32 字节向量加载移动的记录字段在该加载处列出，不再继续追踪。
+- **Serde 结构、副本与执行：** `schema` 只识别 serde 派生宏写入的内容（手写的 `Deserialize` 不会留下这些痕迹），输出线上名称而不输出字段类型，并将每个字段名恰好作为键写入一次的函数视为序列化器。`route` 通过标签编码或分支数量把跳转表与枚举关联起来，因为去除符号的二进制文件中没有任何信息指明 `match` 所针对的枚举。`twins` 的得分和 related 行都是启发式结果，不能证明某个函数是副本。`run` 只执行单个线程，不支持系统调用、x87、MMX、AVX 以及 `fs`/`gs` 访问；动态加载器本应写入的值会使运行停止，除非用例提供了该值。
 - **间接调用：** `path --via-vtables` 不知道具体类型，因此将存储在调用槽位偏移处的每个 vtable 方法视为可能的被调用函数；这些边是候选项并会被标记。`disp --who-serializes` 和 `variant --names-from` 从代码附近的字面量读取键和名称，因此无法找到运行时构造的键。
 - **来源信息：** `deps` 只报告二进制文件嵌入的内容。未使用 `cargo-auditable` 构建的 Rust 二进制文件没有清单，工具不会从字符串猜测 crate；版本是记录的字符串，未与注册表或安全公告数据库核对。
 - **静态伪 C 与偏移推断：** 参数签名（`arg_*`）、推断的指针/整数类型（`const void *`、`usize`、`unk64` 等）以及 `--fields` 偏移提示（`->f_<off>`）均为从机器码使用中进行的保守静态重构，并非 DWARF 源代码类型。未建模的 SIMD/系统指令将作为显式 `/* 0xaddr: ... */` 汇编注释内联保留，而绝不会被静默丢弃——请务必使用 `xref asm` 复核关键不变量。
