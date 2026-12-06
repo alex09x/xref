@@ -159,6 +159,50 @@ xref mcp                                       # local read-only stdio MCP serve
 
 ---
 
+## الاستخدام مع وكلاء الذكاء الاصطناعي (MCP)
+
+يشغل `xref mcp` خادم MCP للقراءة فقط عبر stdio لملف ثنائي واحد، ويوفر أداة `xref_query`. ابدأ بـ `{"operation":"info"}`.
+
+Claude Code:
+
+<div dir="ltr">
+
+```bash
+claude mcp add xref -- xref -b /path/to/binary mcp
+```
+
+</div>
+
+Codex: أضف ما يلي إلى `~/.codex/config.toml` أو إلى `config.toml` في مجلد Codex الرئيسي:
+
+<div dir="ltr">
+
+```toml
+[mcp_servers.xref]
+command = "xref"
+args = ["-b", "/path/to/binary", "mcp"]
+```
+
+</div>
+
+Cursor: أضف ما يلي إلى `.cursor/mcp.json` في المشروع أو إلى `~/.cursor/mcp.json` العام:
+
+<div dir="ltr">
+
+```json
+{
+  "mcpServers": {
+    "xref": { "command": "xref", "args": ["-b", "/path/to/binary", "mcp"] }
+  }
+}
+```
+
+</div>
+
+راجع [مرجع MCP CLI](https://github.com/alex09x/xref/blob/main/docs/cli/mcp.md) و[وثائق الاستعلامات المنظمة](https://github.com/alex09x/xref/blob/main/docs/mcp.md).
+
+---
+
 <a name="live-analysis-linux-x86-64"></a>
 ## التحليل المباشر (Linux x86-64)
 
@@ -547,6 +591,8 @@ flowchart LR
 
 <a name="development--testing"></a>
 ## التطوير والاختبار
+
+راجع [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) للاطلاع على إرشادات المساهمة.
 
 يجب أن يكون `rustc` متاحًا في متغير البيئة `PATH` عند تشغيل الاختبارات: تقوم حزمة الاختبارات الشاملة (end-to-end) بترجمة `tests/fixtures/sample.rs` إلى ملف ELF تجريبي مؤقت وتتحقق من صحة أوامر CLI الفرعية عليه.
 
