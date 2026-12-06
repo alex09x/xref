@@ -24,7 +24,7 @@
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.8.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.7.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.9.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.7.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.8.0</span>
+            <span class="brand-tag">xref v0.9.0</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -92,9 +92,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct Release Tarball (Linux x86-64 · glibc &gt;= 2.34)</strong> <span>macOS arm64 tarball also on Releases · verified SHA-256</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.8.0/xref-v0.8.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.8.0/xref-v0.8.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.8.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.8.0-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>
@@ -373,9 +373,12 @@ sha256sum -c xref-v0.8.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -
           <article class="card"><div class="card-code">investigate / field_origin</div>
             <h3>Bounded Evidence Trails</h3>
             <p>Keep alternative call sites, CFG guards and instruction definitions visible; distinguish field addresses from loaded values. <a href="https://github.com/alex09x/xref/blob/main/docs/investigations.md">Investigations</a> · <a href="https://github.com/alex09x/xref/blob/main/docs/field-origin.md">Field origins</a>.</p></article>
+          <article class="card"><div class="card-code">refs / callers / asm / src on arm64</div>
+            <h3>ARM64 Code</h3>
+            <p>aarch64 ELF and arm64 Mach-O binaries answer the search, call-graph, listing and source-line commands: each <code>adrp</code> page is followed to the <code>add</code>, load or store that completes the address, and calls through stubs, PLT entries and loaded slots are named. Pseudo-C, slices, layouts, schema search and live inspection read x86-64 code only. <a href="https://github.com/alex09x/xref/blob/main/docs/arm64.md">ARM64 code</a>.</p></article>
           <article class="card"><div class="card-code">Mach-O / --stack / --goto</div>
             <h3>More Inputs &amp; Expert Views</h3>
-            <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian x86-64 Mach-O</a> with DWARF FDEs; ARM64, universal and compact-only input remain unsupported. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
+            <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian Mach-O</a>: x86-64 with DWARF FDEs, arm64 bounded by its function starts; universal and x86-64 compact-unwind-only input remain unsupported. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
           <article class="card"><div class="card-code">live maps / memscan / resolve</div>
             <h3>Live Process Memory, Tied to Static Code</h3>
             <p>Verify the running executable, search private writable memory for known values and classify neighbouring words as code, string, heap or vtable pointers resolved to static functions. <a href="/live-walkthrough">Recorded walkthrough</a>.</p></article>
@@ -453,6 +456,7 @@ xref -b ./app route deposit                                              # a var
 xref -b ./app twins 0x401230                                             # other monomorphized copies of a function, scored
 xref -b ./app run 0x401230 --arg edi=7                                   # run a function in an x86-64 interpreter (--mem, --stub, --cases)
 xref changes ./app-old ./app                                             # ranked report of what changed between two builds
+xref -b ./app-aarch64 callers 0x10984                                    # arm64 code: callers, calls, refs, asm, src
 sudo xref -b ./app live heap --pid PID --duration 60s                   # Linux: call stacks holding the process's anonymous memory</pre>
       </section>
       <section class="section" id="citation">
