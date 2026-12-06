@@ -265,7 +265,7 @@ struct Optionals
 2 changes between this binary (35 types) and the other (35 types)
 ```
 
-`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root. Whether the serializer writes a field, and what a variant's arm expects, are compared only where both builds read them: read in one build only, they are no change.
+`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root. Whether the serializer writes a field, and what a variant's arm expects, are compared only where both builds read them: read in one build only, they are no change. Variants of one enum that differ only in their index, because variants before them were added or removed, are summarized as one `variants renumbered` row per enum, placed before the rest of that enum's variant rows; a variant that differs in anything else keeps its own `variant changed` row.
 
 ## Reading the output
 
@@ -278,7 +278,7 @@ struct Optionals
 - `enum {a|b|c|…}` is an enum whose Rust name is not in the binary. It is shown by its first variants.
 - `evidence:` lists the addresses the entry was read from. Each can be given to `schema` as a root, and to [`asm`](asm.md), [`refs`](refs.md) or [`c`](c.md).
 - In a tree every type appears once, at its least depth. At most 400 types under 16 roots are printed; the last line says when more were read. A diff has no such cap.
-- In a diff, a change is `field added`, `field removed`, `field changed`, the same three for variants, `kind changed`, `tagging changed`, `type added` or `type removed`. With `--json` the same names use `_`.
+- In a diff, a change is `field added`, `field removed`, `field changed`, the same three for variants, `variants renumbered`, `kind changed`, `tagging changed`, `type added` or `type removed`. With `--json` the same names use `_`. A `variants_renumbered` change has `this` as `N variants, [i] first .. [j] last` and `other` as the same two variants with their indexes in the other build.
 - The JSON form has `schema_version` (1), `roots`, `types` and `truncated`. Each type carries `kind`, `name`, `confidence`, `fields` or `variants`, `evidence`, `notes`, and its `depth` in the tree. A field carries `index`, `name`, `in_sequence`, `in_map` and, when it is known, `skipped_on_serialize`. A variant's `reads` lists the types its arm goes on to read, and its `expects` the visitors' texts, each with `text` and `depth` (the calls between the arm and the function that names the visitor).
 
 ## Limits

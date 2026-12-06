@@ -148,7 +148,59 @@ fn pair(this: &Type, other: &Type, into: &mut Vec<Change>) {
     }
     let ((my_fields, my_variants), (their_fields, their_variants)) = (parts(this, other), parts(other, this));
     compare(["field_added", "field_removed", "field_changed"], &my_fields, &their_fields, this, into);
+    let (my_variants, their_variants) = renumbered(this, other, my_variants, their_variants, into);
     compare(["variant_added", "variant_removed", "variant_changed"], &my_variants, &their_variants, this, into);
+}
+
+/// A variant line without its leading `[index] `.
+fn without_index(line: &str) -> &str {
+    line.split_once("] ").map_or(line, |(_, rest)| rest)
+}
+
+/// `[index] name` of the variant with `key` in `found`, given its compared line.
+fn labelled(found: &Type, key: &str, line: &str) -> String {
+    let name = (found.variants.iter().find(|variant| variant_key(variant) == key))
+        .and_then(|variant| variant.name.as_deref().or(variant.ident.as_deref()))
+        .unwrap_or("?");
+    let index = line.split_once("] ").map_or("[?", |(head, _)| head);
+    format!("{index}] {name}")
+}
+
+/// `[i] first .. [j] last`, or `[i] only` for one.
+fn span(found: &Type, kept: &[(&String, &String)]) -> String {
+    let label = |(key, line): &(&String, &String)| labelled(found, key, line);
+    match kept {
+        [only] => label(only),
+        [first, .., last] => format!("{} .. {}", label(first), label(last)),
+        [] => String::new(),
+    }
+}
+
+/// Pushes one `variants_renumbered` row for the variants both sides hold that differ in their
+/// index only, and returns the variant parts left to compare.
+fn renumbered(this: &Type, other: &Type, mine: Parts, theirs: Parts, into: &mut Vec<Change>) -> (Parts, Parts) {
+    let moved: BTreeSet<String> = (mine.iter())
+        .filter(|(key, line)| {
+            let twin = theirs.iter().find(|(name, _)| name == key);
+            twin.is_some_and(|(_, there)| there != line && without_index(there) == without_index(line))
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    if moved.is_empty() {
+        return (mine, theirs);
+    }
+    let here: Vec<_> = mine.iter().filter(|(key, _)| moved.contains(key)).map(|(key, line)| (key, line)).collect();
+    let there: Vec<_> = theirs.iter().filter(|(key, _)| moved.contains(key)).map(|(key, line)| (key, line)).collect();
+    let noun = if moved.len() == 1 { "1 variant".to_owned() } else { format!("{} variants", moved.len()) };
+    into.push(Change {
+        name: this.name.clone(),
+        kind: this.kind,
+        what: "variants_renumbered",
+        this: Some(format!("{noun}, {}", span(this, &here))),
+        other: Some(span(other, &there)),
+    });
+    let rest = |parts: Parts| parts.into_iter().filter(|(key, _)| !moved.contains(key)).collect();
+    (rest(mine), rest(theirs))
 }
 
 /// Variant names two enums share.
@@ -237,74 +289,4 @@ pub fn diff(this: &[&Type], other: &[&Type]) -> Vec<Change> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::schema::model::{Field, Payload, Presence, Variant};
-
-    fn field(index: usize, name: &str, in_sequence: Presence) -> Field {
-        Field { index, name: Some(name.to_owned()), in_sequence, in_map: in_sequence, skipped_on_serialize: None }
-    }
-
-    fn variant(index: usize, name: &str) -> Variant {
-        Variant::new(Some(index), Some(name.to_owned()), None, Payload::UnitOrNewtype)
-    }
-
-    #[test]
-    fn schema_diff_reports_an_added_field_and_an_added_variant_only() {
-        let mut order = Type::new(Kind::Struct, "Order");
-        order.fields = vec![field(0, "id", Presence::Required), field(1, "note", Presence::Optional)];
-        let mut action = Type::new(Kind::Enum, "Action");
-        action.variants = vec![variant(0, "open"), variant(1, "close")];
-        let (mut wider, mut longer) = (order.clone(), action.clone());
-        wider.fields.push(field(2, "tag", Presence::Optional));
-        longer.variants.push(variant(2, "halt"));
-        let changes = diff(&[&order, &action], &[&wider, &longer]);
-        let lines: Vec<String> = changes.iter().map(|change| format!("{} {}", change.name, change.line())).collect();
-        assert_eq!(
-            lines,
-            [
-                "Order field added (only in other): [2] tag: sequence optional, map optional",
-                "Action variant added (only in other): [2] halt: unit or newtype",
-            ]
-        );
-        assert_eq!(diff(&[&order, &action], &[&order, &action]), Vec::<Change>::new());
-    }
-
-    #[test]
-    fn schema_diff_reports_changed_presence_and_whole_types() {
-        let mut order = Type::new(Kind::Struct, "Order");
-        order.fields = vec![field(0, "id", Presence::Required)];
-        let mut relaxed = order.clone();
-        relaxed.fields[0].in_sequence = Presence::Optional;
-        let extra = Type::new(Kind::Struct, "Extra");
-        let changes = diff(&[&order], &[&relaxed, &extra]);
-        assert_eq!(changes.iter().map(|change| change.what).collect::<Vec<_>>(), ["field_changed", "type_added"]);
-        assert_eq!(changes[0].this.as_deref(), Some("[0] id: sequence required, map required"));
-        assert_eq!(changes[0].other.as_deref(), Some("[0] id: sequence optional, map required"));
-    }
-
-    #[test]
-    fn schema_diff_pairs_enums_without_a_rust_name_by_their_variants() {
-        let listed = |names: &[&str]| {
-            let owned: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
-            let mut found = Type::new(Kind::Enum, &crate::schema::enums::unnamed(&owned));
-            found.variants = names.iter().enumerate().map(|(at, name)| variant(at, name)).collect();
-            found
-        };
-        let (this, other) = (listed(&["open", "close", "halt"]), listed(&["start", "open", "close", "halt"]));
-        let changes = diff(&[&this], &[&other]);
-        let kinds: Vec<&str> = changes.iter().map(|change| change.what).collect();
-        assert_eq!(kinds, ["variant_changed", "variant_changed", "variant_changed", "variant_added"]);
-        // An enum that did not change keeps its twin, whichever enum is looked at first: the one
-        // before it lost two variants and shares as many names with it as with its own twin.
-        let (shrunk, kept) = (listed(&["a", "b", "c"]), listed(&["a", "b", "d", "e"]));
-        let changes = diff(&[&shrunk, &kept], &[&listed(&["c"]), &kept]);
-        assert!(changes.iter().all(|change| change.name == shrunk.name), "{changes:?}");
-        // The Rust name one build lost: the same list is the same enum, and nothing changed.
-        let mut named = Type::new(Kind::Enum, "Action");
-        named.variants.clone_from(&kept.variants);
-        named.tagging = Some(Tagging::Internal { tag: Some("type".to_owned()) });
-        assert_eq!(diff(&[&named], &[&kept]), []);
-        assert_eq!(diff(&[&kept], &[&named]), []);
-    }
-}
+mod tests;
