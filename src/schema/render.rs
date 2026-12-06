@@ -41,11 +41,16 @@ pub fn unplaced_line(field: &Unplaced) -> String {
 /// What a variant carries, in words: a variant without a visitor of its own whose arm reads a
 /// type is a newtype of that type.
 fn carried(variant: &Variant) -> String {
-    match (&variant.payload, variant.reads.as_slice()) {
+    let carried = match (&variant.payload, variant.reads.as_slice()) {
         (payload, []) => payload.label(),
         (Payload::UnitOrNewtype, reads) => format!("newtype of {}", reads.join(" or ")),
         (payload, reads) => format!("{}, reads {}", payload.label(), reads.join(", ")),
+    };
+    if variant.expects.is_empty() {
+        return carried;
     }
+    let texts: Vec<&str> = variant.expects.iter().map(|expect| expect.text.as_str()).collect();
+    format!("{carried}; its arm expects {}", texts.join(", "))
 }
 
 /// One variant in words, as the diff shows it.

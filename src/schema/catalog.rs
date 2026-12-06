@@ -19,7 +19,9 @@ use super::index::{Index, Titled};
 use super::model::{Kind, Type};
 use crate::image::Image;
 
+mod expects;
 mod payloads;
+mod written;
 
 /// Functions without a visitor that a call may pass through on the way to one.
 const HELPERS: usize = 2;
@@ -110,6 +112,7 @@ impl<'a> Catalog<'a> {
         let readers = readers(&functions);
         let mut catalog = Self { image, types, functions, readers };
         catalog.link_variants();
+        catalog.write_variants(&index);
         catalog
     }
 

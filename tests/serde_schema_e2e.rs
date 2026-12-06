@@ -303,6 +303,42 @@ fn schema_names_what_each_newtype_variant_carries() {
     assert!(variant.starts_with("root: variant \"transfer\" of enum Routed\nstruct Transfer  3 fields"), "{variant}");
 }
 
+/// `Deploy` carries std types in its newtype variants, which only serde's own visitors tell, and
+/// its one serializer writes the struct variants of one and two fields after each variant's name.
+#[test]
+fn schema_tells_std_payloads_and_the_writer_of_short_struct_variants() {
+    let report = json(&builds().base, &["schema", "--json"]);
+    let deploy = named(&report, "Deploy");
+    let expects = |name: &str| -> Vec<String> {
+        let variants = deploy["variants"].as_array().unwrap();
+        let variant = variants.iter().find(|variant| variant["name"] == name).unwrap();
+        let texts = variant["expects"].as_array().into_iter().flatten();
+        texts.map(|expect| expect["text"].as_str().unwrap().to_owned()).collect()
+    };
+    let shapes: [(&str, &[&str]); 3] = [
+        ("setRates", &["a sequence", "a tuple of size 2", "a string"]),
+        ("setCaps", &["a sequence", "a tuple of size 2", "u64"]),
+        // serde_json reads a map's keys without a visitor that checks their type.
+        ("setFlags", &["a map", "a boolean"]),
+    ];
+    for (name, wanted) in shapes {
+        let found = expects(name);
+        assert!(wanted.iter().all(|text| found.iter().any(|seen| seen == text)), "{name}: {found:?}\n{deploy:#}");
+    }
+    assert_eq!(fields(named(&report, "Deploy::SetOwner")), [row("owner", "required", "required", Some(false))]);
+    assert_eq!(
+        fields(named(&report, "Deploy::SetFee")),
+        [row("fee", "required", "required", Some(false)), row("note", "optional", "optional", Some(true))]
+    );
+    assert_eq!(
+        fields(named(&report, "Deploy::Register")),
+        [row("label", "required", "required", Some(false)), row("decimals", "required", "required", Some(false))]
+    );
+    let tree = text(&builds().base, &["schema", "Deploy"]);
+    let line = tree.lines().find(|line| line.starts_with("   0  setRates  ")).unwrap_or_else(|| panic!("{tree}"));
+    assert!(line.contains("unit or newtype; its arm expects ") && line.contains("a sequence"), "{tree}");
+}
+
 #[test]
 fn schema_prints_the_tree_under_a_root_and_resolves_wire_names() {
     let tree = text(&builds().base, &["schema", "Outer"]);
@@ -347,7 +383,11 @@ fn schema_diff_reports_exactly_the_added_field_and_the_added_variant() {
     assert_eq!(
         changes,
         [
-            ("External".to_owned(), "variant_added".to_owned(), "[6] resume: unit or newtype".to_owned()),
+            (
+                "External".to_owned(),
+                "variant_added".to_owned(),
+                "[6] resume: unit or newtype; its arm expects unit".to_owned()
+            ),
             (
                 "Optionals".to_owned(),
                 "field_added".to_owned(),
@@ -357,7 +397,9 @@ fn schema_diff_reports_exactly_the_added_field_and_the_added_variant() {
     );
     let printed = text(&builds.base, &["schema", "--diff", other]);
     assert!(
-        printed.starts_with("enum External\n  variant added (only in other): [6] resume: unit or newtype\n"),
+        printed.starts_with(
+            "enum External\n  variant added (only in other): [6] resume: unit or newtype; its arm expects unit\n"
+        ),
         "{printed}"
     );
     assert!(printed.contains("\n2 changes between this binary"), "{printed}");

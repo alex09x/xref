@@ -22,7 +22,7 @@ pub struct Expecting {
     pub elements: usize,
 }
 
-fn is_path(name: &str) -> bool {
+pub fn is_path(name: &str) -> bool {
     !name.is_empty()
         && name.split("::").all(|part| {
             part.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_')
