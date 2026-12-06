@@ -87,6 +87,7 @@ mod tables;
 mod tests;
 mod trace_analysis;
 mod trace_frontend;
+mod twins;
 mod type_facts;
 mod type_prop;
 mod unrotate;
