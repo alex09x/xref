@@ -1,7 +1,7 @@
-<!-- translation-source: dc29bfbe513a322d080bfded61a731c6e9dd74ac -->
+<!-- translation-source: 7919eac332e888fbac0ff5b20e450b331211e36d -->
 
 > [!NOTE]
-> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع dc29bfb](https://github.com/alex09x/xref/blob/dc29bfbe513a322d080bfded61a731c6e9dd74ac/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
+> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 7919eac](https://github.com/alex09x/xref/blob/7919eac332e888fbac0ff5b20e450b331211e36d/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div dir="rtl">
 
