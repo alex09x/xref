@@ -30,6 +30,9 @@ struct Keys {
     required: BTreeSet<String>,
     /// Every `missing field` message of the visitor was read, so an unnamed field is optional.
     complete: bool,
+    /// For each name, its index in declaration order as the field identifier gives it; empty
+    /// when `order` is already that order.
+    at: Vec<Option<usize>>,
 }
 
 /// What a short sequence may leave out.
@@ -156,7 +159,7 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
             );
         }
         let names = texts.iter().map(|text| (*text).to_owned()).collect();
-        return Some(Keys { names, order: Order::FieldsArray, required, complete });
+        return Some(Keys { names, order: Order::FieldsArray, required, complete, at: Vec::new() });
     }
     if orders.len() > 1 {
         built.doubt(
@@ -182,7 +185,47 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
         built.notes.push(format!("the visitor names {} of {count} fields: {}", names.len(), names.join(", ")));
         return None;
     }
-    Some(Keys { names, order: Order::Unknown, required, complete })
+    let identified = super::identify::indices(index, functions, &names, count);
+    if let Some(address) = identified.function.filter(|_| identified.at.iter().any(Option::is_some)) {
+        built.evidence.push(Evidence { what: "field identifier", address });
+    }
+    if !identified.unclear.is_empty() {
+        built.doubt(
+            Confidence::Inferred,
+            format!(
+                "the field identifier gives {} more than one index, or one another name has: not placed by it",
+                identified.unclear.join(", ")
+            ),
+        );
+    }
+    Some(Keys { names, order: Order::Unknown, required, complete, at: identified.at })
+}
+
+/// The names the field identifier places, with those presence pins where it places none.
+fn with_pinned(built: &mut Type, mut placed: Vec<Option<String>>, pinned: &[Option<String>]) -> Vec<Option<String>> {
+    for (at, name) in pinned.iter().enumerate() {
+        let Some(name) = name else { continue };
+        match &placed[at] {
+            None if !placed.contains(&Some(name.clone())) => placed[at] = Some(name.clone()),
+            Some(there) if there == name => {}
+            _ => built.doubt(
+                Confidence::Inferred,
+                format!("presence puts {name} at {at}, which the field identifier does not: left where the identifier puts it"),
+            ),
+        }
+    }
+    placed
+}
+
+/// The names placed at the index the field identifier gives them.
+fn identified(keys: &Keys, count: usize) -> Vec<Option<String>> {
+    let mut placed = vec![None; count];
+    for (name, at) in keys.names.iter().zip(&keys.at) {
+        if let Some(slot) = at.and_then(|at| placed.get_mut(at)) {
+            *slot = Some(name.clone());
+        }
+    }
+    placed
 }
 
 /// The one way presence pins names to positions: a position that defaults holds a name that
@@ -204,8 +247,17 @@ fn pinned(keys: &Keys, positions: &Positions) -> Vec<Option<String>> {
     placed
 }
 
-fn serializer(index: &Index<'_>, built: &mut Type, names: &[String], ordered: bool) -> Option<Emission> {
-    let found = emission(index, names, ordered.then_some(names))?;
+/// The serializer of `names`. `known` is the name at each index as far as it is known before it
+/// is looked for (every one when `ordered`): a function that writes a name at another index is
+/// not taken for it.
+fn serializer(
+    index: &Index<'_>,
+    built: &mut Type,
+    names: &[String],
+    ordered: bool,
+    known: &[Option<&str>],
+) -> Option<Emission> {
+    let found = emission(index, names, known)?;
     built.evidence.push(Evidence { what: "serializer", address: found.function });
     // With no order of its own to hold the function to, a writer of a larger type that has
     // these names among its keys looks the same.
@@ -235,19 +287,31 @@ fn place(index: &Index<'_>, built: &mut Type, keys: Option<&Keys>, positions: &P
     let mut placed: Vec<Option<String>> = vec![None; positions.count];
     let mut written: Option<Emission> = None;
     if let Some(keys) = keys {
-        let ordered = keys.order == Order::FieldsArray;
-        written = serializer(index, built, &keys.names, ordered);
-        placed = match (&written, ordered) {
-            (_, true) => keys.names.iter().cloned().map(Some).collect(),
-            (Some(found), false) => found.order.iter().cloned().map(Some).collect(),
-            (None, false) => pinned(keys, positions),
+        let fields_array = keys.order == Order::FieldsArray;
+        let by_index = identified(keys, positions.count);
+        let every = !fields_array && by_index.iter().all(Option::is_some);
+        // An order known before the serializer is looked for holds the serializer to it.
+        let order: Vec<String> = if every { by_index.iter().flatten().cloned().collect() } else { keys.names.clone() };
+        let ordered = fields_array || every;
+        let known: Vec<Option<&str>> = if ordered {
+            order.iter().map(|name| Some(name.as_str())).collect()
+        } else {
+            by_index.iter().map(Option::as_deref).collect()
         };
-        built.order = Some(match (&written, ordered, placed.iter().any(Option::is_some)) {
-            (_, true, _) => Order::FieldsArray,
-            (Some(_), false, _) => Order::Serializer,
-            (None, false, true) => Order::Presence,
-            (None, false, false) => Order::Unknown,
-        });
+        written = serializer(index, built, &order, ordered, &known);
+        let some = by_index.iter().any(Option::is_some);
+        let (source, chosen) = match (&written, fields_array, every, some) {
+            (_, true, ..) => (Order::FieldsArray, order.into_iter().map(Some).collect()),
+            (_, false, true, _) => (Order::Identifier, by_index),
+            (Some(found), ..) => (Order::Serializer, found.order.iter().cloned().map(Some).collect()),
+            (None, false, false, true) => (Order::Identifier, with_pinned(built, by_index, &pinned(keys, positions))),
+            (None, false, false, false) => {
+                let pinned = pinned(keys, positions);
+                (if pinned.iter().any(Option::is_some) { Order::Presence } else { Order::Unknown }, pinned)
+            }
+        };
+        placed = chosen;
+        built.order = Some(source);
     } else if named {
         built.order = Some(Order::Positional);
     }
