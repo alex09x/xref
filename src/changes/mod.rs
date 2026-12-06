@@ -114,7 +114,7 @@ pub struct Report {
 }
 
 fn load(path: &std::path::Path) -> Result<Image, String> {
-    Image::load(path).map_err(|e| format!("{}: {e}", path.display()))
+    crate::arm64::x86_64(Image::load(path).map_err(|e| format!("{}: {e}", path.display()))?, path)
 }
 
 /// The report on `old` and `new`, with at most `top` rows in each section.

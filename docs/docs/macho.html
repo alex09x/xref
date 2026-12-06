@@ -120,6 +120,7 @@
           <a href="/docs/investigations">Bounded investigations</a>
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho" aria-current="page" class="is-current">Mach-O input support</a>
+          <a href="/docs/arm64">ARM64 code analysis</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
           <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
           <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -206,6 +207,7 @@
             <a href="/docs/investigations">Bounded investigations</a>
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho" aria-current="page" class="is-current">Mach-O input support</a>
+            <a href="/docs/arm64">ARM64 code analysis</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
             <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
             <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -227,7 +229,7 @@
           </ol>
         </details>
 <p>Available starting with v0.2.0. Published v0.1.0 binaries and the registry package at version 0.1.0 remain ELF-only.</p>
-<p>Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and bundles with usable DWARF <code>__eh_frame</code>. An arm64 macOS host can analyze these x86-64 inputs. ARM64 input, 32-bit, fat/universal, encrypted, relocatable, kernel/cache/fileset and compact-unwind-only images are rejected. Input binaries are read and never executed.</p>
+<p>Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and bundles with usable DWARF <code>__eh_frame</code>. An arm64 macOS host can analyze these x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by <code>LC_FUNCTION_STARTS</code>; see <a href="/docs/arm64">ARM64 code analysis</a>. 32-bit, fat/universal, encrypted, relocatable, kernel/cache/fileset and x86-64 compact-unwind-only images are rejected. Input binaries are read and never executed.</p>
 <h2 id="addresses-and-function-evidence">Addresses and function evidence</h2>
 <p>The JSON/MCP identity uses <code>format: "macho"</code>, architecture <code>x86_64</code>, and <code>rva_basis: "macho_text_segment_vmaddr"</code>. Base is <code>__TEXT.vmaddr</code>; zero-file-size <code>__PAGEZERO</code> cannot become RVA base zero. LC_MAIN offsets and supported LC_UNIXTHREAD x86-64 states are normalized to VAs. No ASLR slide is inferred.</p>
 <p>Typed function ranges still have <code>range_origin: "eh_frame_fde"</code>: an unwind range is not proof of a whole source function. LC_FUNCTION_STARTS is compared with FDE starts; incomplete coverage is visible in warnings and <code>info.format_details</code>. Compact-only functions in mixed images return <code>no_function</code> through the strict typed API. Human CLI synthetic spans remain labelled synthetic and are bounded by the instruction section and next recorded function start.</p>

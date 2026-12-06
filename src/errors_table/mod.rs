@@ -102,6 +102,7 @@ pub fn run(image: &Image, options: &Options, out: &mut dyn Write) -> Res {
         return if options.json { render::json(&this, out) } else { render::text(&this, out) };
     };
     let other_image = Image::load(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let other_image = crate::arm64::x86_64(other_image, path)?;
     let other = locate::counterpart(&other_image, &this, &options.target, options.back)?;
     let compared = diff::compare(&this.rows, &other.rows);
     if options.json {

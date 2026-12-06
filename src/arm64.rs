@@ -1,0 +1,57 @@
+/*
+ * XRef — AArch64 code: aarch64 ELF and arm64 Mach-O images
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! An arm64 image is read for its functions, symbols, strings and relocated pointers like an
+//! x86-64 one, and its code is decoded by [`flow`]: `func`, `sym`, `refs`, `callers`, `calls`,
+//! `asm`, `src`, `where`, `files`, `stats`, `deps` and `data` answer as they do on x86-64. The
+//! commands that interpret instructions further (pseudo-C, slices, layouts, the interpreter)
+//! read x86-64 only and refuse an arm64 image.
+
+pub mod decode;
+pub mod flow;
+pub mod listing;
+pub mod text;
+
+use crate::cli::Command;
+
+/// The commands that answer on an arm64 image, as the error names them.
+pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, src, where, files, stats, deps and data";
+
+/// Whether `command` answers on an arm64 image.
+pub const fn supports(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Stats
+            | Command::Deps(_)
+            | Command::Sym { .. }
+            | Command::Func { .. }
+            | Command::Refs { inline: false, .. }
+            | Command::Callers { with_observed: None, .. }
+            | Command::Calls { order: false, .. }
+            | Command::Asm { .. }
+            | Command::Src { .. }
+            | Command::Where { .. }
+            | Command::Files { .. }
+            | Command::Data { .. }
+    )
+}
+
+/// The error for a command that reads x86-64 code only.
+pub fn unsupported() -> String {
+    format!("this command reads x86-64 code only; on an arm64 image xref answers {COMMANDS}")
+}
+
+/// `image`, loaded from `path` for a command that reads x86-64 code only: the second binary of
+/// a comparison is refused, like the first, when it holds arm64 code.
+pub fn x86_64(image: crate::image::Image, path: &std::path::Path) -> Result<crate::image::Image, String> {
+    if image.metadata.arm64 {
+        return Err(format!("{}: {}", path.display(), unsupported()));
+    }
+    Ok(image)
+}

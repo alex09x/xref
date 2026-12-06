@@ -46,8 +46,10 @@ fn an_arm64_executable_is_read_for_its_functions() -> Result<(), Box<dyn std::er
     let range = image.function_at(hot + 4).ok_or("no function range")?;
     assert_eq!(range.start, hot, "a function ends where the next one starts");
     assert!(crate::macho::arm64::uuid(&image.data).is_some());
-    // The x86-64 loader still refuses it.
-    assert!(crate::image::Image::load(&binary).is_err());
+    // The analysis loader reads it as arm64 code, with the same function start.
+    let code = crate::image::Image::load(&binary)?;
+    assert!(code.metadata.arm64);
+    assert_eq!(code.function_at(hot + 4).map(|range| range.start), Some(hot));
     std::fs::remove_dir_all(dir)?;
     Ok(())
 }

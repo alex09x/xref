@@ -7,10 +7,11 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! xref decodes x86-64 code only. For profiles of Apple Silicon programs an arm64 Mach-O is read
-//! for what attribution needs: its segments, its function symbols and `LC_FUNCTION_STARTS`, which
-//! give every function's start (a function ends where the next one starts). Nothing is
-//! disassembled, so annotation and block or line grouping are not available for it.
+//! An arm64 Mach-O seldom carries DWARF unwind tables: its functions are bounded by
+//! `LC_FUNCTION_STARTS`, which gives every function's start (a function ends where the next one
+//! starts). For analysis ([`code_image`]) its imports and rebased pointers are read too, and its
+//! code is decoded by `crate::arm64`. For profiles ([`profile_image`]) only what attribution
+//! needs is read, and nothing is disassembled.
 
 use std::error::Error;
 use std::ops::Range;
@@ -18,6 +19,7 @@ use std::ops::Range;
 use object::{Architecture, BinaryFormat, Object, ObjectSegment, ObjectSymbol, SymbolKind};
 
 use crate::image::{Image, Segment};
+use crate::image_format::Metadata;
 
 /// `CPU_TYPE_ARM64`.
 const CPU_TYPE_ARM64: u32 = 0x0100_000c;
@@ -44,51 +46,77 @@ pub fn ranges_from_starts(starts: &[u64], code: &[Range<u64>]) -> Vec<Range<u64>
         .collect()
 }
 
-/// The image of an arm64 Mach-O for profile attribution.
-pub fn profile_image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
-    crate::macho::profile::validate(&data)?;
-    let (segments, symbols, metadata) = {
-        let file = object::File::parse(data.as_slice())?;
-        if file.format() != BinaryFormat::MachO || file.architecture() != Architecture::Aarch64 || !file.is_64() {
-            return Err("expected a thin 64-bit arm64 Mach-O".into());
-        }
-        let segments = file
-            .segments()
-            .filter(|segment| segment.file_range().1 > 0)
-            .map(|segment| {
-                let (offset, size) = segment.file_range();
-                if offset.checked_add(size).is_none_or(|end| end > data.len() as u64) {
-                    return Err("segment range overflow".into());
-                }
-                Ok(Segment { va: segment.address(), offset: usize::try_from(offset)?, size: usize::try_from(size)? })
-            })
-            .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
-        let mut symbols: Vec<(u64, String)> = file
-            .symbols()
-            .filter(|symbol| symbol.kind() == SymbolKind::Text && symbol.is_definition() && symbol.address() != 0)
-            // Mach-O prefixes C names with `_` (`_main`, `__ZN…` for Rust): reports show the source name.
-            .filter_map(|symbol| {
-                let name = symbol.name().ok()?;
-                Some((symbol.address(), name.strip_prefix('_').unwrap_or(name).to_owned()))
-            })
-            .collect();
-        symbols.sort_unstable();
-        symbols.dedup_by_key(|(address, _)| *address);
-        let mut metadata = crate::macho::profile::metadata(&file, &data, &segments, &[])?;
-        metadata.arm64 = true;
-        metadata.warnings.retain(|warning| *warning != "macho_function_coverage_incomplete");
-        metadata.warn("arm64_profile_only_no_disassembly");
-        (segments, symbols, metadata)
-    };
-    // Boundaries come from LC_FUNCTION_STARTS: a text symbol can be a label inside a function, so
-    // symbols only name functions, and give boundaries only when the table is missing.
-    let starts = if metadata.function_starts.is_empty() {
+/// Segments, function symbols by address, and metadata.
+type Parts = (Vec<Segment>, Vec<(u64, String)>, Metadata);
+
+/// The segments, function symbols and metadata of a thin arm64 Mach-O. `bare` strips the `_`
+/// Mach-O puts before C names (`_main`, `__ZN…` for Rust), as profile reports show them.
+fn parts(data: &[u8], bare: bool) -> Result<Parts, Box<dyn Error>> {
+    crate::macho::profile::validate(data)?;
+    let file = object::File::parse(data)?;
+    if file.format() != BinaryFormat::MachO || file.architecture() != Architecture::Aarch64 || !file.is_64() {
+        return Err("expected a thin 64-bit arm64 Mach-O".into());
+    }
+    let segments = file
+        .segments()
+        .filter(|segment| segment.file_range().1 > 0)
+        .map(|segment| {
+            let (offset, size) = segment.file_range();
+            if offset.checked_add(size).is_none_or(|end| end > data.len() as u64) {
+                return Err("segment range overflow".into());
+            }
+            Ok(Segment { va: segment.address(), offset: usize::try_from(offset)?, size: usize::try_from(size)? })
+        })
+        .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+    let mut symbols: Vec<(u64, String)> = file
+        .symbols()
+        .filter(|symbol| symbol.kind() == SymbolKind::Text && symbol.is_definition() && symbol.address() != 0)
+        .filter_map(|symbol| {
+            let name = symbol.name().ok()?;
+            let shown = if bare { name.strip_prefix('_').unwrap_or(name) } else { name };
+            Some((symbol.address(), shown.to_owned()))
+        })
+        .collect();
+    symbols.sort_unstable();
+    symbols.dedup_by_key(|(address, _)| *address);
+    let mut metadata = crate::macho::profile::metadata(&file, data, &segments, &[])?;
+    metadata.arm64 = true;
+    metadata.warnings.retain(|warning| *warning != "macho_function_coverage_incomplete");
+    Ok((segments, symbols, metadata))
+}
+
+/// Function ranges from `LC_FUNCTION_STARTS`: a text symbol can be a label inside a function, so
+/// symbols only name functions, and give boundaries only when the table is missing.
+fn functions(symbols: &[(u64, String)], metadata: &Metadata) -> Vec<Range<u64>> {
+    let starts: Vec<u64> = if metadata.function_starts.is_empty() {
         symbols.iter().map(|(address, _)| *address).collect()
     } else {
         metadata.function_starts.clone()
     };
-    let functions = ranges_from_starts(&starts, &metadata.code_ranges);
+    ranges_from_starts(&starts, &metadata.code_ranges)
+}
+
+/// The image of an arm64 Mach-O for profile attribution.
+pub fn profile_image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
+    let (segments, symbols, mut metadata) = parts(&data, true)?;
+    metadata.warn("arm64_profile_only_no_disassembly");
+    let functions = functions(&symbols, &metadata);
     Ok(Image { data, segments, functions, pointers: Vec::new(), imports: Vec::new(), symbols, metadata })
+}
+
+/// The image of an arm64 Mach-O for analysis: with its imported slots and rebased pointers.
+pub fn code_image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
+    let (segments, symbols, mut metadata) = parts(&data, false)?;
+    metadata.warn("function_ends_at_next_function_start");
+    let (imports, pointers) = {
+        let file = object::File::parse(data.as_slice())?;
+        let object::File::MachO64(macho) = &file else {
+            return Err("expected a thin 64-bit arm64 Mach-O".into());
+        };
+        crate::macho::link(macho, &data, &mut metadata)?
+    };
+    let functions = functions(&symbols, &metadata);
+    Ok(Image { data, segments, functions, pointers, imports, symbols, metadata })
 }
 
 /// The `LC_UUID` of a Mach-O, as `sample` prints it (upper-case, dashed).

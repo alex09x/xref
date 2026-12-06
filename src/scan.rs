@@ -140,6 +140,9 @@ pub fn matches(query: &Query, instruction: &Instruction) -> bool {
 
 /// Every instruction of `functions` matching `query`, by address.
 pub fn search_in(image: &Image, functions: &[Range<u64>], query: &Query) -> Vec<Hit> {
+    if image.metadata.arm64 {
+        return crate::arm64::listing::search_in(image, functions, query);
+    }
     let mut hits: Vec<Hit> = functions
         .par_iter()
         .flat_map_iter(|function| {

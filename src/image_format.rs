@@ -39,7 +39,7 @@ pub struct Metadata {
     pub warnings: Vec<&'static str>,
     pub load_segments: Vec<LoadSegment>,
     pub build_id: Option<Vec<u8>>,
-    /// An arm64 Mach-O loaded for profiles only: symbols and function starts, no x86 decoding.
+    /// Code for arm64: decoded by `crate::arm64`, never by the x86-64 decoder.
     pub arm64: bool,
 }
 impl Metadata {
@@ -81,24 +81,23 @@ impl fmt::Display for InputError {
 }
 impl Error for InputError {}
 
+/// The inputs xref reads, as an error names them.
+const SUPPORTED: &str = "supported input: little-endian x86-64 or aarch64 ELF, or thin 64-bit x86-64 or arm64 Mach-O";
+
 pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
     let magic = data.get(..4).unwrap_or_default();
     let supported_magic = magic == b"\x7fELF" || magic == [0xcf, 0xfa, 0xed, 0xfe];
     let file = object::File::parse(data).map_err(|e| {
-        if supported_magic {
-            InputError::invalid(e.to_string())
-        } else {
-            InputError::unsupported("supported input: little-endian x86-64 ELF or thin 64-bit Mach-O")
-        }
+        if supported_magic { InputError::invalid(e.to_string()) } else { InputError::unsupported(SUPPORTED) }
     })?;
-    if !matches!(file.format(), BinaryFormat::Elf | BinaryFormat::MachO)
-        || file.architecture() != Architecture::X86_64
-        || !file.is_little_endian()
-        || !file.is_64()
-    {
-        return Err(InputError::unsupported(
-            "supported input: little-endian x86-64 ELF or thin 64-bit Mach-O; ARM64/fat/32-bit inputs are unsupported",
-        ));
+    // An arm64 Mach-O is read by `crate::macho::arm64::code_image`, from its function starts.
+    let architecture = match file.format() {
+        BinaryFormat::Elf => matches!(file.architecture(), Architecture::X86_64 | Architecture::Aarch64),
+        BinaryFormat::MachO => file.architecture() == Architecture::X86_64,
+        _ => false,
+    };
+    if !architecture || !file.is_little_endian() || !file.is_64() {
+        return Err(InputError::unsupported(format!("{SUPPORTED}; fat and 32-bit inputs are unsupported")));
     }
     if file.format() == BinaryFormat::MachO {
         crate::macho::profile::validate(data)?;

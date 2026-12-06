@@ -13,6 +13,7 @@
 
 mod api;
 mod args;
+mod arm64;
 mod c;
 mod c_step;
 mod call_order;
@@ -284,6 +285,9 @@ fn run_loaded(
     command: cli::Command,
     out: &mut dyn Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if image.metadata.arm64 && matches!(command, cli::Command::Symbolize(_) | cli::Command::Edges { .. }) {
+        return Err(arm64::unsupported().into());
+    }
     match command {
         cli::Command::Symbolize(args) => trace_frontend::cli::symbolize(image, &bin.to_string_lossy(), &args, out)?,
         cli::Command::Edges { command } => trace_frontend::cli::edges(image, &bin.to_string_lossy(), &command, out)?,

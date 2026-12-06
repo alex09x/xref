@@ -37,6 +37,9 @@ pub fn print_hits(out: &mut dyn Write, hits: &[Hit]) -> Res {
 
 #[allow(clippy::too_many_lines)]
 pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
+    if image.metadata.arm64 && !crate::arm64::supports(&command) {
+        return Err(crate::arm64::unsupported().into());
+    }
     match command {
         Command::Query { .. }
         | Command::Mcp { .. }
@@ -162,7 +165,10 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             }
         }
         Command::DiffC { other, addrs, target, fields } => match (other, addrs.as_slice(), target.as_deref()) {
-            (Some(other), _, target) => crate::diffc::diff_c(image, &Image::load(&other)?, &addrs, target, fields, out),
+            (Some(other), _, target) => {
+                let other_image = crate::arm64::x86_64(Image::load(&other)?, &other)?;
+                crate::diffc::diff_c(image, &other_image, &addrs, target, fields, out)
+            }
             (None, [a, b], None) => crate::diffc::diff_c_within(image, a, b, fields, out),
             (None, [a], Some(b)) => crate::diffc::diff_c_within(image, a, b, fields, out),
             (None, ..) => Err("diff-c without --other compares two functions of this binary: diff-c A B".into()),
@@ -458,7 +464,8 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
         for at in &found {
             writeln!(out, "text {at:#x}  {target:?}")?;
         }
-        if found.len() <= MAX_TEXT_MATCHES {
+        // A fmt template is recognized from x86-64 code only.
+        if found.len() <= MAX_TEXT_MATCHES && !image.metadata.arm64 {
             let len = target.len() as u64;
             template_spans.extend(found.iter().map(|&at| (at, at.saturating_add(len))));
         }

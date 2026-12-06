@@ -18,6 +18,11 @@ use std::fmt::Write as _;
 
 impl Analysis {
     pub(super) fn execute(&self, query: &Query, cancel: &Cancellation) -> Output {
+        if self.image.metadata.arm64
+            && let Some(output) = self.arm64(query, cancel)
+        {
+            return output;
+        }
         match query {
             Query::Info { .. } => {
                 let (triage, triage_warnings) = super::triage::build_triage(&self.image);
@@ -170,7 +175,7 @@ impl Analysis {
         Ok((Data::Refs { references, pointer_slots, pointer_slots_truncated }, Some(page), warnings))
     }
 
-    fn code(&self, range: &std::ops::Range<u64>) -> Result<&[u8], ApiError> {
+    pub(super) fn code(&self, range: &std::ops::Range<u64>) -> Result<&[u8], ApiError> {
         if range.end.saturating_sub(range.start) > 1024 * 1024 {
             return Err(ApiError::new("function_too_large", "instruction queries support ranges up to 1 MiB"));
         }

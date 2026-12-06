@@ -212,7 +212,7 @@ pub fn schema(image: &Image, options: &Options<'_>, out: &mut dyn Write) -> Res 
         }
         return print_types(&catalog, &shown, options.json, out);
     };
-    let other_image = Image::load(other_path)?;
+    let other_image = crate::arm64::x86_64(Image::load(other_path)?, other_path)?;
     let other_catalog = Catalog::new(&other_image);
     let by_address = options.root.is_some_and(|root| crate::cli::hex_address(root).is_some());
     let other_shown = if by_address {
