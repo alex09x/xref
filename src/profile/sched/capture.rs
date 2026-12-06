@@ -13,7 +13,8 @@
 //! stack the thread blocked in. With the `raw_syscalls` tracepoints, each system call's entry and
 //! exit pair up into a latency. Records from all rings are applied in timestamp order: after a
 //! drain, every record no later than the newest one of the previous drain has been read. A lost
-//! record breaks a thread's stream, so no wait or call is paired across the gap. Weighted off-CPU
+//! record breaks a thread's stream at the time it carries, so no wait or call is paired across the
+//! gap. Weighted off-CPU
 //! samples are handed to a sink as they complete, so their stacks are not kept.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -400,8 +401,18 @@ fn word(raw: &[u8], offset: usize) -> Option<u64> {
     raw.get(offset..offset + 8).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes)
 }
 
-fn tid_time(trailer: &[u8]) -> Option<(u32, u64)> {
-    Some((u32::from_le_bytes(trailer.get(4..8)?.try_into().ok()?), word(trailer, 8)?))
+/// A lost or throttle record of thread `tid`'s ring as the gap it leaves, with the number of
+/// records it stands for. The gap sits at the time the record carries in its `sample_id` trailer: a
+/// loss is written after the records it stands for, and a throttle when the kernel stops the event
+/// (records are missing until it unthrottles). A record without a time is placed at `last`, the
+/// newest record read from the ring.
+fn loss_gap(ty: u32, bytes: &[u8], tid: u32, last: u64) -> (u64, Timed) {
+    let (count, ts) = if ty == PERF_RECORD_LOST {
+        perf_decode::decode_lost(bytes).unwrap_or((1, None))
+    } else {
+        (1, perf_decode::sample_id_tid_time(bytes, 24).map(|(_, ts)| ts))
+    };
+    (count, Timed { ts: ts.unwrap_or(last), tid, order: 5, event: Event::Gap })
 }
 
 /// The monotonic clock, as perf timestamps it.
@@ -555,7 +566,7 @@ fn drain(
                     }
                     (PERF_RECORD_SWITCH, Ring::Switch) => {
                         // The sample_id trailer: pid, tid, time.
-                        let Some((tid, ts)) = tid_time(&bytes) else {
+                        let Some((tid, ts)) = perf_decode::sample_id_tid_time(&bytes, 0) else {
                             stats.undecoded += 1;
                             continue;
                         };
@@ -598,21 +609,15 @@ fn drain(
                             applier.push(Timed { ts, tid: exited, order: 4, event: Event::ThreadExit });
                         }
                     }
-                    (PERF_RECORD_LOST, _) => {
-                        let lost = word(&bytes, 8).unwrap_or(1);
-                        stats.lost += lost;
-                        sink(Record::Lost { timestamp_ns: 0, tid, count: lost })?;
-                        // The lost records are of this thread and came after the newest record read from
-                        // this ring (a ring is in time order): the gap starts there, so no pair is
-                        // formed across the lost span.
-                        applier.push(Timed { ts: *last, tid, order: 5, event: Event::Gap });
-                    }
-                    (PERF_RECORD_THROTTLE, _) => {
-                        // The kernel stops a period-1 event that fires too often: records are
-                        // missing until it unthrottles, so the stream breaks here as for a loss.
-                        stats.throttled += 1;
-                        sink(Record::Lost { timestamp_ns: 0, tid, count: 1 })?;
-                        applier.push(Timed { ts: *last, tid, order: 5, event: Event::Gap });
+                    (ty @ (PERF_RECORD_LOST | PERF_RECORD_THROTTLE), _) => {
+                        let (count, timed) = loss_gap(ty, &bytes, tid, *last);
+                        if ty == PERF_RECORD_LOST {
+                            stats.lost += count;
+                        } else {
+                            stats.throttled += 1;
+                        }
+                        sink(Record::Lost { timestamp_ns: timed.ts, tid, count })?;
+                        applier.push(timed);
                     }
                     _ => {}
                 }
@@ -623,133 +628,4 @@ fn drain(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Applier, Event, Timed};
-
-    fn sample(ts: u64) -> Box<super::Sample> {
-        Box::new(super::Sample {
-            timestamp_ns: ts,
-            pid: 1,
-            tid: 7,
-            cpu_mode: 2,
-            ip: 0x1000,
-            period: 1,
-            registers_mask: 0,
-            registers: Vec::new(),
-            user_stack: Vec::new(),
-            callchain: Vec::new(),
-            branches: Vec::new(),
-        })
-    }
-
-    fn at(ts: u64, order: u8, event: Event) -> Timed {
-        Timed { ts, tid: 7, order, event }
-    }
-
-    #[test]
-    fn off_cpu_intervals_weigh_the_stack_and_count_wakeups_and_preemptions() {
-        let mut a = Applier::new();
-        let events = vec![
-            at(100, 1, Event::Stack(sample(100))),
-            at(100, 2, Event::SwitchOut { preempted: false }),
-            at(600, 2, Event::SwitchIn),
-            at(700, 1, Event::Stack(sample(700))),
-            at(700, 2, Event::SwitchOut { preempted: true }),
-            at(750, 2, Event::SwitchIn),
-            at(800, 3, Event::Enter { number: 7 }),
-            at(900, 3, Event::Exit { number: 7 }),
-            at(950, 3, Event::Exit { number: 0 }),
-        ];
-        // Arrival order does not matter: records are applied by time.
-        for timed in events.into_iter().rev() {
-            a.push(timed);
-        }
-        a.settle(true);
-        let stats = &a.threads[&7];
-        assert_eq!((stats.off_cpu_ns, stats.voluntary_switches, stats.involuntary_switches), (550, 1, 1));
-        assert_eq!(
-            (stats.wakeups, stats.syscalls),
-            (1, 1),
-            "a preemption is not a wakeup; an unmatched exit is dropped"
-        );
-        assert_eq!(a.completed.iter().map(|s| s.period).collect::<Vec<_>>(), vec![500, 50]);
-        assert_eq!((a.syscalls[&7].entered, a.syscalls[&7].latency.max), (1, 100));
-    }
-
-    #[test]
-    fn open_waits_end_at_the_capture_end_or_the_thread_exit_and_gaps_break_pairs() {
-        let mut a = Applier::new();
-        a.push(at(10, 1, Event::Stack(sample(10))));
-        a.push(at(10, 2, Event::SwitchOut { preempted: false }));
-        a.settle(true);
-        a.close(1010, |_| true);
-        assert_eq!(a.threads[&7].off_cpu_ns, 1000);
-        assert_eq!(a.completed[0].period, 1000);
-        // A thread that exits while switched out stops waiting at its exit.
-        let mut b = Applier::new();
-        for timed in [at(10, 2, Event::SwitchOut { preempted: false }), at(60, 4, Event::ThreadExit)] {
-            b.push(timed);
-        }
-        b.settle(true);
-        b.close(5000, |_| true);
-        assert_eq!(b.threads[&7].off_cpu_ns, 50);
-        // A gap between an entry and an exit of the same call: no latency.
-        let mut c = Applier::new();
-        for timed in
-            [at(10, 3, Event::Enter { number: 1 }), at(20, 0, Event::Gap), at(30, 3, Event::Exit { number: 1 })]
-        {
-            c.push(timed);
-        }
-        c.settle(true);
-        assert_eq!((c.syscalls[&1].entered, c.syscalls[&1].latency.count), (1, 0));
-        // The gap sits right after the newest record read before the loss: call A's exit and call
-        // B's entry were lost, and B's exit does not pair with A's entry.
-        let mut d = Applier::new();
-        for timed in
-            [at(10, 3, Event::Enter { number: 1 }), at(10, 5, Event::Gap), at(90, 3, Event::Exit { number: 1 })]
-        {
-            d.push(timed);
-        }
-        d.settle(true);
-        assert_eq!(d.syscalls[&1].latency.count, 0);
-    }
-
-    #[test]
-    fn a_thread_sleeping_when_attached_counts_its_observed_wait() {
-        let mut a = Applier::new();
-        for timed in [at(100, 0, Event::Attached { sleeping: true }), at(400, 2, Event::SwitchIn)] {
-            a.push(timed);
-        }
-        a.settle(true);
-        assert_eq!((a.threads[&7].off_cpu_ns, a.waits_started_before_attach, a.threads[&7].wakeups), (300, 1, 1));
-        // Asleep for the whole capture: the wait counts to the end.
-        let mut b = Applier::new();
-        b.push(at(100, 0, Event::Attached { sleeping: true }));
-        b.settle(true);
-        b.close(1100, |_| true);
-        assert_eq!((b.threads[&7].off_cpu_ns, b.waits_started_before_attach), (1000, 1));
-        // Woken unseen before the sampler was enabled and running at the end: not charged.
-        let mut w = Applier::new();
-        w.push(at(100, 0, Event::Attached { sleeping: true }));
-        w.settle(true);
-        w.close(1100, |_| false);
-        assert_eq!((w.threads.get(&7).map_or(0, |t| t.off_cpu_ns), w.waits_started_before_attach), (0, 1));
-        // Running when attached: no wait until it switches out.
-        let mut c = Applier::new();
-        c.push(at(100, 0, Event::Attached { sleeping: false }));
-        c.settle(true);
-        c.close(1100, |_| true);
-        assert_eq!(c.threads[&7].off_cpu_ns, 0);
-    }
-
-    #[test]
-    fn records_after_the_capture_end_are_not_applied() {
-        let mut a = Applier::new();
-        for timed in [at(10, 2, Event::SwitchOut { preempted: false }), at(500, 2, Event::SwitchIn)] {
-            a.push(timed);
-        }
-        a.settle_until(100);
-        a.close(100, |_| true);
-        assert_eq!((a.threads[&7].off_cpu_ns, a.threads[&7].wakeups), (90, 0));
-    }
-}
+mod tests;
