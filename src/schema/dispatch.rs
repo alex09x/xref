@@ -42,6 +42,9 @@ const CALLS_BEFORE: usize = 3;
 /// A function with more callers is a shared helper: its callers are not followed.
 const MAX_CALLERS: usize = 16;
 
+/// The target of a call out of a function, with the arms of a table that reach the call.
+pub type Reached = (u64, Vec<u64>);
+
 /// One jump table of a function and, for each index, the functions its arm calls.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dispatch {
@@ -49,12 +52,55 @@ pub struct Dispatch {
     /// Targets of the last calls before the table's jump, nearest first.
     pub before: Vec<u64>,
     pub calls: Vec<Vec<u64>>,
+    /// The arm each index jumps to.
+    pub arms: Vec<u64>,
+    /// Every call out of the function an arm reaches, with the arms that reach it.
+    pub leaving: Vec<Reached>,
 }
 
-/// For each index of `table`, the functions its arm calls and no other arm does. The other
-/// tables of the function are followed: a match inside an arm belongs to the arm. The table's
-/// own jump is not, or an arm of a match in a loop would reach every other arm.
-fn arm_calls(body: &Body, table: &Table, leaving: &[(usize, u64)]) -> Vec<Vec<u64>> {
+impl Dispatch {
+    /// [`Self::calls`] of a table whose first `variants` indices are the variants of an enum. An
+    /// index past them fills the table out: it is no variant, so the arm it jumps to, and what
+    /// that arm reaches, is taken from no variant.
+    pub fn calls_within(&self, variants: usize) -> Vec<Vec<u64>> {
+        let live = &self.arms[..variants.min(self.arms.len())];
+        let known: HashSet<u64> = live.iter().copied().collect();
+        let mut own: Vec<BTreeSet<u64>> = vec![BTreeSet::new(); live.len()];
+        for (target, reaching) in &self.leaving {
+            let mut among = reaching.iter().filter(|arm| known.contains(arm));
+            let (Some(arm), None) = (among.next(), among.next()) else { continue };
+            // Two variants that share one arm share its calls: they are the own calls of neither.
+            let mut indices = live.iter().enumerate().filter(|(_, other)| *other == arm).map(|(index, _)| index);
+            if let (Some(index), None) = (indices.next(), indices.next()) {
+                own[index].insert(*target);
+            }
+        }
+        own.into_iter().map(|targets| targets.into_iter().collect()).collect()
+    }
+
+    /// How many of the first `variants` indices have an arm that calls a function the arm of no
+    /// other variant reaches, at any of its call sites. [`Self::calls_within`] goes by the call
+    /// site: a function one arm calls from its own code is listed for it, even when another arm
+    /// calls the same function elsewhere. This count goes by the function.
+    pub fn distinct_within(&self, variants: usize) -> usize {
+        let live = &self.arms[..variants.min(self.arms.len())];
+        let known: HashSet<u64> = live.iter().copied().collect();
+        let mut reaching: HashMap<u64, BTreeSet<u64>> = HashMap::new();
+        for (target, arms) in &self.leaving {
+            reaching.entry(*target).or_default().extend(arms.iter().filter(|arm| known.contains(arm)));
+        }
+        let alone: HashSet<u64> = reaching.values().filter(|arms| arms.len() == 1).flatten().copied().collect();
+        // An arm two variants share is the arm of neither.
+        let unshared = |arm: &&u64| live.iter().filter(|other| other == arm).count() == 1;
+        live.iter().filter(|arm| alone.contains(arm)).filter(unshared).count()
+    }
+}
+
+/// For each index of `table`, the functions its arm calls and no other arm does, and every call
+/// out of the function with the arms that reach it. The other tables of the function are
+/// followed: a match inside an arm belongs to the arm. The table's own jump is not, or an arm of
+/// a match in a loop would reach every other arm.
+fn arm_calls(body: &Body, table: &Table, leaving: &[(usize, u64)]) -> (Vec<Vec<u64>>, Vec<Reached>) {
     let own = body.jump_through(table);
     let nested: HashMap<usize, Vec<usize>> =
         body.jumps.iter().filter(|(at, _)| Some(**at) != own).map(|(at, arms)| (*at, arms.clone())).collect();
@@ -74,7 +120,10 @@ fn arm_calls(body: &Body, table: &Table, leaving: &[(usize, u64)]) -> Vec<Vec<u6
         let alone = leaving.iter().filter(|(at, _)| reached[*at] && arms_reaching[*at] == 1);
         alone.map(|(_, target)| *target).collect::<BTreeSet<u64>>().into_iter().collect()
     };
-    table.arms.iter().map(own).collect()
+    let reaching =
+        |at: usize| reach.iter().filter(|(_, reached)| reached[at]).map(|(arm, _)| *arm).collect::<Vec<u64>>();
+    let reached_by = leaving.iter().map(|(at, target)| (*target, reaching(*at))).filter(|(_, arms)| !arms.is_empty());
+    (table.arms.iter().map(own).collect(), reached_by.collect())
 }
 
 /// The jump tables of the function at `start` whose number of arms is `wanted`, each with what
@@ -109,10 +158,15 @@ pub fn dispatches(image: &Image, start: u64, wanted: impl Fn(usize) -> bool) -> 
     found
         .iter()
         .filter(wanted)
-        .map(|table| Dispatch {
-            table: table.base,
-            before: before(table.dispatch),
-            calls: arm_calls(&body, table, &leaving),
+        .map(|table| {
+            let (calls, reached) = arm_calls(&body, table, &leaving);
+            Dispatch {
+                table: table.base,
+                before: before(table.dispatch),
+                calls,
+                arms: table.arms.clone(),
+                leaving: reached,
+            }
         })
         .collect()
 }

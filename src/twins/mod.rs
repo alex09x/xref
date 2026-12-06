@@ -75,6 +75,13 @@ pub fn run(image: &Image, spec: &str, options: &TwinsOptions, out: &mut dyn Writ
     if options.json { report::write_json(&report, out) } else { report::write_text(&report, out) }
 }
 
+/// The starts of the twins of the function at `start`, with the default threshold, from
+/// signatures built once by the caller. Empty when the function has too little evidence.
+pub fn twins_of(image: &Image, sigs: &[FnSig], graph: &crate::graph::CallGraph, start: u64) -> Vec<u64> {
+    let options = TwinsOptions { top: 20, min_score: DEFAULT_MIN_SCORE, json: false };
+    analyze(image, sigs, graph, start, &options).map(|r| r.twins.iter().map(|t| t.start).collect()).unwrap_or_default()
+}
+
 /// A panic location: source file and line.
 type Site = (String, u32);
 

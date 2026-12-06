@@ -14,12 +14,12 @@
 mod catalog;
 mod code;
 mod diff;
-mod dispatch;
-mod enums;
+pub mod dispatch;
+pub mod enums;
 mod expect;
 mod fields;
 mod guard;
-mod index;
+pub mod index;
 mod model;
 mod render;
 mod serialize;

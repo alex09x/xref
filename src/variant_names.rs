@@ -136,6 +136,11 @@ impl Names {
         there.and_then(|j| self.names.get(j)).map_or(&[], Vec::as_slice)
     }
 
+    /// The names written per index of the table.
+    pub fn names(&self) -> &[Vec<String>] {
+        &self.names
+    }
+
     /// How the indices of `table` (dispatched on `here`) are matched to the names.
     pub fn header(&self, table: &Table, here: Option<&Tag>) -> String {
         let tag = |tag: &Tag| {
