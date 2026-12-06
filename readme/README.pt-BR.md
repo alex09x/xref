@@ -137,6 +137,38 @@ xref mcp                                       # local read-only stdio MCP serve
 
 ---
 
+## Uso com agentes de IA (MCP)
+
+`xref mcp` inicia um servidor MCP somente de leitura via stdio para um arquivo binário e disponibiliza a ferramenta `xref_query`. Comece com `{"operation":"info"}`.
+
+Claude Code:
+
+```bash
+claude mcp add xref -- xref -b /path/to/binary mcp
+```
+
+Codex: adicione isto a `~/.codex/config.toml` (ou a `config.toml` no diretório inicial do Codex):
+
+```toml
+[mcp_servers.xref]
+command = "xref"
+args = ["-b", "/path/to/binary", "mcp"]
+```
+
+Cursor: adicione isto a `.cursor/mcp.json` no projeto ou a `~/.cursor/mcp.json` globalmente:
+
+```json
+{
+  "mcpServers": {
+    "xref": { "command": "xref", "args": ["-b", "/path/to/binary", "mcp"] }
+  }
+}
+```
+
+Consulte a [referência do MCP CLI](https://github.com/alex09x/xref/blob/main/docs/cli/mcp.md) e a [documentação de consultas estruturadas](https://github.com/alex09x/xref/blob/main/docs/mcp.md).
+
+---
+
 <a name="live-analysis-linux-x86-64"></a>
 ## Análise ao vivo (Linux x86-64)
 
@@ -475,6 +507,8 @@ Tempos de execução decorridos de comando único da CLI relatados pelo `xref 0.
 
 <a name="development--testing"></a>
 ## Desenvolvimento e Testes
+
+Consulte [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) para orientações de contribuição.
 
 O `rustc` precisa estar disponível no `PATH` ao executar os testes: a suíte de testes ponta a ponta compila `tests/fixtures/sample.rs` em um binário ELF temporário e valida os subcomandos da CLI contra ele.
 

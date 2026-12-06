@@ -137,6 +137,38 @@ xref mcp                                       # local read-only stdio MCP serve
 
 ---
 
+## Использование с ИИ-агентами (MCP)
+
+`xref mcp` запускает MCP-сервер только для чтения через stdio для одного бинарного файла и предоставляет инструмент `xref_query`. Начните с `{"operation":"info"}`.
+
+Claude Code:
+
+```bash
+claude mcp add xref -- xref -b /path/to/binary mcp
+```
+
+Codex: добавьте это в `~/.codex/config.toml` (или в `config.toml` домашнего каталога Codex):
+
+```toml
+[mcp_servers.xref]
+command = "xref"
+args = ["-b", "/path/to/binary", "mcp"]
+```
+
+Cursor: добавьте это в `.cursor/mcp.json` проекта или в глобальный `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "xref": { "command": "xref", "args": ["-b", "/path/to/binary", "mcp"] }
+  }
+}
+```
+
+См. [справочник MCP CLI](https://github.com/alex09x/xref/blob/main/docs/cli/mcp.md) и [документацию по структурированным запросам](https://github.com/alex09x/xref/blob/main/docs/mcp.md).
+
+---
+
 <a name="live-analysis-linux-x86-64"></a>
 ## Живой анализ (Linux x86-64)
 
@@ -475,6 +507,8 @@ flowchart LR
 
 <a name="development--testing"></a>
 ## Разработка и тестирование
+
+Правила участия описаны в [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md).
 
 При запуске тестов компилятор `rustc` должен быть доступен в переменной окружения `PATH`: сквозной набор тестов компилирует `tests/fixtures/sample.rs` во временный тестовый ELF-файл и проверяет подкоманды CLI на нём.
 

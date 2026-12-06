@@ -133,6 +133,38 @@ xref mcp                                       # local read-only stdio MCP serve
 
 ---
 
+## AI エージェントでの利用 (MCP)
+
+`xref mcp` は単一のバイナリに対する読み取り専用の stdio MCP サーバーを起動し、`xref_query` ツールを提供します。まず `{"operation":"info"}` を使ってください。
+
+Claude Code:
+
+```bash
+claude mcp add xref -- xref -b /path/to/binary mcp
+```
+
+Codex: `~/.codex/config.toml`（または Codex ホームディレクトリの `config.toml`）に追加します:
+
+```toml
+[mcp_servers.xref]
+command = "xref"
+args = ["-b", "/path/to/binary", "mcp"]
+```
+
+Cursor: プロジェクトの `.cursor/mcp.json` またはグローバルの `~/.cursor/mcp.json` に追加します:
+
+```json
+{
+  "mcpServers": {
+    "xref": { "command": "xref", "args": ["-b", "/path/to/binary", "mcp"] }
+  }
+}
+```
+
+[MCP CLI リファレンス](https://github.com/alex09x/xref/blob/main/docs/cli/mcp.md)と[構造化クエリのドキュメント](https://github.com/alex09x/xref/blob/main/docs/mcp.md)を参照してください。
+
+---
+
 <a name="live-analysis-linux-x86-64"></a>
 ## ライブプロセス解析 (Linux x86-64)
 
@@ -475,6 +507,8 @@ flowchart LR
 
 <a name="development--testing"></a>
 ## 開発とテスト
+
+貢献方法は [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) を参照してください。
 
 テストを実行する際は `PATH` 上に `rustc` が必要です。エンドツーエンドのテストスイートは `tests/fixtures/sample.rs` を一時的な ELF フィクスチャとしてコンパイルし、それに対して各 CLI サブコマンドを検証します。
 

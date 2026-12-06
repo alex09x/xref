@@ -133,6 +133,38 @@ xref mcp                                       # local read-only stdio MCP serve
 
 ---
 
+## 与 AI 智能体配合使用 (MCP)
+
+`xref mcp` 通过 stdio 为一个二进制文件启动只读 MCP 服务器，并提供 `xref_query` 工具。从 `{"operation":"info"}` 开始。
+
+Claude Code：
+
+```bash
+claude mcp add xref -- xref -b /path/to/binary mcp
+```
+
+Codex：将以下内容加入 `~/.codex/config.toml`（或 Codex 主目录中的 `config.toml`）：
+
+```toml
+[mcp_servers.xref]
+command = "xref"
+args = ["-b", "/path/to/binary", "mcp"]
+```
+
+Cursor：将以下内容加入项目的 `.cursor/mcp.json` 或全局的 `~/.cursor/mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "xref": { "command": "xref", "args": ["-b", "/path/to/binary", "mcp"] }
+  }
+}
+```
+
+请参阅 [MCP CLI 参考](https://github.com/alex09x/xref/blob/main/docs/cli/mcp.md)和[结构化查询文档](https://github.com/alex09x/xref/blob/main/docs/mcp.md)。
+
+---
+
 <a name="live-analysis-linux-x86-64"></a>
 ## 在线进程分析 (Linux x86-64)
 
@@ -475,6 +507,8 @@ flowchart LR
 
 <a name="development--testing"></a>
 ## 开发与测试
+
+贡献指南见 [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md)。
 
 运行测试时 `PATH` 中必须包含 `rustc`：端到端测试套件会将 `tests/fixtures/sample.rs` 编译为一个临时的 ELF 测试固件，并针对它验证各 CLI 子命令。
 

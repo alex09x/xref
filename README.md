@@ -127,6 +127,38 @@ xref mcp                                       # local read-only stdio MCP serve
 
 ---
 
+## Use with AI Agents (MCP)
+
+`xref mcp` serves a read-only stdio MCP server for one binary and exposes the `xref_query` tool. Start with `{"operation":"info"}`.
+
+Claude Code:
+
+```bash
+claude mcp add xref -- xref -b /path/to/binary mcp
+```
+
+Codex: add this to `~/.codex/config.toml` (or `config.toml` in your Codex home directory):
+
+```toml
+[mcp_servers.xref]
+command = "xref"
+args = ["-b", "/path/to/binary", "mcp"]
+```
+
+Cursor: add this to `.cursor/mcp.json` in your project or `~/.cursor/mcp.json` globally:
+
+```json
+{
+  "mcpServers": {
+    "xref": { "command": "xref", "args": ["-b", "/path/to/binary", "mcp"] }
+  }
+}
+```
+
+See the [MCP CLI reference](https://github.com/alex09x/xref/blob/main/docs/cli/mcp.md) and [structured query documentation](https://github.com/alex09x/xref/blob/main/docs/mcp.md).
+
+---
+
 ## Live Analysis (Linux x86-64)
 
 Starting with v0.3.0, `xref live` connects a running Linux x86-64 process to the static analysis of its verified executable. Pass the same ELF with `-b`; xref checks it against `/proc/<pid>/exe` (GNU build-id or SHA-256) before it translates any address.
@@ -458,6 +490,8 @@ Single-run CLI wall times reported by `xref 0.0.5` (`stderr`) on `AMD Ryzen 9 99
 ---
 
 ## Development & Testing
+
+See [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) for contribution guidelines.
 
 `rustc` must be available on `PATH` when running tests: the end-to-end suite compiles `tests/fixtures/sample.rs` into a temporary ELF fixture and verifies CLI subcommands against it.
 
