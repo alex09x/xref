@@ -59,7 +59,7 @@ text 0x492c1a  "searches_with_match"
 ```
 
 ```stderr
-xref: load 2.7ms, total 6.9ms
+xref: load 2.7ms, total 6.5ms
 ```
 <!-- /xref -->
 
@@ -93,7 +93,7 @@ text 0x492c48  "matched_lines"
 ```
 
 ```stderr
-xref: load 2.2ms, total 7.3ms
+xref: load 2.4ms, total 7.7ms
 ```
 <!-- /xref -->
 
@@ -125,7 +125,7 @@ $ xref -b xref.stripped refs 0x162bb0
 ```
 
 ```stderr
-xref: load 748.5µs, total 2.5ms
+xref: load 640.0µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -148,7 +148,7 @@ $ xref -b xref.stripped refs --inline "while ("
 ```
 
 ```stderr
-xref: load 618.0µs, total 1.8ms
+xref: load 628.6µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -183,7 +183,7 @@ text 0x150e7  "goto L_"
 *Output cut here: lines 1–16 of 27 shown.*
 
 ```stderr
-xref: load 561.8µs, total 3.5ms
+xref: load 542.7µs, total 3.3ms
 ```
 <!-- /xref -->
 
@@ -233,7 +233,7 @@ text 0x1464c  "overflow("
 *Output cut here: lines 1–14 of 15 shown.*
 
 ```stderr
-xref: load 526.3µs, total 3.5ms
+xref: load 623.0µs, total 3.5ms
 ```
 <!-- /xref -->
 
@@ -269,5 +269,5 @@ note are direct references, the others were found through their template.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

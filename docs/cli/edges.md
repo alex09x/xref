@@ -58,7 +58,7 @@ warning: unknown_frames_preserved_edges_never_bridge_them
 ```
 
 ```stderr
-xref: load 2.5ms, total 43.0ms
+xref: load 2.5ms, total 43.6ms
 ```
 <!-- /xref -->
 
@@ -75,5 +75,5 @@ evidence](../trace-analysis.md).
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

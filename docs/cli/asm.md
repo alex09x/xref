@@ -83,7 +83,7 @@ function 0xc7d60..0xc7fbf
 *Output cut here: lines 1–40 of 159 shown.*
 
 ```stderr
-xref: load 630.0µs, total 1.2ms
+xref: load 547.0µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -139,7 +139,7 @@ function 0x9a8a0..0x9a97a
 *Output cut here: lines 1–40 of 64 shown.*
 
 ```stderr
-xref: load 579.0µs, total 1.2ms
+xref: load 574.5µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -195,7 +195,7 @@ function 0xfbff0..0xfc159
 *Output cut here: lines 1–40 of 104 shown.*
 
 ```stderr
-xref: load 534.4µs, total 1.1ms
+xref: load 447.0µs, total 1.0ms
 ```
 <!-- /xref -->
 
@@ -251,7 +251,7 @@ function 0xa2270..0xa2566
 *Output cut here: lines 1–40 of 206 shown.*
 
 ```stderr
-xref: load 586.9µs, total 1.1ms
+xref: load 519.3µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -262,6 +262,22 @@ xref: load 586.9µs, total 1.1ms
 <!-- xref:run max=40 -->
 ```console
 $ xref -b same.arm64.macho asm 0x100000874
+```
+
+```asm output
+function 0x100000874..0x100000894
+0x100000874  adrp x8, 0x100001000
+0x100000878  add x8, x8, #0x6f0 (0x1000016f0)                 ; "XREF_ARM64_SEED shared markervalue too large"
+0x10000087c  mov w9, #0x1d
+0x100000880  stp x8, x9, [sp, #-0x10]!
+0x100000884  mov x8, sp
+0x100000888  ldp x8, x9, [sp], #0x10
+0x10000088c  add x0, x9, x8
+0x100000890  ret
+```
+
+```stderr
+xref: load 86.9µs, total 108.4µs
 ```
 <!-- /xref -->
 
@@ -281,5 +297,5 @@ $ xref -b same.arm64.macho asm 0x100000874
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

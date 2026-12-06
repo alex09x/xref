@@ -244,33 +244,33 @@
 <h2 id="examples">Examples</h2>
 <p>The profile is ripgrep filtering an endless input stream, recorded with <a href="/docs/cli/live-profile"><code>live profile</code></a>.</p>
 <h3 id="hottest-functions">Hottest functions</h3>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile report rg.xprof <span class="tok-flag">--top</span> 8</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">8007 samples, 0 lost, 0 dropped; partial=true
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile report rg.xprof <span class="tok-flag">--top</span> 8</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">7995 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  32.17% self   32.17% total       2576 [kernel]:entry_SYSCALL_64
-  19.60% self   27.08% total       1569 target:fn_430060
-  14.39% self   60.03% total       1152 target:unknown
-  12.38% self   12.40% total        991 target:fn_10b0c0
-   3.48% self    3.48% total        279 [kernel]:ksys_write
-   3.27% self    3.27% total        262 target:fn_4752a0
-   3.26% self    3.26% total        261 [kernel]:__fsnotify_parent
-   3.01% self    7.41% total        241 target:fn_4302b0
+  32.50% self   32.50% total       2598 [kernel]:entry_SYSCALL_64
+  18.65% self   26.43% total       1491 target:fn_430060
+  14.15% self   60.86% total       1131 target:unknown
+  11.87% self   11.89% total        949 target:fn_10b0c0
+   3.56% self    3.56% total        285 [kernel]:__fsnotify_parent
+   3.51% self    3.51% total        281 [kernel]:ksys_write
+   3.50% self    3.53% total        280 target:fn_4752a0
+   3.29% self    7.60% total        263 target:fn_4302b0
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
-warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.4ms, total 125.1ms</pre></div></div>
+warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.5ms, total 121.4ms</pre></div></div>
 <h3 id="hottest-instructions">Hottest instructions</h3>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile report rg.xprof <span class="tok-flag">--top</span> 6 <span class="tok-flag">--by</span> instruction</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">8007 samples, 0 lost, 0 dropped; partial=true
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile report rg.xprof <span class="tok-flag">--top</span> 6 <span class="tok-flag">--by</span> instruction</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">7995 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  19.56%       1566 0x43009e
-  12.36%        990 0x10b1fa
-   7.88%        631 0x469f32
-   6.43%        515 0x467b7d
-   3.13%        251 0x4752a1
-   2.24%        179 0x4302c1
+  18.65%       1491 0x43009e
+  11.86%        948 0x10b1fa
+   8.63%        690 0x469f32
+   5.40%        432 0x467b7d
+   3.39%        271 0x4752a1
+   2.45%        196 0x4302c1
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
-warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.7ms, total 122.8ms</pre></div></div>
+warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.5ms, total 122.5ms</pre></div></div>
 <h3 id="a-time-window">A time window</h3>
 <p>A profile of a whole run mixes start-up, the steady state and teardown. <code>--from</code> and <code>--to</code> keep the samples of one span, in seconds counted from the first sample of the recording; every view (<code>--by</code>, <code>--within</code>, <code>--folded</code>, <code>--json</code>) reads only those samples:</p>
 <div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="sh"># Skip the first 5 seconds of loading and stop before teardown:
@@ -282,7 +282,7 @@ xref <span class="tok-flag">-b</span> ./app profile report app.xprof <span class
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The first line: samples, lost and dropped samples, and <code>partial=true</code> when some call chains could not be unwound completely.</li><li>Each row: self share (samples in the function itself), total share (samples with the function anywhere on the stack), self sample count, and the frame: <code>target:fn_ADDR</code> for code in the binary, <code>target:unknown</code> for samples in the binary outside any known function, <code>[kernel]</code> or a library for the rest.</li><li>Library frames are named like the binary's (<code>libc.so.6:memset</code>), from the library's own <code>.symtab</code> and <code>.dynsym</code>. A stripped library is also named from its separate debug file (<code>/usr/lib/debug/.build-id/…</code>, <code>.gnu_debuglink</code>, or debuginfod when <code>DEBUGINFOD_URLS</code> is set and <code>debuginfod-find</code> is installed), which has the internal names such as <code>__memset_avx2_unaligned_erms</code>. Without one, an internal implementation that an exported IFUNC resolver selects is named after the IFUNC (<code>memset</code>). Kernel frames are named from <code>/proc/kallsyms</code> (readable as root), except code of loadable modules, whose addresses can be reused within a boot, and <code>[vdso]</code> frames from the vdso. Both get names only when the report runs in the boot the recording was made in, because kernel addresses change with every boot.</li><li><code>warning:</code> lines name the reasons a chain stopped; they are counted, not hidden.</li><li><code>note:</code> lines say when the report is likely to mislead, and what to do:<ul><li>With frame-pointer callchains (<code>perf record -g</code>, <code>live profile --callers fp</code>), when 10% or more of the samples are in library functions. A library built without frame pointers (glibc's <code>memcmp</code>, <code>memcpy</code>) hides or misnames the direct caller of those functions, so check their callers with a <code>--call-graph dwarf</code> recording.</li><li>For a <a href="/docs/cli/profile-import"><code>profile import</code></a> with a base taken from <code>--base</code>, <code>--maps</code> or <code>perf script</code> text, when fewer than half of the return addresses in the target's call chains follow a call instruction (with 50 or more checked). With a correct base every one does. A base that is off by even one page still names functions, just the wrong ones. The report is then marked partial.</li></ul></li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md" rel="noopener">docs/cli/profile-report.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

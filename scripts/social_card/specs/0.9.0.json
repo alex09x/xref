@@ -1,0 +1,8 @@
+{
+  "version": "0.9.0",
+  "new": ["arm64 code", "variants renumbered"],
+  "headline": "Read arm64 code with the same commands",
+  "subline": "refs, callers, calls, asm and src on aarch64 ELF and arm64 Mach-O, each adrp page followed to its address.",
+  "page": "asm",
+  "example": "An arm64 function"
+}

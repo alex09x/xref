@@ -56,30 +56,30 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live profile --pid 1591507 --duration 2s --out rg.xprof
+$ xref -b rg live profile --pid 1809118 --duration 2s --out rg.xprof
 ```
 
 ```text output
-capture: 2002 ms, observer thread CPU: 16 ms (excludes target and interrupt-context overhead)
-8007 samples, 0 lost, 0 dropped; partial=true
+capture: 2001 ms, observer thread CPU: 16 ms (excludes target and interrupt-context overhead)
+7995 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  32.17% self   32.17% total       2576 [kernel]:entry_SYSCALL_64
-  19.60% self   27.08% total       1569 target:fn_430060
-  14.39% self   60.03% total       1152 target:unknown
-  12.38% self   12.40% total        991 target:fn_10b0c0
-   3.48% self    3.48% total        279 [kernel]:ksys_write
-   3.27% self    3.27% total        262 target:fn_4752a0
-   3.26% self    3.26% total        261 [kernel]:__fsnotify_parent
-   3.01% self    7.41% total        241 target:fn_4302b0
-   1.96% self    1.96% total        157 [kernel]:syscall_exit_to_user_mode
-   1.61% self    1.61% total        129 [kernel]:arch_exit_to_user_mode_prepare.isra.0
-   1.12% self    1.12% total         90 target:fn_42f380
-   0.85% self    0.85% total         68 [kernel]:fpregs_assert_state_consistent
-   0.69% self    0.69% total         55 [kernel]:syscall_exit_to_user_mode_prepare
-   0.36% self    0.36% total         29 [kernel]:vfs_write
+  32.50% self   32.50% total       2598 [kernel]:entry_SYSCALL_64
+  18.65% self   26.43% total       1491 target:fn_430060
+  14.15% self   60.86% total       1131 target:unknown
+  11.87% self   11.89% total        949 target:fn_10b0c0
+   3.56% self    3.56% total        285 [kernel]:__fsnotify_parent
+   3.51% self    3.51% total        281 [kernel]:ksys_write
+   3.50% self    3.53% total        280 target:fn_4752a0
+   3.29% self    7.60% total        263 target:fn_4302b0
+   2.98% self    2.98% total        238 [kernel]:vfs_write
+   0.91% self    0.91% total         73 [kernel]:syscall_return_via_sysret
+   0.79% self    0.79% total         63 target:fn_42f380
+   0.71% self    0.71% total         57 [kernel]:syscall_exit_to_user_mode
+   0.68% self    0.68% total         54 [kernel]:apparmor_file_permission
+   0.34% self    0.34% total         27 [kernel]:syscall_exit_to_user_mode_prepare
+   0.33% self    0.33% total         26 [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   0.31% self    0.31% total         25 [kernel]:__x64_sys_write
    0.25% self    0.25% total         20 target:fn_406150
-   0.21% self    0.21% total         17 [kernel]:apparmor_file_permission
-   0.19% self    0.19% total         15 [kernel]:__rcu_read_lock
 ```
 *Output cut here: lines 1–20 of 37 shown.*
 <!-- /xref -->
@@ -162,5 +162,5 @@ APP.arm64`).
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

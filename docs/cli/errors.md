@@ -83,7 +83,7 @@ function 0x3c3870..0x3c3cd0  table 0x5134d8  jump table  34 variants  confidence
 ```
 
 ```stderr
-xref: load 2.3ms, total 26.3ms
+xref: load 2.5ms, total 26.7ms
 ```
 <!-- /xref -->
 
@@ -201,5 +201,5 @@ With `--diff`:
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

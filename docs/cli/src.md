@@ -44,7 +44,7 @@ function 0xfbff0..0xfc159
 ```
 
 ```stderr
-xref: load 577.0µs, total 1.5ms
+xref: load 675.4µs, total 1.7ms
 ```
 <!-- /xref -->
 
@@ -62,7 +62,7 @@ function 0xc7d60..0xc7fbf
 ```
 
 ```stderr
-xref: load 517.6µs, total 1.5ms
+xref: load 696.7µs, total 1.8ms
 ```
 <!-- /xref -->
 
@@ -82,7 +82,7 @@ function 0x9a8a0..0x9a97a
 ```
 
 ```stderr
-xref: load 485.2µs, total 1.4ms
+xref: load 633.9µs, total 1.7ms
 ```
 <!-- /xref -->
 
@@ -100,7 +100,7 @@ function 0xa2270..0xa2566
 ```
 
 ```stderr
-xref: load 555.7µs, total 1.5ms
+xref: load 546.2µs, total 1.6ms
 ```
 <!-- /xref -->
 
@@ -115,5 +115,5 @@ xref: load 555.7µs, total 1.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.8.0 (the remapped release build of commit 2c5a33b, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
