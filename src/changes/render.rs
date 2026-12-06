@@ -194,6 +194,7 @@ pub fn text(r: &Report, out: &mut dyn Write) -> Res {
     section(out, "serde", &r.serde)?;
     section(out, "errors", &r.errors)?;
     section(out, "constants", &r.constants)?;
+    section(out, "immediates", &r.immediates)?;
     section(out, "control flow", &r.control_flow)?;
     section(out, "new functions", &r.new_functions)?;
     section(out, "removed functions", &r.removed_functions)
