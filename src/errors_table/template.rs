@@ -75,12 +75,16 @@ pub fn render(image: &Image, start: u64) -> Option<(String, usize)> {
 ///
 /// A message without arguments is `f.write_str("...")`, and with `Formatter::write_str` inlined
 /// the arm ends in a jump through the writer's vtable (`lea rsi, [text]; mov edx, N; jmp rax`):
-/// that jump takes the literal as a call does.
+/// that jump takes the literal as a call does. A load passed with a length is that literal and
+/// never a template: read as one, its first character would be a piece length and the text
+/// would run on into the strings after it.
 pub fn of_arm(image: &Image, listing: &[Instruction], block: Range<usize>) -> Option<(String, usize)> {
     let loads = || listing.get(block.clone()).into_iter().flatten().filter(|i| i.is_ip_rel_memory_operand());
     let arm = listing.get(block.start).map_or(0, Instruction::ip);
     let plain = |i: &Instruction| crate::literal_len::literal_at_tail(image, listing, i.ip(), arm);
+    let paired = |i: &&Instruction| crate::literal_len::len_at_tail(listing, i.ip(), arm).is_some();
     loads()
+        .filter(|i| !paired(i))
         .map(Instruction::ip_rel_memory_address)
         .filter(|&target| image.function_at(target).is_none())
         .find_map(|target| render(image, target))
@@ -130,6 +134,20 @@ mod tests {
         let mut six = listing;
         six[1] = Decoder::with_ip(64, &[0xba, 6, 0, 0, 0], 0x1007, DecoderOptions::NONE).decode();
         assert_eq!(of_arm(&image, &six, 0..six.len()), None);
+    }
+
+    #[test]
+    fn errors_table_template_keeps_a_message_with_its_length_whatever_its_first_byte() {
+        // lea rsi,[rip+7]; mov edx,5; jmp rax; "#aaaa": read as a byte template, '#' (35) is a
+        // piece length, and the 35 bytes after it end at a placeholder and a 0.
+        let mut bytes = vec![0x48, 0x8d, 0x35, 7, 0, 0, 0, 0xba, 5, 0, 0, 0, 0xff, 0xe0, b'#'];
+        bytes.extend_from_slice(&[b'a'; 35]);
+        bytes.extend_from_slice(&[0xc0, 0]);
+        let image = image(&bytes);
+        assert!(render(&image, 0x100e).is_some(), "the text parses as a template");
+        let listing: Vec<Instruction> =
+            Decoder::with_ip(64, &bytes[..14], 0x1000, DecoderOptions::NONE).into_iter().collect();
+        assert_eq!(of_arm(&image, &listing, 0..listing.len()), Some(("#aaaa".to_owned(), 0)));
     }
 
     #[test]

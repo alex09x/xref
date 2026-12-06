@@ -126,6 +126,14 @@ pub fn literal_at_tail(image: &crate::image::Image, listing: &[Instruction], ip:
     text.chars().all(|c| !c.is_control() || c == '\n' || c == '\t').then_some(text)
 }
 
+/// The length a `match` arm starting at `arm` passes with the `lea` at `ip`, as
+/// [`literal_at_tail`] finds it: the `lea` loads the pointer of a `(ptr, len)` pair, whatever
+/// bytes it points at.
+#[must_use]
+pub fn len_at_tail(listing: &[Instruction], ip: u64, arm: u64) -> Option<usize> {
+    length(listing, ip, Some(arm))
+}
+
 fn text_of(image: &crate::image::Image, listing: &[Instruction], ip: u64, len: usize) -> Option<String> {
     let lea = listing[listing.binary_search_by_key(&ip, Instruction::ip).ok()?];
     std::str::from_utf8(image.read(lea.ip_rel_memory_address(), len)?).ok().map(str::to_owned)
