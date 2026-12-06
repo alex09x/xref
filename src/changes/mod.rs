@@ -106,6 +106,8 @@ pub struct Report {
     pub serde: Section<Change>,
     pub errors: Section<ErrorRow>,
     pub constants: Section<ConstantRow>,
+    /// Pairs with the same shape whose immediates differ, small ones included.
+    pub immediates: Section<ConstantRow>,
     pub control_flow: Section<FlowRow>,
     pub new_functions: Section<FunctionRow>,
     pub removed_functions: Section<FunctionRow>,
@@ -146,6 +148,7 @@ pub fn report(old: &Image, new: &Image, paths: (&str, &str), top: usize) -> Repo
         serde: Section::new(serde_rows, top, serde_note),
         errors: Section::new(error_rows, top, error_note),
         constants: Section::new(found.constants, top, None),
+        immediates: Section::new(found.immediates, top, None),
         control_flow: Section::new(found.flow, top, None),
         new_functions,
         removed_functions,

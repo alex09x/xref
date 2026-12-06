@@ -1,5 +1,5 @@
 /*
- * XRef — `changes`: rows of the constants, control flow, new and removed functions sections
+ * XRef — `changes`: rows of the constants, immediates, control flow, new and removed functions sections
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -8,9 +8,9 @@
  */
 
 //! Every pair whose code differs lands in at most one of `constants` (same counts, other
-//! constants) and `control flow` (other block or instruction count); a pair with neither is only
-//! counted. Unpaired functions with a panic location or a string are listed
-//! ([`super::unpaired`]), the rest counted.
+//! constants), `control flow` (other block or instruction count) and `immediates` (same shape,
+//! other immediates of any size); a pair with none of them is only counted. Unpaired functions
+//! with a panic location or a string are listed ([`super::unpaired`]), the rest counted.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -80,6 +80,8 @@ pub struct FlowRow {
 pub struct Functions {
     pub constants: Vec<ConstantRow>,
     pub flow: Vec<FlowRow>,
+    /// Pairs with the same shape whose immediates differ; also counted in `same_shape`.
+    pub immediates: Vec<ConstantRow>,
     /// Paired by evidence with the same counts and constants.
     pub same_shape: usize,
     pub added: Vec<FunctionRow>,
@@ -108,13 +110,20 @@ fn signed(n: usize) -> i64 {
 pub enum Changed {
     Constants(ConstantRow),
     ControlFlow(FlowRow),
+    /// Same shape, other immediates: the row lists every immediate that differs.
+    Immediates(ConstantRow),
 }
 
 /// The row of one pair from its two shapes; `None` when the shapes do not differ.
 pub fn row(pair: Paired, old: &Shape, new: &Shape) -> Option<Changed> {
     let (gone, added) = (old.without(new), new.without(old));
     match old.difference(new) {
-        Difference::None => None,
+        Difference::None if old.immediates == new.immediates => None,
+        Difference::None => Some(Changed::Immediates(ConstantRow {
+            pair,
+            constants_gone: old.immediates_without(new),
+            constants_new: new.immediates_without(old),
+        })),
         Difference::Constants => {
             Some(Changed::Constants(ConstantRow { pair, constants_gone: gone, constants_new: added }))
         }
@@ -212,9 +221,14 @@ pub fn classify(images: (&Image, &Image), old: &[FnSig], new: &[FnSig], pairing:
             None => out.same_shape += 1,
             Some(Changed::Constants(constant)) => out.constants.push(constant),
             Some(Changed::ControlFlow(flow)) => out.flow.push(flow),
+            Some(Changed::Immediates(immediate)) => {
+                out.same_shape += 1;
+                out.immediates.push(immediate);
+            }
         }
     }
     rank_constants(&mut out.constants, &out.flow);
+    rank_constants(&mut out.immediates, &out.flow);
     rank_flow(&mut out.flow);
     let (closest_old, closest_new) = pairing.closest(old.len(), new.len());
     let (added, bare_new) = unpaired(new, &pairing.added, &closest_new);

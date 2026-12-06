@@ -201,7 +201,26 @@ fn changes_errors_leave_out_a_table_with_no_counterpart_or_with_two_that_differ(
 }
 
 fn shape(instructions: usize, blocks: usize, constants: &[u64]) -> Shape {
-    Shape { instructions, blocks, constants: constants.iter().copied().collect::<BTreeSet<u64>>() }
+    let set = constants.iter().copied().collect::<BTreeSet<u64>>();
+    Shape { instructions, blocks, constants: set.clone(), immediates: set }
+}
+
+#[test]
+fn changes_immediates_list_a_small_change_and_not_the_frame_or_a_pair_in_constants() {
+    let with = |constants: &[u64], immediates: &[u64]| Shape {
+        immediates: immediates.iter().copied().collect(),
+        ..shape(20, 4, constants)
+    };
+    // A limit of 10 that becomes 20: no constant, the same shape, another immediate.
+    let Some(Changed::Immediates(c)) = row(paired(0x10), &with(&[77], &[77, 10, 3]), &with(&[77], &[77, 20, 3])) else {
+        panic!("a small immediate that changed is listed")
+    };
+    assert_eq!((c.constants_gone, c.constants_new), (vec![10], vec![20]));
+    // Only the frame size changed: `Shape::of` leaves it out, so the immediates are equal.
+    assert_eq!(row(paired(0x10), &with(&[77], &[77, 8]), &with(&[77], &[77, 8])), None);
+    // A pair in constants is listed there, its small immediates with it, and nowhere else.
+    let found = row(paired(0x10), &with(&[1000], &[1000, 10]), &with(&[1500], &[1500, 20]));
+    assert!(matches!(found, Some(Changed::Constants(_))), "{found:?}");
 }
 
 fn paired(old: u64) -> Paired {
