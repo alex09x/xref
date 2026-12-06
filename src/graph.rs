@@ -42,6 +42,7 @@ pub fn call_target(image: &Image, instruction: &Instruction) -> Option<u64> {
     })
 }
 
+#[derive(Default)]
 pub struct CallGraph {
     pub callees: HashMap<u64, Vec<(u64, u64)>>,
     pub callers: HashMap<u64, Vec<(u64, u64)>>,

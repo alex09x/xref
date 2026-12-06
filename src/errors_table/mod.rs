@@ -11,11 +11,11 @@
 //! (or from the pointer/length data table the compiler made of plain-string arms), and with
 //! `--diff` the same enum in another build, paired by template text.
 
-mod diff;
-mod locate;
+pub mod diff;
+pub mod locate;
 mod lookup;
 mod render;
-mod rows;
+pub mod rows;
 mod template;
 
 use std::io::Write;

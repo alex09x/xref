@@ -11,16 +11,16 @@
 //! Rust binary, read from what `#[derive(Deserialize)]` and `#[derive(Serialize)]` leave in it.
 //! With a root, the tree of types it goes on to read; without one, every type.
 
-mod catalog;
+pub mod catalog;
 mod code;
-mod diff;
+pub mod diff;
 pub mod dispatch;
 pub mod enums;
 mod expect;
 mod fields;
 mod guard;
 pub mod index;
-mod model;
+pub mod model;
 mod render;
 mod serialize;
 mod sites;

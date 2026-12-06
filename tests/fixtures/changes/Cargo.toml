@@ -1,0 +1,22 @@
+[package]
+name = "changes_fixture"
+version = "0.0.0"
+edition = "2024"
+
+[features]
+# The "next build" of the fixture: one new optional field, one new error variant, one changed
+# constant and one new early return.
+next = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+debug = false
+codegen-units = 16
+lto = false
+
+[profile.dev]
+debug = false

@@ -17,7 +17,7 @@ GROUPS = [
     ("Call graph", ["cli/callers", "cli/calls", "cli/table", "cli/args", "cli/callargs", "cli/path", "cli/tree"]),
     ("Rust source & enums", ["cli/where", "cli/src", "cli/files", "cli/error", "cli/errors", "cli/origin", "cli/variant",
                              "cli/arm", "cli/schema"]),
-    ("Across builds", ["cli/match", "cli/diff-c"]),
+    ("Across builds", ["cli/match", "cli/diff-c", "cli/changes"]),
     ("Live process", ["cli/live-maps", "cli/live-resolve", "cli/live-memscan", "cli/live-probe", "cli/live-trace",
                       "cli/live-watch", "cli/live-profile", "cli/live-heap", "cli/live-alloc", "cli/live-sched"]),
     ("Profiles & stacks", ["cli/profile-report", "cli/profile-annotate", "cli/profile-diff", "cli/profile-import",

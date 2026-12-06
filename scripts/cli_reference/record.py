@@ -35,12 +35,15 @@ INPUTS = {
     "xref.stripped": "`xref.stripped` = a stripped xref build (the binary of the home-page examples)",
     "xref-v0.0.2.stripped": "`xref-v0.0.2.stripped` = stripped xref 0.0.2",
     "xref-0.4.0": "`xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped)",
+    "xref-0.6.0": "`xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped)",
+    "xref-0.7.0": "`xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped)",
     "uv": "`uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable)",
     "gh": "`gh` = GitHub CLI 2.103.3 (official linux_amd64 release, a static Go binary)",
 }
 BLOCK = re.compile(r"(<!-- xref:(usage|options|run|provenance)([^>]*?) -->\n)(.*?)(<!-- /xref -->)", re.S)
 ENTRY = re.compile(r"^ {2,6}(?:(-[A-Za-z0-9])(?:, |$|(?=\s)))?(--[A-Za-z0-9-]+)?((?:\s?[<\[][^\]>]+[>\]](?:\.\.\.)?)*)(?:\s{2,}(.*))?$")
 ARG = re.compile(r"^  ([<\[][^\]>]+[>\]](?:\.\.\.)?)(?:\s{2,}(.*))?$")
+COMMAND = re.compile(r"^\$ ((?:sudo )?xref .+)$", re.M)
 
 
 def parse_help(text):
@@ -173,11 +176,29 @@ def run_example(xref, cmd, inputs, limit, start=None, timeout=300, expected=0):
     return "\n".join(out)
 
 
+def commands(text):
+    """The command of each `xref:run` block of a page, one `$ xref ...` line each: the first such
+    line of the block. The recorded output under it may hold lines that look like a command."""
+    runs = (COMMAND.search(block.group(4)) for block in BLOCK.finditer(text) if block.group(2) == "run")
+    return "\n".join(found.group(0) for found in runs if found)
+
+
 def provenance(xref, inputs, note, text):
-    """Name only the input binaries the page's examples pass with `-b` or `--other`."""
+    """Name only the input binaries the commands in `text` pass with `-b` or `--other`, or as the
+    two paths of `changes`. `text` is what `commands` returns for the page."""
     version = subprocess.run([str(xref), "--version"], capture_output=True, text=True).stdout.strip()
     named = set(re.findall(r"^\$ (?:sudo )?xref .*?(?:-b|--other) (\S+)", text, re.M))
     named |= set(re.findall(r"^\$ (?:sudo )?xref .*--other (\S+)", text, re.M))
+    # `changes` takes its two builds as paths and no `-b`. Examples run in the inputs directory, so
+    # NAME, `./NAME` and the absolute path of NAME in that directory are all the input NAME. A file
+    # of that name in another directory is not. An input may be a link to a file elsewhere, so
+    # only the directory of the path is resolved.
+    home = inputs.resolve()
+    for line in re.findall(r"^\$ (?:sudo )?xref changes (.+)$", text, re.M):
+        for word in shlex.split(line):
+            path = home / word
+            if path.name in INPUTS and path.parent.resolve() == home:
+                named.add(path.name)
     used = [desc for name, desc in INPUTS.items() if name in named and (inputs / name).exists()]
     out = f"Recorded with {note or version} on Linux x86-64"
     if used:
@@ -206,7 +227,7 @@ def refresh(page, xref, inputs, note, pid=None):
         elif kind == "options":
             body = options_md(help_of(arg))
         elif kind == "run":
-            cmd = re.search(r"^\$ ((?:sudo )?xref .+)$", m.group(4), re.M)
+            cmd = COMMAND.search(m.group(4))
             if not cmd:
                 raise ValueError(f"{page.name}: xref:run block without a `$ xref ...` command")
             limit = int(re.search(r"max=(\d+)", arg).group(1)) if "max=" in arg else 40
@@ -219,7 +240,7 @@ def refresh(page, xref, inputs, note, pid=None):
             body = run_example(xref, line, inputs, limit, start.group(1) if start else None, expected=expected)
             print(f"{page.name}: {line}", file=sys.stderr)
         else:
-            body = provenance(xref, inputs, note, text)
+            body = provenance(xref, inputs, note, commands(text))
         return m.group(1) + body + m.group(5)
 
     page.write_text(BLOCK.sub(fill, text), encoding="utf-8")

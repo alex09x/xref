@@ -24,6 +24,7 @@ mod card;
 mod carry_alu;
 mod carry_cond;
 mod cfg;
+mod changes;
 mod chrono_ms;
 mod cli;
 mod commands;
@@ -107,24 +108,35 @@ use clap::{CommandFactory, Parser, error::ErrorKind as ClapErrorKind};
 use crate::cli::Cli;
 use crate::image::Image;
 
+/// Whether `error` is a write to a pipe its reader closed. A JSON writer wraps the error of the
+/// stream it writes to.
+fn broken_pipe(error: &(dyn std::error::Error + 'static)) -> bool {
+    let written = error.downcast_ref::<io::Error>().map(io::Error::kind);
+    let as_json = || error.downcast_ref::<serde_json::Error>().and_then(serde_json::Error::io_error_kind);
+    written.or_else(as_json) == Some(ErrorKind::BrokenPipe)
+}
+
+/// Runs a command that `main` hands over before it loads a `--bin`, and turns its result into
+/// the exit code. A reader that closed the pipe is no failure.
+fn finish(run: impl FnOnce(&mut BufWriter<io::StdoutLock<'static>>) -> commands::Res) -> ExitCode {
+    let mut out = BufWriter::new(io::stdout().lock());
+    match run(&mut out).and_then(|()| Ok(out.flush()?)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) if broken_pipe(error.as_ref()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("xref: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     if let cli::Command::Live(cmd) = &cli.command {
-        let mut out = BufWriter::new(io::stdout().lock());
-        let result = live::run(cli.bin.as_deref(), cmd, &mut out).and_then(|()| {
-            out.flush()?;
-            Ok(())
-        });
-        return match result {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) if error.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == ErrorKind::BrokenPipe) => {
-                ExitCode::SUCCESS
-            }
-            Err(error) => {
-                eprintln!("xref: {error}");
-                ExitCode::FAILURE
-            }
-        };
+        return finish(|out| live::run(cli.bin.as_deref(), cmd, out));
+    }
+    if let cli::Command::Changes(args) = &cli.command {
+        return finish(|out| changes::run(args, out));
     }
     let Some(bin) = cli.bin.as_deref() else {
         Cli::command()
