@@ -1,5 +1,5 @@
-<!-- translation-source: a3e46442319d284f6ae5e1101fe74980b1a72d13 -->
-> **注意**: このドキュメントは英語版コミット [a3e4644](https://github.com/alex09x/xref/blob/a3e46442319d284f6ae5e1101fe74980b1a72d13/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
+<!-- translation-source: 3162b7fc542a73436bcab8c74f2dcd4d79f79a88 -->
+> **注意**: このドキュメントは英語版コミット [3162b7f](https://github.com/alex09x/xref/blob/3162b7fc542a73436bcab8c74f2dcd4d79f79a88/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | **[日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md)** | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -9,7 +9,9 @@
 
 <br/><br/>
 
-**x86-64 ELF / Mach-O バイナリ向けの超高速相互参照（クロスリファレンス）、構造体レイアウト復元、プログラムスライシング、および構造化疑似 C 言語生成ツール。**
+**x86-64 ELF と thin Mach-O バイナリ向けの超高速リバースエンジニアリングツール。**
+
+クロスリファレンスの検索、構造体レイアウトの復元、プログラムスライシング、構造化擬似 C の表示ができます。同じ静的解析の情報を使って Linux x86-64 で実行中のプロセスも調べられます。
 
 純粋で安全な Rust（`#![forbid(unsafe_code)]`）によるゼロインデックス・バイナリ解析。関数境界は `.eh_frame` のアンワインドテーブルから直接取得され（スパンフォールバック機能付き）、シンボルテーブルが完全に空である stripped 状態の Rust リリースバイナリであっても、バイナリ全体のクエリを全 CPU コアで数ミリ秒以内に並列デコードします。
 

@@ -1,7 +1,7 @@
-<!-- translation-source: a3e46442319d284f6ae5e1101fe74980b1a72d13 -->
+<!-- translation-source: 3162b7fc542a73436bcab8c74f2dcd4d79f79a88 -->
 
 > [!NOTE]
-> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit a3e4644](https://github.com/alex09x/xref/blob/a3e46442319d284f6ae5e1101fe74980b1a72d13/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
+> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit 3162b7f](https://github.com/alex09x/xref/blob/3162b7fc542a73436bcab8c74f2dcd4d79f79a88/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
 
 <div align="center">
 
@@ -13,7 +13,9 @@
 
 <br/><br/>
 
-**Ultraschnelle Querverweise, Rekonstruktion von Struct-Layouts, Program-Slicing und strukturierter Pseudo-C-Code für x86-64-ELF / Mach-O-Binärdateien.**
+**Ultraschnelles Reverse-Engineering-Werkzeug für x86-64-ELF- und Thin-Mach-O-Binärdateien.**
+
+Finde Querverweise, rekonstruiere Struktur-Layouts, bilde Programmschnitte und lies strukturierten Pseudo-C-Code. Dieselben Ergebnisse der statischen Analyse helfen bei der Untersuchung laufender Prozesse unter Linux x86-64.
 
 Binäranalyse ohne Vorindizierung in reinem, sicherem Rust (`#![forbid(unsafe_code)]`). Funktionsgrenzen stammen direkt aus `.eh_frame`-Unwind-Tabellen (mit heuristischem Fallback) und binärweite Abfragen dekodieren über alle CPU-Kerne in Millisekunden — selbst bei vollständig gestrippten Rust-Release-Binärdateien ohne Symboltabellen.
 
