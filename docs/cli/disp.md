@@ -180,8 +180,8 @@ xref: load 481.1µs, total 6.3ms
 +0x4a  not serialized: 3 functions access it, none passes it with a key literal
 ```
 
-- `call ADDR -> CALLEE` is the call taking both the key and the field: its address (`lea rcx, [rbx+OFF]`, or `add rbx, OFF` and a copy of `rbx`) or its loaded value. A field handed to a small helper that pairs it with the key reads `call ADDR -> HELPER -> CALLEE`.
-- `(after the key call)` marks a read of the field within a few instructions after a call that took only the key: the key is written first and the value inline after it (`serialize_key` then a `true`/`false` write).
+- `call ADDR -> CALLEE` is the call taking both the key and the field: its address (`lea rcx, [rbx+OFF]`, or `add rbx, OFF` and a copy of `rbx`) or its loaded value. A field handed to a small helper that pairs it with the key reads `call ADDR -> HELPER -> CALLEE`. So does a field handed to a helper that writes its own key first and then the value itself, as a unit enum written as its variant name; there CALLEE is the call writing the key.
+- `(after the key call)` marks a read of the field within a few instructions after a call that took only the key: the key is written first and the value inline after it (`serialize_key` then a `true`/`false` write). A call that also takes a value after the key's `(ptr, len)` pair wrote its own field, so no read after it is credited to its key, whichever displacements the command asks about.
 - Keys are searched in the functions with a memory access at the displacement. `--in FN` reads that one serializer whole, which also finds a field address made only with `add`.
 
 On ripgrep, the serializer of a `--json` match record names two of its fields; the third (`line_number`, at +0) is passed as the struct pointer itself, which has no displacement to look for:
