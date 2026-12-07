@@ -1,5 +1,5 @@
-<!-- translation-source: a3e46442319d284f6ae5e1101fe74980b1a72d13 -->
-> **注意**：本文档翻译自英文源提交 [a3e4644](https://github.com/alex09x/xref/blob/a3e46442319d284f6ae5e1101fe74980b1a72d13/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
+<!-- translation-source: 3162b7fc542a73436bcab8c74f2dcd4d79f79a88 -->
+> **注意**：本文档翻译自英文源提交 [3162b7f](https://github.com/alex09x/xref/blob/3162b7fc542a73436bcab8c74f2dcd4d79f79a88/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | **[简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md)** | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -9,7 +9,9 @@
 
 <br/><br/>
 
-**面向 x86-64 ELF / Mach-O 二进制文件的极速交叉引用、结构体内存布局恢复、程序切片与结构化伪 C 生成工具。**
+**面向 x86-64 ELF 和 thin Mach-O 二进制文件的极速逆向工程工具。**
+
+查找交叉引用、恢复结构体布局、进行程序切片并查看结构化伪 C。也可以结合相同的静态分析证据检查正在运行的 Linux x86-64 进程。
 
 基于纯安全 Rust（`#![forbid(unsafe_code)]`）实现零索引二进制分析。函数边界直接提取自 `.eh_frame` 栈展开表（附带基于跨度的回退机制），针对整个二进制文件的分析查询在毫秒级内即可在所有 CPU 核心上完成并行解码——即使在符号表完全为空的 stripped Rust 发布版二进制上亦是如此。
 

@@ -1,5 +1,5 @@
-<!-- translation-source: a3e46442319d284f6ae5e1101fe74980b1a72d13 -->
-> Este documento es una traducción de la versión en inglés disponible en el commit [`a3e4644`](https://github.com/alex09x/xref/blob/a3e46442319d284f6ae5e1101fe74980b1a72d13/README.md). La versión canónica y más actualizada siempre se encuentra en el [README en inglés](https://github.com/alex09x/xref/blob/main/README.md).
+<!-- translation-source: 3162b7fc542a73436bcab8c74f2dcd4d79f79a88 -->
+> Este documento es una traducción de la versión en inglés disponible en el commit [`3162b7f`](https://github.com/alex09x/xref/blob/3162b7fc542a73436bcab8c74f2dcd4d79f79a88/README.md). La versión canónica y más actualizada siempre se encuentra en el [README en inglés](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 
@@ -13,7 +13,9 @@
 
 <br/><br/>
 
-**Referencias cruzadas ultrarrápidas, recuperación de diseño de estructuras, segmentación de programas y pseudo-C estructurado para binarios ELF / Mach-O x86-64.**
+**Herramienta ultrarrápida de ingeniería inversa para binarios ELF y Mach-O thin de x86-64.**
+
+Encuentra referencias cruzadas, recupera la disposición de las estructuras, genera cortes de programas y lee pseudo-C estructurado. Usa la misma evidencia del análisis estático para examinar procesos en ejecución en Linux x86-64.
 
 Análisis de binarios sin indexación previa en Rust seguro puro (`#![forbid(unsafe_code)]`). Los límites de funciones se obtienen directamente de las tablas de desenrollado `.eh_frame` (con alternativa basada en tramos de código) y las consultas sobre binarios completos se decodifican a través de todos los núcleos de CPU en milisegundos — incluso en binarios de Rust optimizados totalmente despojados de símbolos (*stripped*), donde las tablas de símbolos están vacías.
 

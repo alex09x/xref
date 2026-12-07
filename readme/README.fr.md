@@ -1,5 +1,5 @@
-<!-- translation-source: a3e46442319d284f6ae5e1101fe74980b1a72d13 -->
-> Ce document est une traduction de la version anglaise disponible au commit [`a3e4644`](https://github.com/alex09x/xref/blob/a3e46442319d284f6ae5e1101fe74980b1a72d13/README.md). La version canonique et à jour se trouve toujours sur le [README en anglais](https://github.com/alex09x/xref/blob/main/README.md).
+<!-- translation-source: 3162b7fc542a73436bcab8c74f2dcd4d79f79a88 -->
+> Ce document est une traduction de la version anglaise disponible au commit [`3162b7f`](https://github.com/alex09x/xref/blob/3162b7fc542a73436bcab8c74f2dcd4d79f79a88/README.md). La version canonique et à jour se trouve toujours sur le [README en anglais](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 
@@ -13,7 +13,9 @@
 
 <br/><br/>
 
-**Références croisées ultrarapides, reconstruction de l'agencement de structures, découpage de programmes et pseudo-C structuré pour les binaires ELF / Mach-O x86-64.**
+**Outil de rétro-ingénierie ultrarapide pour les binaires ELF et Mach-O thin sur x86-64.**
+
+Trouvez les références croisées, reconstituez la disposition des structures, effectuez des coupes de programme et lisez du pseudo-C structuré. Utilisez les mêmes éléments issus de l’analyse statique pour examiner des processus en cours d’exécution sous Linux x86-64.
 
 Analyse de binaires sans index préalable en Rust pur et sûr (`#![forbid(unsafe_code)]`). Les délimitations des fonctions proviennent directement des tables de déroulement `.eh_frame` (avec repli automatique sur les intervalles) et les requêtes portant sur l'ensemble du binaire sont décodées sur tous les cœurs du processeur en quelques millisecondes — même sur les binaires de production Rust entièrement dépouillés (*stripped*), où les tables de symboles sont vides.
 
