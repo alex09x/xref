@@ -115,7 +115,8 @@ fn in_function(image: &Image, function: &Range<u64>, offsets: &[u64]) -> Vec<Ser
     let mut guesses: Vec<Serialized> = Vec::new();
     for (index, instruction) in listing.iter().enumerate() {
         if is_call(instruction, function) {
-            // A field read after a key-only call and taken by this call is that key's value.
+            // A field read after a key-only call and taken by this call is that key's value, unless
+            // the helper passes another key with it; a key the helper only writes does not count.
             let followers: Vec<u64> = guesses.iter().map(|row| row.offset).collect();
             found.append(&mut guesses);
             previous = None;
@@ -137,10 +138,10 @@ fn in_function(image: &Image, function: &Range<u64>, offsets: &[u64]) -> Vec<Ser
                 // `lea rcx, [rbx+OFF]; call helper` where the helper passes the key with its argument.
                 None => {
                     for (register, offset, access) in passed {
-                        if followers.contains(&offset) {
+                        let own_key = !followers.contains(&offset);
+                        let Some((name, call)) = helper::helper_key(image, instruction, register, own_key) else {
                             continue;
-                        }
-                        let Some((name, call)) = helper::helper_key(image, instruction, register) else { continue };
+                        };
                         let callee = format!("{} -> {call}", describe_branch(image, instruction));
                         found.push(row(offset, name, instruction.ip(), true, access, callee));
                     }

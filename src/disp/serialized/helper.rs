@@ -55,8 +55,15 @@ fn inline_key(stored: &[u8]) -> Option<String> {
 }
 
 /// The key a small helper called by `call` passes together with its argument `register`
-/// (unchanged or copied to another register), and the call it passes them to.
-pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) -> Option<(String, String)> {
+/// (unchanged or copied to another register), and the call it passes them to. With
+/// `own_key`, also a key the helper writes before it uses the field: weaker evidence, left out
+/// when the field follows a key-only call, whose key is then the field's.
+pub(super) fn helper_key(
+    image: &Image,
+    call: &Instruction,
+    register: Register,
+    own_key: bool,
+) -> Option<(String, String)> {
     let target = match call.op0_kind() {
         OpKind::NearBranch64 | OpKind::NearBranch32 => call.near_branch_target(),
         _ => return None,
@@ -72,7 +79,8 @@ pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) 
     let mut written_key: Option<String> = None;
     // The key the helper's first call writes before the field is used, with the field kept past
     // that call: a field serializer that writes the value itself, as a unit enum's variant name
-    // chosen by comparing the field. It answers when no call takes the field after a key.
+    // chosen by comparing the field. It answers when no call takes the field after a key. A name
+    // starting with a capital is a type's (`serialize_struct("Inner", n)`), not a key.
     let mut first_key: Option<(String, String)> = None;
     let mut used = false;
     // Bytes stored as immediates before the first call and the first use of the field.
@@ -85,11 +93,13 @@ pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) 
         if is_call(instruction, &helper) {
             let passes_field = holders.iter().any(|held| ABI_ARGS.contains(held));
             let kept = holders.iter().any(|held| !ABI_ARGS.contains(held) && *held != Register::RAX);
-            if calls == 0
+            if own_key
+                && calls == 0
                 && !used
                 && !passes_field
                 && kept
                 && let Some(name) = &key
+                && !name.starts_with(|c: char| c.is_ascii_uppercase())
             {
                 first_key = Some((name.clone(), describe_branch(image, instruction)));
             }
@@ -115,7 +125,7 @@ pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) 
         }
         if !used && reads_held(instruction, &holders) {
             used = true;
-            if calls == 0 {
+            if own_key && calls == 0 {
                 first_key = inline_key(&stored).map(|name| (name, INLINE.to_owned()));
             }
         }
