@@ -208,13 +208,28 @@ fn track(
         fields.push((register, offset, format(instruction)));
     }
     // `add rbx, 0x20; mov rcx, rbx`: the base moved to the field, then passed.
-    if instruction.mnemonic() == Mnemonic::Add
-        && instruction.op0_kind() == OpKind::Register
-        && !matches!(instruction.op0_register().full_register(), Register::RSP | Register::RBP)
-        && let Some(offset) = immediate(instruction).filter(|value| offsets.contains(value))
-    {
+    if let Some(offset) = added_offset(instruction, offsets) {
         fields.push((instruction.op0_register().full_register(), offset, format(instruction)));
     }
+}
+
+/// The offset of `add reg, OFF` (outside the stack), if it is one of `offsets`.
+fn added_offset(instruction: &Instruction, offsets: &[u64]) -> Option<u64> {
+    (instruction.mnemonic() == Mnemonic::Add
+        && instruction.op0_kind() == OpKind::Register
+        && !matches!(instruction.op0_register().full_register(), Register::RSP | Register::RBP))
+    .then(|| immediate(instruction))
+    .flatten()
+    .filter(|value| offsets.contains(value))
+}
+
+/// Whether `function` moves a base to one of `offsets` with `add`: a field address that is no
+/// memory access at that displacement.
+fn adds_offset(image: &Image, function: &Range<u64>, offsets: &[u64]) -> bool {
+    let Some(code) = image.code(function) else { return false };
+    let mut found = false;
+    decode(code, function.start, |instruction| found |= added_offset(instruction, offsets).is_some());
+    found
 }
 
 /// The second operand of `instruction` as an immediate, if it is one.
@@ -276,9 +291,12 @@ pub fn find(
         accessing.entry(hit.offset).or_default().insert(hit.hit.function.start);
     }
     let all: BTreeSet<u64> = accessing.values().flatten().copied().collect();
-    // One function (`--in`) is read whole: it may take a field address with `add` alone.
-    let candidates: Vec<&Range<u64>> =
-        functions.iter().filter(|f| functions.len() == 1 || all.contains(&f.start)).collect();
+    // A function may take a field address with `add` alone: whether it is read must not depend on
+    // the other offsets asked about.
+    let candidates: Vec<&Range<u64>> = functions
+        .par_iter()
+        .filter(|f| functions.len() == 1 || all.contains(&f.start) || adds_offset(image, f, offsets))
+        .collect();
     let mut found: Vec<Serialized> =
         candidates.par_iter().flat_map_iter(|function| in_function(image, function, offsets)).collect();
     found.sort();

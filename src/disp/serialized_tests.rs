@@ -173,12 +173,33 @@ fn a_field_whose_key_its_helper_writes_is_named_by_that_key_whatever_else_is_ask
         0xc3, // 0x1137
     ];
     data[0x120..0x120 + variant.len()].copy_from_slice(variant);
+    // A MessagePack helper storing the key "s" as a fixstr (0xa1, 's'), then the value.
+    let msgpack: &[u8] = &[
+        0x41, 0x0f, 0xb6, 0x97, 0xb9, 0x00, 0x00, 0x00, // 0x1140: movzx edx, byte [r15+0xb9]
+        0xe8, 0x03, 0x00, 0x00, 0x00, // 0x1148: call 0x1150
+        0xc3, // 0x114d
+        0x90, 0x90, // 0x114e
+        0xc6, 0x04, 0x01, 0xa1, // 0x1150: mov byte [rcx+rax], 0xa1
+        0xc6, 0x04, 0x01, 0x73, // 0x1154: mov byte [rcx+rax], 0x73
+        0x80, 0xfa, 0x01, // 0x1158: cmp dl, 1
+        0xc6, 0x04, 0x01, 0x55, // 0x115b: mov byte [rcx+rax], 0x55
+        0xc3, // 0x115f
+    ];
+    data[0x140..0x140 + msgpack.len()].copy_from_slice(msgpack);
     data[0x180..0x186].copy_from_slice(b"always");
     data[0x190..0x196].copy_from_slice(b"s\xc3D\xc3U\xc3");
     let image = Image {
         data,
         segments: vec![Segment { va: 0x1000, offset: 0, size: 0x200 }],
-        functions: vec![0x1000..0x1027, 0x1080..0x1081, 0x1090..0x10cd, 0x1100..0x110e, 0x1120..0x1138],
+        functions: vec![
+            0x1000..0x1027,
+            0x1080..0x1081,
+            0x1090..0x10cd,
+            0x1100..0x110e,
+            0x1120..0x1138,
+            0x1140..0x114e,
+            0x1150..0x1160,
+        ],
         ..Image::default()
     };
     let b7 = "+0xb7  \"s\"\n  \"s\"  in 0x1000  call 0x1021 -> ";
@@ -194,4 +215,38 @@ fn a_field_whose_key_its_helper_writes_is_named_by_that_key_whatever_else_is_ask
     let text = String::from_utf8_lossy(&out);
     assert!(text.contains("+0xb6  \"always\"\n  \"always\"  in 0x1000  call 0x1014 -> "), "{text}");
     assert!(text.contains("+0xb8  not serialized: 1 functions access it"), "{text}");
+    let mut out = Vec::new();
+    assert!(run(&image, &image.functions, &[0xb9], &mut out).is_ok());
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.contains("+0xb9  \"s\"\n  \"s\"  in 0x1140  call 0x1148 -> 0x1150 -> key written inline"), "{text}");
+}
+
+/// A function taking a field address only with `add` is read whatever else is asked: alone, or
+/// next to an offset it reads (#269).
+#[test]
+fn a_field_address_made_with_add_is_found_whatever_else_is_asked() {
+    let mut data = vec![0xc3u8; 0x100];
+    let code: &[u8] = &[
+        0x48, 0x8b, 0x43, 0x10, // 0x1000: mov rax, [rbx+0x10]
+        0x48, 0x81, 0xc3, 0x49, 0x01, 0x00, 0x00, // 0x1004: add rbx, 0x149
+        0x48, 0x8d, 0x35, 0x6e, 0x00, 0x00, 0x00, // 0x100b: lea rsi, [rip+0x6e] ("sub" at 0x1080)
+        0xba, 0x03, 0x00, 0x00, 0x00, // 0x1012: mov edx, 3
+        0x48, 0x89, 0xd9, // 0x1017: mov rcx, rbx
+        0xe8, 0x51, 0x00, 0x00, 0x00, // 0x101a: call 0x1070
+        0xc3, // 0x101f
+    ];
+    data[..code.len()].copy_from_slice(code);
+    data[0x80..0x83].copy_from_slice(b"sub");
+    let image = Image {
+        data,
+        segments: vec![Segment { va: 0x1000, offset: 0, size: 0x100 }],
+        functions: vec![0x1000..0x1020, 0x1070..0x1071],
+        ..Image::default()
+    };
+    for offsets in [&[0x149][..], &[0x10, 0x149]] {
+        let mut out = Vec::new();
+        assert!(run(&image, &image.functions, offsets, &mut out).is_ok());
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("+0x149  \"sub\"\n  \"sub\"  in 0x1000  call 0x101a -> "), "{offsets:x?}: {text}");
+    }
 }

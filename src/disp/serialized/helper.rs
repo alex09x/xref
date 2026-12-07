@@ -9,8 +9,9 @@
 
 //! A field passed to a call without a key: the helper it calls may pass the key with it, write
 //! the key and then pass the field to the next call, or write the key and then the value itself.
+//! A MessagePack serializer writes a short key into its buffer with byte stores, no literal.
 
-use iced_x86::{FlowControl, Instruction, OpKind, Register};
+use iced_x86::{Code, FlowControl, Instruction, OpKind, Register};
 
 use super::{copied_from, is_call, key_literal, overwrites, written};
 use crate::expr::ABI_ARGS;
@@ -39,6 +40,20 @@ fn reads_held(instruction: &Instruction, holders: &[Register]) -> bool {
         })
 }
 
+/// Shown in place of the call writing the key when the helper stores the key's bytes itself.
+const INLINE: &str = "key written inline";
+
+/// The MessagePack `fixstr` key that `stored` (immediate bytes the helper wrote, in code order)
+/// ends with: a header `0xa0 | n` and `n` identifier characters.
+fn inline_key(stored: &[u8]) -> Option<String> {
+    (1..=0x1f).find_map(|n: usize| {
+        let at = stored.len().checked_sub(n + 1)?;
+        let text = &stored[at + 1..];
+        let identifier = text.iter().all(|&c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'-'));
+        (usize::from(stored[at]) == 0xa0 + n && identifier).then(|| String::from_utf8_lossy(text).into_owned())
+    })
+}
+
 /// The key a small helper called by `call` passes together with its argument `register`
 /// (unchanged or copied to another register), and the call it passes them to.
 pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) -> Option<(String, String)> {
@@ -60,6 +75,8 @@ pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) 
     // chosen by comparing the field. It answers when no call takes the field after a key.
     let mut first_key: Option<(String, String)> = None;
     let mut used = false;
+    // Bytes stored as immediates before the first call and the first use of the field.
+    let mut stored: Vec<u8> = Vec::new();
     let mut calls = 0;
     for instruction in &listing {
         if matches!(instruction.flow_control(), FlowControl::Return | FlowControl::IndirectBranch) {
@@ -96,7 +113,15 @@ pub(super) fn helper_key(image: &Image, call: &Instruction, register: Register) 
             holders.retain(|held| Some(*held) != written(instruction));
             continue;
         }
-        used |= reads_held(instruction, &holders);
+        if !used && reads_held(instruction, &holders) {
+            used = true;
+            if calls == 0 {
+                first_key = inline_key(&stored).map(|name| (name, INLINE.to_owned()));
+            }
+        }
+        if !used && instruction.code() == Code::Mov_rm8_imm8 && instruction.op0_kind() == OpKind::Memory {
+            stored.push(instruction.immediate8());
+        }
         let copied = copied_from(instruction).is_some_and(|source| holders.contains(&source));
         if let Some(written) = written(instruction) {
             holders.retain(|held| *held != written);
