@@ -9,7 +9,8 @@
 
 //! A field passed to a call without a key: the helper it calls may pass the key with it, write
 //! the key and then pass the field to the next call, or write the key and then the value itself.
-//! A MessagePack serializer writes a short key into its buffer with byte stores, no literal.
+//! A serializer for the `MessagePack` format writes a short key into its buffer with byte stores,
+//! no literal.
 
 use iced_x86::{Code, FlowControl, Instruction, OpKind, Register};
 
@@ -43,7 +44,7 @@ fn reads_held(instruction: &Instruction, holders: &[Register]) -> bool {
 /// Shown in place of the call writing the key when the helper stores the key's bytes itself.
 const INLINE: &str = "key written inline";
 
-/// The MessagePack `fixstr` key that `stored` (immediate bytes the helper wrote, in code order)
+/// The `MessagePack` `fixstr` key that `stored` (immediate bytes the helper wrote, in code order)
 /// ends with: a header `0xa0 | n` and `n` identifier characters.
 fn inline_key(stored: &[u8]) -> Option<String> {
     (1..=0x1f).find_map(|n: usize| {
