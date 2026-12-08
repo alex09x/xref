@@ -55,6 +55,8 @@ fn pascal_methods_are_named_by_class_and_placed_in_their_unit() -> Result<(), Bo
     assert!(c.contains("Total(") && c.contains("DWARF debug info"), "{c}");
     let c = run(&["c", signed])?;
     assert!(c.contains("TShape.Signed(") && c.contains(" *   source: shapes.pas:"), "{c}");
+    // `-Value * FScale` and `Abs(Value) * FScale`: masks from `.data`, the field read as a double (#275).
+    assert!(c.contains("(-arg_f0) * *(f64 *)(arg_0 + 8)") && c.contains("fabs(arg_f0) * *(f64 *)(arg_0 + 8)"), "{c}");
 
     let info: serde_json::Value = serde_json::from_str(&run(&["query", r#"{"operation":"info"}"#])?)?;
     let triage = &info["data"]["triage"];
