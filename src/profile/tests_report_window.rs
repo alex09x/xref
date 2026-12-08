@@ -1,5 +1,6 @@
 /*
  * XRef — tests of `profile report --from/--to` and of the report notes
+ * (windows on the recording's clock: `tests_time_windows.rs`)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -28,8 +29,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, from: Option<u64>
             within: Vec::new(),
             window: None,
             merge_windows: false,
-            from,
-            to,
+            time: super::cli::TimeArgs { from, to, ..super::cli::TimeArgs::default() },
         },
         &mut output,
     )?;
@@ -121,8 +121,11 @@ fn counts_losses_in_the_window_and_those_without_a_time_apart() -> Result {
                 within: Vec::new(),
                 window: None,
                 merge_windows: false,
-                from: Some(2_000_000_000),
-                to: Some(5_000_000_000),
+                time: super::cli::TimeArgs {
+                    from: Some(2_000_000_000),
+                    to: Some(5_000_000_000),
+                    ..super::cli::TimeArgs::default()
+                },
             },
             &mut output,
         )?;
@@ -173,10 +176,30 @@ fn time_window_parses_and_conflicts_with_trigger_windows() -> Result {
     let parsed = Offline::try_parse_from(["xref", "report", "run.xprof", "--from", "2.5", "--to", "9s"])?;
     assert!(matches!(
         parsed.command,
-        ProfileCommand::Report { from: Some(2_500_000_000), to: Some(9_000_000_000), .. }
+        ProfileCommand::Report {
+            time: super::cli::TimeArgs { from: Some(2_500_000_000), to: Some(9_000_000_000), .. },
+            ..
+        }
     ));
-    assert!(Offline::try_parse_from(["xref", "report", "run.xprof", "--from", "1", "--window", "1"]).is_err());
-    assert!(Offline::try_parse_from(["xref", "report", "run.xprof", "--to", "1", "--merge-windows"]).is_err());
+    for conflicting in [
+        &["--from", "1", "--window", "1"][..],
+        &["--to", "1", "--merge-windows"],
+        &["--time-from", "1", "--window", "1"],
+        &["--windows", "w.txt", "--merge-windows"],
+        &["--time-from", "1", "--from", "2"],
+        &["--windows", "w.txt", "--time-to", "2"],
+        &["--log-pattern", "a={start} b={end}"],
+    ] {
+        let arguments = ["xref", "report", "run.xprof"].iter().chain(conflicting);
+        assert!(Offline::try_parse_from(arguments).is_err(), "{conflicting:?}");
+    }
+    let clock = Offline::try_parse_from(["xref", "report", "run.xprof", "--time-from", "5021.25"])?;
+    assert!(matches!(
+        clock.command,
+        ProfileCommand::Report { time: super::cli::TimeArgs { time_from: Some(5_021_250_000_000), .. }, .. }
+    ));
+    let one = Offline::try_parse_from(["xref", "diff", "run.xprof", "--time-from", "1", "--before-to", "1"])?;
+    assert!(matches!(one.command, ProfileCommand::Diff { after: None, before_to: Some(1_000_000_000), .. }));
     Ok(())
 }
 
@@ -313,7 +336,7 @@ fn refuses_a_time_window_on_weighted_recordings() -> Result {
         writer.finish(2_000_000_000, 0, false, "fixture", None, 0)?;
         let refused = report(&image, file.path(), Some(0), None).map_err(|error| error.to_string());
         assert!(
-            refused.as_ref().is_err_and(|error| error.contains("--from and --to select CPU samples")),
+            refused.as_ref().is_err_and(|error| error.contains("a time selection reads CPU samples")),
             "{refused:?}"
         );
     }

@@ -67,6 +67,7 @@ mod pt_packet;
 mod pt_synthesis;
 #[cfg(test)]
 mod pt_time;
+mod recording_warnings;
 pub mod report;
 pub mod resolve;
 pub mod sample_text;
@@ -81,7 +82,10 @@ mod tests_pt_mixed;
 mod tests_report_window;
 #[cfg(test)]
 mod tests_sampler_report;
+#[cfg(test)]
+mod tests_time_windows;
 pub mod time_range;
+pub mod timeline;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod trigger;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -89,6 +93,8 @@ mod trigger_tracefs;
 pub mod types;
 pub mod unwind;
 mod windowing;
+mod windows_cli;
+pub mod windows_file;
 
 #[cfg(test)]
 mod tests;

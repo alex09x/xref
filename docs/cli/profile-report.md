@@ -35,6 +35,10 @@ xref profile report [OPTIONS] <PROFILE>
 | `--merge-windows` | Report the union of all captured windows. |  |
 | `--from <FROM>` | Keep the samples from this time on, in seconds from the first sample (12, 2.5 or 500ms). |  |
 | `--to <TO>` | Keep the samples before this time, in seconds from the first sample. |  |
+| `--time-from <TIME_FROM>` | Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
+| `--time-to <TIME_TO>` | Keep the samples before this time on the recording's clock. |  |
+| `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window. |  |
+| `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as `slow step name={label} end={end} took_ms={duration_ms}`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -125,6 +129,80 @@ A recording whose samples carry no timestamps (`perf script` text written
 without the time field) is refused, and so is a span with no samples in
 it. A recording made with a trigger keeps its own windows, selected with
 `--window`.
+
+### A window on the recording's clock
+
+`--time-from` and `--time-to` take times on the recording's own clock: the
+sample times `perf script` prints. A program that logs when its slow steps
+end can then have one step of an hours-long run reported by the times it
+printed. Record with `perf record -k mono` so that the sample times are
+`CLOCK_MONOTONIC`, the clock that Rust's `Instant` and
+`clock_gettime(CLOCK_MONOTONIC)` read. Without `-k`, perf stamps samples with
+its own clock, which can drift away from `CLOCK_MONOTONIC` over a long run.
+
+```sh
+# A step that ended at 17643549.487814 s on CLOCK_MONOTONIC after 700 ms:
+xref -b ./app profile report app.xprof --time-from 17643548.787814 --time-to 17643549.487814
+```
+
+The window line gives the span on both clocks:
+
+```text
+time window: 17643548.787814 s to 17643549.487814 s on the recording clock, 24.304 s to 25.004 s of 25.004 s from the first sample; 185060 samples before it and 0 after left out, 0 lost in it
+```
+
+### Many windows, or windows from a log
+
+`--windows FILE` reads one window per line, `FROM TO [LABEL]`, in seconds on
+the recording's clock, and prints a report for each. Blank lines and lines
+starting with `#` are skipped. The recording is read once for all the
+windows: on 3.4 million samples one window took 0.3 s, and fifty took 0.6 s.
+
+```text
+# FROM TO LABEL
+17643548.787814 17643549.487814 round9
+17643526.484050 17643526.784050 round0
+```
+
+With `--log-pattern`, the file is the program's log instead, and every line
+the pattern matches gives a window. The pattern is the text of such a line
+with fields in braces:
+
+- `{start}`, `{end}` and `{duration}` are numbers, and two of them make the
+  window. They are in seconds; `{end_ns}`, `{end_us}` or `{duration_ms}` give
+  another unit.
+- `{label}` is the word that names the window. Without it a window is named
+  by its line number in the log.
+
+The text around the fields is looked for in order, and whatever lies between
+is skipped, so the pattern names only what it needs. This program logs the
+wall clock, then `CLOCK_MONOTONIC` when a step ended, then the step:
+
+```text
+1796697625.003406 17643549.487814 slow step name=round9 took_ms=700
+```
+
+A pattern that starts with a space reads `{end}` after the first space, from
+the second column:
+
+```sh
+xref -b ./app profile report app.xprof --windows app.log \
+  --log-pattern ' {end} slow step name={label} took_ms={duration_ms}'
+```
+
+Each report starts with its place in the list:
+
+```text
+--- window 10 of 10 ---
+5349 samples, 0 lost, 0 dropped; partial=true
+time window round9: 17643548.787814 s to 17643549.487814 s on the recording clock, 24.304 s to 25.004 s of 25.004 s from the first sample; 185060 samples before it and 0 after left out, 0 lost in it
+target mapping: [perf MMAP2 target mapping]
+  98.34% self   98.34% total       5260 target:slow_merge
+```
+
+With `--json` the reports are the `windows` array of one object. `--folded`
+writes the stacks of one span, so it takes `--time-from` and `--time-to`
+rather than a list.
 
 ## Reading the output
 

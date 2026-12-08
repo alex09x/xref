@@ -98,8 +98,7 @@ fn reports_one_window_or_a_deduplicated_union() -> Result<(), Box<dyn std::error
                 within: Vec::new(),
                 window,
                 merge_windows,
-                from: None,
-                to: None,
+                time: super::cli::TimeArgs::default(),
             },
             &mut output,
         )?;
@@ -159,8 +158,7 @@ fn filters_report_and_calculates_function_local_annotation() -> Result<(), Box<d
             within: vec!["0x1000".into()],
             window: None,
             merge_windows: false,
-            from: None,
-            to: None,
+            time: super::cli::TimeArgs::default(),
         },
         &mut output,
     )?;
@@ -210,12 +208,15 @@ fn filters_report_and_calculates_function_local_annotation() -> Result<(), Box<d
         file.path(),
         ProfileCommand::Diff {
             before: file.path().to_owned(),
-            after: file.path().to_owned(),
+            after: Some(file.path().to_owned()),
             other: None,
             top: 30,
             json: true,
             by: super::cli::DiffGroup::Function,
             min_delta: 0.5,
+            time: super::cli::TimeArgs::default(),
+            before_from: None,
+            before_to: None,
         },
         &mut output,
     )?;

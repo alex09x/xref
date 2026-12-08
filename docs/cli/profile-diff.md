@@ -3,13 +3,14 @@
 Compare two profiles by sample share: which functions got hotter or cooler.
 Two recordings of the same binary are compared function by function; with
 `--other NEW_BINARY` the second profile is of another build, and functions are
-paired with [`match`](match.md) (heuristic, and marked as such).
+paired with [`match`](match.md) (heuristic, and marked as such). A time
+window of one recording can also be compared with the rest of it.
 
 ## Usage
 
 <!-- xref:usage profile diff -->
 ```text
-xref profile diff [OPTIONS] <BEFORE> <AFTER>
+xref profile diff [OPTIONS] <BEFORE> [AFTER]
 ```
 <!-- /xref -->
 
@@ -21,7 +22,7 @@ xref profile diff [OPTIONS] <BEFORE> <AFTER>
 | Option | Description | Default |
 | --- | --- | --- |
 | `<BEFORE>` | The earlier `.xprof` recording. |  |
-| `<AFTER>` | The later `.xprof` recording. |  |
+| `[AFTER]` | The later `.xprof` recording; without it, time windows of BEFORE are compared with the rest of it. |  |
 
 **Options**
 
@@ -32,6 +33,14 @@ xref profile diff [OPTIONS] <BEFORE> <AFTER>
 | `--json` | Print the comparison as JSON. |  |
 | `--by <BY>` | What a row aggregates [possible values: function]. | `function` |
 | `--min-delta <MIN_DELTA>` | Omit rows whose share changed by fewer percentage points than this. | `0` |
+| `--from <FROM>` | Keep the samples from this time on, in seconds from the first sample (12, 2.5 or 500ms). |  |
+| `--to <TO>` | Keep the samples before this time, in seconds from the first sample. |  |
+| `--time-from <TIME_FROM>` | Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
+| `--time-to <TIME_TO>` | Keep the samples before this time on the recording's clock. |  |
+| `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window. |  |
+| `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as `slow step name={label} end={end} took_ms={duration_ms}`. |  |
+| `--before-from <BEFORE_FROM>` | Compare with the samples of BEFORE from this time on its clock, instead of all of them (or the rest of the one recording). |  |
+| `--before-to <BEFORE_TO>` | Compare with the samples of BEFORE before this time on its clock. |  |
 <!-- /xref -->
 
 ## Examples
@@ -60,6 +69,35 @@ sample-share delta (self samples); libraries and the kernel paired by name; cros
 xref: load 2.6ms, total 140.3ms
 ```
 <!-- /xref -->
+
+### A window against the rest of the run
+
+Given one recording and a time window of it, `profile diff` compares the
+window with the samples outside it: what is hotter in a slow step than in
+the rest of the run. The window is given as in
+[`profile report`](profile-report.md): `--time-from` and `--time-to` on the
+recording's clock, `--from` and `--to` in seconds from the first sample, or a
+list of windows with `--windows` (and `--log-pattern`), each then compared
+with the samples outside all of them.
+
+```sh
+xref -b ./app profile diff app.xprof --time-from 17643548.787814 --time-to 17643549.487814
+```
+
+The first lines say what each side read; the rows follow:
+
+```text
+after: time window: 17643548.787814 s to 17643549.487814 s on the recording clock, 24.304 s to 25.004 s of 25.004 s from the first sample; 185060 samples before it and 0 after left out, 0 lost in it
+before: rest of the run: 25.004 s from the first sample outside 1 window; 5349 samples in them left out, 0 lost outside them
+sample-share delta (self samples); libraries and the kernel paired by name; cross-build target pairs are heuristic
+ +81.44%  16.90% -> 98.34%  target:slow_merge [same_image]
+ -80.85%  80.85% -> 0.00%   target:steady_work [same_image]
+  -0.50%  1.41% -> 0.92%    [kernel]:unknown [by_name]
+```
+
+`--before-from` and `--before-to` compare with another window of the run
+instead of the rest. With two recordings, the window options select the
+samples of AFTER, and `--before-from` and `--before-to` those of BEFORE.
 
 ## Reading the output
 
