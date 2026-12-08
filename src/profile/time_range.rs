@@ -200,7 +200,7 @@ mod tests {
         assert_eq!(parse_seconds("500ms"), Ok(500_000_000));
         assert_eq!(parse_seconds("1.5ms"), Ok(1_500_000));
         // A time on perf's clock, as `perf script` prints it.
-        assert_eq!(parse_seconds("17638322.203456"), Ok(17_638_322_203_456_000));
+        assert_eq!(parse_seconds("5021.250125"), Ok(5_021_250_125_000));
         for bad in ["", "s", "-1", "1e3", "1.0000000001", "1.5.2", "1m", "99999999999999999999"] {
             assert!(parse_seconds(bad).is_err(), "{bad}");
         }
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(relative.resolve(1000, 1100)?, (1010, 1020));
         let clock = TimeRange::clock_flags(Some(1050), None)?.ok_or("range")?;
         assert_eq!(clock.resolve(1000, 1100)?, (1050, 1101));
-        assert_eq!(clock_text(17_638_322_203_456_789), "17638322.203456");
+        assert_eq!(clock_text(5_021_250_125_789), "5021.250125");
         Ok(())
     }
 }

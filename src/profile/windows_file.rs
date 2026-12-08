@@ -26,11 +26,10 @@ pub fn read(path: &Path, pattern: Option<&str>) -> Result<Vec<TimeRange>, String
         // A log may hold bytes that are not UTF-8; the window's own fields are ASCII.
         let line = String::from_utf8_lossy(&line);
         let number = index + 1;
-        let window = match &pattern {
-            Some(pattern) => pattern.window(&line, number),
-            None => listed(&line),
-        }
-        .map_err(|error| format!("{} line {number}: {error}", path.display()))?;
+        let window = pattern
+            .as_ref()
+            .map_or_else(|| listed(&line), |pattern| pattern.window(&line, number))
+            .map_err(|error| format!("{} line {number}: {error}", path.display()))?;
         windows.extend(window);
         if windows.len() > MAX_WINDOWS {
             return Err(format!("{}: more than {MAX_WINDOWS} windows; report fewer at once", path.display()));
@@ -85,7 +84,7 @@ enum Piece {
     Label,
 }
 
-/// Fields read from log lines: `SLOW_BLOCK height={label} mono_ns={start_ns} exec_ms={duration_ms}`.
+/// Fields read from log lines: `slow step name={label} end={end} took_ms={duration_ms}`.
 #[derive(Debug)]
 pub struct Pattern {
     pieces: Vec<Piece>,
@@ -109,10 +108,7 @@ impl Pattern {
         let count = |field| pieces.iter().filter(|piece| matches!(piece, Piece::Time(f, _) if *f == field)).count();
         let (start, end, duration) = (count(Field::Start), count(Field::End), count(Field::Duration));
         if start > 1 || end > 1 || duration > 1 || start + end + duration != 2 {
-            return Err(
-                "the --log-pattern needs two of {start}, {end} and {duration}, each once (as {start_ns} and {duration_ms})"
-                    .into(),
-            );
+            return Err("the --log-pattern needs two of the fields start, end and duration, each once".into());
         }
         if pieces.windows(2).any(|pair| !matches!(pair[0], Piece::Text(_)) && !matches!(pair[1], Piece::Text(_))) {
             return Err("two fields of the --log-pattern need text between them".into());
@@ -219,11 +215,11 @@ mod tests {
 
     #[test]
     fn a_list_gives_a_window_per_line() {
-        assert_eq!(listed("  # slow blocks"), Ok(None));
+        assert_eq!(listed("  # slow steps"), Ok(None));
         assert_eq!(listed(""), Ok(None));
         assert_eq!(
-            listed("17638322.203 17638323.582  block 1249452195 "),
-            Ok(Some(clock(17_638_322_203_000_000, 17_638_323_582_000_000, Some("block 1249452195"))))
+            listed("5021.250 5022.875  compaction 12 "),
+            Ok(Some(clock(5_021_250_000_000, 5_022_875_000_000, Some("compaction 12"))))
         );
         assert_eq!(listed("1 2"), Ok(Some(clock(1_000_000_000, 2_000_000_000, None))));
         assert!(listed("2 1").is_err_and(|error| error.contains("before it starts")));
@@ -232,17 +228,18 @@ mod tests {
 
     #[test]
     fn a_pattern_reads_a_window_from_a_log_line() -> Result<(), String> {
-        let pattern = Pattern::parse("SLOW_BLOCK height={label} mono_ns={end_ns} exec_ms={duration_ms}")?;
-        let line = "SLOW_BLOCK height=1249452195 round=1556476013 mono_ns=17638323582000000 txs=2 exec_ms=1379";
-        assert_eq!(
-            pattern.window(line, 4)?,
-            Some(clock(17_638_322_203_000_000, 17_638_323_582_000_000, Some("1249452195")))
-        );
-        assert_eq!(pattern.window("SLOW_STEP round=1 mono_ns=5 exec_ms=1", 1)?, None);
+        let pattern = Pattern::parse("slow step name={label} end_ns={end_ns} took_ms={duration_ms}")?;
+        let line = "12:00:01 slow step name=compaction id=12 end_ns=5022875000000 rows=91 took_ms=1625";
+        assert_eq!(pattern.window(line, 4)?, Some(clock(5_021_250_000_000, 5_022_875_000_000, Some("compaction"))));
+        assert_eq!(pattern.window("slow query name=x end_ns=5 took_ms=1", 1)?, None);
         // Without a label the window is named by its line.
         let pattern = Pattern::parse(" ms={duration_ms} at={start}")?;
-        let window = pattern.window("SLOW_STEP step=refresh_fee_tiers exec_ms=1 ms=9334 at=12.5", 7)?;
+        let window = pattern.window("slow step name=flush total_ms=1 ms=9334 at=12.5", 7)?;
         assert_eq!(window, Some(clock(12_500_000_000, 21_834_000_000, Some("line 7"))));
+        // A field at the start of a line: the second column of `SECONDS SECONDS TEXT`.
+        let pattern = Pattern::parse(" {end} slow step took_ms={duration_ms}")?;
+        let window = pattern.window("1790000000.500000 5022.875 slow step took_ms=1625", 1)?;
+        assert_eq!(window, Some(clock(5_021_250_000_000, 5_022_875_000_000, Some("line 1"))));
         // A label stops at the text after it.
         let pattern = Pattern::parse("step={label},{start_ns}..{end_ns}")?;
         assert_eq!(pattern.window("step=fees,10..20", 1)?, Some(clock(10, 20, Some("fees"))));
@@ -254,7 +251,7 @@ mod tests {
     #[test]
     fn a_pattern_needs_two_times_with_text_between_fields() {
         for bad in
-            ["mono_ns={start_ns}", "{start}{end}", "a={start} b={start}", "a={begin} b={end}", "a={start_m} b={end}"]
+            ["end_ns={start_ns}", "{start}{end}", "a={start} b={start}", "a={begin} b={end}", "a={start_m} b={end}"]
         {
             assert!(Pattern::parse(bad).is_err(), "{bad}");
         }

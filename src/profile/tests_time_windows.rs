@@ -158,12 +158,12 @@ fn takes_the_windows_from_log_lines() -> Result {
     let image = image();
     let file = recording(&image)?;
     let log = windows_file(
-        "[x] SLOW_BLOCK height=7 round=1 mono_ns=13000000000 exec_ms=1000\nan other line\n\
-         [y] SLOW_BLOCK height=8 round=2 mono_ns=15000000000 exec_ms=500\n",
+        "[x] slow step name=7 id=1 end_ns=13000000000 took_ms=1000\nan other line\n\
+         [y] slow step name=8 id=2 end_ns=15000000000 took_ms=500\n",
     )?;
     let time = TimeArgs {
         windows: Some(log.path().to_owned()),
-        log_pattern: Some("SLOW_BLOCK height={label} mono_ns={end_ns} exec_ms={duration_ms}".into()),
+        log_pattern: Some("slow step name={label} end_ns={end_ns} took_ms={duration_ms}".into()),
         ..TimeArgs::default()
     };
     let text = report(&image, file.path(), time, false)?;
@@ -171,7 +171,7 @@ fn takes_the_windows_from_log_lines() -> Result {
     assert!(text.contains("time window 8: 14.500000 s to 15.000000 s on the recording clock"), "{text}");
     let unmatched = TimeArgs {
         windows: Some(log.path().to_owned()),
-        log_pattern: Some("SLOW_STEP ms={duration_ms} mono_ns={end_ns}".into()),
+        log_pattern: Some("slow query ms={duration_ms} end_ns={end_ns}".into()),
         ..TimeArgs::default()
     };
     let refused = report(&image, file.path(), unmatched, false).map_err(|error| error.to_string());

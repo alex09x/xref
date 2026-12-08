@@ -193,10 +193,10 @@ fn time_window_parses_and_conflicts_with_trigger_windows() -> Result {
         let arguments = ["xref", "report", "run.xprof"].iter().chain(conflicting);
         assert!(Offline::try_parse_from(arguments).is_err(), "{conflicting:?}");
     }
-    let clock = Offline::try_parse_from(["xref", "report", "run.xprof", "--time-from", "17638322.203"])?;
+    let clock = Offline::try_parse_from(["xref", "report", "run.xprof", "--time-from", "5021.25"])?;
     assert!(matches!(
         clock.command,
-        ProfileCommand::Report { time: super::cli::TimeArgs { time_from: Some(17_638_322_203_000_000), .. }, .. }
+        ProfileCommand::Report { time: super::cli::TimeArgs { time_from: Some(5_021_250_000_000), .. }, .. }
     ));
     let one = Offline::try_parse_from(["xref", "diff", "run.xprof", "--time-from", "1", "--before-to", "1"])?;
     assert!(matches!(one.command, ProfileCommand::Diff { after: None, before_to: Some(1_000_000_000), .. }));

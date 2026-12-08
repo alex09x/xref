@@ -15,6 +15,7 @@ use std::io::{BufReader, Write};
 use super::{analyze, annotate, cli::ProfileCommand, diff, report};
 use crate::image::Image;
 
+#[allow(clippy::too_many_lines)] // One arm per offline profile command, each choosing its analysis.
 pub fn run(
     image: &Image,
     bin: &std::path::Path,

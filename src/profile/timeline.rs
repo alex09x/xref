@@ -174,7 +174,7 @@ mod tests {
             [1000, 1009, 1010, 1019, 1020, 1100].into_iter().filter(|&t| !timeline.sample(t).is_empty()).collect();
         assert_eq!(kept, [1010, 1019]);
         assert!(!timeline.lost(1015, 1).is_empty() && timeline.lost(1020, 1).is_empty());
-        assert!(timeline.lost(0, 4).is_empty());
+        assert_eq!(timeline.lost(0, 4), [0_usize; 0], "a loss without a time falls in no part");
         let window = timeline.window(0, 3);
         assert_eq!((window.samples_before, window.samples_after, window.lost, window.lost_untimed), (2, 2, 3, 4));
         assert!((window.from_seconds - 10e-9).abs() < 1e-15 && (window.recording_seconds - 100e-9).abs() < 1e-15);

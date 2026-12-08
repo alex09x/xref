@@ -170,7 +170,7 @@ pub struct TimeArgs {
     #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to"])]
     pub windows: Option<PathBuf>,
     /// Read the windows from the lines of the --windows file (a log) this pattern matches, as
-    /// 'SLOW_BLOCK height={label} mono_ns={start_ns} exec_ms={duration_ms}'.
+    /// `slow step name={label} end={end} took_ms={duration_ms}`.
     #[arg(long, requires = "windows")]
     pub log_pattern: Option<String>,
 }
@@ -178,10 +178,10 @@ pub struct TimeArgs {
 impl TimeArgs {
     /// The one span `--from/--to` or `--time-from/--time-to` give.
     pub fn range(&self) -> Result<Option<super::time_range::TimeRange>, String> {
-        match super::time_range::TimeRange::from_flags(self.from, self.to)? {
-            Some(range) => Ok(Some(range)),
-            None => super::time_range::TimeRange::clock_flags(self.time_from, self.time_to),
-        }
+        super::time_range::TimeRange::from_flags(self.from, self.to)?.map_or_else(
+            || super::time_range::TimeRange::clock_flags(self.time_from, self.time_to),
+            |range| Ok(Some(range)),
+        )
     }
 
     /// Every span asked for: the windows of `--windows`, or the one span of the flags.
