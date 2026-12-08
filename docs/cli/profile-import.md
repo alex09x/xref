@@ -119,13 +119,13 @@ the run around each slow step to compare it with:
 
 ```sh
 xref -b ./app profile import --out slow.xprof --pid PID perf.data \
-  --windows app.log --log-pattern ' {end} slow step name={label} took_ms={duration_ms}' --margin 2s
+  --windows app.log --log-pattern ' {end} slow step name={label} took_ms={duration_ms}' --margin 1s
 ```
 
 The last line of the import says how many samples it kept:
 
 ```text
-IMPORT_OUTPUT
+profile imported to slow.xprof: kept 183046 samples within 10 time spans on the recording clock; left out 7363 outside them
 ```
 
 Windows that overlap after the margin is added are joined into one span. The
