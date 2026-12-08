@@ -63,6 +63,10 @@ pub struct Rest {
     pub windows: usize,
     /// Samples in the windows, which the rest leaves out.
     pub samples_in_windows: u64,
+    /// The spans the import kept, when it kept only some (`profile import --windows`): the rest is
+    /// then what of them lies outside the windows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub import_spans: Option<usize>,
 }
 
 impl TimeRange {
@@ -146,6 +150,14 @@ impl TimeWindow {
                  {} lost outside them",
                 self.recording_seconds, rest.windows, rest.samples_in_windows, self.lost
             )?;
+            if let Some(spans) = rest.import_spans {
+                let plural = if spans == 1 { "" } else { "s" };
+                writeln!(
+                    output,
+                    "rest of the run: only the samples within {spans} time span{plural} were imported; the rest is \
+                     what of them lies outside the windows"
+                )?;
+            }
         } else if self.clock == Clock::Recording {
             writeln!(
                 output,

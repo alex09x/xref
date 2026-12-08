@@ -156,5 +156,6 @@ pub(super) fn header_of(
         started_monotonic_ns: 0,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: None,
     })
 }

@@ -71,7 +71,7 @@ pub fn diff(image: &Image, sides: &Sides<'_>, view: (usize, bool, f64), out: &mu
     let (top, json, min_delta) = view;
     let open = |path: &Path| File::open(path).map(BufReader::new);
     let none = BTreeSet::new();
-    let (baseline, windows, after_image) = match sides.after {
+    let (mut baseline, windows, after_image) = match sides.after {
         None => {
             if sides.ranges.is_empty() {
                 return Err("with one recording, give the windows to compare with the rest of it: --time-from and \
@@ -98,6 +98,9 @@ pub fn diff(image: &Image, sides: &Sides<'_>, view: (usize, bool, f64), out: &mu
             (baseline, parts, after_image)
         }
     };
+    if let Some(rest) = baseline.time_window.as_mut().and_then(|window| window.rest.as_mut()) {
+        rest.import_spans = baseline.header.kept_spans.as_ref().map(Vec::len);
+    }
     if baseline.aggregate.samples == 0 {
         return Err(match &baseline.time_window {
             Some(window) if window.rest.is_some() => "the rest of the run has no samples: the windows cover all of it",

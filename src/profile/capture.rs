@@ -260,6 +260,7 @@ pub fn capture<W: Write>(
         trigger_window_ns: trigger
             .as_ref()
             .map(|_| u64::try_from(config.trigger_window.as_nanos()).unwrap_or(u64::MAX)),
+        kept_spans: None,
     };
     let mut writer = ProfileWriter::new(output, &header).map_err(|error| error.to_string())?;
     for region in &session.regions {

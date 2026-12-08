@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 use super::codec::ProfileWriter;
+use super::import_cut::Admission;
 use super::import_native_records::NativeState;
 use super::import_text::{Options, OutputGuard};
 use super::types::{Header, Record};
@@ -18,7 +19,7 @@ use std::fs::{File, OpenOptions};
 use std::io::{BufReader, Read, Seek, SeekFrom};
 
 #[allow(clippy::too_many_lines)] // Event import and output cleanup share one transaction.
-pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(image: &Image, options: &Options<'_>, keep: Admission) -> Result<Admission, Box<dyn std::error::Error>> {
     let pid = options.pid.filter(|pid| *pid != 0).ok_or("profile import requires a nonzero --pid")?;
     let mut file = snapshot(options.input)?;
     let (nested_aux, intel_pt) = super::import_native_header::validate(&mut file)?;
@@ -47,6 +48,9 @@ pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::erro
     if intel_pt && !options.tids.is_empty() {
         return Err("--tid is not supported for an Intel PT recording".into());
     }
+    if intel_pt && keep.spans.is_some() {
+        return Err("time windows at import keep CPU samples; an Intel PT recording is imported whole".into());
+    }
     // The PT importer reads its own sideband; only sampled recordings look for the exec.
     let awaiting_exec = !intel_pt && super::import_native_mmaps::execs_into_target(&mut file, pid, &target_path)?;
     let PerfFileReader { mut perf_file, mut record_iter } = PerfFileReader::parse_file(BufReader::new(file))?;
@@ -62,7 +66,8 @@ pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::erro
             &target_path,
             &build_ids,
             provenance,
-        );
+        )
+        .map(|()| keep);
     }
     let attrs = perf_file.event_attributes();
     if attrs.is_empty() {
@@ -102,6 +107,7 @@ pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::erro
         started_monotonic_ns: 0,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: keep.spans.clone(),
     };
     let mut output = OpenOptions::new();
     output.write(true).create_new(true);
@@ -120,6 +126,7 @@ pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::erro
     state.partial = attrs.len() > 1;
     state.tids = options.tids.to_vec();
     state.awaiting_exec = awaiting_exec;
+    state.admission = keep;
     while let Some(entry) = record_iter.next_record(&mut perf_file)? {
         match entry {
             PerfFileRecord::EventRecord { attr_index, record } => {
@@ -160,6 +167,9 @@ pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::erro
         }
     }
     if state.samples == 0 {
+        if let Some(message) = state.admission.nothing_within() {
+            return Err(message.into());
+        }
         if intel_pt {
             return Err("Intel PT instruction decoding is not yet available for this recording".into());
         }
@@ -176,7 +186,7 @@ pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::erro
     let reason = final_reason(state.aux_ignored, state.stop_reason);
     writer.finish(state.latest_ns, state.dropped, state.partial, reason, None, 0)?;
     guard.keep = true;
-    Ok(())
+    Ok(state.admission)
 }
 
 fn final_reason(aux_ignored: bool, reason: &'static str) -> &'static str {

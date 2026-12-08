@@ -127,7 +127,7 @@ impl Timeline {
                 samples_after: 0,
                 lost,
                 lost_untimed: self.lost_untimed,
-                rest: Some(Rest { windows: self.spans.len(), samples_in_windows }),
+                rest: Some(Rest { windows: self.spans.len(), samples_in_windows, import_spans: None }),
                 clock: Clock::Recording,
             };
         };
@@ -216,7 +216,7 @@ mod tests {
         let empty = timeline.window(3, 0);
         assert_eq!(empty.samples_before + empty.samples_after, 15);
         let rest_window = timeline.window(rest, 0);
-        assert_eq!(rest_window.rest, Some(Rest { windows: 4, samples_in_windows: 8 }));
+        assert_eq!(rest_window.rest, Some(Rest { windows: 4, samples_in_windows: 8, import_spans: None }));
         assert!(timeline.lost(120, 1) == [0] && timeline.lost(800, 1) == [rest]);
         assert!(Timeline::new(&vec![clock(1, 2, "x"); MAX_WINDOWS + 1], false, Some((1, 9))).is_err());
         Ok(())

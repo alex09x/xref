@@ -37,6 +37,10 @@ pub struct Header {
     pub started_monotonic_ns: u64,
     pub trigger_static_va: Option<u64>,
     pub trigger_window_ns: Option<u64>,
+    /// The spans on the recording's clock whose samples an import kept (`profile import
+    /// --time-from/--time-to`, `--windows`), `[begin, end)`; none: every sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_spans: Option<Vec<(u64, u64)>>,
 }
 
 /// Raw data is preserved so post-processing never invents missing frames.

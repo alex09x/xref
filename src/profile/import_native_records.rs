@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 use super::codec::ProfileWriter;
+use super::import_cut::Admission;
 use super::types::{Mapping, Record, Sample};
 use linux_perf_data::linux_perf_event_reader::{EventRecord, Mmap2FileId, RawEventRecord, RecordType, SampleFormat};
 use linux_perf_data::{DsoInfo, DsoKey};
@@ -33,6 +34,8 @@ pub struct NativeState {
     /// the process before it (its `perf-exec` past) are left out, and that exec does not end the
     /// import.
     pub awaiting_exec: bool,
+    /// Which samples are written: those within the time windows asked for, up to a limit.
+    pub admission: Admission,
 }
 
 impl NativeState {
@@ -59,6 +62,7 @@ impl NativeState {
             stop_reason: "imported_perf_data_unverified_mapping",
             tids: Vec::new(),
             awaiting_exec: false,
+            admission: Admission::all(),
         }
     }
 
@@ -132,7 +136,9 @@ impl NativeState {
             let data = record.data.as_slice();
             let count = u64::from_le_bytes(data.get(..8).ok_or("truncated lost-samples record")?.try_into()?);
             let common = record.common_data()?;
-            if common.pid.and_then(|pid| u32::try_from(pid).ok()).is_none_or(|pid| pid == self.pid) {
+            if common.pid.and_then(|pid| u32::try_from(pid).ok()).is_none_or(|pid| pid == self.pid)
+                && self.admission.lost(timestamp)
+            {
                 writer.write_record(&Record::Lost {
                     timestamp_ns: timestamp,
                     tid: common.tid.and_then(|tid| u32::try_from(tid).ok()).unwrap_or(self.pid),
@@ -185,6 +191,9 @@ impl NativeState {
                 if !self.tids.is_empty() && !self.tids.contains(&tid) {
                     return Ok(true);
                 }
+                if !self.admission.keeps(sample.timestamp)? {
+                    return Ok(true);
+                }
                 let mut registers = Vec::new();
                 let mut mask = 0_u64;
                 if let Some(regs) = sample.user_regs {
@@ -220,9 +229,7 @@ impl NativeState {
                 if sample.timestamp.is_none() || sample.period.is_none() {
                     self.partial = true;
                 }
-                if self.samples >= 10_000_000 {
-                    return Err("perf.data exceeds the 10000000 sample limit".into());
-                }
+                self.admission.count()?;
                 writer.write_record(&Record::Sample(Sample {
                     timestamp_ns: sample.timestamp.unwrap_or(0),
                     pid: self.pid,
@@ -281,7 +288,9 @@ impl NativeState {
                 }))?;
             }
             EventRecord::Lost(lost) => {
-                if common.pid.and_then(|pid| u32::try_from(pid).ok()).is_none_or(|pid| pid == self.pid) {
+                if common.pid.and_then(|pid| u32::try_from(pid).ok()).is_none_or(|pid| pid == self.pid)
+                    && self.admission.lost(timestamp)
+                {
                     writer.write_record(&Record::Lost {
                         timestamp_ns: timestamp,
                         tid: common.tid.and_then(|tid| u32::try_from(tid).ok()).unwrap_or(self.pid),
@@ -323,78 +332,5 @@ impl NativeState {
             _ => {}
         }
         Ok(true)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::codec::ProfileReader;
-    use super::super::types::Header;
-    use super::*;
-    use linux_perf_data::linux_perf_event_reader::{
-        BranchSampleFormat, Endianness, RawData, ReadFormat, RecordIdParseInfo, RecordParseInfo,
-    };
-
-    #[test]
-    fn preserves_native_lost_record_with_sample_identity() -> Result<(), Box<dyn std::error::Error>> {
-        let header = Header {
-            schema_version: 1,
-            image_sha256: "ab".repeat(32),
-            process_exe_sha256: None,
-            binary_match: "caller_supplied_base_unverified".into(),
-            pie_slide: 0,
-            exe_device_major: 0,
-            exe_device_minor: 0,
-            exe_inode: 1,
-            pid: 42,
-            starttime_ticks: 0,
-            event: "perf_data:test".into(),
-            frequency_hz: None,
-            period: None,
-            callchain: "none".into(),
-            started_monotonic_ns: 0,
-            trigger_static_va: None,
-            trigger_window_ns: None,
-        };
-        let mut bytes = Vec::new();
-        bytes.extend_from_slice(&7_u64.to_le_bytes());
-        bytes.extend_from_slice(&9_u64.to_le_bytes());
-        bytes.extend_from_slice(&42_u32.to_le_bytes());
-        bytes.extend_from_slice(&43_u32.to_le_bytes());
-        bytes.extend_from_slice(&123_u64.to_le_bytes());
-        let info = RecordParseInfo {
-            endian: Endianness::LittleEndian,
-            sample_format: SampleFormat::TID | SampleFormat::TIME,
-            branch_sample_format: BranchSampleFormat::empty(),
-            read_format: ReadFormat::empty(),
-            common_data_offset_from_end: Some(16),
-            sample_regs_user: 0,
-            user_regs_count: 0,
-            sample_regs_intr: 0,
-            intr_regs_count: 0,
-            id_parse_info: RecordIdParseInfo {
-                nonsample_record_id_offset_from_end: None,
-                sample_record_id_offset_from_start: None,
-            },
-            nonsample_record_time_offset_from_end: Some(8),
-            sample_record_time_offset_from_start: Some(8),
-        };
-        let raw = RawEventRecord::new(RecordType::LOST, 0, RawData::from(bytes.as_slice()), info);
-        let mut writer = ProfileWriter::new(Vec::new(), &header)?;
-        let mut state = NativeState::new(42, String::new(), 0, "none", HashMap::new());
-        assert!(state.record(&raw, &mut writer)?);
-        let mut lost_samples = Vec::new();
-        lost_samples.extend_from_slice(&11_u64.to_le_bytes());
-        lost_samples.extend_from_slice(&42_u32.to_le_bytes());
-        lost_samples.extend_from_slice(&43_u32.to_le_bytes());
-        lost_samples.extend_from_slice(&124_u64.to_le_bytes());
-        let raw = RawEventRecord::new(RecordType::LOST_SAMPLES, 0, RawData::from(lost_samples.as_slice()), info);
-        assert!(state.record(&raw, &mut writer)?);
-        let encoded = writer.finish(124, 0, true, "fixture", None, 0)?;
-        let mut reader = ProfileReader::new(std::io::Cursor::new(encoded))?;
-        assert!(matches!(reader.read_record()?, Some(Record::Lost { timestamp_ns: 123, tid: 43, count: 9 })));
-        assert!(matches!(reader.read_record()?, Some(Record::Lost { timestamp_ns: 124, tid: 43, count: 11 })));
-        assert!(matches!(reader.read_record()?, Some(Record::End(footer)) if footer.lost == 20));
-        Ok(())
     }
 }

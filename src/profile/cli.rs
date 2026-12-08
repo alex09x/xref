@@ -296,5 +296,7 @@ pub enum ProfileCommand {
         /// Keep only this thread of the process (repeatable); all threads by default.
         #[arg(long = "tid")]
         tids: Vec<u32>,
+        #[command(flatten)]
+        cut: super::import_cut::CutArgs,
     },
 }

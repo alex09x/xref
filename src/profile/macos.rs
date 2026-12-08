@@ -100,6 +100,7 @@ pub fn recording(
         started_monotonic_ns: 0,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: None,
     };
     let mut mappings = Vec::new();
     for module in &report.images {
