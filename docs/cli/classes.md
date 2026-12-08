@@ -1,0 +1,187 @@
+# xref classes
+
+List the classes of a Free Pascal binary: every VMT whose class RTTI names
+the same class, with its instance size, parent, unit, published properties
+and virtual methods.
+
+A class's VMT holds its instance size, the parent's VMT, a pointer to the
+class name and the class RTTI, then the virtual methods from `+0x60`. The RTTI
+lists the published properties; a property read or written through a field
+gives the field its name. The layouts of Free Pascal 3.2 and 3.3 are both
+read. Other binaries have no classes to list.
+
+The same classes name things in other commands. In [`c`](c.md), a method
+named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
+reads `arg_0` as the object: a field a published property reads or writes is
+`arg_0->Property`, and the header says so. A VMT address reads as its class.
+A call through a VMT slot, in `c`, [`calls`](calls.md) and [`asm`](asm.md),
+says which methods that slot holds in the classes that have it.
+
+## Usage
+
+<!-- xref:usage classes -->
+```text
+xref classes [OPTIONS] [PATTERN]
+```
+<!-- /xref -->
+
+## Arguments and options
+
+<!-- xref:options classes -->
+**Arguments**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `[PATTERN]` | Substring of the class name; all classes when omitted. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--properties` | List each class's published properties and the fields they read and write. |  |
+| `--methods` | List each class's virtual methods by VMT slot. |  |
+<!-- /xref -->
+
+## Examples
+
+### Classes and their published properties
+
+<!-- xref:run -->
+```console
+$ xref -b shapes.x86_64.elf classes Shape --properties
+```
+
+```text output
+0x426560  TShape  size 0x18  parent TObject  unit shapes  2 properties  14 virtual methods
+  Scale  read field 0x8  write field 0x8
+  Limit  read field 0x10  write field 0x10
+1 class
+```
+
+```stderr
+xref: load 812.2µs, total 855.0µs
+```
+<!-- /xref -->
+
+`TShape` publishes `Scale` and `Limit`, both read and written through fields:
+`FScale` at `+0x8` and `FLimit` at `+0x10`.
+
+### Fields in pseudo-C
+
+`TShape.Signed` returns `-Value * FScale` when `Value > FLimit`, else
+`Abs(Value) * FScale`:
+
+<!-- xref:run -->
+```console
+$ xref -b shapes.x86_64.elf c 0x4010a0
+```
+
+```c output
+/*
+ * TShape.Signed — 0x4010a0..0x4010df (63 bytes, 1 direct caller; DWARF debug info)
+ *   self: arg_0, a TShape; fields named by its published properties
+ *   source: shapes.pas:40:1
+ *   params:
+ *     arg_0 (rdi): const void * — reads +0x8 (8B), +0x10 (4B)
+ *     arg_f0 (xmm0): f64 — scalar SSE argument read before written
+ *   return: f64 in xmm0 (scalar SSE result on every return path; rax unread)
+ */
+f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
+  f64 zmm1;
+  f64 zmm2;
+
+  f64 fp_4010a3 = (f64)(i32)(arg_0->Limit);
+  if (!(isnan(arg_f0) || isnan(fp_4010a3)) && (arg_f0 > fp_4010a3 && !(isnan(arg_f0) || isnan(fp_4010a3)))) {
+    f64 fp_4010b0 = -0.0;
+    zmm1 = ((-arg_f0) * arg_0->Scale);
+    f64 fp_4010da = zmm1;
+    return fp_4010da;
+  }
+  zmm1 = (fabs(arg_f0) * arg_0->Scale);
+  f64 fp_4010da = zmm1;
+  return fp_4010da;
+}
+```
+
+```stderr
+xref: load 704.4µs, total 1.8ms
+```
+<!-- /xref -->
+
+The object is `arg_0`, and its fields read as the properties that use them.
+
+### Virtual methods by slot
+
+<!-- xref:run -->
+```console
+$ xref -b shapes.x86_64.elf classes TCircle --methods
+```
+
+```text output
+0x426648  TCircle  size 0x20  parent TShape  unit shapes  1 property  14 virtual methods
+  slot 0 +0x60  0x412bd0  (Destroy)
+  slot 1 +0x68  0x412d70  (NewInstance)
+  slot 2 +0x70  0x412e30  (FreeInstance)
+  slot 3 +0x78  0x413070  (SafeCallException)
+  slot 4 +0x80  0x418190  (DefaultHandler)
+  slot 5 +0x88  0x418190  (AfterConstruction)
+  slot 6 +0x90  0x418190  (BeforeDestruction)
+  slot 7 +0x98  0x418190  (DefaultHandlerStr)
+  slot 8 +0xa0  0x413120  (Dispatch)
+  slot 9 +0xa8  0x413230  (DispatchStr)
+  slot 10 +0xb0  0x413b50  (Equals)
+  slot 11 +0xb8  0x413b60  (GetHashCode)
+  slot 12 +0xc0  0x413b70  (ToString)
+  slot 13 +0xc8  0x4010e0 TCircle.Area
+1 class
+```
+
+```stderr
+xref: load 735.0µs, total 773.6µs
+```
+<!-- /xref -->
+
+Slots 0 to 12 are the virtual methods every class has from `TObject`; slot
+13 is `Area`, which `TCircle` overrides.
+
+### A virtual call
+
+`Total` sums `Shapes[I].Area` over an array of `TShape`:
+
+<!-- xref:run -->
+```console
+$ xref -b shapes.x86_64.elf calls 0x401120
+```
+
+```text output
+function 0x401120..0x401198 Total
+0x40116d  call indirect: call qword ptr [rax+0xc8] -> virtual slot 13 (+0xc8): TShape.Area, TCircle.Area, 0x413ee0
+1 calls
+```
+
+```stderr
+xref: load 717.3µs, total 1.4ms
+```
+<!-- /xref -->
+
+The object's class is not known at the call, so every method in slot 13 is
+a candidate, the runtime's own included.
+
+## Limits
+
+- Classes are found in data by the shape of a VMT and checked against the
+  class RTTI: a class without RTTI is not listed.
+- Published properties name only the fields they read or write through a
+  field; a property with getter and setter methods names no field, and
+  fields no published property uses keep their offsets.
+- A method's object is read from its name, so a method without a name from
+  DWARF or `.symtab` gets no field names. A class method (`class function`)
+  gets its class in `arg_0`, not an object, and its name does not say so: its
+  reads of `arg_0` may be named as fields.
+- Delphi binaries (Windows PE) are not read.
+
+## Provenance
+
+<!-- xref:provenance -->
+Recorded with xref 0.9.0 (a pre-release build with Free Pascal classes, #276) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+<!-- /xref -->

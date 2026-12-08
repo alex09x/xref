@@ -59,6 +59,7 @@
           <a href="/docs/cli/stats" class="cmd">stats</a>
           <a href="/docs/cli/deps" class="cmd">deps</a>
           <a href="/docs/cli/func" class="cmd">func</a>
+          <a href="/docs/cli/classes" class="cmd">classes</a>
           <a href="/docs/cli/card" class="cmd">card</a>
           <a href="/docs/cli/c" class="cmd">c</a>
           <a href="/docs/cli/asm" class="cmd">asm</a>
@@ -147,6 +148,7 @@
             <a href="/docs/cli/stats" class="cmd">stats</a>
             <a href="/docs/cli/deps" class="cmd">deps</a>
             <a href="/docs/cli/func" class="cmd">func</a>
+            <a href="/docs/cli/classes" class="cmd">classes</a>
             <a href="/docs/cli/card" class="cmd">card</a>
             <a href="/docs/cli/c" class="cmd">c</a>
             <a href="/docs/cli/asm" class="cmd">asm</a>
@@ -238,7 +240,7 @@
 <p>Function ranges come from <code>.eh_frame</code>, or from <code>.debug_frame</code> when there is no <code>.eh_frame</code>. Free Pascal 3.2.2 writes only <code>.debug_frame</code>, and it pads each entry so the start address sits on 8 bytes; xref reads such a table as the compiler wrote it. A subprogram that no unwind entry covers is added as a function.</p>
 <p>Source places come from <code>.debug_line</code>, for a binary without Rust panic locations (a Rust binary keeps naming its source through them). Debug sections compressed with zlib or zstd (<code>SHF_COMPRESSED</code>) are expanded.</p>
 <h2 id="where-the-names-appear">Where the names appear</h2>
-<p><code>func</code>, <code>sym</code>, <code>calls</code>, <code>asm</code>, <code>callers</code>, the hits of <code>refs</code>, <code>imm</code> and <code>disp</code>, <code>tree</code>, <code>path</code> and <code>card</code> print a function's name after its address. <code>func</code> and the <code>c</code> header add the source line of the address. In <code>c</code>, a function and its direct callees are called by name when the name is made of identifiers joined by <code>.</code> or <code>::</code> (<code>TShape.Signed(...)</code>), and the header says the name came from <code>DWARF debug info</code>. <code>src</code>, <code>where</code> and <code>files</code> list <code>.debug_line</code> rows, and <code>tree</code> places each function at its first line.</p>
+<p><code>func</code>, <code>sym</code>, <code>calls</code>, <code>asm</code>, <code>callers</code>, the hits of <code>refs</code>, <code>imm</code> and <code>disp</code>, <code>tree</code>, <code>path</code> and <code>card</code> print a function's name after its address. <code>func</code> and the <code>c</code> header add the source line of the address. In <code>c</code>, a function and its direct callees are called by name when the name is made of identifiers joined by <code>.</code> or <code>::</code> (<code>TShape.Signed(...)</code>), and the header says the name came from <code>DWARF debug info</code>. <code>src</code>, <code>where</code> and <code>files</code> list <code>.debug_line</code> rows, and <code>tree</code> places each function at its first line. In a Free Pascal binary, <a href="/docs/cli/classes"><code>classes</code></a> lists the classes from their VMTs, and <code>c</code> names the fields of a method's object by the published properties that use them.</p>
 <p><code>stats</code> prints how many units and functions the DWARF named, their languages (<code>DW_AT_language</code>) and the producer of the unit with the most functions. In the structured API, <code>info.triage</code> reports <code>stripped: false</code>, the language from the DWARF, and a <code>debug_info</code> object with <code>function_names: "dwarf"</code>, <code>units</code>, <code>functions</code>, <code>languages</code> and <code>producer</code>. A function range read from <code>.debug_frame</code> has <code>range_origin: "debug_frame_fde"</code>, and one only a subprogram bounds has <code>range_origin: "dwarf_subprogram"</code>.</p>
 <h2 id="example">Example</h2>
 <p><code>tests/fixtures/pascal/shapes.x86_64.elf</code> is <code>shapes.pas</code> in the same directory, built with Free Pascal 3.2.2 (<code>-gw3</code>) by <code>build.sh</code> and copied without <code>.symtab</code>. It has no <code>.eh_frame</code>.</p>
@@ -307,7 +309,7 @@ xref: load 1.2ms, total 2.5ms
 f64 Total(const u64 *arg_0, i32 arg_1) {
 ...</pre></div>
 <h2 id="limits">Limits</h2>
-<ul><li>The DWARF is taken as written: a name or range the compiler got wrong is shown as it is.</li><li>Names from DWARF are read only when <code>.symtab</code> has no function symbols; the two are not merged.</li><li>The arm64 listings (<code>calls</code>, <code>asm</code>) do not print names yet; the hits of <code>callers</code> and <code>refs</code> do.</li><li>A Mach-O keeps its DWARF in a separate dSYM bundle, which is not read.</li><li>Free Pascal classes, virtual calls through a VMT and published-property RTTI are not read yet (<a href="https://github.com/alex09x/xref/issues/276">#276</a>).</li></ul>
+<ul><li>The DWARF is taken as written: a name or range the compiler got wrong is shown as it is.</li><li>Names from DWARF are read only when <code>.symtab</code> has no function symbols; the two are not merged.</li><li>The arm64 listings (<code>calls</code>, <code>asm</code>) do not print names yet; the hits of <code>callers</code> and <code>refs</code> do.</li><li>A Mach-O keeps its DWARF in a separate dSYM bundle, which is not read.</li></ul>
 <p>Recorded with xref 0.9.0, a release-profile build of the change that added names from DWARF (binary sha256 <code>57d41387…</code>), on Linux x86-64, from <code>tests/fixtures/pascal</code>. Output is unchanged except that the body of the <code>c</code> example is cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md" rel="noopener">docs/dwarf-names.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>

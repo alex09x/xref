@@ -297,7 +297,9 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         blocks
     };
     let fold_floats = float_abi && !partial_slice && only_paths_to.is_none();
-    Ok((f.start, body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats))))
+    let text = body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats));
+    // A Free Pascal method names its object's fields and the classes it refers to.
+    Ok((f.start, crate::pascal::c_names::rewrite(img, f.start, text)))
 }
 
 mod arg_objects;

@@ -1,0 +1,208 @@
+/*
+ * XRef — Free Pascal classes: VMTs, class names and published-property RTTI (#276)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! Free Pascal keeps one VMT per class in data: the instance size, its negation, a reference to
+//! the parent's VMT, a pointer to the class name (a short string), ..., the class RTTI at
+//! `+0x38`, and the virtual methods from `+0x60`. The RTTI (`tkClass`) lists the published
+//! properties; a property read or written through a field gives that field's offset a name.
+
+pub mod c_names;
+pub mod cli;
+mod rtti;
+
+use std::collections::{BTreeMap, HashMap};
+
+use crate::image::Image;
+
+/// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
+const PARENT: u64 = 0x10;
+const CLASS_NAME: u64 = 0x18;
+const TYPE_INFO: u64 = 0x38;
+const METHOD_START: u64 = 0x60;
+/// `tkClass` in `TTypeKind`.
+const TK_CLASS: u8 = 15;
+/// The largest instance size a VMT is believed to declare.
+const MAX_INSTANCE: u64 = 1 << 24;
+/// The most virtual method slots read from one VMT.
+const MAX_SLOTS: u64 = 4096;
+
+/// A published property: its name and the fields its reader and writer use, when they are fields.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Property {
+    pub name: String,
+    pub read: Option<u64>,
+    pub write: Option<u64>,
+}
+
+/// One class: where its VMT is and what its RTTI says.
+#[derive(Clone, Debug)]
+pub struct Class {
+    pub vmt: u64,
+    pub name: String,
+    pub instance_size: u64,
+    /// The parent's VMT.
+    pub parent: Option<u64>,
+    pub unit: Option<String>,
+    pub properties: Vec<Property>,
+    /// The virtual methods, slot 0 at `vmtMethodStart`.
+    pub methods: Vec<u64>,
+}
+
+/// The classes of a Free Pascal binary, by VMT and by name.
+#[derive(Default)]
+pub struct Classes {
+    by_vmt: BTreeMap<u64, Class>,
+    by_name: HashMap<String, u64>,
+}
+
+impl Classes {
+    /// Every VMT in the data of `image` whose RTTI is a `tkClass` of the same name.
+    pub fn scan(image: &Image) -> Self {
+        let mut by_vmt = BTreeMap::new();
+        for segment in image.metadata.load_segments.iter().filter(|segment| !segment.executable) {
+            let start = segment.va.next_multiple_of(8);
+            let end = segment.va.saturating_add(segment.file_size).saturating_sub(METHOD_START);
+            let mut va = start;
+            while va < end {
+                if let Some(class) = vmt_at(image, va) {
+                    by_vmt.insert(va, class);
+                }
+                va += 8;
+            }
+        }
+        // `vParentRef` points at the variable holding the parent's VMT (FPC 3.0: at the VMT).
+        let parents: Vec<(u64, u64)> = by_vmt
+            .iter()
+            .filter_map(|(&vmt, _)| {
+                let reference = image.read_u64(vmt + PARENT).filter(|&r| r != 0)?;
+                let parent = if by_vmt.contains_key(&reference) { reference } else { image.read_u64(reference)? };
+                by_vmt.contains_key(&parent).then_some((vmt, parent))
+            })
+            .collect();
+        for (vmt, parent) in parents {
+            if let Some(class) = by_vmt.get_mut(&vmt) {
+                class.parent = Some(parent);
+            }
+        }
+        let code = &image.metadata.code_ranges;
+        for class in by_vmt.values_mut() {
+            class.methods = (0..MAX_SLOTS)
+                .map_while(|slot| {
+                    let target = image.read_u64(class.vmt + METHOD_START + slot * 8)?;
+                    code.iter().any(|range| range.contains(&target)).then_some(target)
+                })
+                .collect();
+        }
+        let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
+        Self { by_vmt, by_name }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.by_vmt.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Class> {
+        self.by_vmt.values()
+    }
+
+    pub fn at(&self, vmt: u64) -> Option<&Class> {
+        self.by_vmt.get(&vmt)
+    }
+
+    pub fn named(&self, name: &str) -> Option<&Class> {
+        self.by_vmt.get(self.by_name.get(name)?)
+    }
+
+    /// The class and its ancestors, the class first.
+    pub fn lineage(&self, vmt: u64) -> impl Iterator<Item = &Class> {
+        let mut next = self.at(vmt);
+        let mut seen = 0;
+        std::iter::from_fn(move || {
+            let class = next.filter(|_| seen < 256)?;
+            seen += 1;
+            next = class.parent.and_then(|parent| self.at(parent));
+            Some(class)
+        })
+    }
+
+    /// The property names of the fields of a class and its ancestors, by field offset; a field of
+    /// the class itself wins over an ancestor's.
+    pub fn fields(&self, vmt: u64) -> BTreeMap<u64, &str> {
+        let mut fields = BTreeMap::new();
+        for class in self.lineage(vmt) {
+            for property in &class.properties {
+                for offset in [property.read, property.write].into_iter().flatten() {
+                    fields.entry(offset).or_insert(property.name.as_str());
+                }
+            }
+        }
+        fields
+    }
+}
+
+/// The classes of `image`, scanned once; none unless it was built by Free Pascal.
+pub fn classes(image: &Image) -> Option<&Classes> {
+    if !image.metadata.free_pascal || image.metadata.arm64 {
+        return None;
+    }
+    let classes = image.metadata.pascal_classes.get_or_init(|| Classes::scan(image));
+    (!classes.is_empty()).then_some(classes)
+}
+
+/// The class whose VMT is at `va`, when everything a VMT holds agrees.
+fn vmt_at(image: &Image, va: u64) -> Option<Class> {
+    let size = image.read_u64(va)?;
+    if size == 0 || size > MAX_INSTANCE || image.read_u64(va + 8)? != size.wrapping_neg() {
+        return None;
+    }
+    let name = rtti::short_string(image, image.read_u64(va + CLASS_NAME)?)?;
+    let type_info = image.read_u64(va + TYPE_INFO)?;
+    if image.read(type_info, 1)?.first() != Some(&TK_CLASS) || rtti::short_string(image, type_info + 1)? != name {
+        return None;
+    }
+    let (unit, properties) = rtti::class_data(image, va, type_info, &name).unwrap_or_default();
+    Some(Class { vmt: va, name, instance_size: size, parent: None, unit, properties, methods: Vec::new() })
+}
+
+/// The most methods a virtual slot note names; the rest are counted.
+const SHOWN_TARGETS: usize = 4;
+
+/// What a call through the VMT at `offset` reaches: `virtual slot 13 (+0xc8): TShape.Area,
+/// TCircle.Area`, the methods of every class with that slot (the object's class is not known).
+pub fn slot_note(image: &Image, classes: &Classes, offset: u64) -> Option<String> {
+    let slot = offset.checked_sub(METHOD_START).filter(|at| at % 8 == 0)? / 8;
+    let mut targets: Vec<u64> =
+        classes.iter().filter_map(|class| class.methods.get(usize::try_from(slot).ok()?).copied()).collect();
+    targets.sort_unstable();
+    targets.dedup();
+    if targets.is_empty() {
+        return None;
+    }
+    let standard =
+        cli::TOBJECT_SLOTS.get(usize::try_from(slot).ok()?).map_or_else(String::new, |name| format!(", {name}"));
+    let mut shown: Vec<String> = targets
+        .iter()
+        .take(SHOWN_TARGETS)
+        .map(|&target| crate::names::at(image, target).map_or_else(|| format!("{target:#x}"), crate::names::shown))
+        .collect();
+    if targets.len() > SHOWN_TARGETS {
+        shown.push(format!("{} more", targets.len() - SHOWN_TARGETS));
+    }
+    Some(format!("virtual slot {slot} (+{offset:#x}{standard}): {}", shown.join(", ")))
+}
+
+/// The class a method belongs to, from its qualified name (`TShape.Area`). A routine nested in a
+/// method (`TShape.Area.Inner`) is not one: its first argument is the frame of the method.
+pub fn method_class<'a>(classes: &'a Classes, name: &str) -> Option<&'a Class> {
+    let (class, _) = name.rsplit_once('.')?;
+    classes.named(class)
+}
+
+#[cfg(test)]
+mod tests;

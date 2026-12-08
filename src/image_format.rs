@@ -51,6 +51,10 @@ pub struct Metadata {
     pub subprogram_ranges: Vec<u64>,
     /// The whole line table, read once for commands that place many functions (`c`, `dump`).
     pub line_table: std::sync::OnceLock<Option<crate::debug_lines::LineTable>>,
+    /// Built by Free Pascal: it has `.fpcdata` or `fpc.resources`.
+    pub free_pascal: bool,
+    /// Its classes, scanned once (`crate::pascal::classes`).
+    pub pascal_classes: std::sync::OnceLock<crate::pascal::Classes>,
 }
 impl Metadata {
     pub const fn format(&self) -> &'static str {

@@ -55,8 +55,27 @@ fn pascal_methods_are_named_by_class_and_placed_in_their_unit() -> Result<(), Bo
     assert!(c.contains("Total(") && c.contains("DWARF debug info"), "{c}");
     let c = run(&["c", signed])?;
     assert!(c.contains("TShape.Signed(") && c.contains(" *   source: shapes.pas:"), "{c}");
-    // `-Value * FScale` and `Abs(Value) * FScale`: masks from `.data`, the field read as a double (#275).
-    assert!(c.contains("(-arg_f0) * *(f64 *)(arg_0 + 8)") && c.contains("fabs(arg_f0) * *(f64 *)(arg_0 + 8)"), "{c}");
+    // `-Value * FScale` and `Abs(Value) * FScale`: masks from `.data` (#275), the field named by
+    // the property that reads it (#276).
+    assert!(c.contains("(-arg_f0) * arg_0->Scale") && c.contains("fabs(arg_f0) * arg_0->Scale"), "{c}");
+
+    // #276: the classes from their VMTs and RTTI, and the fields of `Self` by published property.
+    let classes = run(&["classes", "Shape", "--properties"])?;
+    assert!(classes.contains("  TShape  size 0x18  parent TObject  unit shapes  2 properties"), "{classes}");
+    assert!(classes.contains("  Scale  read field 0x8  write field 0x8"), "{classes}");
+    let circle = run(&["classes", "TCircle", "--properties", "--methods"])?;
+    assert!(circle.contains("parent TShape") && circle.contains("  Radius  read field 0x18"), "{circle}");
+    assert!(circle.contains(&format!("  {} TCircle.Area", symbols["TCircle.Area"])), "{circle}");
+    assert!(c.contains("self: arg_0, a TShape") && c.contains("fabs(arg_f0) * arg_0->Scale"), "{c}");
+    let area = run(&["c", &symbols["TCircle.Area"]])?;
+    assert!(area.contains("arg_0->Radius"), "{area}");
+    // `Shapes[I].Area`: a call through slot 13 of some class's VMT; a runtime class with that slot
+    // is a candidate too, since the object's class is not known.
+    let total = &symbols["Total"];
+    let calls = run(&["calls", total])?;
+    assert!(calls.contains("-> virtual slot 13 (+0xc8): TShape.Area, TCircle.Area, 0x"), "{calls}");
+    let total_c = run(&["c", total])?;
+    assert!(total_c.contains("/* virtual slot 13 (+0xc8): TShape.Area, TCircle.Area"), "{total_c}");
 
     let info: serde_json::Value = serde_json::from_str(&run(&["query", r#"{"operation":"info"}"#])?)?;
     let triage = &info["data"]["triage"];
