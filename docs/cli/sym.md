@@ -1,8 +1,10 @@
 # xref sym
 
-List function symbols whose name contains a pattern. Useful only on binaries
-that still carry a symbol table; stripped release binaries have none (use
-[`refs`](refs.md), [`where`](where.md) or [`find`](find.md) there).
+List function names containing a pattern: the `.symtab` symbols, or for a
+binary that kept its DWARF but not its symbol table, the names of its
+`DW_TAG_subprogram` entries (see [Names from DWARF](../dwarf-names.md)).
+Stripped release binaries have neither (use [`refs`](refs.md),
+[`where`](where.md) or [`find`](find.md) there).
 
 ## Usage
 

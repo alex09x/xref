@@ -5,22 +5,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>xref files — XRef docs</title>
-    <meta name="description" content="Distinct source files of the panic locations (optionally containing a pattern), with counts." />
+    <meta name="description" content="Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table." />
     <link rel="canonical" href="https://xrefcode.com/docs/cli/files" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
     <meta property="og:title" content="xref files — XRef docs" />
-    <meta property="og:description" content="Distinct source files of the panic locations (optionally containing a pattern), with counts." />
+    <meta property="og:description" content="Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table." />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://xrefcode.com/docs/cli/files" />
     <meta property="og:image" content="https://xrefcode.com/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="xref files — XRef docs" />
-    <meta name="twitter:description" content="Distinct source files of the panic locations (optionally containing a pattern), with counts." />
+    <meta name="twitter:description" content="Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table." />
     <meta name="twitter:image" content="https://xrefcode.com/og.png" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref files","name":"xref files","description":"Distinct source files of the panic locations (optionally containing a pattern), with counts.","url":"https://xrefcode.com/docs/cli/files","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref files","name":"xref files","description":"Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table.","url":"https://xrefcode.com/docs/cli/files","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap" rel="stylesheet" />
@@ -121,6 +121,7 @@
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho">Mach-O input support</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
+          <a href="/docs/dwarf-names">Names from DWARF</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
           <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
           <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -208,6 +209,7 @@
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho">Mach-O input support</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
+            <a href="/docs/dwarf-names">Names from DWARF</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
             <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
             <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -232,8 +234,8 @@
             <li class="toc-l2"><a href="#provenance">Provenance</a></li>
           </ol>
         </details>
-<p>Distinct source files of the panic locations (optionally containing a pattern), with counts.</p>
-<p>Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors.</p>
+<p>Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table.</p>
+<p>Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. In a binary without panic locations the count is the number of source lines in each file that compiled to code (see <a href="/docs/dwarf-names">Names from DWARF</a>).</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref files [PATTERN]</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>

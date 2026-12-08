@@ -121,6 +121,7 @@
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho">Mach-O input support</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
+          <a href="/docs/dwarf-names">Names from DWARF</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
           <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
           <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -208,6 +209,7 @@
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho">Mach-O input support</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
+            <a href="/docs/dwarf-names">Names from DWARF</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
             <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
             <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -229,15 +231,15 @@
           <a class="card doc-card" href="/docs/cli/const"><h3>xref const</h3><p>A constant by value: its aligned copies in data with the instructions loading each, and immediates with the same bits.</p></a>
           <a class="card doc-card" href="/docs/cli/disp"><h3>xref disp</h3><p>Instructions reading or writing struct fields: non-stack memory operands with these displacements.</p></a>
           <a class="card doc-card" href="/docs/cli/find"><h3>xref find</h3><p>Functions satisfying multiple predicates in one parallel pass.</p></a>
-          <a class="card doc-card" href="/docs/cli/sym"><h3>xref sym</h3><p>List function symbols whose name contains a pattern. Useful only on binaries that still carry a symbol table; stripped release binaries have none (use refs, where or find there).</p></a>
+          <a class="card doc-card" href="/docs/cli/sym"><h3>xref sym</h3><p>List function names containing a pattern: the .symtab symbols, or for a binary that kept its DWARF but not its symbol table, the names of its DW_TAG_subprogram entries (see Names from DWARF). Stripped release binaries have neither (use refs, where or find there).</p></a>
           <a class="card doc-card" href="/docs/cli/field"><h3>xref field</h3><p>Recover the in-memory layout behind serialized keys. Give field the keys a program prints (JSON object keys, for example) and it finds the serializer code that emits them, the offset of each field relative to the serialized value, and, with --write, candidate code that writes those fields.</p></a>
           <a class="card doc-card" href="/docs/cli/data"><h3>xref data</h3><p>Read typed values at a virtual address of the binary: the address is mapped through the load segments (ELF PT_LOAD, Mach-O segments) and each element is printed with its address. Use it when pseudo-C or assembly loads from a constant address (a table indexed by some value, a string, a constant) and </p></a>
         </div>
         <h2 class="doc-group">Functions</h2>
         <div class="grid-3">
-          <a class="card doc-card" href="/docs/cli/stats"><h3>xref stats</h3><p>Functions, code size, data pointers, imports and panic locations.</p></a>
+          <a class="card doc-card" href="/docs/cli/stats"><h3>xref stats</h3><p>Functions, code size, data pointers, imports and panic locations; for a binary without .symtab, the names and line table its DWARF gives (see Names from DWARF).</p></a>
           <a class="card doc-card" href="/docs/cli/deps"><h3>xref deps</h3><p>List what a binary says about how it was built: the dependency manifest Rust&#x27;s cargo-auditable embeds in .dep-v0, or the module list Go embeds in .go.buildinfo, together with the compiler and linker strings from .comment and the GNU Build-ID (or Mach-O LC_UUID). Use it to see which crates or modules</p></a>
-          <a class="card doc-card" href="/docs/cli/func"><h3>xref func</h3><p>The function (exact .eh_frame range) containing each address.</p></a>
+          <a class="card doc-card" href="/docs/cli/func"><h3>xref func</h3><p>The function containing each address: its unwind range (.eh_frame, else .debug_frame), its name, and its source line when the names come from DWARF (see Names from DWARF).</p></a>
           <a class="card doc-card" href="/docs/cli/card"><h3>xref card</h3><p>A one-screen summary of a function: which argument registers and stack slots it reads, its return registers, the fields it stores to (grouped by base), every call with its decoded arguments, indirect calls, panic paths and exits. Use it to decide whether a function is worth reading in full with c.</p></a>
           <a class="card doc-card" href="/docs/cli/c"><h3>xref c</h3><p>Decompile functions to structured, typed pseudo-C. c lifts the machine code of each function containing the given addresses: arguments, local variables, loops and branches, calls with their constant arguments, and string literals.</p></a>
           <a class="card doc-card" href="/docs/cli/asm"><h3>xref asm</h3><p>Annotated disassembly of the function containing an address.</p></a>
@@ -260,9 +262,9 @@
         </div>
         <h2 class="doc-group">Rust source &amp; enums</h2>
         <div class="grid-3">
-          <a class="card doc-card" href="/docs/cli/where"><h3>xref where</h3><p>Functions passing source locations whose file contains a pattern (and optionally at one line).</p></a>
-          <a class="card doc-card" href="/docs/cli/src"><h3>xref src</h3><p>Rust source locations (panic Locations) the function containing an address passes.</p></a>
-          <a class="card doc-card" href="/docs/cli/files"><h3>xref files</h3><p>Distinct source files of the panic locations (optionally containing a pattern), with counts.</p></a>
+          <a class="card doc-card" href="/docs/cli/where"><h3>xref where</h3><p>Functions whose source places are in a file containing a pattern (and optionally at one line): Rust panic locations, or the DWARF line table.</p></a>
+          <a class="card doc-card" href="/docs/cli/src"><h3>xref src</h3><p>Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations.</p></a>
+          <a class="card doc-card" href="/docs/cli/files"><h3>xref files</h3><p>Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table.</p></a>
           <a class="card doc-card" href="/docs/cli/error"><h3>xref error</h3><p>Enum variant whose Display/match arm names a text: the jump-table index of the referencing arm.</p></a>
           <a class="card doc-card" href="/docs/cli/errors"><h3>xref errors</h3><p>Every variant of the enum whose Display arm names a text: index, message template and placeholder count.</p></a>
           <a class="card doc-card" href="/docs/cli/origin"><h3>xref origin</h3><p>From an error message to the code that builds it: the stores of the message&#x27;s enum tag, with the conditions that guard each.</p></a>
@@ -314,6 +316,7 @@
           <a class="card doc-card" href="/docs/advanced-options"><h3>Stack displacement searches and label-preserving output</h3><p>Available starting with v0.2.0. The v0.1.0 binaries do not include these flags.</p></a>
           <a class="card doc-card" href="/docs/macho"><h3>Mach-O input support</h3><p>Available starting with v0.2.0. Published v0.1.0 binaries and the registry package at version 0.1.0 remain ELF-only.</p></a>
           <a class="card doc-card" href="/docs/arm64"><h3>ARM64 code analysis</h3><p>Available starting with v0.9.0. Earlier versions read an arm64 Mach-O for profiles only and rejected aarch64 ELF.</p></a>
+          <a class="card doc-card" href="/docs/dwarf-names"><h3>Names from DWARF</h3><p>Added after v0.9.0; until the next release, build xref from main.</p></a>
         </div>
         <h2 class="doc-group">Live &amp; profiles</h2>
         <div class="grid-3">

@@ -1,6 +1,6 @@
 # xref stats
 
-Functions, code size, data pointers, imports and panic locations.
+Functions, code size, data pointers, imports and panic locations; for a binary without `.symtab`, the names and line table its DWARF gives (see [Names from DWARF](../dwarf-names.md)).
 
 Summarizes .eh_frame function boundaries, code bytes, relocated pointers, imports, symbol count, and Rust panic locations without writing an index.
 

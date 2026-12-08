@@ -5,22 +5,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>xref sym — XRef docs</title>
-    <meta name="description" content="List function symbols whose name contains a pattern. Useful only on binaries that still carry a symbol table; stripped release binaries have none (use refs, where or find there)." />
+    <meta name="description" content="List function names containing a pattern: the .symtab symbols, or for a binary that kept its DWARF but not its symbol table, the names of its DW_TAG_subprogram entries (see Names from DWARF). Stripped release binaries have neither (use refs, where or find there)." />
     <link rel="canonical" href="https://xrefcode.com/docs/cli/sym" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
     <meta property="og:title" content="xref sym — XRef docs" />
-    <meta property="og:description" content="List function symbols whose name contains a pattern. Useful only on binaries that still carry a symbol table; stripped release binaries have none (use refs, where or find there)." />
+    <meta property="og:description" content="List function names containing a pattern: the .symtab symbols, or for a binary that kept its DWARF but not its symbol table, the names of its DW_TAG_subprogram entries (see Names from DWARF). Stripped release binaries have neither (use refs, where or find there)." />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://xrefcode.com/docs/cli/sym" />
     <meta property="og:image" content="https://xrefcode.com/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="xref sym — XRef docs" />
-    <meta name="twitter:description" content="List function symbols whose name contains a pattern. Useful only on binaries that still carry a symbol table; stripped release binaries have none (use refs, where or find there)." />
+    <meta name="twitter:description" content="List function names containing a pattern: the .symtab symbols, or for a binary that kept its DWARF but not its symbol table, the names of its DW_TAG_subprogram entries (see Names from DWARF). Stripped release binaries have neither (use refs, where or find there)." />
     <meta name="twitter:image" content="https://xrefcode.com/og.png" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref sym","name":"xref sym","description":"List function symbols whose name contains a pattern. Useful only on binaries that still carry a symbol table; stripped release binaries have none (use refs, where or find there).","url":"https://xrefcode.com/docs/cli/sym","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref sym","name":"xref sym","description":"List function names containing a pattern: the .symtab symbols, or for a binary that kept its DWARF but not its symbol table, the names of its DW_TAG_subprogram entries (see Names from DWARF). Stripped release binaries have neither (use refs, where or find there).","url":"https://xrefcode.com/docs/cli/sym","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap" rel="stylesheet" />
@@ -121,6 +121,7 @@
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho">Mach-O input support</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
+          <a href="/docs/dwarf-names">Names from DWARF</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
           <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
           <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -208,6 +209,7 @@
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho">Mach-O input support</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
+            <a href="/docs/dwarf-names">Names from DWARF</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
             <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
             <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -232,7 +234,7 @@
             <li class="toc-l2"><a href="#provenance">Provenance</a></li>
           </ol>
         </details>
-<p>List function symbols whose name contains a pattern. Useful only on binaries that still carry a symbol table; stripped release binaries have none (use <a href="/docs/cli/refs"><code>refs</code></a>, <a href="/docs/cli/where"><code>where</code></a> or <a href="/docs/cli/find"><code>find</code></a> there).</p>
+<p>List function names containing a pattern: the <code>.symtab</code> symbols, or for a binary that kept its DWARF but not its symbol table, the names of its <code>DW_TAG_subprogram</code> entries (see <a href="/docs/dwarf-names">Names from DWARF</a>). Stripped release binaries have neither (use <a href="/docs/cli/refs"><code>refs</code></a>, <a href="/docs/cli/where"><code>where</code></a> or <a href="/docs/cli/find"><code>find</code></a> there).</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref sym &lt;PATTERN&gt;</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>
