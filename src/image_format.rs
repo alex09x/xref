@@ -41,6 +41,16 @@ pub struct Metadata {
     pub build_id: Option<Vec<u8>>,
     /// Code for arm64: decoded by `crate::arm64`, never by the x86-64 decoder.
     pub arm64: bool,
+    /// Set when the function names came from DWARF, the binary having no `.symtab` names.
+    pub debug_info: Option<crate::debug_info::Summary>,
+    /// The compressed debug sections reading the names expanded, for later line table reads.
+    pub expanded_debug: crate::debug_info::Expanded,
+    /// The function ranges came from `.debug_frame`: the binary has no `.eh_frame`.
+    pub debug_frame: bool,
+    /// Sorted starts of the functions only a DWARF subprogram bounds (no unwind entry covers them).
+    pub subprogram_ranges: Vec<u64>,
+    /// The whole line table, read once for commands that place many functions (`c`, `dump`).
+    pub line_table: std::sync::OnceLock<Option<crate::debug_lines::LineTable>>,
 }
 impl Metadata {
     pub const fn format(&self) -> &'static str {

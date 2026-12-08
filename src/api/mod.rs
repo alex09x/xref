@@ -233,8 +233,7 @@ impl Analysis {
     }
 
     fn function_info(&self, range: &std::ops::Range<u64>) -> FunctionInfo {
-        let name =
-            self.image.symbols.iter().find(|(address, _)| *address == range.start).map(|(_, name)| clipped(name, 128));
+        let name = crate::names::at(&self.image, range.start).map(|name| clipped(name, 128));
         FunctionInfo {
             start: format!("{:#x}", range.start),
             end: format!("{:#x}", range.end),
@@ -243,6 +242,12 @@ impl Analysis {
             // An arm64 Mach-O is bounded by `LC_FUNCTION_STARTS`: a function ends where the next starts.
             range_origin: if self.image.metadata.arm64 && self.image.metadata.kind == crate::image_format::Kind::MachO {
                 "function_starts"
+            } else if self.image.metadata.subprogram_ranges.binary_search(&range.start).is_ok() {
+                // No unwind entry covers it: a DWARF subprogram bounds it.
+                "dwarf_subprogram"
+            } else if self.image.metadata.debug_frame {
+                // Free Pascal 3.2.2 writes its unwind entries to `.debug_frame` only.
+                "debug_frame_fde"
             } else {
                 "eh_frame_fde"
             },

@@ -24,6 +24,7 @@ use rayon::prelude::*;
 
 use crate::cli::parse_number;
 use crate::commands::{Res, function};
+use crate::debug_lines::LineTable;
 use crate::image::{Image, Slot};
 use crate::listing::is_call;
 use crate::locations::{Location, locations};
@@ -296,7 +297,8 @@ pub fn path_with(
     let is_guess = |caller: u64, ip: u64| guessed.get(&caller).is_some_and(|edges| edges.iter().any(|e| e.0 == ip));
     let mut any_guess = false;
     for (nodes, sites) in &chains {
-        let nodes_str: Vec<String> = nodes.iter().map(|n| format!("{n:#x}")).collect();
+        let nodes_str: Vec<String> =
+            nodes.iter().map(|&n| format!("{n:#x}{}", crate::names::suffix(image, n))).collect();
         let sites_str: Vec<String> = nodes
             .iter()
             .zip(sites)
@@ -326,7 +328,10 @@ pub fn path_with(
     Ok(())
 }
 
-fn first_loc(image: &Image, all_locations: &[Location], f: &Range<u64>) -> String {
+fn first_loc(image: &Image, all_locations: &[Location], lines: Option<&LineTable>, f: &Range<u64>) -> String {
+    if let Some(place) = lines.and_then(|table| table.at(f.start)) {
+        return format!("  {place}");
+    }
     let Some(bytes) = image.code(f) else { return String::new() };
     let mut found = None;
     decode(bytes, f.start, |instruction| {
@@ -344,6 +349,7 @@ struct TreeCtx<'a> {
     image: &'a Image,
     adj: &'a HashMap<u64, Vec<(u64, u64)>>,
     locations: &'a [Location],
+    lines: Option<&'a LineTable>,
     depth: usize,
 }
 
@@ -356,11 +362,12 @@ fn write_tree(ctx: &TreeCtx<'_>, node: u64, level: usize, ancestors: &mut Vec<u6
     for (ip, next, count) in unique_edges(list) {
         let f = ctx.image.function_at(next).unwrap_or(next..next);
         let mult = if count > 1 { format!(" x{count}") } else { String::new() };
+        let name = crate::names::suffix(ctx.image, f.start);
         if ancestors.contains(&next) {
-            writeln!(out, "{indent}{:#x}..{:#x}  at {ip:#x}{mult} (cycle)", f.start, f.end)?;
+            writeln!(out, "{indent}{:#x}..{:#x}{name}  at {ip:#x}{mult} (cycle)", f.start, f.end)?;
         } else {
-            let src = first_loc(ctx.image, ctx.locations, &f);
-            writeln!(out, "{indent}{:#x}..{:#x}  at {ip:#x}{mult}{src}", f.start, f.end)?;
+            let src = first_loc(ctx.image, ctx.locations, ctx.lines, &f);
+            writeln!(out, "{indent}{:#x}..{:#x}{name}  at {ip:#x}{mult}{src}", f.start, f.end)?;
             ancestors.push(next);
             write_tree(ctx, next, level + 1, ancestors, out)?;
             ancestors.pop();
@@ -373,9 +380,17 @@ pub fn tree(image: &Image, spec: &str, callers_mode: bool, depth: usize, out: &m
     let root = resolve(image, spec)?;
     let graph = CallGraph::build(image);
     let all_locations = locations(image);
+    let lines = crate::debug_lines::unless_panic_locations(image, &all_locations, None);
     let adj = if callers_mode { &graph.callers } else { &graph.callees };
-    writeln!(out, "{:#x}..{:#x}{}", root.start, root.end, first_loc(image, &all_locations, &root))?;
-    let ctx = TreeCtx { image, adj, locations: &all_locations, depth };
+    writeln!(
+        out,
+        "{:#x}..{:#x}{}{}",
+        root.start,
+        root.end,
+        crate::names::suffix(image, root.start),
+        first_loc(image, &all_locations, lines.as_ref(), &root)
+    )?;
+    let ctx = TreeCtx { image, adj, locations: &all_locations, lines: lines.as_ref(), depth };
     let mut ancestors = vec![root.start];
     write_tree(&ctx, root.start, 1, &mut ancestors, out)
 }
@@ -439,8 +454,8 @@ mod tests {
         let mut path_buf = Vec::new();
         assert!(path(&image, "fn_a", "0x1040", 4, &mut path_buf).is_ok());
         let p_text = String::from_utf8_lossy(&path_buf);
-        assert!(p_text.contains("0x1000 -> 0x1040  (via 0x100a)"), "{p_text}");
-        assert!(p_text.contains("0x1000 -> 0x1020 -> 0x1040  (via 0x1000, 0x1025)"), "{p_text}");
+        assert!(p_text.contains("0x1000 fn_a -> 0x1040 fn_c  (via 0x100a)"), "{p_text}");
+        assert!(p_text.contains("0x1000 fn_a -> 0x1020 prefix_fn_b -> 0x1040 fn_c  (via 0x1000, 0x1025)"), "{p_text}");
 
         let mut empty_buf = Vec::new();
         assert!(path(&image, "0x1040", "0x1000", 1, &mut empty_buf).is_ok());
@@ -449,7 +464,7 @@ mod tests {
         let mut t_out = Vec::new();
         assert!(tree(&image, "fn_a", false, 2, &mut t_out).is_ok());
         let t_text = String::from_utf8_lossy(&t_out);
-        assert!(t_text.contains("0x1020..0x102a  at 0x1000 x2") && t_text.contains("(cycle)"), "{t_text}");
+        assert!(t_text.contains("0x1020..0x102a prefix_fn_b  at 0x1000 x2") && t_text.contains("(cycle)"), "{t_text}");
         assert!(t_text.contains("src/lib.rs:10:5"), "{t_text}");
 
         let mut callers_out = Vec::new();

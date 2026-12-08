@@ -97,11 +97,8 @@ fn card_panic_symbols_are_exact_not_substrings() {
 const CARD_MAX_STACK: usize = 4;
 
 fn callee_name(image: &Image, target: u64) -> String {
-    image
-        .symbols
-        .iter()
-        .find(|(addr, _)| *addr == target)
-        .map(|(_, name)| name.clone())
+    crate::names::at(image, target)
+        .map(str::to_owned)
         .or_else(|| crate::runtime::plt_import(image, target).map(str::to_owned))
         .unwrap_or_else(|| format!("{target:#x}"))
 }

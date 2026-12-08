@@ -61,14 +61,17 @@ pub enum Command {
     /// Internal: background `field` server for one binary, started by `xref field` (see `XREF_NO_DAEMON`).
     #[command(hide = true)]
     FieldDaemon,
-    /// Functions, code size, data pointers, imports and panic locations.
+    /// Functions, code size, data pointers, imports and panic locations; for a binary without
+    /// `.symtab`, the names and line table its DWARF gives.
     Stats,
-    /// Function symbols whose name contains a pattern (non-stripped binaries).
+    /// Function names containing a pattern: `.symtab` symbols, or the DWARF subprograms of a binary
+    /// without them.
     Sym {
         /// Substring of the raw (mangled) symbol name.
         pattern: String,
     },
-    /// The function (exact `.eh_frame` range) containing each address.
+    /// The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its
+    /// name, and its source line when the names come from DWARF.
     Func {
         /// Addresses to look up (`0x...` hex or decimal).
         #[arg(required = true, value_parser = parse_number)]
@@ -536,13 +539,15 @@ pub enum Command {
         #[arg(required = true, value_parser = parse_number)]
         addrs: Vec<u64>,
     },
-    /// Rust source locations (panic `Location`s) the function containing an address passes.
+    /// Source places in the function containing an address: the Rust panic locations it passes, or the
+    /// DWARF line table of a binary without panic locations.
     Src {
         /// An address inside the function.
         #[arg(value_parser = parse_number)]
         addr: u64,
     },
-    /// Functions passing source locations whose file contains a pattern (and optionally at one line).
+    /// Functions whose source places are in a file containing a pattern (and optionally at one line):
+    /// Rust panic locations, or the DWARF line table.
     Where {
         /// Substring of the source file path.
         pattern: String,
@@ -550,7 +555,8 @@ pub enum Command {
         #[arg(long)]
         line: Option<u32>,
     },
-    /// Distinct source files of the panic locations (optionally containing a pattern), with counts.
+    /// Distinct source files (optionally containing a pattern) with counts: of the panic locations,
+    /// or of the lines with code in the DWARF line table.
     Files {
         /// Substring of the source file path; all files when omitted.
         pattern: Option<String>,

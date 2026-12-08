@@ -95,7 +95,11 @@ fn answers(file: &Path) -> Result<BTreeMap<&'static str, String>, Error> {
     out.insert("calls", format!("{reached:?}"));
     let asm = xref(file, &["asm", &at("same_caller_a")?])?;
     let notes: Vec<String> = (asm.lines().filter_map(|line| line.split(" ; ").nth(1)))
-        .map(|note| hex(note).and_then(|at| names.get(&at).cloned()).unwrap_or_else(|| note.to_owned()))
+        // An x86-64 note names the function after its address: the address is the first word.
+        .map(|note| {
+            let address = note.split_whitespace().next().unwrap_or(note);
+            hex(address).and_then(|at| names.get(&at).cloned()).unwrap_or_else(|| note.to_owned())
+        })
         .collect();
     out.insert("asm", format!("{notes:?}"));
     for function in ["same_index", "same_checked"] {

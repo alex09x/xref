@@ -259,6 +259,12 @@ impl RuntimeMap {
     pub fn label<'a>(&self, image: &'a Image, addr: u64) -> Option<&'a str> {
         self.get(addr).map(RuntimeFn::name).or_else(|| plt_import(image, addr))
     }
+
+    /// What pseudo-C calls the function at `addr`: a runtime helper, a PLT import, its symbol as
+    /// an identifier, or `fn_<addr>`.
+    pub fn callee(&self, image: &Image, addr: u64) -> String {
+        self.label(image, addr).map_or_else(|| crate::names::c_name(image, addr), str::to_owned)
+    }
 }
 
 #[cfg(test)]

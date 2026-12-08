@@ -71,33 +71,25 @@ fn with_float_return(
     }
 }
 
-fn clean_c_ident(raw: &str) -> Option<String> {
-    let base = raw.split('@').next().unwrap_or(raw);
-    if base.is_empty() || base.len() > 48 || base.starts_with("_ZN") || base.starts_with("_R") {
-        return None;
-    }
-    let ok = base.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && base.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    ok.then(|| base.to_owned())
-}
-
 fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, String) {
-    if let Ok(idx) = image.symbols.binary_search_by_key(&start, |(a, _)| *a) {
-        let sym = &image.symbols[idx].1;
-        if let Some(id) = clean_c_ident(sym) {
-            return (
-                id,
-                if image.metadata.kind == crate::image_format::Kind::MachO { "Mach-O symbol" } else { "ELF symbol" }
-                    .to_owned(),
-            );
+    if let Some(sym) = crate::names::at(image, start) {
+        if let Some(id) = crate::names::c_ident_at(image, start) {
+            let source = if image.metadata.debug_info.is_some() {
+                "DWARF debug info"
+            } else if image.metadata.kind == crate::image_format::Kind::MachO {
+                "Mach-O symbol"
+            } else {
+                "ELF symbol"
+            };
+            return (id, source.to_owned());
         }
-        return (format!("fn_{start:x}"), format!("synthetic; raw symbol {sym}"));
+        return (format!("fn_{start:x}"), format!("synthetic; raw symbol {}", sym.escape_debug()));
     }
     if let Some(rt) = runtime.get(start) {
         return (rt.name().to_owned(), "runtime pattern".to_owned());
     }
     if let Some(imp) = plt_import(image, start)
-        && let Some(id) = clean_c_ident(imp)
+        && let Some(id) = crate::names::c_ident(imp, false)
     {
         return (id, "PLT import".to_owned());
     }
@@ -288,6 +280,12 @@ impl TypeFacts {
         let anchors = collect_panic_anchors(locs, ssa);
         if !anchors.is_empty() {
             hdr.push(format!(" *   source: {}", anchors.join(", ")));
+        } else if image.metadata.debug_info.is_some()
+            && let Some(table) = crate::debug_lines::cached(image)
+            && let Some(place) = table.at(function.start)
+        {
+            // Names from DWARF: its line table places the function in its source.
+            hdr.push(format!(" *   source: {place}"));
         }
         if !param_notes.is_empty() {
             hdr.push(" *   params:".to_owned());

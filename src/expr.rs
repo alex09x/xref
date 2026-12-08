@@ -189,13 +189,13 @@ pub fn describe_rip(image: &Image, locations: &[Location], place: u64, is_lea: b
         return format!("\"{}:{}:{}\"", crate::callee_meta::sanitize_panic_path(&loc.file), loc.line, loc.col);
     }
     if image.function_at(place).is_some() {
-        return format!("fn_{place:x}");
+        return crate::names::c_name(image, place);
     }
     match image.slot(place) {
         Some(Slot::Import(name)) => return name.to_owned(),
         Some(Slot::Pointer(target)) if is_lea || size == MemorySize::UInt64 => {
             if image.function_at(target).is_some() {
-                return format!("fn_{target:x}");
+                return crate::names::c_name(image, target);
             }
             if let Some((text, true)) = image.rodata_preview(target) {
                 return format!("{text:?}");
