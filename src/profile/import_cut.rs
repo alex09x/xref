@@ -19,7 +19,7 @@ use std::path::PathBuf;
 pub const MAX_SAMPLES: u64 = 10_000_000;
 
 /// The samples `profile import` keeps.
-#[derive(Clone, Debug, Default, Args)]
+#[derive(Clone, Debug, Args)]
 pub struct CutArgs {
     /// Keep only the samples from this time on the recording's clock, in seconds as `perf script` prints them.
     #[arg(long, value_parser = parse_seconds)]
@@ -41,6 +41,20 @@ pub struct CutArgs {
     /// Refuse a recording with more samples to keep than this.
     #[arg(long, default_value_t = MAX_SAMPLES, value_parser = clap::value_parser!(u64).range(1..))]
     pub max_samples: u64,
+}
+
+/// Every sample, up to the default limit: what an import without these flags keeps.
+impl Default for CutArgs {
+    fn default() -> Self {
+        Self {
+            time_from: None,
+            time_to: None,
+            windows: None,
+            log_pattern: None,
+            margin: None,
+            max_samples: MAX_SAMPLES,
+        }
+    }
 }
 
 impl CutArgs {
