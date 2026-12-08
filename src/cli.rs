@@ -70,6 +70,18 @@ pub enum Command {
         /// Substring of the raw (mangled) symbol name.
         pattern: String,
     },
+    /// Free Pascal classes: each VMT with its class name, instance size, parent and unit, and the
+    /// published properties and virtual methods when asked.
+    Classes {
+        /// Substring of the class name; all classes when omitted.
+        pattern: Option<String>,
+        /// List each class's published properties and the fields they read and write.
+        #[arg(long)]
+        properties: bool,
+        /// List each class's virtual methods by VMT slot.
+        #[arg(long)]
+        methods: bool,
+    },
     /// The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its
     /// name, and its source line when the names come from DWARF.
     Func {

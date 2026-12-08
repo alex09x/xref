@@ -229,6 +229,8 @@ impl Image {
         let mut metadata = crate::image_format::metadata(&file, &data, &segments, &functions)?;
         metadata.arm64 = arm64;
         metadata.debug_frame = !functions.is_empty() && file.section_by_name(".eh_frame").is_none();
+        metadata.free_pascal =
+            file.section_by_name(".fpcdata").is_some() || file.section_by_name("fpc.resources").is_some();
         if let Some(warning) = unwind_warning {
             metadata.warn(warning);
         }

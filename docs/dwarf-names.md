@@ -38,7 +38,9 @@ sections compressed with zlib or zstd (`SHF_COMPRESSED`) are expanded.
 function and its direct callees are called by name when the name is made of
 identifiers joined by `.` or `::` (`TShape.Signed(...)`), and the header says
 the name came from `DWARF debug info`. `src`, `where` and `files` list
-`.debug_line` rows, and `tree` places each function at its first line.
+`.debug_line` rows, and `tree` places each function at its first line. In a Free Pascal binary,
+[`classes`](cli/classes.md) lists the classes from their VMTs, and `c` names
+the fields of a method's object by the published properties that use them.
 
 `stats` prints how many units and functions the DWARF named, their
 languages (`DW_AT_language`) and the producer of the unit with the most
@@ -141,8 +143,6 @@ f64 Total(const u64 *arg_0, i32 arg_1) {
 - The arm64 listings (`calls`, `asm`) do not print names yet; the hits of
   `callers` and `refs` do.
 - A Mach-O keeps its DWARF in a separate dSYM bundle, which is not read.
-- Free Pascal classes, virtual calls through a VMT and published-property
-  RTTI are not read yet ([#276](https://github.com/alex09x/xref/issues/276)).
 
 Recorded with xref 0.9.0, a release-profile build of the change that added
 names from DWARF (binary sha256 `57d41387…`), on Linux x86-64, from

@@ -68,6 +68,7 @@ mod mcp;
 mod names;
 mod only_paths;
 mod origin;
+mod pascal;
 mod pieces;
 mod profile;
 mod provenance;

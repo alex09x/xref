@@ -65,6 +65,9 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             Ok(())
         }
         Command::Func { addrs } => func(image, &addrs, out),
+        Command::Classes { pattern, properties, methods } => {
+            crate::pascal::cli::run(image, pattern.as_deref(), properties, methods, out)
+        }
         Command::Refs { targets, back: _, inline: true } | Command::Istr { targets } => {
             crate::inline::refs_inline(image, &targets, out)
         }
