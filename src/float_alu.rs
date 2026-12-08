@@ -252,14 +252,14 @@ fn operand(image: &Image, ins: &Instruction, index: u32, operand: String) -> Str
     } else {
         None
     };
+    // A load that is not a constant reads a float from memory: `*(f32 *)`, `*(f64 *)`.
+    let typed =
+        |ty: &str| operand.strip_prefix("*(u64 *)").map_or_else(|| operand.clone(), |rest| format!("*({ty} *){rest}"));
     if width == F32 {
         let constant = address.and_then(|va| read_only_bytes(image, va, 4)).and_then(|b| b.try_into().ok());
-        return constant.map_or_else(
-            || operand.strip_prefix("*(u64 *)").map_or_else(|| operand.clone(), |rest| format!("*(f32 *){rest}")),
-            |bytes| float_literal(u32::from_le_bytes(bytes)),
-        );
+        return constant.map_or_else(|| typed(F32), |bytes| float_literal(u32::from_le_bytes(bytes)));
     }
-    address.and_then(|va| read_only_data(image, va)).map_or(operand, double_literal)
+    address.and_then(|va| read_only_data(image, va)).map_or_else(|| typed(F64), double_literal)
 }
 
 pub fn lift_operand(image: &Image, ins: &Instruction, index: u32, expression: String) -> String {
@@ -274,6 +274,9 @@ pub fn step(
     block: &mut crate::cfg::Block,
 ) -> bool {
     let mnemonic = legacy(ins.mnemonic());
+    if mask::step(ctx, state, ins, block) {
+        return true;
+    }
     // `vmovss dst, merge, src` takes the scalar from `src`; the two-operand `movss` forms are moves.
     let Some(ty) = lifted_type(ins) else { return false };
     if (0..ins.op_count()).any(|i| ins.op_kind(i) == OpKind::Register && ins.op_register(i).size() > 16) {
@@ -335,6 +338,7 @@ pub fn rip_memory_address(ins: &Instruction) -> Option<u64> {
 }
 
 mod fused;
+mod mask;
 mod u64_idiom;
 pub use u64_idiom::step_u64_conversion_idiom;
 

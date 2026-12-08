@@ -141,11 +141,8 @@ f64 Total(const u64 *arg_0, i32 arg_1) {
 - The arm64 listings (`calls`, `asm`) do not print names yet; the hits of
   `callers` and `refs` do.
 - A Mach-O keeps its DWARF in a separate dSYM bundle, which is not read.
-- Pseudo-C of Free Pascal code still types a double field read as `u64` and
-  leaves sign and abs masks as comments
-  ([#275](https://github.com/alex09x/xref/issues/275)); classes, virtual
-  calls through a VMT and published-property RTTI are not read yet
-  ([#276](https://github.com/alex09x/xref/issues/276)).
+- Free Pascal classes, virtual calls through a VMT and published-property
+  RTTI are not read yet ([#276](https://github.com/alex09x/xref/issues/276)).
 
 Recorded with xref 0.9.0, a release-profile build of the change that added
 names from DWARF (binary sha256 `57d41387…`), on Linux x86-64, from
