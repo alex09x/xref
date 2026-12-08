@@ -97,7 +97,7 @@ fn a_text_is_found_with_the_code_naming_it_and_shown_in_the_listing() {
 fn a_compare_constant_is_found_inside_one_function() {
     let limit = symbol("fixture_limit");
     let out = xref(&["imm", "9", "--cmp", "--in", &limit]);
-    assert!(out.contains(&format!("  in {limit}  cmp ")), "{out}");
+    assert!(out.contains(&format!("  in {limit} fixture_limit  cmp ")), "{out}");
     assert!(out.contains("1 hits"), "{out}");
 }
 
@@ -186,7 +186,11 @@ fn call_paths_trees_inline_strings_and_cross_build_matching_work() {
     let pick = symbol("fixture_pick");
 
     let paths = xref(&["path", "4main", "fixture_limit"]);
-    assert!(paths.contains(&format!("-> {limit}")) && paths.contains(&format!("-> {inline_fn} -> {limit}")), "{paths}");
+    assert!(
+        paths.contains(&format!("-> {limit} fixture_limit"))
+            && paths.contains(&format!("-> {inline_fn} fixture_inline -> {limit} fixture_limit")),
+        "{paths}"
+    );
     let paths_d1 = xref(&["path", "4main", "fixture_limit", "--depth", "1"]);
     assert!(paths_d1.contains("1 paths") && !paths_d1.contains(&inline_fn), "{paths_d1}");
 

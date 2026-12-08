@@ -67,8 +67,11 @@ pub fn reach_any(image: &Image, from_spec: &str, targets: &[String], depth: usiz
             missing.push(format!("{spec}  not in a function"));
             continue;
         };
-        let label =
-            if addr == function.start { format!("{addr:#x}") } else { format!("{addr:#x} (in {:#x})", function.start) };
+        let label = if addr == function.start {
+            format!("{addr:#x}{}", crate::names::suffix(image, addr))
+        } else {
+            format!("{addr:#x} (in {:#x}{})", function.start, crate::names::suffix(image, function.start))
+        };
         match seen.get(&function.start) {
             Some(&(hops, ..)) => rows.push((hops, label, chain(&seen, from, function.start))),
             None => missing.push(format!("{label}  not reached within {depth}")),
@@ -77,7 +80,8 @@ pub fn reach_any(image: &Image, from_spec: &str, targets: &[String], depth: usiz
     rows.sort_by_key(|(hops, ..)| *hops);
     for (hops, label, (nodes, sites)) in &rows {
         let via = if sites.is_empty() { String::new() } else { format!("  (via {})", hex_list(sites).join(", ")) };
-        writeln!(out, "{label}  {hops} hops  {}{via}", hex_list(nodes).join(" -> "))?;
+        let nodes: Vec<String> = nodes.iter().map(|&n| format!("{n:#x}{}", crate::names::suffix(image, n))).collect();
+        writeln!(out, "{label}  {hops} hops  {}{via}", nodes.join(" -> "))?;
     }
     for line in &missing {
         writeln!(out, "{line}")?;

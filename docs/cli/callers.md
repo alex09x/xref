@@ -55,7 +55,7 @@ address taken
 ```
 
 ```stderr
-xref: load 594.6µs, total 2.9ms
+xref: load 680.1µs, total 3.1ms
 ```
 <!-- /xref -->
 
@@ -75,7 +75,7 @@ address taken
 ```
 
 ```stderr
-xref: load 626.9µs, total 3.1ms
+xref: load 606.4µs, total 2.8ms
 ```
 <!-- /xref -->
 
@@ -96,7 +96,7 @@ address taken
 ```
 
 ```stderr
-xref: load 523.2µs, total 2.9ms
+xref: load 598.3µs, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -123,7 +123,7 @@ address taken
 ```
 
 ```stderr
-xref: load 567.9µs, total 2.9ms
+xref: load 597.3µs, total 2.8ms
 ```
 <!-- /xref -->
 
@@ -138,16 +138,16 @@ $ xref -b same.aarch64.elf callers 0x108e4
 
 ```text output
 branches
-0x10848  in 0x10818  bl 0x108e4
+0x10848  in 0x10818 same::same_all  bl 0x108e4
 1 hits
 slot 0x21730 -> 0x108e4
 address taken
-0x10958  in 0x10948  adr x8, 0x21730
+0x10958  in 0x10948 same_dispatch  adr x8, 0x21730
 1 hits
 ```
 
 ```stderr
-xref: load 39.6µs, total 557.3µs
+xref: load 47.3µs, total 645.5µs
 ```
 <!-- /xref -->
 
@@ -166,5 +166,5 @@ xref: load 39.6µs, total 557.3µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (a pre-release build with function names from DWARF, #274) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

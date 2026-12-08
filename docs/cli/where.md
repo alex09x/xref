@@ -1,8 +1,8 @@
 # xref where
 
-Functions passing source locations whose file contains a pattern (and optionally at one line).
+Functions whose source places are in a file containing a pattern (and optionally at one line): Rust panic locations, or the DWARF line table.
 
-Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors.
+Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. In a binary without panic locations the DWARF line table answers: each function whose code a matching line compiled to, with those lines (see [Names from DWARF](../dwarf-names.md)).
 
 ## Usage
 

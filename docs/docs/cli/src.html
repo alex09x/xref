@@ -5,22 +5,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>xref src — XRef docs</title>
-    <meta name="description" content="Rust source locations (panic Locations) the function containing an address passes." />
+    <meta name="description" content="Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations." />
     <link rel="canonical" href="https://xrefcode.com/docs/cli/src" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
     <meta property="og:title" content="xref src — XRef docs" />
-    <meta property="og:description" content="Rust source locations (panic Locations) the function containing an address passes." />
+    <meta property="og:description" content="Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations." />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://xrefcode.com/docs/cli/src" />
     <meta property="og:image" content="https://xrefcode.com/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="xref src — XRef docs" />
-    <meta name="twitter:description" content="Rust source locations (panic Locations) the function containing an address passes." />
+    <meta name="twitter:description" content="Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations." />
     <meta name="twitter:image" content="https://xrefcode.com/og.png" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref src","name":"xref src","description":"Rust source locations (panic Locations) the function containing an address passes.","url":"https://xrefcode.com/docs/cli/src","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref src","name":"xref src","description":"Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations.","url":"https://xrefcode.com/docs/cli/src","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap" rel="stylesheet" />
@@ -121,6 +121,7 @@
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho">Mach-O input support</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
+          <a href="/docs/dwarf-names">Names from DWARF</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
           <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
           <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -208,6 +209,7 @@
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho">Mach-O input support</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
+            <a href="/docs/dwarf-names">Names from DWARF</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
             <a href="/docs/live">Linux live analysis: architecture and acceptance contract</a>
             <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>
@@ -235,8 +237,8 @@
             <li class="toc-l2"><a href="#provenance">Provenance</a></li>
           </ol>
         </details>
-<p>Rust source locations (panic <code>Location</code>s) the function containing an address passes.</p>
-<p>Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors.</p>
+<p>Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations.</p>
+<p>Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. A C, C++ or Pascal binary that kept its DWARF lists the address and file:line:column of each line table row in the function instead (see <a href="/docs/dwarf-names">Names from DWARF</a>).</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref src &lt;ADDR&gt;</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>

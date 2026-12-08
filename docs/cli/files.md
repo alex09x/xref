@@ -1,8 +1,8 @@
 # xref files
 
-Distinct source files of the panic locations (optionally containing a pattern), with counts.
+Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table.
 
-Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors.
+Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. In a binary without panic locations the count is the number of source lines in each file that compiled to code (see [Names from DWARF](../dwarf-names.md)).
 
 ## Usage
 

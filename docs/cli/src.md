@@ -1,8 +1,8 @@
 # xref src
 
-Rust source locations (panic `Location`s) the function containing an address passes.
+Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations.
 
-Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors.
+Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. A C, C++ or Pascal binary that kept its DWARF lists the address and file:line:column of each line table row in the function instead (see [Names from DWARF](../dwarf-names.md)).
 
 ## Usage
 

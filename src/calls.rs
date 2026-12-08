@@ -122,7 +122,7 @@ pub fn call_expr_abi(
     let target = branch_target(instruction).or(if let Some(Slot::Pointer(t)) = rip_ptr { Some(t) } else { None });
     let rt_kind = target.and_then(|t| runtime.get(t));
     let name = if let Some(t) = target {
-        runtime.label(img, t).map_or_else(|| format!("fn_{t:x}"), str::to_owned)
+        runtime.callee(img, t)
     } else if instruction.op0_kind() == OpKind::Register {
         let r = instruction.op0_register().full_register();
         state.fn_saved.get(&r).cloned().unwrap_or_else(|| state.reg(r))

@@ -143,15 +143,19 @@ When `--allow-live-pid <PID>` is provided:
 | `data` | `request.address`, `request.as` | The [`xref data`](cli/data.md) report: typed values (`u8`..`u64`, `i8`..`i64`, `f32`, `f64`, `bytes`, `str`) at a virtual address. Optional `count` (1..4096) and `max_len` (1..65536; `count * max_len` at most 2 MiB for `str`). Paged text. |
 
 `info` also carries `triage`: language, stripped, toolchains, Build-ID, embedded
-dependencies and ready-to-run `recommended_queries`. Every answer has a
+dependencies and ready-to-run `recommended_queries`. A binary named by its DWARF
+(no `.symtab`) adds `debug_info`: `function_names: "dwarf"`, units, functions,
+languages and producer (see [Names from DWARF](dwarf-names.md)). Every answer has a
 `confidence` (`observed`, `derived` or `inferred`) and a deterministic
 `evidence_id`. `xref mcp --compact` (or `XREF_MCP_COMPACT`) leaves `outputSchema`
 out of `tools/list` and puts a one-line summary in `content[0].text` instead of
 the JSON, which stays in `structuredContent`.
 
-Per-function operations require a file-backed `.eh_frame` FDE range. Its
-`range_origin` is `eh_frame_fde`: this is evidence for an unwind range, not proof
-of a complete source-level function. This initial API does not expose the
+Per-function operations require a file-backed `.eh_frame` FDE range, or a
+`.debug_frame` one in a binary without `.eh_frame`. Its `range_origin` is
+`eh_frame_fde` (`debug_frame_fde`; `dwarf_subprogram` for a function only its DWARF
+bounds): this is evidence for an unwind range, not proof of a complete
+source-level function. This initial API does not expose the
 human CLI's synthetic-span fallback. The loader requires parseable DWARF
 unwind records. See [Mach-O inputs](macho.md) for bases, linkage and partial
 coverage. Non-x86-64, big-endian and unsupported container variants are rejected.

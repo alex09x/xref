@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use super::agentic_types::{Confidence, EmbeddedDepsSummary, RecommendedQuery, TriageSummary};
+use super::agentic_types::{Confidence, DebugInfoSummary, EmbeddedDepsSummary, RecommendedQuery, TriageSummary};
 use super::types::{Data, Query};
 use crate::image::Image;
 use crate::locations::locations;
@@ -29,7 +29,15 @@ pub fn build_triage(image: &Image) -> (TriageSummary, Vec<&'static str>) {
     let locs = locations(image);
     let unique_files: BTreeSet<&str> = locs.iter().map(|l| l.file.as_str()).collect();
     let prov = inspect(image);
-    let language = detect_language(image, locs.len(), &prov);
+    let debug = image.metadata.debug_info.as_ref();
+    let mut language = detect_language(image, locs.len(), &prov);
+    // DWARF names the language of a binary whose names it gave.
+    if language == "c_or_native"
+        && let Some(named) = debug.and_then(crate::debug_info::Summary::language).filter(|l| *l != "unknown")
+    {
+        language = named;
+    }
+    // A binary named by its DWARF is not stripped: `debug_info` says where the names came from.
     let stripped = image.symbols.is_empty();
 
     let embedded_dependencies = if let Some(rust) = &prov.rust_audit {
@@ -111,6 +119,13 @@ pub fn build_triage(image: &Image) -> (TriageSummary, Vec<&'static str>) {
             embedded_dependencies,
             high_entropy_executable,
             recommended_queries,
+            debug_info: debug.map(|summary| DebugInfoSummary {
+                function_names: "dwarf",
+                units: summary.units,
+                functions: summary.functions,
+                languages: summary.languages.iter().map(|(name, count)| ((*name).to_owned(), *count)).collect(),
+                producer: summary.producer.clone(),
+            }),
         },
         warnings,
     )

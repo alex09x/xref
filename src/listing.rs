@@ -21,8 +21,10 @@ use crate::scan::{branch_target, decode, format};
 /// A code address with the function or PLT import stub it starts or lies in.
 pub fn describe_code(image: &Image, target: u64) -> String {
     match image.function_at(target) {
-        Some(f) if f.start == target => format!("{target:#x}"),
-        Some(f) => format!("{target:#x} (in {:#x}+{:#x})", f.start, target - f.start),
+        Some(f) if f.start == target => format!("{target:#x}{}", crate::names::suffix(image, target)),
+        Some(f) => {
+            format!("{target:#x} (in {:#x}{}+{:#x})", f.start, crate::names::suffix(image, f.start), target - f.start)
+        }
         None => crate::runtime::plt_import(image, target)
             .map_or_else(|| format!("{target:#x} (no function)"), |imp| format!("{target:#x} ({imp})")),
     }
@@ -77,7 +79,7 @@ pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
             lines.push(format!("{:#x}  {kind} {}{targets}", instruction.ip(), describe_branch(image, instruction)));
         }
     });
-    writeln!(out, "function {:#x}..{:#x}", f.start, f.end)?;
+    heading(image, &f, out)?;
     for line in &lines {
         writeln!(out, "{line}")?;
     }
@@ -120,11 +122,16 @@ pub fn asm(image: &Image, addr: u64, from: Option<u64>, to: Option<u64>, out: &m
             );
         }
     });
-    writeln!(out, "function {:#x}..{:#x}", f.start, f.end)?;
+    heading(image, &f, out)?;
     for line in &lines {
         writeln!(out, "{line}")?;
     }
     Ok(())
+}
+
+/// The first line of a function listing: its range and name.
+pub fn heading(image: &Image, function: &Range<u64>, out: &mut dyn Write) -> std::io::Result<()> {
+    writeln!(out, "function {:#x}..{:#x}{}", function.start, function.end, crate::names::suffix(image, function.start))
 }
 
 #[cfg(test)]

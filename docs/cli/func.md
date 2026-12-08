@@ -1,6 +1,6 @@
 # xref func
 
-The function (exact `.eh_frame` range) containing each address.
+The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its name, and its source line when the names come from DWARF (see [Names from DWARF](../dwarf-names.md)).
 
 Summarizes .eh_frame function boundaries, code bytes, relocated pointers, imports, symbol count, and Rust panic locations without writing an index.
 

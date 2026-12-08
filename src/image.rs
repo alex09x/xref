@@ -83,6 +83,65 @@ fn parse_eh_frame_section(
     Ok(functions)
 }
 
+/// The functions `.debug_frame` bounds: Free Pascal writes its unwind entries there, not to
+/// `.eh_frame`. Its addresses are absolute.
+fn parse_debug_frame_section(section: &object::Section<'_, '_>) -> Result<Vec<Range<u64>>, Box<dyn Error>> {
+    let mut debug_frame = gimli::DebugFrame::new(section.data()?, LittleEndian);
+    debug_frame.set_address_size(8);
+    let bases = BaseAddresses::default();
+    let mut entries = debug_frame.entries(&bases);
+    let mut found = Vec::new();
+    while let Some(entry) = entries.next()? {
+        if let CieOrFde::Fde(partial) = entry {
+            let fde = partial.parse(gimli::DebugFrame::cie_from_offset)?;
+            found.push((fde.initial_address(), fde.len()));
+        }
+    }
+    // Free Pascal 3.2.2 pads each FDE to put its initial location on 8 bytes: read as the standard
+    // says, every address is shifted 32 bits up and its high half is in the length.
+    if found.len() > 1 && found.iter().all(|(start, _)| start.trailing_zeros() >= 32) {
+        for (start, len) in &mut found {
+            (*start, *len) = ((*start >> 32) | ((*len & 0xffff_ffff) << 32), *len >> 32);
+        }
+    }
+    let mut functions = Vec::new();
+    for (start, len) in found {
+        if len > 0 && start != 0 {
+            functions.push(start..start.checked_add(len).ok_or("function range overflow")?);
+        }
+    }
+    functions.sort_by_key(|range| (range.start, range.end));
+    functions.dedup();
+    Ok(functions)
+}
+
+/// Adds the DWARF subprograms that no unwind entry covers, inside executable code, to `functions`;
+/// returns their sorted starts.
+fn add_subprogram_ranges(
+    functions: &mut Vec<Range<u64>>,
+    subprograms: &[crate::debug_info::Subprogram],
+    code: &[Range<u64>],
+) -> Vec<u64> {
+    let mut added = Vec::new();
+    for range in subprograms.iter().map(|subprogram| &subprogram.range) {
+        if !code.iter().any(|code| code.start <= range.start && range.end <= code.end) {
+            continue;
+        }
+        let end = functions.partition_point(|function| function.start < range.end);
+        let overlaps = functions[..end].iter().rev().take(64).any(|function| function.end > range.start);
+        if !overlaps && added.last() != Some(range) {
+            added.push(range.clone());
+        }
+    }
+    let mut starts: Vec<u64> = added.iter().map(|range| range.start).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    functions.extend(added);
+    functions.sort_by_key(|range| (range.start, range.end));
+    functions.dedup();
+    starts
+}
+
 type UnwindFunctions = (Vec<Range<u64>>, Option<&'static str>);
 
 /// Whether an ELF relocation of this type stores the load base plus its addend.
@@ -92,9 +151,13 @@ const fn relative(r_type: u32, arm64: bool) -> bool {
 
 fn function_ranges(file: &object::File<'_>, require_eh_frame: bool) -> Result<UnwindFunctions, Box<dyn Error>> {
     let Some(section) = file.section_by_name(".eh_frame") else {
-        if require_eh_frame {
-            return Err("no .eh_frame section".into());
+        if let Some(section) = file.section_by_name(".debug_frame")
+            && let Ok(functions) = parse_debug_frame_section(&section)
+            && !functions.is_empty()
+        {
+            return Ok((functions, None));
         }
+        // The DWARF subprograms may still bound the functions: `parse_inner` decides.
         return Ok((Vec::new(), Some("missing_eh_frame")));
     };
     match parse_eh_frame_section(file, &section) {
@@ -162,9 +225,10 @@ impl Image {
                 Ok(Segment { va: segment.address(), offset: usize::try_from(offset)?, size: usize::try_from(size)? })
             })
             .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
-        let (functions, unwind_warning) = function_ranges(&file, require_eh_frame)?;
+        let (mut functions, unwind_warning) = function_ranges(&file, require_eh_frame)?;
         let mut metadata = crate::image_format::metadata(&file, &data, &segments, &functions)?;
         metadata.arm64 = arm64;
+        metadata.debug_frame = !functions.is_empty() && file.section_by_name(".eh_frame").is_none();
         if let Some(warning) = unwind_warning {
             metadata.warn(warning);
         }
@@ -201,6 +265,29 @@ impl Image {
             .filter(|symbol| symbol.kind() == SymbolKind::Text && symbol.address() != 0)
             .filter_map(|symbol| Some((symbol.address(), symbol.name().ok()?.to_owned())))
             .collect();
+        // Without `.symtab` function names, the DWARF of an ELF still names and bounds them.
+        if symbols.is_empty() && metadata.kind == crate::image_format::Kind::Elf {
+            match crate::debug_info::subprograms(&file) {
+                Ok(Some((subprograms, summary, expanded))) if !subprograms.is_empty() => {
+                    metadata.expanded_debug = expanded;
+                    metadata.subprogram_ranges =
+                        add_subprogram_ranges(&mut functions, &subprograms, &metadata.code_ranges);
+                    symbols =
+                        subprograms.into_iter().map(|subprogram| (subprogram.range.start, subprogram.name)).collect();
+                    symbols.sort_unstable();
+                    symbols.dedup();
+                    if summary.skipped_units > 0 {
+                        metadata.warn("debug_info_units_malformed_skipped");
+                    }
+                    metadata.debug_info = Some(summary);
+                }
+                Ok(_) => {}
+                Err(_) => metadata.warn("debug_info_malformed_ignored"),
+            }
+        }
+        if require_eh_frame && functions.is_empty() && unwind_warning == Some("missing_eh_frame") {
+            return Err("no .eh_frame section".into());
+        }
         symbols.sort_unstable();
         drop(file);
         Ok(Self { data, segments, functions, pointers, imports, symbols, metadata })
@@ -334,5 +421,20 @@ mod tests {
         assert_eq!(occurrences(b"abababa", b"aba"), [0, 2, 4]);
         assert_eq!(occurrences(b"some text\0some text", b"some text"), [0, 10]);
         assert_eq!(occurrences(b"abc", b""), Vec::<usize>::new());
+    }
+
+    #[test]
+    fn subprograms_no_unwind_entry_covers_become_functions() {
+        let subprogram = |range: std::ops::Range<u64>| crate::debug_info::Subprogram {
+            range,
+            name: String::new(),
+            language: "pascal",
+        };
+        let mut functions = vec![0x1000..0x1040, 0x1080..0x10c0];
+        let subprograms = [0x1000..0x1040, 0x1040..0x1080, 0x1090..0x10a0, 0x9000..0x9010].map(subprogram);
+        // Covered (the same range, or one inside an unwind entry) or outside code: not added.
+        let code = [0x1000..0x2000, 0x8000..0x8010];
+        assert_eq!(super::add_subprogram_ranges(&mut functions, &subprograms, &code), [0x1040]);
+        assert_eq!(functions, [0x1000..0x1040, 0x1040..0x1080, 0x1080..0x10c0]);
     }
 }

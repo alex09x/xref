@@ -56,6 +56,22 @@ pub struct TriageSummary {
     pub embedded_dependencies: Option<EmbeddedDepsSummary>,
     pub high_entropy_executable: bool,
     pub recommended_queries: Vec<RecommendedQuery>,
+    /// Present when the binary has no `.symtab` names and its DWARF names the functions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub debug_info: Option<DebugInfoSummary>,
+}
+
+/// What the DWARF of a binary without `.symtab` names gave `info.triage`.
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+pub struct DebugInfoSummary {
+    /// Always `dwarf`: function names come from `DW_TAG_subprogram` entries.
+    pub function_names: &'static str,
+    pub units: usize,
+    pub functions: usize,
+    /// Source languages (`DW_AT_language`) with how many named functions each has, most first.
+    pub languages: Vec<(String, usize)>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub producer: Option<String>,
 }
 
 /// A single crate or Go module dependency row from `operation = "dependencies"`.

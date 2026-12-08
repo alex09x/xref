@@ -8,7 +8,6 @@
  */
 use super::aggregate::Aggregate;
 use crate::image::Image;
-use object::{Object, ObjectSection};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -22,12 +21,9 @@ pub struct LineRow {
 
 pub fn collect(image: &Image, aggregate: &Aggregate) -> Result<(Vec<LineRow>, u64, bool), String> {
     let file = object::File::parse(image.data.as_slice()).map_err(|e| e.to_string())?;
-    let sections = gimli::DwarfSections::load(|id: gimli::SectionId| -> Result<std::borrow::Cow<'_, [u8]>, String> {
-        file.section_by_name(id.name()).map_or(Ok(std::borrow::Cow::Borrowed(&[])), |section| {
-            section.uncompressed_data().map_err(|e| e.to_string())
-        })
-    })?;
-    let dwarf = sections.borrow(|section| gimli::EndianSlice::new(section, gimli::LittleEndian));
+    // Compressed debug sections (`SHF_COMPRESSED`) are expanded too.
+    let sections = crate::debug_info::sections(&file, Some(&image.metadata.expanded_debug))?;
+    let dwarf = crate::debug_info::dwarf(&sections);
     let mut sampled = BTreeMap::new();
     for ((key, address), count) in &aggregate.instructions {
         if key.module == 1 {

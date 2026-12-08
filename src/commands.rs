@@ -27,9 +27,16 @@ pub fn function(image: &Image, addr: u64) -> Result<Range<u64>, Box<dyn Error>> 
     image.function_at(addr).ok_or_else(|| format!("no function contains {addr:#x}").into())
 }
 
-pub fn print_hits(out: &mut dyn Write, hits: &[Hit]) -> Res {
+pub fn print_hits(image: &Image, out: &mut dyn Write, hits: &[Hit]) -> Res {
     for hit in hits {
-        writeln!(out, "{:#x}  in {:#x}  {}", hit.ip, hit.function.start, hit.text)?;
+        writeln!(
+            out,
+            "{:#x}  in {:#x}{}  {}",
+            hit.ip,
+            hit.function.start,
+            crate::names::suffix(image, hit.function.start),
+            hit.text
+        )?;
     }
     writeln!(out, "{} hits", hits.len())?;
     Ok(())
@@ -302,7 +309,7 @@ fn scoped(image: &Image, within: Option<u64>, query: &Query, out: &mut dyn Write
         }
         None => &image.functions,
     };
-    print_hits(out, &scan::search_in(image, functions, query))
+    print_hits(image, out, &scan::search_in(image, functions, query))
 }
 
 fn disp(
@@ -328,7 +335,7 @@ fn disp(
     };
     if !all {
         let plain: Vec<Hit> = hits.into_iter().map(|d| d.hit).collect();
-        return print_hits(out, &plain);
+        return print_hits(image, out, &plain);
     }
     let matched = crate::disp::summarize(hits, values);
     for summary in &matched {
@@ -385,6 +392,32 @@ fn stats(image: &Image, out: &mut dyn Write) -> Res {
     files.sort_unstable();
     files.dedup();
     writeln!(out, "panic locations {}  source files {}", locations.len(), files.len())?;
+    if let Some(debug) = &image.metadata.debug_info {
+        let languages: Vec<String> =
+            debug.languages.iter().map(|(language, functions)| format!("{language} {functions}")).collect();
+        let plural = |count: usize| if count == 1 { "" } else { "s" };
+        writeln!(
+            out,
+            "names from DWARF (no .symtab): {} unit{}, {} function{} ({})",
+            debug.units,
+            plural(debug.units),
+            debug.functions,
+            plural(debug.functions),
+            languages.join(", ")
+        )?;
+        if let Some(producer) = &debug.producer {
+            writeln!(out, "producer {}", producer.escape_debug())?;
+        }
+    }
+    if let Some(table) = crate::debug_lines::unless_panic_locations(image, &locations, None) {
+        let mut files = std::collections::BTreeSet::new();
+        let mut rows = 0_usize;
+        for (_, place) in table.rows() {
+            rows += 1;
+            files.insert(place.file);
+        }
+        writeln!(out, "line table rows {rows}  source files {}", files.len())?;
+    }
     crate::provenance::cli::write_stats_summary(image, out)?;
     Ok(())
 }
@@ -419,6 +452,19 @@ fn function_name(
 
 fn func(image: &Image, addrs: &[u64], out: &mut dyn Write) -> Res {
     let mut dynamic = None;
+    // The source line of each address, for a binary named by its DWARF.
+    let one = match addrs {
+        [addr] => image.function_at(*addr),
+        _ => None,
+    };
+    let lines = image
+        .metadata
+        .debug_info
+        .as_ref()
+        .and_then(|_| crate::debug_lines::LineTable::read_within(image, one.as_ref()));
+    let place = |addr: u64| {
+        lines.as_ref().and_then(|table| table.at(addr)).map_or_else(String::new, |place| format!("  {place}"))
+    };
     for &addr in addrs {
         match image.function_at(addr) {
             Some(f) => {
@@ -430,15 +476,11 @@ fn func(image: &Image, addrs: &[u64], out: &mut dyn Write) -> Res {
                     f.end - f.start,
                     addr - f.start
                 )?;
-                match function_name(image, f.start, &mut dynamic) {
-                    // Names come from the input file: control characters are escaped so each
-                    // address stays one line.
-                    Some(name) => {
-                        let shown = format!("{:#}", rustc_demangle::demangle(&name));
-                        writeln!(out, "  {}", shown.escape_debug())?;
-                    }
-                    None => writeln!(out)?,
-                }
+                // Names come from the input file: control characters are escaped so each address
+                // stays one line.
+                let name = function_name(image, f.start, &mut dynamic)
+                    .map_or_else(String::new, |name| format!("  {}", crate::names::shown(&name)));
+                writeln!(out, "{name}{}", place(addr))?;
             }
             None => writeln!(out, "{addr:#x}  no function")?,
         }
@@ -496,7 +538,8 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
         let pieces = crate::pieces::hit_suffix(&reach.pieces, hit.memory);
         let template =
             template.map(|t| format!("  ; likely fmt template {:#x}, piece {}", t.start, t.piece)).unwrap_or_default();
-        writeln!(out, "{:#x}  in {:#x}  {}{pieces}{template}", hit.ip, hit.function.start, hit.text)?;
+        let name = crate::names::suffix(image, hit.function.start);
+        writeln!(out, "{:#x}  in {:#x}{name}  {}{pieces}{template}", hit.ip, hit.function.start, hit.text)?;
     }
     let hits = rows;
     writeln!(out, "{} hits", hits.len())?;
@@ -505,13 +548,13 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
 
 fn callers(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
     writeln!(out, "branches")?;
-    print_hits(out, &scan::search(image, &Query::Branch(addr)))?;
+    print_hits(image, out, &scan::search(image, &Query::Branch(addr)))?;
     let reach = reach(image, std::iter::once(addr..=addr));
     for (place, _) in &reach.slots {
         writeln!(out, "slot {place:#x} -> {addr:#x}")?;
     }
     writeln!(out, "address taken")?;
-    print_hits(out, &scan::search(image, &Query::Ref(reach.addresses)))
+    print_hits(image, out, &scan::search(image, &Query::Ref(reach.addresses)))
 }
 
 /// The jump-table arm of `tables` closest before `ip`: `(distance, table, indices, arm)`.
@@ -541,16 +584,24 @@ fn error(image: &Image, text: &str, back: u64, out: &mut dyn Write) -> Res {
                 let variants: Vec<String> = indices.iter().map(|i| format!("{i} ({i:#x})")).collect();
                 writeln!(
                     out,
-                    "{:#x}  in {:#x}  variant {}  table {:#x} (dispatch {:#x}, {} arms)  arm {arm:#x}",
+                    "{:#x}  in {:#x}{}  variant {}  table {:#x} (dispatch {:#x}, {} arms)  arm {arm:#x}",
                     hit.ip,
                     hit.function.start,
+                    crate::names::suffix(image, hit.function.start),
                     variants.join(", "),
                     table.base,
                     table.dispatch,
                     table.arms.len()
                 )?;
             }
-            None => writeln!(out, "{:#x}  in {:#x}  no jump table  {}", hit.ip, hit.function.start, hit.text)?,
+            None => writeln!(
+                out,
+                "{:#x}  in {:#x}{}  no jump table  {}",
+                hit.ip,
+                hit.function.start,
+                crate::names::suffix(image, hit.function.start),
+                hit.text
+            )?,
         }
     }
     writeln!(out, "{} references", hits.len())?;
