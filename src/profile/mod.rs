@@ -27,6 +27,7 @@ pub mod flight;
 mod follow;
 pub mod heap;
 mod hints;
+pub mod import_cut;
 mod import_maps;
 mod import_native;
 mod import_native_compressed;
@@ -72,8 +73,12 @@ pub mod report;
 pub mod resolve;
 pub mod sample_text;
 pub mod sched;
+#[cfg(test)]
+mod tests_import_cut;
 #[cfg(all(test, target_os = "macos"))]
 mod tests_macos;
+#[cfg(test)]
+mod tests_native_records;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod tests_pt_import;
 #[cfg(test)]

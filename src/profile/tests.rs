@@ -39,6 +39,7 @@ pub(super) fn header() -> Header {
         started_monotonic_ns: 123,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: None,
     }
 }
 

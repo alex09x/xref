@@ -75,6 +75,10 @@ pub(super) fn recording_warnings(
     if header.callchain == "dwarf" && !target_cfi {
         warn("target_cfi_unavailable", false);
     }
+    if header.kept_spans.is_some() {
+        // `profile import --time-from/--windows`: the time between the spans is not in the file.
+        warn("import_kept_only_the_samples_within_time_spans", false);
+    }
     if header.callchain == "lbr" {
         warn("lbr_is_a_bounded_branch_history_not_a_proven_complete_stack", false);
     }

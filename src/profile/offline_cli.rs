@@ -130,7 +130,8 @@ pub fn run(
             let cross_build = old.header.image_sha256 != new.header.image_sha256;
             diff::write(image, new_image, &old, &new, cross_build, top, json, min_delta, out)
         }
-        ProfileCommand::Import { input, out: path, base, maps, target_path, pid, tids } => {
+        ProfileCommand::Import { input, out: path, base, maps, target_path, pid, tids, cut } => {
+            let keep = cut.admission()?;
             let options = super::import_text::Options {
                 bin,
                 input: &input,
@@ -141,8 +142,11 @@ pub fn run(
                 pid,
                 tids: &tids,
             };
-            super::import_text::run(image, &options)?;
-            writeln!(out, "profile imported to {}", path.display())?;
+            let kept = super::import_text::import(image, &options, keep)?;
+            match kept.summary() {
+                Some(summary) => writeln!(out, "profile imported to {}: {summary}", path.display())?,
+                None => writeln!(out, "profile imported to {}", path.display())?,
+            }
             Ok(())
         }
     }

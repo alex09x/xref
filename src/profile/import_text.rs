@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 use super::codec::ProfileWriter;
+use super::import_cut::Admission;
 use super::types::{Header, Record, Sample};
 use crate::image::Image;
 use crate::trace_analysis::models::FrameKind;
@@ -39,17 +40,28 @@ pub struct Options<'a> {
     pub tids: &'a [u32],
 }
 
+/// Import every sample, up to the default limit.
+#[cfg(test)]
 pub fn run(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::error::Error>> {
+    import(image, options, Admission::all()).map(drop)
+}
+
+/// Import the samples `keep` admits; what it kept and left out.
+pub fn import(image: &Image, options: &Options<'_>, keep: Admission) -> Result<Admission, Box<dyn std::error::Error>> {
     let mut input = File::open(options.input)?;
     let mut magic = [0_u8; 8];
     if input.read_exact(&mut magic).is_ok() && (&magic == b"PERFILE2" || &magic == b"2ELIFREP") {
-        return super::import_native::run(image, options);
+        return super::import_native::run(image, options, keep);
     }
-    run_text(image, options)
+    run_text(image, options, keep)
 }
 
 #[allow(clippy::too_many_lines)] // Input and output guards must cover this complete streaming lifecycle.
-fn run_text(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::error::Error>> {
+fn run_text(
+    image: &Image,
+    options: &Options<'_>,
+    mut keep: Admission,
+) -> Result<Admission, Box<dyn std::error::Error>> {
     let Options { bin, input, output, base, maps, target_path, pid, tids } = *options;
     let pid = pid.filter(|pid| *pid != 0).ok_or("profile import requires a nonzero --pid")?;
     // Without --base and --maps the target's place comes from its MMAP2 line
@@ -94,6 +106,7 @@ fn run_text(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::err
         started_monotonic_ns: 0,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: keep.spans.clone(),
     };
     let mut writer = ProfileWriter::new(std::io::BufWriter::new(output_file), &header)?;
     for mapping in mappings {
@@ -101,7 +114,6 @@ fn run_text(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::err
     }
     let mut parser = TextParser::new(InputFormat::Perf, FrameKind::Auto);
     let mut dropped = 0_u64;
-    let mut samples = 0_u64;
     let mut line = String::new();
     let mut total_bytes = 0_u64;
     let mut pending_time = 0_u64;
@@ -146,7 +158,7 @@ fn run_text(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::err
                 time.unwrap_or(pending_time),
                 &mut writer,
                 &mut dropped,
-                &mut samples,
+                &mut keep,
             )?;
         }
         if !line.contains("PERF_RECORD_")
@@ -160,14 +172,17 @@ fn run_text(image: &Image, options: &Options<'_>) -> Result<(), Box<dyn std::err
         && started
         && !matches!(&event, TraceEvent::Sample(sample) if !tids.is_empty() && !sample.tid.is_some_and(|tid| tids.contains(&tid)))
     {
-        event_record(event, pid, pending_time, pending_period, pending_time, &mut writer, &mut dropped, &mut samples)?;
+        event_record(event, pid, pending_time, pending_period, pending_time, &mut writer, &mut dropped, &mut keep)?;
     }
-    if samples == 0 {
-        return Err("no samples for the selected PID in perf input".into());
+    if keep.kept == 0 {
+        return Err(keep
+            .nothing_within()
+            .unwrap_or_else(|| "no samples for the selected PID in perf input".into())
+            .into());
     }
     writer.finish(latest_time, dropped, true, "imported_perf_script_unverified_base", None, 0)?;
     guard.keep = true;
-    Ok(())
+    Ok(keep)
 }
 
 /// The executable as the perf-script MMAP2 lines name it: the given `--target-path`, or any path
@@ -285,10 +300,13 @@ fn event_record<W: std::io::Write>(
     event_time: u64,
     writer: &mut ProfileWriter<W>,
     dropped: &mut u64,
-    samples: &mut u64,
+    keep: &mut Admission,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match event {
         TraceEvent::Sample(sample) if sample.pid == Some(pid) && !sample.frames.is_empty() => {
+            if !keep.keeps(Some(sample_time).filter(|time| *time != 0))? {
+                return Ok(());
+            }
             if sample.truncated {
                 *dropped = dropped.saturating_add(1);
             }
@@ -312,9 +330,7 @@ fn event_record<W: std::io::Write>(
                 }
             }
             if let Some((&ip, rest)) = ips.split_first() {
-                if *samples >= 10_000_000 {
-                    return Err("perf input exceeds the 10000000 sample limit".into());
-                }
+                keep.count()?;
                 writer.write_record(&Record::Sample(Sample {
                     timestamp_ns: sample_time,
                     pid,
@@ -328,7 +344,6 @@ fn event_record<W: std::io::Write>(
                     callchain: rest.to_vec(),
                     branches: vec![],
                 }))?;
-                *samples = samples.saturating_add(1);
             } else {
                 *dropped = dropped.saturating_add(1);
             }
@@ -339,7 +354,10 @@ fn event_record<W: std::io::Write>(
         | TraceEvent::Fork { .. }
         | TraceEvent::Exec(_)
         | TraceEvent::KernelMapping => *dropped = dropped.saturating_add(1),
-        TraceEvent::Lost(count) => writer.write_record(&Record::Lost { timestamp_ns: event_time, tid: pid, count })?,
+        TraceEvent::Lost(count) if keep.lost(event_time) => {
+            writer.write_record(&Record::Lost { timestamp_ns: event_time, tid: pid, count })?;
+        }
+        TraceEvent::Lost(_) => {}
     }
     Ok(())
 }

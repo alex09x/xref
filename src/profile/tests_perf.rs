@@ -82,6 +82,7 @@ fn analyze_million_samples_against_compiled_elf() -> Result<(), Box<dyn std::err
         started_monotonic_ns: 0,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: None,
     };
     let seg = image.metadata.load_segments.iter().find(|segment| segment.executable).ok_or("missing code segment")?;
     let mapping = Mapping {

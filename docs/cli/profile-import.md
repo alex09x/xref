@@ -34,6 +34,12 @@ xref profile import [OPTIONS] --out <OUT> <INPUT>
 | `--target-path <TARGET_PATH>` | Executable path as it appears in the maps or perf MMAP records. |  |
 | `--pid <PID>` | Process ID to select from the recording: every thread of it. |  |
 | `--tid <TIDS>` | Keep only this thread of the process (repeatable); all threads by default. |  |
+| `--time-from <TIME_FROM>` | Keep only the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
+| `--time-to <TIME_TO>` | Keep only the samples before this time on the recording's clock. |  |
+| `--windows <WINDOWS>` | Keep only the samples within the time windows of this file, one per line: FROM TO [LABEL] on the recording's clock. |  |
+| `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as with `profile report`. |  |
+| `--margin <MARGIN>` | Widen each window by this much on both sides (seconds, as 2 or 500ms). |  |
+| `--max-samples <MAX_SAMPLES>` | Refuse a recording with more samples to keep than this. | `10000000` |
 <!-- /xref -->
 
 ## Examples
@@ -98,6 +104,37 @@ xref -b ./app profile import --out main.xprof --pid PID --tid PID perf.data   # 
 `ip` and `dso`), or pass `--base` or `--maps`. Without `--target-path` the
 target is the mapped file with the name of `-b`.
 
+### Only the slow spans of a long run
+
+An import writes at most 10,000,000 samples, and `--max-samples` raises that
+limit. A long run of a busy program can hold far more: one hour at 999 Hz on
+16 busy threads is 57 million samples. Often only a few spans of such a run
+matter, such as the steps the program logged as slow. `--time-from` and
+`--time-to`, or `--windows` with or without `--log-pattern`, keep the samples
+of every thread within those spans and leave the others out while reading, so
+the limit counts only what is kept. They take the same times and files as
+[`profile report`](profile-report.md#many-windows-or-windows-from-a-log).
+`--margin` widens each window on both sides, so the import also keeps some of
+the run around each slow step to compare it with:
+
+```sh
+xref -b ./app profile import --out slow.xprof --pid PID perf.data \
+  --windows app.log --log-pattern ' {end} slow step name={label} took_ms={duration_ms}' --margin 1s
+```
+
+The last line of the import says how many samples it kept:
+
+```text
+profile imported to slow.xprof: kept 183046 samples within 10 time spans on the recording clock; left out 7363 outside them
+```
+
+Windows that overlap after the margin is added are joined into one span. The
+recording notes the spans it kept, so its reports carry the warning
+`import_kept_only_the_samples_within_time_spans`. When `profile diff` compares
+a window with the rest of such a recording, its `before:` line says that the
+rest is only what of the spans lies outside the windows. An Intel PT recording
+is always imported whole.
+
 ## Limits
 
 - A mapping from `--base` or `--maps` is supplied by the caller, so it is
@@ -107,6 +144,9 @@ target is the mapped file with the name of `-b`.
   instruction, it prints a `note:` that the base is likely wrong.
 - Call chains are taken as `perf` recorded them; xref does not unwind them
   again.
+- An import keeps at most 10,000,000 samples, or as many as `--max-samples`
+  gives. A larger import makes a larger `.xprof` file, and every report reads
+  all of it.
 
 ## Provenance
 

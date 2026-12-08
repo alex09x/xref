@@ -61,6 +61,7 @@ fn cfi_unwinds_across_verified_shared_object_and_target() -> Result<(), Box<dyn 
         started_monotonic_ns: 0,
         trigger_static_va: None,
         trigger_window_ns: None,
+        kept_spans: None,
     };
     let slide = 0x1000_0000_u64;
     let make_mapping = |image: &crate::image::Image,
