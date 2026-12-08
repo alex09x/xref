@@ -113,11 +113,7 @@ pub fn diff(image: &Image, sides: &Sides<'_>, view: (usize, bool, f64), out: &mu
             && !sides.listed
             && let Some(span) = &window.time_window
         {
-            return Err(format!(
-                "no samples between {:.3} s and {:.3} s; the recording spans {:.3} s from its first sample",
-                span.from_seconds, span.to_seconds, span.recording_seconds
-            )
-            .into());
+            return Err(span.empty().into());
         }
         let mut buffer = Vec::new();
         if !empty {

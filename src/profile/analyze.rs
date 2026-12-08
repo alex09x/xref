@@ -82,10 +82,7 @@ pub fn analyze_selected<R: Read + Seek>(
         && analysis.aggregate.samples == 0
         && analysis.ignored_samples == 0
     {
-        return Err(format!(
-            "no samples between {:.3} s and {:.3} s; the recording spans {:.3} s from its first sample",
-            window.from_seconds, window.to_seconds, window.recording_seconds
-        ));
+        return Err(window.empty());
     }
     Ok(analysis)
 }

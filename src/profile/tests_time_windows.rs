@@ -128,9 +128,13 @@ fn keeps_the_samples_between_two_times_on_the_recording_clock() -> Result {
         "{text}"
     );
     assert!(text.contains("100.00% self  100.00% total         10 target:fn_1002"), "{text}");
-    // A window before the first sample keeps none.
+    // A window before the first sample keeps none; the error gives the samples' own span to compare.
     let empty = report(&image, file.path(), clock(1, 2), false).map_err(|error| error.to_string());
-    assert!(empty.is_err_and(|error| error.contains("no samples between")));
+    let expected = "no samples between 1.000000 s and 2.000000 s on the recording clock; its samples run from \
+                    10.000000 s to 15.900000 s";
+    assert!(empty.as_ref().is_err_and(|error| error == expected), "{empty:?}");
+    let alone = diff(&image, file.path(), clock(1, 2), false).map_err(|error| error.to_string());
+    assert!(alone.as_ref().is_err_and(|error| error == expected), "{alone:?}");
     Ok(())
 }
 

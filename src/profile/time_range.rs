@@ -41,6 +41,9 @@ pub struct TimeWindow {
     pub from_clock_ns: u64,
     pub to_clock_ns: u64,
     pub recording_seconds: f64,
+    /// The first and last sample of the recording on its clock.
+    #[serde(skip)]
+    pub samples_clock_ns: (u64, u64),
     pub samples_before: u64,
     pub samples_after: u64,
     /// Samples lost within the span (the footer counts the whole recording).
@@ -114,6 +117,24 @@ pub fn clock_text(ns: u64) -> String {
 }
 
 impl TimeWindow {
+    /// Why the span kept no samples, on the clock it was given on: a time on another clock (the
+    /// wall clock for the monotonic one) shows as a span outside the samples' own.
+    pub fn empty(&self) -> String {
+        if self.clock == Clock::Recording {
+            return format!(
+                "no samples between {} s and {} s on the recording clock; its samples run from {} s to {} s",
+                clock_text(self.from_clock_ns),
+                clock_text(self.to_clock_ns),
+                clock_text(self.samples_clock_ns.0),
+                clock_text(self.samples_clock_ns.1)
+            );
+        }
+        format!(
+            "no samples between {:.3} s and {:.3} s; the recording spans {:.3} s from its first sample",
+            self.from_seconds, self.to_seconds, self.recording_seconds
+        )
+    }
+
     /// The lines a text report prints for the span.
     pub fn write(&self, output: &mut dyn Write) -> io::Result<()> {
         let name = self.label.as_ref().map_or_else(String::new, |label| format!(" {label}"));
