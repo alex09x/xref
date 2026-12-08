@@ -77,7 +77,7 @@ pub struct Report {
     pub warnings: Vec<String>,
     /// Sentences on what the samples can mislead about, with what to do.
     pub notes: Vec<String>,
-    /// The span of the recording kept by `--from/--to`.
+    /// The span of the recording kept by a time selection.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_window: Option<super::time_range::TimeWindow>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -293,25 +293,6 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
     })
 }
 
-/// The span `--from/--to` kept and the losses in it.
-fn write_window(window: &super::time_range::TimeWindow, output: &mut dyn Write) -> io::Result<()> {
-    writeln!(
-        output,
-        "time window: {:.3} s to {:.3} s of {:.3} s from the first sample; {} samples before it and {} after left out, \
-         {} lost in it",
-        window.from_seconds,
-        window.to_seconds,
-        window.recording_seconds,
-        window.samples_before,
-        window.samples_after,
-        window.lost
-    )?;
-    if window.lost_untimed > 0 {
-        writeln!(output, "time window: {} samples lost at no recorded time may fall in it", window.lost_untimed)?;
-    }
-    Ok(())
-}
-
 pub fn folded(analysis: &Analysis, image: &crate::image::Image, output: &mut dyn Write) -> io::Result<()> {
     if analysis.pt_aggregate.is_some() {
         return Err(io::Error::other("separate PT instruction reporting is not yet supported"));
@@ -379,7 +360,7 @@ pub fn write(
             writeln!(output)?;
         } else {
             if let Some(window) = &analysis.time_window {
-                write_window(window, output)?;
+                window.write(output)?;
             }
             for row in lines {
                 writeln!(output, "{:>7.2}% {:>10} {}:{}", row.percent, row.samples, row.file, row.line)?;
@@ -410,7 +391,7 @@ pub fn write(
         report.samples, report.footer.lost, report.footer.dropped, report.incomplete
     )?;
     if let Some(window) = &report.time_window {
-        write_window(window, output)?;
+        window.write(output)?;
     }
     if let Some(module) = report.modules.iter().find(|module| module.id == 1)
         && !module.path.is_empty()

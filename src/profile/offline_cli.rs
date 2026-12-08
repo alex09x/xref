@@ -22,14 +22,21 @@ pub fn run(
     out: &mut dyn Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match command {
-        ProfileCommand::Report { profile, top, by, json, folded, within, window, merge_windows, from, to } => {
+        ProfileCommand::Report { profile, top, by, json, folded, within, window, merge_windows, time } => {
             check_report(image, top, by)?;
-            let time = super::time_range::TimeRange::from_flags(from, to)?;
-            let mut input = BufReader::new(File::open(profile)?);
             let within = within
                 .iter()
                 .map(|name| crate::graph::resolve(image, name).map(|range| range.start))
                 .collect::<Result<BTreeSet<_>, _>>()?;
+            if time.windows.is_some() {
+                if folded.is_some() {
+                    return Err("--folded writes the stacks of one span: give it with --time-from and --time-to".into());
+                }
+                let ranges = time.ranges()?;
+                return super::windows_cli::report(image, &profile, &within, &ranges, (top, by, json), out);
+            }
+            let time = time.range()?;
+            let mut input = BufReader::new(File::open(profile)?);
             let analysis = analyze::analyze_selected(&mut input, image, &within, window, merge_windows, time)?;
             let heap = analysis.header.event == super::heap::EVENT;
             let alloc = super::heap::is_bytes_event(&analysis.header.event) && !heap;
@@ -79,18 +86,41 @@ pub fn run(
             refuse_weighted(&analysis.header.event)?;
             annotate::write(&analysis, image, &function, c, json, min_samples, percent, out)
         }
-        ProfileCommand::Diff { before, after, other, top, json, by: _, min_delta } => {
+        ProfileCommand::Diff { before, after, other, top, json, by: _, min_delta, time, before_from, before_to } => {
             let other_image = other.as_ref().map(|path| Image::load_for_profile(path)).transpose()?;
-            let sha = |image: &Image| {
-                use sha2::Digest;
-                crate::trace_analysis::index::hex_bytes(&sha2::Sha256::digest(&image.data))
-            };
-            diff::check_sides(
-                (&before, &diff::recorded_image(&before)?),
-                (&after, &diff::recorded_image(&after)?),
-                &sha(image),
-                other_image.as_ref().map(sha).as_deref(),
+            let ranges = time.ranges()?;
+            let base = super::time_range::TimeRange::flags(
+                before_from,
+                before_to,
+                super::time_range::Clock::Recording,
+                ("--before-from", "--before-to"),
             )?;
+            if let Some(after) = &after {
+                let sha = |image: &Image| {
+                    use sha2::Digest;
+                    crate::trace_analysis::index::hex_bytes(&sha2::Sha256::digest(&image.data))
+                };
+                diff::check_sides(
+                    (&before, &diff::recorded_image(&before)?),
+                    (after, &diff::recorded_image(after)?),
+                    &sha(image),
+                    other_image.as_ref().map(sha).as_deref(),
+                )?;
+            }
+            let after = match after {
+                Some(after) if ranges.is_empty() && base.is_none() => after,
+                after => {
+                    let sides = super::windows_cli::Sides {
+                        before: &before,
+                        after: after.as_deref(),
+                        other: other_image.as_ref(),
+                        ranges,
+                        base,
+                        listed: time.windows.is_some(),
+                    };
+                    return super::windows_cli::diff(image, &sides, (top, json, min_delta), out);
+                }
+            };
             let mut input_before = BufReader::new(File::open(before)?);
             let mut input_after = BufReader::new(File::open(after)?);
             let old = analyze::analyze(&mut input_before, image, &BTreeSet::new())?;

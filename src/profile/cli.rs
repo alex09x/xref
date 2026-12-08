@@ -151,6 +151,48 @@ fn parse_delta(value: &str) -> Result<f64, String> {
     Ok(value)
 }
 
+/// The samples a report or a comparison reads, by time.
+#[derive(Clone, Debug, Default, Args)]
+pub struct TimeArgs {
+    /// Keep the samples from this time on, in seconds from the first sample (12, 2.5 or 500ms).
+    #[arg(long, value_parser = super::time_range::parse_seconds)]
+    pub from: Option<u64>,
+    /// Keep the samples before this time, in seconds from the first sample.
+    #[arg(long, value_parser = super::time_range::parse_seconds)]
+    pub to: Option<u64>,
+    /// Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them.
+    #[arg(long, value_parser = super::time_range::parse_seconds, conflicts_with_all = ["from", "to"])]
+    pub time_from: Option<u64>,
+    /// Keep the samples before this time on the recording's clock.
+    #[arg(long, value_parser = super::time_range::parse_seconds, conflicts_with_all = ["from", "to"])]
+    pub time_to: Option<u64>,
+    /// File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window.
+    #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to"])]
+    pub windows: Option<PathBuf>,
+    /// Read the windows from the lines of the --windows file (a log) this pattern matches, as
+    /// 'SLOW_BLOCK height={label} mono_ns={start_ns} exec_ms={duration_ms}'.
+    #[arg(long, requires = "windows")]
+    pub log_pattern: Option<String>,
+}
+
+impl TimeArgs {
+    /// The one span `--from/--to` or `--time-from/--time-to` give.
+    pub fn range(&self) -> Result<Option<super::time_range::TimeRange>, String> {
+        match super::time_range::TimeRange::from_flags(self.from, self.to)? {
+            Some(range) => Ok(Some(range)),
+            None => super::time_range::TimeRange::clock_flags(self.time_from, self.time_to),
+        }
+    }
+
+    /// Every span asked for: the windows of `--windows`, or the one span of the flags.
+    pub fn ranges(&self) -> Result<Vec<super::time_range::TimeRange>, String> {
+        match &self.windows {
+            Some(path) => super::windows_file::read(path, self.log_pattern.as_deref()),
+            None => Ok(self.range()?.into_iter().collect()),
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 pub enum ProfileCommand {
     /// Summarize an existing .xprof recording.
@@ -174,17 +216,13 @@ pub enum ProfileCommand {
         #[arg(long = "within")]
         within: Vec<String>,
         /// Select one captured trigger window (numbered from one).
-        #[arg(long, conflicts_with = "merge_windows")]
+        #[arg(long, conflicts_with_all = ["merge_windows", "from", "to", "time_from", "time_to", "windows"])]
         window: Option<usize>,
         /// Report the union of all captured windows.
-        #[arg(long)]
+        #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to", "windows"])]
         merge_windows: bool,
-        /// Keep the samples from this time on, in seconds from the first sample (12, 2.5 or 500ms).
-        #[arg(long, value_parser = super::time_range::parse_seconds, conflicts_with_all = ["window", "merge_windows"])]
-        from: Option<u64>,
-        /// Keep the samples before this time, in seconds from the first sample.
-        #[arg(long, value_parser = super::time_range::parse_seconds, conflicts_with_all = ["window", "merge_windows"])]
-        to: Option<u64>,
+        #[command(flatten)]
+        time: TimeArgs,
     },
     /// Annotate assembly or pseudo-C for one function.
     Annotate {
@@ -209,8 +247,8 @@ pub enum ProfileCommand {
     Diff {
         /// The earlier `.xprof` recording.
         before: PathBuf,
-        /// The later `.xprof` recording.
-        after: PathBuf,
+        /// The later `.xprof` recording; without it, time windows of BEFORE are compared with the rest of it.
+        after: Option<PathBuf>,
         /// Binary AFTER was recorded from, when it is another build; functions are then paired heuristically.
         #[arg(long)]
         other: Option<PathBuf>,
@@ -226,6 +264,15 @@ pub enum ProfileCommand {
         /// Omit rows whose share changed by fewer percentage points than this.
         #[arg(long, default_value = "0", value_parser = parse_delta)]
         min_delta: f64,
+        #[command(flatten)]
+        time: TimeArgs,
+        /// Compare with the samples of BEFORE from this time on its clock, instead of all of them (or the rest of
+        /// the one recording).
+        #[arg(long, value_parser = super::time_range::parse_seconds)]
+        before_from: Option<u64>,
+        /// Compare with the samples of BEFORE before this time on its clock.
+        #[arg(long, value_parser = super::time_range::parse_seconds)]
+        before_to: Option<u64>,
     },
     /// Convert perf.data or perf-script text to a .xprof recording.
     Import {

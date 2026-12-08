@@ -1,0 +1,222 @@
+/*
+ * XRef — the samples of a recording split by time in one pass
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! Each window keeps the samples between its two times, and the rest of the run keeps those
+//! outside every window. The windows' times cut the run into buckets; a sample finds its bucket
+//! by binary search, so a report of many windows reads the recording once.
+
+use super::time_range::{Clock, Rest, TimeRange, TimeWindow};
+
+/// Windows reported from one recording at most.
+pub const MAX_WINDOWS: usize = 1000;
+
+struct Span {
+    begin: u64,
+    end: u64,
+    clock: Clock,
+    label: Option<String>,
+}
+
+pub struct Timeline {
+    spans: Vec<Span>,
+    /// Distinct window times in order: bucket `k` holds the times from `edges[k - 1]` to before
+    /// `edges[k]`, bucket 0 those before the first and the last bucket those from the last on.
+    edges: Vec<u64>,
+    /// The parts (the windows in order, then the rest) that keep the samples of each bucket.
+    covers: Vec<Vec<usize>>,
+    /// Samples in each bucket.
+    counts: Vec<u64>,
+    rest: bool,
+    first: u64,
+    last: u64,
+    lost_untimed: u64,
+}
+
+impl Timeline {
+    /// The windows `ranges`, and with `rest` the rest of the run, over a recording whose samples
+    /// span `span` (first and last time).
+    pub fn new(ranges: &[TimeRange], rest: bool, span: Option<(u64, u64)>) -> Result<Self, String> {
+        let (first, last) = span.ok_or("the recording has no CPU samples to select by time")?;
+        if last == 0 {
+            return Err(
+                "the samples of this recording carry no timestamps; selecting samples by time needs them".into()
+            );
+        }
+        if ranges.len() > MAX_WINDOWS {
+            return Err(format!("{} windows given; at most {MAX_WINDOWS} are reported at once", ranges.len()));
+        }
+        let spans = ranges
+            .iter()
+            .map(|range| {
+                let (begin, end) = range.resolve(first, last)?;
+                Ok(Span { begin, end, clock: range.clock, label: range.label.clone() })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut edges: Vec<u64> = spans.iter().flat_map(|span| [span.begin, span.end]).collect();
+        edges.sort_unstable();
+        edges.dedup();
+        let mut covers = vec![Vec::new(); edges.len() + 1];
+        for (part, span) in spans.iter().enumerate() {
+            let (from, to) = buckets(&edges, span);
+            for bucket in covers.iter_mut().take(to + 1).skip(from) {
+                bucket.push(part);
+            }
+        }
+        if rest {
+            for bucket in covers.iter_mut().filter(|bucket| bucket.is_empty()) {
+                bucket.push(spans.len());
+            }
+        }
+        Ok(Self { counts: vec![0; covers.len()], spans, edges, covers, rest, first, last, lost_untimed: 0 })
+    }
+
+    /// The windows, then the rest of the run when asked for.
+    pub fn parts(&self) -> usize {
+        self.spans.len() + usize::from(self.rest)
+    }
+
+    fn bucket(&self, timestamp: u64) -> usize {
+        self.edges.partition_point(|&edge| edge <= timestamp)
+    }
+
+    /// The parts that keep a sample at `timestamp`, which is counted.
+    pub fn sample(&mut self, timestamp: u64) -> &[usize] {
+        let bucket = self.bucket(timestamp);
+        self.counts[bucket] += 1;
+        &self.covers[bucket]
+    }
+
+    /// The parts a loss at `timestamp` falls in; a loss without a time falls in none and is counted apart.
+    pub fn lost(&mut self, timestamp: u64, count: u64) -> &[usize] {
+        if timestamp == 0 {
+            self.lost_untimed = self.lost_untimed.saturating_add(count);
+            return &[];
+        }
+        &self.covers[self.bucket(timestamp)]
+    }
+
+    /// What `part` kept, with `lost` samples lost in it.
+    #[allow(clippy::cast_precision_loss)] // Seconds are for display; the selection used exact nanoseconds.
+    pub fn window(&self, part: usize, lost: u64) -> TimeWindow {
+        let since = |ns: u64| (i128::from(ns) - i128::from(self.first)) as f64 / 1e9;
+        let recording_seconds = since(self.last);
+        let sum = |range: std::ops::Range<usize>| self.counts.get(range).map_or(0, |counts| counts.iter().sum());
+        let Some(span) = self.spans.get(part) else {
+            let samples_in_windows = self
+                .covers
+                .iter()
+                .zip(&self.counts)
+                .filter(|(covers, _)| !covers.contains(&part))
+                .map(|(_, count)| count)
+                .sum();
+            return TimeWindow {
+                label: None,
+                from_seconds: 0.0,
+                to_seconds: recording_seconds,
+                from_clock_ns: self.first,
+                to_clock_ns: self.last,
+                recording_seconds,
+                samples_before: 0,
+                samples_after: 0,
+                lost,
+                lost_untimed: self.lost_untimed,
+                rest: Some(Rest { windows: self.spans.len(), samples_in_windows }),
+                clock: Clock::Recording,
+            };
+        };
+        let (from, to) = buckets(&self.edges, span);
+        // A window without an end runs to the last sample.
+        let end = if span.end == self.last.saturating_add(1) { self.last } else { span.end };
+        TimeWindow {
+            label: span.label.clone(),
+            from_seconds: since(span.begin),
+            to_seconds: since(end),
+            from_clock_ns: span.begin,
+            to_clock_ns: end,
+            recording_seconds,
+            samples_before: sum(0..from),
+            samples_after: sum(to + 1..self.counts.len()),
+            lost,
+            lost_untimed: self.lost_untimed,
+            rest: None,
+            clock: span.clock,
+        }
+    }
+}
+
+/// The first and last bucket of a span: from the one starting at its begin to the one ending at
+/// its end. An empty span (begin not before end) has none: the last comes before the first.
+fn buckets(edges: &[u64], span: &Span) -> (usize, usize) {
+    let from = edges.partition_point(|&edge| edge <= span.begin);
+    let to = edges.partition_point(|&edge| edge < span.end);
+    (from, to.max(from.saturating_sub(1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn clock(from_ns: u64, to_ns: u64, label: &str) -> TimeRange {
+        TimeRange { from_ns, to_ns: Some(to_ns), clock: Clock::Recording, label: Some(label.into()) }
+    }
+
+    #[test]
+    fn keeps_the_span_from_the_first_sample_and_counts_each_side() -> Result<(), String> {
+        let range = TimeRange::from_flags(Some(10), Some(20))?.ok_or("range")?;
+        let mut timeline = Timeline::new(&[range], false, Some((1000, 1100)))?;
+        let kept: Vec<_> =
+            [1000, 1009, 1010, 1019, 1020, 1100].into_iter().filter(|&t| !timeline.sample(t).is_empty()).collect();
+        assert_eq!(kept, [1010, 1019]);
+        assert!(!timeline.lost(1015, 1).is_empty() && timeline.lost(1020, 1).is_empty());
+        assert!(timeline.lost(0, 4).is_empty());
+        let window = timeline.window(0, 3);
+        assert_eq!((window.samples_before, window.samples_after, window.lost, window.lost_untimed), (2, 2, 3, 4));
+        assert!((window.from_seconds - 10e-9).abs() < 1e-15 && (window.recording_seconds - 100e-9).abs() < 1e-15);
+        assert!(
+            Timeline::new(&[TimeRange::default()], false, Some((0, 0)))
+                .is_err_and(|error| error.contains("carry no timestamps"))
+        );
+        assert!(Timeline::new(&[TimeRange::default()], false, None).is_err());
+        // Without --to the span runs to the last sample, which is kept.
+        let open = TimeRange::from_flags(Some(50), None)?.ok_or("range")?;
+        let mut timeline = Timeline::new(&[open], false, Some((1000, 1100)))?;
+        assert!(!timeline.sample(1100).is_empty() && timeline.sample(1049).is_empty());
+        assert_eq!(timeline.window(0, 0).to_clock_ns, 1100);
+        Ok(())
+    }
+
+    #[test]
+    fn splits_overlapping_windows_and_the_rest_in_one_pass() -> Result<(), String> {
+        let ranges = [clock(100, 200, "a"), clock(150, 300, "b"), clock(500, 600, "c"), clock(700, 700, "empty")];
+        let mut timeline = Timeline::new(&ranges, true, Some((50, 900)))?;
+        assert_eq!(timeline.parts(), 5);
+        let rest = 4;
+        let mut seen = Vec::new();
+        for time in [50, 99, 100, 149, 150, 199, 200, 299, 300, 499, 500, 599, 600, 700, 900] {
+            seen.push((time, timeline.sample(time).to_vec()));
+        }
+        let parts = |time| seen.iter().find(|(at, _)| *at == time).map(|(_, parts)| parts.clone()).unwrap_or_default();
+        assert_eq!(parts(50), [rest]);
+        assert_eq!(parts(100), [0]);
+        assert_eq!(parts(150), [0, 1]);
+        assert_eq!(parts(200), [1]);
+        assert_eq!(parts(300), [rest]);
+        assert_eq!(parts(599), [2]);
+        assert_eq!(parts(700), [rest], "an empty window keeps nothing");
+        let b = timeline.window(1, 0);
+        assert_eq!((b.samples_before, b.samples_after, b.label.as_deref()), (4, 7, Some("b")));
+        let empty = timeline.window(3, 0);
+        assert_eq!(empty.samples_before + empty.samples_after, 15);
+        let rest_window = timeline.window(rest, 0);
+        assert_eq!(rest_window.rest, Some(Rest { windows: 4, samples_in_windows: 8 }));
+        assert!(timeline.lost(120, 1) == [0] && timeline.lost(800, 1) == [rest]);
+        assert!(Timeline::new(&vec![clock(1, 2, "x"); MAX_WINDOWS + 1], false, Some((1, 9))).is_err());
+        Ok(())
+    }
+}
