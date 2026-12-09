@@ -315,7 +315,10 @@ xref: load 57.5µs, total 178.1ms
 
 The rows add up to the samples through the function. `--within` takes the
 same patterns: a name the binary does not define (`'*memcmp*'`, a library
-function) keeps the samples through any frame that matches.
+function) keeps the samples through any frame that matches. A library function
+matches by the label the report prints, by its name alone, with only its
+library's file name (`libc.so.6:__memcpy_avx512_unaligned_erms`), or by the
+plain function its glibc variant implements (`memcpy`).
 
 ### Leaving out a pass
 
