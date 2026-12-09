@@ -243,6 +243,7 @@
             <li class="toc-l3"><a href="#calls-1">Calls</a></li>
             <li class="toc-l3"><a href="#calls-2">Calls</a></li>
             <li class="toc-l3"><a href="#a-call-through-an-arm64-stub">A call through an arm64 stub</a></li>
+            <li class="toc-l3"><a href="#a-call-through-the-import-table-of-a-pe-image">A call through the import table of a PE image</a></li>
             <li class="toc-l2"><a href="#reading-the-output">Reading the output</a></li>
             <li class="toc-l3"><a href="#calls-in-program-order">Calls in program order</a></li>
             <li class="toc-l2"><a href="#limits">Limits</a></li>
@@ -298,6 +299,9 @@
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> same.arm64.macho calls <span class="tok-num">0x100000844</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x100000844..0x100000848
 0x100000844  jump 0x1000016c0 (getpid)
 1 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 87.9µs, total 97.9µs</pre></div></div>
+<h3 id="a-call-through-the-import-table-of-a-pe-image">A call through the import table of a PE image</h3>
+<p><code>app.exe</code> (<code>tests/fixtures/pe</code>, built for Windows x86-64) imports <code>scale_by</code> from <code>lib.dll</code>. <code>dispatch</code> calls a handler through a table of relocated pointers, then <code>scale_by</code> through its IAT slot, which the import directory names. See <a href="/docs/pe">PE32+ inputs</a>.</p>
+<div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> app.exe calls <span class="tok-num">0x140001030</span></pre></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The first line is the function range; then every call and tail jump in code order: instruction address and target.</li><li>Imports are named (<code>memcpy via 0x1de5d8</code>: through that GOT slot). <code>jmp</code> lines are tail calls.</li><li>An indirect call through constant records (a trait object's vtable chosen by branch) ends with its possible targets: <code>-&gt; {0x1150 (when eax == 0xa), 0x11a0} via 5 records +0x18</code>. <a href="/docs/cli/table"><code>table</code></a> dumps the records.</li></ul>
 <h3 id="calls-in-program-order">Calls in program order</h3>
