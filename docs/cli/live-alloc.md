@@ -32,7 +32,7 @@ xref live alloc [OPTIONS] --pid <PID>
 | `--pid <PID>` | Target process ID. |  |
 | `--duration <DURATION>` | How long to observe, e.g. 10s or 500ms; also ends at process exit or Ctrl-C. | `10s` |
 | `--stack-bytes <STACK_BYTES>` | User stack bytes copied at each allocation for DWARF unwinding. | `4096` |
-| `--allocator <ALLOCATOR>` | The allocator to trace: a path the process maps that exports `malloc` and `free` (by default the executable, then other libraries, then libc; the others are listed). |  |
+| `--allocator <ALLOCATOR>` | The allocator to trace: `auto` (the default: mimalloc or jemalloc linked into the program, then the `__rust_*` shims of a `#[global_allocator]` that does not end in libc, then an exported `malloc` in the executable, other libraries or libc), `libc`, `rust`, `mimalloc`, `jemalloc`, or the path of a mapped file that exports `malloc` and `free`. |  |
 | `--out <OUT>` | Directory (new) for `alloc.xprof` (bytes allocated by stack) and `live.xprof` (bytes still allocated at the end), for `xref profile report` and `xref profile diff`. |  |
 | `--top <TOP>` | Rows in each table of the report. | `20` |
 | `--json` | Print the capture and the report as JSON. |  |
@@ -54,6 +54,7 @@ keeps one 16-byte block and grows a buffer with `realloc`:
 
 ```text
 live alloc: 2069 ms, allocator /usr/lib/x86_64-linux-gnu/libc.so.6 (1 threads, 0 unattached, 0 lost and 0 undecoded records, stop duration)
+entry points (libc): malloc, calloc, realloc, free
 allocations: 21467 (10375.5/s), 211.1 MiB; frees: 17890 (0 of blocks from before), reallocs: 1788
 live at the end: 29.0 KiB in 1790 blocks allocated while observed
 functions by allocations (callees included):
@@ -62,6 +63,24 @@ functions by allocations (callees included):
        1789    28.0 KiB    28.0 KiB  target:keep_style
        1788   210.0 MiB     1.0 KiB  target:grow_buffer
 ```
+
+### Rust programs and linked allocators
+
+A Rust program allocates through the `__rust_alloc` shims, which call its
+`#[global_allocator]`. With the default system allocator, or one built on
+it, every Rust allocation ends in the C library's `malloc`, which is traced as
+for a C program. An allocator linked into the program exports no `malloc`:
+`--allocator auto` (the default) finds mimalloc (`mi_malloc_aligned`,
+`mi_realloc_aligned`, `mi_free` and the rest) or jemalloc built with a prefix
+(`_rjem_mallocx`, `_rjem_sdallocx`, as `tikv-jemallocator` links it) by the
+program's symbols and traces those entry points instead. The `entry points`
+line names what was traced.
+
+`--allocator rust` traces the `__rust_*` shims themselves (the new size of
+`__rust_realloc` is its fourth argument). rustc inlines them into the code of
+the crate that defines the `#[global_allocator]`, so the allocations made there
+are not seen, and the report says so; `auto` uses the shims only for an
+allocator that ends neither in the C library nor in mimalloc or jemalloc.
 
 ## Reading the output
 
@@ -90,8 +109,12 @@ functions by allocations (callees included):
 - Needs root (uprobes). Every allocator call stops the thread twice (entry
   and return) and copies `--stack-bytes` of stack, so a program that
   allocates millions of times a second slows down while it is observed.
-- An allocator without exported symbols, such as Rust's `jemallocator`
-  linked statically, cannot be traced; Rust's default system allocator can.
+- An allocator linked into the program is found by its symbols, so a
+  stripped program keeps only the C library's `malloc` to trace.
+- Calls made faster than the kernel's perf sample rate
+  (`perf_event_max_sample_rate`) are throttled, and a burst that fills a
+  probe's ring is dropped; the report warns when the kernel reports either,
+  but a burst at the very end of the capture can be lost without a record.
 - Libraries loaded during the capture are not unwound.
 - Threads are found by scanning `/proc` every 25 ms: a thread that starts
   and ends between two scans is not observed.

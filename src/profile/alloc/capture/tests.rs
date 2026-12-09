@@ -13,7 +13,8 @@ fn hit(tid: u32, call: Call, exit: bool, a0: u64, a1: u64, chain: u64) -> Hit {
     Hit {
         ts: 0,
         tid,
-        probe: Probe { call, exit },
+        // One entry per kind of call, as libc has.
+        probe: Probe { call, exit, id: call as usize, args: (super::super::symbols::DI, super::super::symbols::SI) },
         a0,
         a1,
         chain: (!exit).then(|| vec![chain]),
@@ -115,10 +116,30 @@ fn lost_record(tid: u32, count: u64, ts: u64) -> Vec<u8> {
 #[test]
 fn a_loss_that_ends_one_ring_drops_open_calls_while_other_rings_go_on() {
     let tid = 1;
-    let malloc_entry = Probe { call: Call::Malloc, exit: false };
-    let malloc_return = Probe { call: Call::Malloc, exit: true };
-    let calloc_entry = Probe { call: Call::Calloc, exit: false };
-    let calloc_return = Probe { call: Call::Calloc, exit: true };
+    let malloc_entry = Probe {
+        call: Call::Malloc,
+        exit: false,
+        id: Call::Malloc as usize,
+        args: (super::super::symbols::DI, super::super::symbols::SI),
+    };
+    let malloc_return = Probe {
+        call: Call::Malloc,
+        exit: true,
+        id: Call::Malloc as usize,
+        args: (super::super::symbols::DI, super::super::symbols::SI),
+    };
+    let calloc_entry = Probe {
+        call: Call::Calloc,
+        exit: false,
+        id: Call::Calloc as usize,
+        args: (super::super::symbols::DI, super::super::symbols::SI),
+    };
+    let calloc_return = Probe {
+        call: Call::Calloc,
+        exit: true,
+        id: Call::Calloc as usize,
+        args: (super::super::symbols::DI, super::super::symbols::SI),
+    };
     // Per ring, in read order: malloc(32) enters at 10; its return is lost, and the loss record
     // written at 20 is the last record of the return ring. calloc(4, 8) then runs from 30 to 40.
     let rings = [

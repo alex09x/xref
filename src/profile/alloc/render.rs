@@ -203,6 +203,7 @@ pub struct Context<'a> {
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[allow(clippy::too_many_lines)] // One report: the header, the tables, then the warnings.
 pub fn report(
     context: &Context<'_>,
     bytes: &Analysis,
@@ -242,6 +243,15 @@ pub fn report(
         stats.undecoded,
         stats.stop_reason
     )?;
+    let entries: Vec<String> =
+        context.allocator.entries.iter().map(|entry| format!("{:#}", rustc_demangle::demangle(&entry.name))).collect();
+    writeln!(out, "entry points ({}): {}", context.allocator.kind, entries.join(", "))?;
+    if context.allocator.kind == "rust" {
+        writeln!(
+            out,
+            "warning: rustc inlines the __rust_* shims into the code of the crate that defines the #[global_allocator]; allocations made there are not seen (trace what the allocator calls: --allocator libc, mimalloc or jemalloc)"
+        )?;
+    }
     writeln!(
         out,
         "allocations: {} ({:.1}/s), {}; frees: {} ({} of blocks from before), reallocs: {}",
@@ -294,6 +304,15 @@ pub fn report(
             out,
             "warning: {} also export malloc and free; calls the process makes to them are not seen",
             context.allocator.alternatives.join(", ")
+        )?;
+    }
+    if stats.throttled > 0 {
+        let rate = std::fs::read_to_string("/proc/sys/kernel/perf_event_max_sample_rate")
+            .map_or_else(|_| "unknown".to_owned(), |text| text.trim().to_owned());
+        writeln!(
+            out,
+            "warning: the kernel throttled the probes {} times (perf_event_max_sample_rate={rate}): calls made while a probe was throttled are not counted",
+            stats.throttled
         )?;
     }
     if stats.allocations == 0 && stats.frees == 0 {
