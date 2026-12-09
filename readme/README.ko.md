@@ -539,10 +539,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## 인용
 
-아래 항목은 가장 최근에 아카이빙된 스냅샷(`v0.11.0`)입니다. 이전 `v0.10.0` 스냅샷: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0` 스냅샷: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` 스냅샷: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0` 스냅샷: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0` 스냅샷: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0` 스냅샷: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); `v0.1.0` 스냅샷: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+아래 항목은 가장 최근에 아카이빙된 스냅샷(`v0.12.0`)입니다. 이전 `v0.11.0` 스냅샷: [10.5281/zenodo.25008042](https://doi.org/10.5281/zenodo.25008042); `v0.10.0` 스냅샷: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0` 스냅샷: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` 스냅샷: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0` 스냅샷: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0` 스냅샷: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0` 스냅샷: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); `v0.1.0` 스냅샷: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_25008042,
+@software{panasenko_2026_25025424,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -551,13 +551,13 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.11.0},
-  doi          = {10.5281/zenodo.25008042},
-  url          = {https://doi.org/10.5281/zenodo.25008042}
+  version      = {0.12.0},
+  doi          = {10.5281/zenodo.25025424},
+  url          = {https://doi.org/10.5281/zenodo.25025424}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.11.0). Zenodo. https://doi.org/10.5281/zenodo.25008042 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.12.0). Zenodo. https://doi.org/10.5281/zenodo.25025424 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
