@@ -31,13 +31,14 @@ pub fn is_pe(data: &[u8]) -> bool {
     let Some(offset) = data.get(0x3c..0x40).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes) else {
         return false;
     };
-    data.starts_with(b"MZ") && data.get(offset as usize..offset as usize + 4) == Some(b"PE\0\0".as_slice())
+    let offset = offset as usize;
+    data.starts_with(b"MZ") && data.get(offset..offset.saturating_add(4)) == Some(b"PE\0\0".as_slice())
 }
 
 /// The optional header magic: 0x10b for PE32, 0x20b for PE32+.
 fn optional_magic(data: &[u8]) -> Option<u16> {
     let offset = data.get(0x3c..0x40).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes)? as usize;
-    data.get(offset + 24..offset + 26).and_then(|b| b.try_into().ok()).map(u16::from_le_bytes)
+    data.get(offset.checked_add(24)?..offset.checked_add(26)?).and_then(|b| b.try_into().ok()).map(u16::from_le_bytes)
 }
 
 /// The image of a PE32+ x86-64 executable or DLL.
@@ -84,6 +85,10 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
         return Err(InputError::unsupported("a PE32+ image of another machine than x86-64").into());
     }
     let base = file.nt_headers().optional_header().image_base();
+    // Every address is the base plus a 32-bit RVA and a 32-bit size at most.
+    if base.checked_add(1 << 33).is_none() {
+        return Err(InputError::invalid(format!("image base {base:#x} leaves no room for the image")).into());
+    }
     let sections = file.section_table();
     let (mut segments, mut load_segments, mut code_ranges) = (Vec::new(), Vec::new(), Vec::new());
     for section in sections.iter() {
@@ -202,17 +207,20 @@ fn exports_unaligned(
     let at = |rva: u32| sections.pe_file_range_at(rva).and_then(|(offset, _)| data.get(offset as usize..));
     let word = |rva: u32| at(rva).and_then(|b| b.get(..4)).and_then(|b| b.try_into().ok()).map(u32::from_le_bytes);
     let half = |rva: u32| at(rva).and_then(|b| b.get(..2)).and_then(|b| b.try_into().ok()).map(u16::from_le_bytes);
-    let (Some(names), Some(functions), Some(name_table), Some(ordinals)) =
-        (word(rva + 24), word(rva + 28), word(rva + 32), word(rva + 36))
-    else {
+    let (Some(names), Some(functions), Some(name_table), Some(ordinals)) = (
+        word(rva.wrapping_add(24)),
+        word(rva.wrapping_add(28)),
+        word(rva.wrapping_add(32)),
+        word(rva.wrapping_add(36)),
+    ) else {
         return Vec::new();
     };
     (0..names.min(MAX_EXPORTS))
         .filter_map(|index| {
-            let name_rva = word(name_table + index * 4)?;
+            let name_rva = word(name_table.checked_add(index * 4)?)?;
             let name: Vec<u8> = at(name_rva)?.iter().take(256).take_while(|&&b| b != 0).copied().collect();
-            let ordinal = half(ordinals + index * 2)?;
-            let code = word(functions + u32::from(ordinal) * 4)?;
+            let ordinal = half(ordinals.checked_add(index * 2)?)?;
+            let code = word(functions.checked_add(u32::from(ordinal) * 4)?)?;
             Some((base + u64::from(code), String::from_utf8_lossy(&name).into_owned()))
         })
         .collect()
