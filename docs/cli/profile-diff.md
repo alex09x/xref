@@ -197,9 +197,17 @@ xref: load 59.4µs, total 305.1ms
   whose symbol name one function holds in each build, or a library or kernel
   function of the same name in both), `same_module` (a library or kernel
   function of the same name in the same build of its module), `heuristic`
-  (cross-build code match), `only_before` / `only_after` (a library or kernel
-  function with samples on one side only), or `unmatched`. An unnamed library function
-  (`fn_ADDR`) is paired only within one build of the library.
+  (cross-build code match), `only_before` / `only_after` (a function with
+  samples on one side only and no counterpart on the other), or `unmatched`
+  (a function the code matcher was not asked about). An unnamed library
+  function (`fn_ADDR`) is paired only within one build of the library.
+- Starting with v0.13.0, a `heuristic` pair shows its code-match score
+  (`[heuristic, score 1040]`; `--json`: `score`) and needs a score of at least
+  100. A function removed in AFTER and an unrelated one added there often share
+  a constant or two, which scores below that: the removed one is listed as
+  `only_before` (its share before, 0% after) and the new one as `only_after`,
+  not as a rename. Functions with the same code score 1000 or more. Pairing by
+  symbol name is unchanged.
 - Library and kernel functions are included, so a change such as `memset`
   going from 65% to 0% after a buffer stops being zeroed shows up. Heap
   snapshots compare only the binary's functions, because the allocator in libc
@@ -213,7 +221,9 @@ xref: load 59.4µs, total 305.1ms
 - Two recordings that each sampled several events (`live profile --event
   cycles --event cache-misses`) are compared once per event both sampled: an
   `event NAME:` section each, the leading event first (`--json`: an `events`
-  object by name).
+  object by name). Starting with v0.13.0 this holds over matched windows too
+  (`--windows-before` and `--windows-after`): the matched-window summary, then
+  one section per event over the same windows.
 - Shares are normalized by each profile's sample count, so recordings of
   different lengths compare directly. Small deltas between two runs of the
   same workload, as here, are sampling noise.

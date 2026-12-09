@@ -166,15 +166,16 @@ pub fn diff(
             .ok_or_else(|| format!("{}: no CPU samples to select by time", side.recording.display()))?;
     }
     let (labels, [before_kept, after_kept]) = matched([&windows[0], &windows[1]], spans)?;
-    let (before, before_read) = analyze_kept(&sides[0], &before_kept, options)?;
-    let (after, after_read) = analyze_kept(&sides[1], &after_kept, options)?;
+    let (mut before, before_read) = analyze_kept(&sides[0], &before_kept, options)?;
+    let (mut after, after_read) = analyze_kept(&sides[1], &after_kept, options)?;
     let cross_build = before.header.image_sha256 != after.header.image_sha256;
     let mut buffer = Vec::new();
-    super::diff::write(
+    // One section per event both recordings sampled, as a diff without windows prints.
+    super::events::diff(
         sides[0].image,
         sides[1].image,
-        &before,
-        &after,
+        &mut before,
+        &mut after,
         cross_build,
         top,
         json,

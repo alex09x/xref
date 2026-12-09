@@ -43,6 +43,13 @@ pub struct Row {
     /// The site's share of each further event's samples in the functions, when several were sampled.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub events: Vec<super::events::Cell>,
+    /// With several events: each event's counts of the site, the leading one first. The sampled
+    /// function is the innermost frame, so self and total are the same.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub event_counts: Vec<super::events::EventCounts>,
+    /// Their ratios (instructions per cycle, misses per 1000 cycles).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ratios: Option<super::events::RowRatios>,
     /// Why the call is not shown: `no_caller_frame`, `caller_in_a_library`, `not_a_call`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<&'static str>,
@@ -185,13 +192,35 @@ pub fn build(analysis: &Analysis, image: &Image, of: &[String], top: usize) -> R
                         event: (*name).to_owned(),
                         samples,
                         percent: percent(samples, *total),
-                        period: 0,
+                        period: aggregate.callsite_periods.get(site).copied().unwrap_or(0),
                     }
                 })
                 .collect();
+            let (event_counts, ratios) = if others.is_empty() {
+                (Vec::new(), None)
+            } else {
+                let site_counts = |aggregate: &super::aggregate::Aggregate| {
+                    let samples = aggregate.callsites.get(site).copied().unwrap_or(0);
+                    let period = aggregate.callsite_periods.get(site).copied().unwrap_or(0);
+                    super::aggregate::Counts {
+                        self_samples: samples,
+                        total_samples: samples,
+                        self_period: period,
+                        total_period: period,
+                    }
+                };
+                let (counts, ratios) = super::events::row_counts(
+                    super::events::aggregates(analysis)
+                        .into_iter()
+                        .map(|(name, aggregate)| (name, site_counts(aggregate), aggregate.samples)),
+                );
+                (counts, Some(ratios))
+            };
             Row {
                 function: leaves[&site.leaf].clone(),
                 events,
+                event_counts,
+                ratios,
                 caller: site.caller.map(named),
                 call,
                 samples: *samples,

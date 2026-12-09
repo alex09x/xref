@@ -215,10 +215,15 @@ pub fn analyze_parts<R: Read + Seek>(
             Part::new(aggregate, warnings.clone())
         })
         .collect();
-    // The further events are read whole: a time selection or trigger windows read the first.
-    let whole = timeline.is_none() && windows.is_empty();
-    let mut extra: Vec<Part> =
-        event_names.iter().skip(1).map(|_| Part::new(Aggregate::new(Limits::default()), BTreeSet::new())).collect();
+    // The further events are split by the same time selection as the first; trigger windows read
+    // the first event only.
+    let whole = windows.is_empty();
+    let extra_parts = if whole { count } else { 0 };
+    let mut extra: Vec<Vec<Part>> = (0..extra_parts)
+        .map(|_| {
+            event_names.iter().skip(1).map(|_| Part::new(Aggregate::new(Limits::default()), BTreeSet::new())).collect()
+        })
+        .collect();
     let mut pt_aggregate = Aggregate::new(Limits::default());
     let mut pt_warnings = BTreeSet::new();
     let mut pt_ignored = 0_u64;
@@ -256,28 +261,46 @@ pub fn analyze_parts<R: Read + Seek>(
         &mut pt_unresolved,
         None,
     );
-    let mut extra_batches: Vec<_> = extra
+    let mut extra_batches: Vec<Vec<_>> = extra
         .iter_mut()
-        .map(|part| {
-            super::parallel::FrameBatch::new(
-                &index,
-                image,
-                &header,
-                &unwinders,
-                within,
-                &mut part.aggregate,
-                &mut part.warnings,
-                &mut part.ignored,
-                &mut part.unresolved,
-                super::parallel::Select::new(options, &names, &mut part.excluded, &mut part.focus),
-            )
+        .map(|parts| {
+            parts
+                .iter_mut()
+                .map(|part| {
+                    super::parallel::FrameBatch::new(
+                        &index,
+                        image,
+                        &header,
+                        &unwinders,
+                        within,
+                        &mut part.aggregate,
+                        &mut part.warnings,
+                        &mut part.ignored,
+                        &mut part.unresolved,
+                        super::parallel::Select::new(options, &names, &mut part.excluded, &mut part.focus),
+                    )
+                })
+                .collect()
         })
         .collect();
     while let Some(record) = reader.read_record().map_err(|error| error.to_string())? {
         match record {
             Record::EventSample { event, sample } if whole => {
-                if let Some(batch) = extra_batches.get_mut(usize::from(event).wrapping_sub(1)) {
-                    batch.push(sample);
+                let event = usize::from(event).wrapping_sub(1);
+                match &timeline {
+                    None => {
+                        if let Some(batch) = extra_batches.first_mut().and_then(|batches| batches.get_mut(event)) {
+                            batch.push(sample);
+                        }
+                    }
+                    Some(timeline) => {
+                        for &part in timeline.covering(sample.timestamp_ns) {
+                            if let Some(batch) = extra_batches.get_mut(part).and_then(|batches| batches.get_mut(event))
+                            {
+                                batch.push(sample.clone());
+                            }
+                        }
+                    }
                 }
             }
             Record::Sample(sample) => match &mut timeline {
@@ -314,23 +337,25 @@ pub fn analyze_parts<R: Read + Seek>(
         }
     }
     let sites: Vec<_> = batches.into_iter().map(super::parallel::FrameBatch::finish).collect();
-    for batch in extra_batches {
+    for batch in extra_batches.into_iter().flatten() {
         batch.finish();
     }
-    let mut events: Vec<EventPart> = if whole {
-        event_names
-            .iter()
-            .skip(1)
-            .zip(extra)
-            .map(|(name, part)| EventPart {
-                name: name.clone(),
-                aggregate: part.aggregate,
-                focus: options.mode.map(|_| part.focus),
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // Each part's further events, in the order of the parts.
+    let mut events: Vec<Vec<EventPart>> = extra
+        .into_iter()
+        .map(|parts| {
+            event_names
+                .iter()
+                .skip(1)
+                .zip(parts)
+                .map(|(name, part)| EventPart {
+                    name: name.clone(),
+                    aggregate: part.aggregate,
+                    focus: options.mode.map(|_| part.focus),
+                })
+                .collect()
+        })
+        .collect();
     let event_times: Vec<EventTime> = times
         .iter()
         .filter_map(|&(event, enabled_ns, running_ns)| {
@@ -385,7 +410,7 @@ pub fn analyze_parts<R: Read + Seek>(
             warnings: part.warnings,
             notes,
             time_window,
-            events: std::mem::take(&mut events),
+            events: events.get_mut(index_of_part).map(std::mem::take).unwrap_or_default(),
             excluded_samples: part.excluded,
             focus: options.mode.map(|_| part.focus),
             share_total: false,

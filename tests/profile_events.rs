@@ -105,5 +105,20 @@ fn one_session_samples_cycles_and_cache_misses_side_by_side() {
     // So does each call chain.
     let chain = both["paths"].as_array().unwrap().first().unwrap_or_else(|| panic!("{both:#}"));
     assert_eq!(chain["events"].as_array().map(Vec::len), Some(2), "{chain:#}");
+    // #346: so do the rows of --by line, caller and callsite --of F, with counted periods and ratios.
+    let recording = dir.join("both.xprof");
+    for by in ["line", "caller", "callsite"] {
+        let args = ["profile", "report", recording.to_str().unwrap(), "--by", by, "--of", "walk_list", "--json"];
+        let output = xref(&program, &args);
+        assert!(output.status.success(), "{by}: {}", String::from_utf8_lossy(&output.stderr));
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let row = report["rows"].as_array().and_then(|rows| rows.first()).unwrap_or_else(|| panic!("{report:#}"));
+        let counts = row["event_counts"].as_array().unwrap_or_else(|| panic!("{by}: {row:#}"));
+        let counted: Vec<&str> = counts.iter().map(|e| e["event"].as_str().unwrap()).collect();
+        assert_eq!(counted, ["cycles", "cache-misses"], "{by}: {row:#}");
+        assert!(counts[0]["total_period"].as_u64().unwrap() > 0, "{by}: {row:#}");
+        assert!(counts[1]["total_samples"].as_u64() >= counts[1]["self_samples"].as_u64(), "{by}: {row:#}");
+        assert!(row["ratios"]["total"].is_object() && row["ratios"]["self"].is_object(), "{by}: {row:#}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

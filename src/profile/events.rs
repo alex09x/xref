@@ -309,16 +309,23 @@ pub fn function_counts(analysis: &Analysis, key: &FunctionKey) -> (Vec<EventCoun
         return (Vec::new(), None);
     }
     let events = aggregates(analysis);
+    let (counts, ratios) = row_counts(events.iter().map(|(name, aggregate)| {
+        (*name, aggregate.functions.get(key).copied().unwrap_or_default(), aggregate.samples)
+    }));
+    (counts, Some(ratios))
+}
+
+/// The per-event block of any report row from each event's name, the row's counts and the
+/// event's samples (the base of its shares): the counts with their shares, and their ratios.
+pub fn row_counts<'a>(
+    events: impl Iterator<Item = (&'a str, super::aggregate::Counts, u64)>,
+) -> (Vec<EventCounts>, RowRatios) {
     let counts: Vec<EventCounts> = events
-        .iter()
-        .map(|(name, aggregate)| {
-            let counts = aggregate.functions.get(key).copied().unwrap_or_default();
-            EventCounts {
-                event: (*name).to_owned(),
-                counts,
-                self_percent: percent(counts.self_samples, aggregate.samples),
-                total_percent: percent(counts.total_samples, aggregate.samples),
-            }
+        .map(|(name, counts, samples)| EventCounts {
+            event: name.to_owned(),
+            counts,
+            self_percent: percent(counts.self_samples, samples),
+            total_percent: percent(counts.total_samples, samples),
         })
         .collect();
     let of = |value: fn(&super::aggregate::Counts) -> (u64, u64)| {
@@ -335,7 +342,7 @@ pub fn function_counts(analysis: &Analysis, key: &FunctionKey) -> (Vec<EventCoun
         own: of(|counts| (counts.self_samples, counts.self_period)),
         total: of(|counts| (counts.total_samples, counts.total_period)),
     };
-    (counts, Some(ratios))
+    (counts, ratios)
 }
 
 /// Each event's samples and counted periods of the call chain `frames`, and their ratios, the
