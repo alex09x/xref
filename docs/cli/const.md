@@ -49,7 +49,7 @@ data 0x492fc0  5 users
 ```
 
 ```stderr
-xref: load 2.6ms, total 12.8ms
+xref: load 4.8ms, total 15.1ms
 ```
 <!-- /xref -->
 
@@ -84,6 +84,31 @@ by function:
 - `piece A..B` are the parts a compare is split into: 16-byte chunks, then 8 and 4 bytes of the rest (20 = 16 + 4); a remainder of 1–3 bytes is taken as the overlapping last 4 bytes, since shorter pieces would match all over the data; and the overlapping last 16 bytes (`piece 4..20`) that some compilers load instead. A piece is looked up as its own data copy (aligned to its width, up to 16) and, for 4 and 8 bytes, as an immediate. Copies lying inside a whole copy are not repeated.
 - `by function` names the functions using the value and which parts each uses. A function using every piece is usually the comparison.
 
+### A copy no instruction names
+
+A table that code reads through its base (`lea rax, [table]`, then `movzx eax, byte ptr [rax+rdi]`) has no user at the bytes in its middle. Such a copy is listed with its address and section, and with the nearest lower address in that section that code takes, up to 64 KiB below: the likely base of the table, with the instructions that take it and the copy's offset from it. `byte_table` (`tests/fixtures/byte_table.c`) has a 128-byte table; these are 16 bytes from its middle:
+
+<!-- xref:run -->
+```console
+$ xref -b byte_table const --bytes 7e25d85904ae67923df41e83c956ab0f
+```
+
+```text output
+bytes 16 = 7e25d85904ae67923df41e83c956ab0f
+no copy of the value or of its pieces is named by code
+1 data copies without RIP-relative users
+  data 0x2060 (full) in .rodata: code takes 0x2020 below it, the copy at +0x40; 1 users
+    0x1187  in 0x1180  lea rax, [0x2020]
+0 hits
+```
+
+```stderr
+xref: load 79.2µs, total 1.4ms
+```
+<!-- /xref -->
+
+Pass the base to [`data`](data.md) to read the table, or follow its user with [`c`](c.md).
+
 ## Limits
 
 - Only aligned copies outside function code count; a value packed into a 16-byte vector constant is found only when the instruction names its own address.
@@ -92,5 +117,5 @@ by function:
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the const-bytes-copies branch at 66ab617) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `byte_table` = tests/fixtures/byte_table.c built with `cc -O2`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

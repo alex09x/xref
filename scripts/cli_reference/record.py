@@ -45,6 +45,7 @@ INPUTS = {
     "callsite": "`callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`",
     "callsite.xprof": "`callsite.xprof` = a 1.5 s `xref live profile` of `callsite 400000000`",
     "focus": "`focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`",
+    "byte_table": "`byte_table` = tests/fixtures/byte_table.c built with `cc -O2`",
     "many": "`many` = tests/fixtures/many_functions.c built with `cc -O2 -g`",
     "blocks": "`blocks` = tests/fixtures/blocks.c built with `cc -O2 -g`",
     "blocks-faster": "`blocks-faster` = the same source built with `cc -O2 -g -DFASTER`",

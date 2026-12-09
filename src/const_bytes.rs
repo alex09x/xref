@@ -107,12 +107,14 @@ struct Group {
     hits: Vec<(u64, Hit)>,
 }
 
-/// The users of the whole value and of each piece, in the order they are printed.
-fn groups(image: &Image, bytes: &[u8]) -> (Vec<Group>, usize) {
+/// The users of the whole value and of each piece, in the order they are printed, and the copies
+/// no instruction names, each with what it is a copy of.
+fn groups(image: &Image, bytes: &[u8]) -> (Vec<Group>, Vec<(String, u64)>) {
     let len = bytes.len() as u64;
     let whole = copies(image, bytes, 1);
     let whole_users = users(image, &whole, len, true);
-    let mut unused = whole.iter().filter(|c| !whole_users.contains_key(c)).count();
+    let mut unused: Vec<(String, u64)> =
+        whole.iter().filter(|c| !whole_users.contains_key(c)).map(|&c| ("full".to_owned(), c)).collect();
     let mut out: Vec<Group> =
         whole_users.into_iter().map(|(copy, hits)| Group { label: format!("full  data {copy:#x}"), hits }).collect();
     out.extend(immediates(image, bytes, "full"));
@@ -125,7 +127,7 @@ fn groups(image: &Image, bytes: &[u8]) -> (Vec<Group>, usize) {
         let mut found = copies(image, part, width.min(16));
         found.retain(|&at| !inside_whole(at, width));
         let piece_users = users(image, &found, width, false);
-        unused += found.iter().filter(|c| !piece_users.contains_key(c)).count();
+        unused.extend(found.iter().filter(|c| !piece_users.contains_key(c)).map(|&c| (name.clone(), c)));
         out.extend(
             piece_users.into_iter().map(|(copy, hits)| Group { label: format!("{name}  data {copy:#x}"), hits }),
         );
@@ -148,6 +150,66 @@ fn immediates(image: &Image, part: &[u8], name: &str) -> Option<Group> {
         .map(|hit| (0, hit))
         .collect();
     (!hits.is_empty()).then(|| Group { label: format!("{name}  imm {bits:#x}"), hits })
+}
+
+/// The most copies without users shown with their section and base.
+const MAX_UNUSED: usize = 8;
+/// The most bytes below such a copy searched for an address code takes: a table's base.
+const MAX_BASE_DISTANCE: u64 = 0x10000;
+
+/// The section holding `at`, by name and span; the segment when the image has no section table.
+fn section(image: &Image, at: u64) -> Option<(String, Range<u64>)> {
+    use object::{Object, ObjectSection};
+    let span = |start: u64, size: u64| start..start.saturating_add(size);
+    if let Ok(file) = object::File::parse(&*image.data)
+        && let Some(found) = file.sections().find(|s| s.size() > 0 && span(s.address(), s.size()).contains(&at))
+    {
+        return Some((found.name().unwrap_or("?").to_owned(), span(found.address(), found.size())));
+    }
+    let segment = image.segments.iter().find(|s| span(s.va, s.size as u64).contains(&at))?;
+    Some(("-".to_owned(), span(segment.va, segment.size as u64)))
+}
+
+/// The nearest address below `copy` in `span` that code names RIP-relatively (`lea rax, [table]`),
+/// with those instructions.
+fn base(image: &Image, copy: u64, span: &Range<u64>) -> Option<(u64, Vec<Hit>)> {
+    let places: Vec<u64> = (copy.saturating_sub(MAX_BASE_DISTANCE).max(span.start)..copy).collect();
+    if places.is_empty() {
+        return None;
+    }
+    let hits = scan::search(image, &Query::Ref(places));
+    let base = hits.iter().filter_map(|hit| hit.memory).max()?;
+    Some((base, hits.into_iter().filter(|hit| hit.memory == Some(base)).collect()))
+}
+
+/// A copy no instruction names (`part` says of what): where it is, and the likely base of the
+/// table it sits in, with the code using that base.
+fn write_unused(image: &Image, part: &str, copy: u64, limit: usize, out: &mut dyn Write) -> Res {
+    let Some((name, span)) = section(image, copy) else {
+        writeln!(out, "  data {copy:#x} ({part})")?;
+        return Ok(());
+    };
+    match base(image, copy, &span) {
+        Some((base, hits)) => {
+            writeln!(
+                out,
+                "  data {copy:#x} ({part}) in {name}: code takes {base:#x} below it, the copy at +{:#x}; {} users",
+                copy - base,
+                hits.len()
+            )?;
+            for hit in hits.iter().take(limit) {
+                writeln!(out, "    {:#x}  in {:#x}  {}", hit.ip, hit.function.start, hit.text)?;
+            }
+            if hits.len() > limit {
+                writeln!(out, "    ... {} more (raise --limit)", hits.len() - limit)?;
+            }
+        }
+        None => writeln!(
+            out,
+            "  data {copy:#x} ({part}) in {name}: code takes no address of {name} up to {MAX_BASE_DISTANCE:#x} bytes below it"
+        )?,
+    }
+    Ok(())
 }
 
 /// `xref const --bytes HEX`.
@@ -173,8 +235,14 @@ pub fn run(image: &Image, bytes: &[u8], limit: usize, out: &mut dyn Write) -> Re
     if found.is_empty() {
         writeln!(out, "no copy of the value or of its pieces is named by code")?;
     }
-    if unused > 0 {
-        writeln!(out, "{unused} data copies without RIP-relative users")?;
+    if !unused.is_empty() {
+        writeln!(out, "{} data copies without RIP-relative users", unused.len())?;
+        for (part, copy) in unused.iter().take(MAX_UNUSED) {
+            write_unused(image, part, *copy, limit, out)?;
+        }
+        if unused.len() > MAX_UNUSED {
+            writeln!(out, "  ... {} more", unused.len() - MAX_UNUSED)?;
+        }
     }
     // Which functions use which parts: the comparison is usually one function using every piece.
     let mut by_function: BTreeMap<u64, Vec<&str>> = BTreeMap::new();
