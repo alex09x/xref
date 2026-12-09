@@ -93,3 +93,13 @@ pub fn match_images_report(
 ) -> Result<Vec<MatchReport>, Box<dyn std::error::Error>> {
     super::report::match_images_report(image, other, specs, options)
 }
+
+/// `match_images_report` without the per-request query limit, for callers inside xref.
+pub fn match_many(
+    image: &Image,
+    other: &Image,
+    specs: &[String],
+    options: MatchOptions,
+) -> Result<Vec<MatchReport>, Box<dyn std::error::Error>> {
+    super::report::match_reports(image, other, specs, options)
+}

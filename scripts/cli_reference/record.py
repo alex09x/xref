@@ -45,6 +45,10 @@ INPUTS = {
     "callsite": "`callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`",
     "callsite.xprof": "`callsite.xprof` = a 1.5 s `xref live profile` of `callsite 400000000`",
     "focus": "`focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`",
+    "many": "`many` = tests/fixtures/many_functions.c built with `cc -O2 -g`",
+    "many-slower": "`many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`",
+    "many.xprof": "`many.xprof` = a 2 s `xref live profile` of `many`",
+    "many-slower.xprof": "`many-slower.xprof` = a 2 s `xref live profile` of `many-slower`",
     "focus.xprof": "`focus.xprof` = a 2 s `xref live profile` of `focus`",
     "app.exe": "`app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link",
 }
