@@ -38,6 +38,7 @@ mod debug_info;
 mod debug_lines;
 mod diffc;
 mod disp;
+mod divide;
 mod dump;
 mod emu;
 mod errors_table;

@@ -300,6 +300,8 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let text = body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats));
     // A parity test before an ordered float comparison adds nothing in C.
     let text = crate::float_alu::guards::simplify(&text);
+    // A multiply by a magic number and shifts that divide by a constant.
+    let text = crate::divide::simplify(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.
     Ok((f.start, crate::pascal::c_names::rewrite(img, f.start, text)))
 }
