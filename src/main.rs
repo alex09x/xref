@@ -71,6 +71,7 @@ mod names;
 mod only_paths;
 mod origin;
 mod pascal;
+mod pe;
 mod pieces;
 mod profile;
 mod provenance;

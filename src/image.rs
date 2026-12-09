@@ -206,6 +206,10 @@ impl Image {
     }
 
     fn parse_inner(data: Vec<u8>, require_eh_frame: bool) -> Result<Self, Box<dyn Error>> {
+        // A Windows image: sections, `.pdata`, imports and base relocations.
+        if crate::pe::is_pe(&data) {
+            return crate::pe::image(data);
+        }
         // An arm64 Mach-O has no DWARF unwind table to bound its functions: its function starts do.
         if crate::macho::arm64::is_arm64(&data) {
             return crate::macho::arm64::code_image(data);

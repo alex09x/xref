@@ -242,6 +242,13 @@ impl Analysis {
             // An arm64 Mach-O is bounded by `LC_FUNCTION_STARTS`: a function ends where the next starts.
             range_origin: if self.image.metadata.arm64 && self.image.metadata.kind == crate::image_format::Kind::MachO {
                 "function_starts"
+            } else if self.image.metadata.kind == crate::image_format::Kind::Pe {
+                // A PE function is bounded by its `.pdata` entry, or by the next function without one.
+                if self.image.metadata.function_starts.binary_search(&range.start).is_ok() {
+                    "function_starts"
+                } else {
+                    "pdata"
+                }
             } else if self.image.metadata.subprogram_ranges.binary_search(&range.start).is_ok() {
                 // No unwind entry covers it: a DWARF subprogram bounds it.
                 "dwarf_subprogram"

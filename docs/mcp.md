@@ -158,7 +158,8 @@ bounds): this is evidence for an unwind range, not proof of a complete
 source-level function. This initial API does not expose the
 human CLI's synthetic-span fallback. The loader requires parseable DWARF
 unwind records. See [Mach-O inputs](macho.md) for bases, linkage and partial
-coverage. Non-x86-64, big-endian and unsupported container variants are rejected.
+coverage. A PE32+ image is bounded by its `.pdata` entries instead
+(`range_origin: "pdata"`); see [PE32+ inputs](pe.md). Non-x86-64, big-endian and unsupported container variants are rejected.
 
 [Bounded investigations](investigations.md) compose this workflow into discovery
 and explicit selection, retaining alternative call sites and intermediate evidence.

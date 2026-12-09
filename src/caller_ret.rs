@@ -180,8 +180,9 @@ fn scan_caller_fn(image: &Image, func: &Range<u64>) -> LocalEdges {
 
 fn exported_dynsyms(image: &Image) -> HashSet<u64> {
     let mut set = HashSet::new();
-    if image.metadata.kind == crate::image_format::Kind::MachO {
-        for &address in &image.metadata.exports {
+    if matches!(image.metadata.kind, crate::image_format::Kind::MachO | crate::image_format::Kind::Pe) {
+        let entry = image.metadata.entry.filter(|_| image.metadata.kind == crate::image_format::Kind::Pe);
+        for &address in image.metadata.exports.iter().chain(entry.as_ref()) {
             set.insert(image.function_at(address).map_or(address, |r| r.start));
         }
         return set;
