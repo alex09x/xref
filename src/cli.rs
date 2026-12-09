@@ -81,6 +81,9 @@ pub enum Command {
         /// List each class's virtual methods by VMT slot.
         #[arg(long)]
         methods: bool,
+        /// List the fields its RTTI names: published fields, and every field with extended RTTI.
+        #[arg(long)]
+        fields: bool,
     },
     /// The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its
     /// name, and its source line when the names come from DWARF.
