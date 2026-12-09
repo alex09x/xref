@@ -71,3 +71,34 @@ fn a_20_byte_value_is_found_whole_and_as_its_16_plus_4_pieces() {
     assert!(text.contains("by function:\n  0x1000  piece 0..16, piece 16..20\n  0x1020  full\n"), "{text}");
     assert!(text.ends_with("4 hits\n"), "{text}");
 }
+
+/// A byte table code names only at its base (`lea rax, [table]`): 16 bytes from its middle have no
+/// user, so the copy's address is printed with the base code takes below it and that code (#323).
+#[test]
+fn a_copy_without_users_names_its_address_and_the_table_base_below_it() {
+    let mut data = vec![0xc3u8; 0x200];
+    // 0x1000: lea rax, [rip+0xf9] (0x1100)
+    data[..7].copy_from_slice(&[0x48, 0x8d, 0x05, 0xf9, 0x00, 0x00, 0x00]);
+    let table: Vec<u8> = (0..0x80).collect();
+    data[0x100..0x180].copy_from_slice(&table);
+    let image = Image {
+        data,
+        segments: vec![Segment { va: 0x1000, offset: 0, size: 0x200 }],
+        functions: std::iter::once(0x1000..0x1008).collect(),
+        ..Image::default()
+    };
+    let mut out = Vec::new();
+    assert!(run(&image, &table[0x40..0x50], 10, &mut out).is_ok());
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.contains("1 data copies without RIP-relative users\n"), "{text}");
+    assert!(
+        text.contains("  data 0x1140 (full) in -: code takes 0x1100 below it, the copy at +0x40; 1 users\n"),
+        "{text}"
+    );
+    assert!(text.contains("    0x1000  in 0x1000  lea rax, [0x1100]\n"), "{text}");
+    // Nothing below the table's start is taken: the search says so instead of naming a base.
+    let mut out = Vec::new();
+    assert!(run(&image, &[0xc3; 16], 10, &mut out).is_ok());
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.contains("code takes no address of - up to 0x10000 bytes below it"), "{text}");
+}
