@@ -43,10 +43,22 @@ pub fn analyze_caller(
     target: u64,
     max_stack: usize,
 ) -> Vec<(u64, Range<u64>, Vec<String>)> {
+    analyze_caller_by(image, locs, f, bytes, &|instruction| call_target(image, instruction) == Some(target), max_stack)
+}
+
+/// The call sites in `f` of the calls `reaches` accepts, each with its arguments.
+pub fn analyze_caller_by(
+    image: &Image,
+    locs: &[Location],
+    f: &Range<u64>,
+    bytes: &[u8],
+    reaches: &(dyn Fn(&iced_x86::Instruction) -> bool + Sync),
+    max_stack: usize,
+) -> Vec<(u64, Range<u64>, Vec<String>)> {
     let mut has_call = false;
     let mut leaders = BTreeSet::new();
     decode(bytes, f.start, |instruction| {
-        if is_call(instruction, f) && call_target(image, instruction) == Some(target) {
+        if is_call(instruction, f) && reaches(instruction) {
             has_call = true;
         }
         if let Some(dest) = branch_target(instruction)
@@ -73,7 +85,7 @@ pub fn analyze_caller(
             block_start_idx = idx;
         }
 
-        if is_call(ins, f) && call_target(image, ins) == Some(target) {
+        if is_call(ins, f) && reaches(ins) {
             let block_insns = &all_insns[block_start_idx..idx];
             let mut snapshot = tracker.snapshot(max_stack);
             preflight::enhance_snapshot_with_block_resolutions(image, locs, block_insns, &prior_writes, &mut snapshot);
@@ -113,7 +125,15 @@ pub fn analyze_caller(
 }
 
 pub fn args(image: &Image, spec: &str, max_stack: usize, filter: Option<&str>, out: &mut dyn Write) -> Res {
-    let raw = resolve_addr(image, spec)?;
+    let raw = match resolve_addr(image, spec) {
+        Ok(raw) => raw,
+        // A function the binary imports (`memcpy`): its calls through the PLT or its GOT slot.
+        Err(error) => match crate::graph::import_targets(image, spec) {
+            Some(import) if filter.is_none() => return import_args(image, &import, max_stack, out),
+            Some(_) => return Err("--filter takes a function of the binary, not an import".into()),
+            None => return Err(error),
+        },
+    };
     let target = image.function_at(raw).map_or(raw, |f| f.start);
 
     if let Some(filter_expr) = filter {
@@ -134,6 +154,34 @@ pub fn args(image: &Image, spec: &str, max_stack: usize, filter: Option<&str>, o
         let joined = items.join("  ");
         let (start, end) = (f.start, f.end);
         writeln!(out, "{ip:#x}  in {start:#x}..{end:#x}  {joined}")?;
+    }
+    writeln!(out, "{} call sites", sites.len())?;
+    Ok(())
+}
+
+/// The call sites of an import and the arguments each passes.
+fn import_args(image: &Image, import: &crate::graph::ImportTargets, max_stack: usize, out: &mut dyn Write) -> Res {
+    let all_locs = locations(image);
+    let reaches = |instruction: &iced_x86::Instruction| import.matches(instruction);
+    let mut sites: Vec<(u64, Range<u64>, Vec<String>)> = image
+        .functions
+        .par_iter()
+        .filter(|f| !import.stubs.iter().any(|stub| f.contains(stub)))
+        .filter_map(|f| Some((f, image.code(f)?)))
+        .flat_map_iter(|(f, bytes)| analyze_caller_by(image, &all_locs, f, bytes, &reaches, max_stack))
+        .collect();
+    sites.sort_by_key(|(ip, ..)| *ip);
+    let stubs: Vec<String> = import.stubs.iter().map(|stub| format!("{stub:#x}")).collect();
+    let slots: Vec<String> = import.slots.iter().map(|slot| format!("{slot:#x}")).collect();
+    writeln!(
+        out,
+        "import {}: PLT {}; GOT slot {}",
+        import.name,
+        if stubs.is_empty() { "none".to_owned() } else { stubs.join(", ") },
+        slots.join(", ")
+    )?;
+    for (ip, f, items) in &sites {
+        writeln!(out, "{ip:#x}  in {:#x}..{:#x}  {}", f.start, f.end, items.join("  "))?;
     }
     writeln!(out, "{} call sites", sites.len())?;
     Ok(())

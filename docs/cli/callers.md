@@ -19,7 +19,7 @@ xref callers [OPTIONS] <ADDR>
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `<ADDR>` | Address whose callers and references to list. |  |
+| `<ADDR>` | Address or function name whose callers and references to list, or the name of an import (`memcpy`): the calls through its PLT stubs and its GOT slot. |  |
 
 **Options**
 
@@ -55,7 +55,7 @@ address taken
 ```
 
 ```stderr
-xref: load 652.2µs, total 3.3ms
+xref: load 648.6µs, total 3.1ms
 ```
 <!-- /xref -->
 
@@ -75,7 +75,7 @@ address taken
 ```
 
 ```stderr
-xref: load 674.6µs, total 6.0ms
+xref: load 595.7µs, total 3.1ms
 ```
 <!-- /xref -->
 
@@ -96,7 +96,7 @@ address taken
 ```
 
 ```stderr
-xref: load 662.2µs, total 2.9ms
+xref: load 742.7µs, total 3.2ms
 ```
 <!-- /xref -->
 
@@ -123,7 +123,7 @@ address taken
 ```
 
 ```stderr
-xref: load 610.4µs, total 3.3ms
+xref: load 658.5µs, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -147,7 +147,33 @@ address taken
 ```
 
 ```stderr
-xref: load 187.1µs, total 692.3µs
+xref: load 205.0µs, total 749.2µs
+```
+<!-- /xref -->
+
+### The calls of an import
+
+`callers` also takes a function name, and an import's name (`memcpy`): it then
+lists the branches to the import's PLT stubs and the calls through its GOT
+slot, which Rust and `-fno-plt` code make instead of calling the PLT.
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b callsite callers memcpy
+```
+
+```text output
+import memcpy: PLT 0x10e0; GOT slot 0x3fc8
+branches
+0x12ef  in 0x12a0 pump  call 0x10e0
+0x1304  in 0x12a0 pump  call 0x10e0
+2 hits
+through the GOT slot
+0 hits
+```
+
+```stderr
+xref: load 61.8µs, total 1.8ms
 ```
 <!-- /xref -->
 
@@ -166,5 +192,5 @@ xref: load 187.1µs, total 692.3µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the import-names branch at 58a854e) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

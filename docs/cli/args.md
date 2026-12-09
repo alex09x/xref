@@ -19,7 +19,7 @@ xref args [OPTIONS] <ADDR>
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `<ADDR>` | Function address or symbol name. |  |
+| `<ADDR>` | Function address or symbol name, or the name of an import (`memcpy`): its calls through the PLT and its GOT slot. |  |
 
 **Options**
 
@@ -55,7 +55,7 @@ $ xref -b xref.stripped args 0xa2270
 ```
 
 ```stderr
-xref: load 2.2ms, total 6.1ms
+xref: load 1.8ms, total 5.6ms
 ```
 <!-- /xref -->
 
@@ -77,7 +77,7 @@ $ xref -b xref.stripped args 0xc7d60
 ```
 
 ```stderr
-xref: load 696.4µs, total 2.9ms
+xref: load 714.2µs, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -94,7 +94,7 @@ $ xref -b xref.stripped args 0x9a8a0
 ```
 
 ```stderr
-xref: load 683.0µs, total 2.9ms
+xref: load 649.0µs, total 2.7ms
 ```
 <!-- /xref -->
 
@@ -112,7 +112,32 @@ $ xref -b xref.stripped args 0xfbff0
 ```
 
 ```stderr
-xref: load 722.6µs, total 2.9ms
+xref: load 863.6µs, total 3.2ms
+```
+<!-- /xref -->
+
+### The calls of an import
+
+An import's name (`memcpy`, `send`) lists the calls the program makes to it,
+through its PLT stub or, in code built without a PLT (Rust, `-fno-plt`),
+through its GOT slot, each with the arguments that hold a constant there: a
+copy length, a flag. The first line names the stubs and slots. A function of
+the binary with the same name is taken first.
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b callsite args memcpy
+```
+
+```text output
+import memcpy: PLT 0x10e0; GOT slot 0x3fc8
+0x12ef  in 0x12a0..0x1341  rdi=rdi (dynamic)  rsi=0x6060  rdx=0x90
+0x1304  in 0x12a0..0x1341  rdi=rdi (dynamic)  rsi=r13  rdx=0x100
+2 call sites
+```
+
+```stderr
+xref: load 241.2µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -131,5 +156,5 @@ xref: load 722.6µs, total 2.9ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the import-names branch at 58a854e) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
