@@ -18,6 +18,11 @@ use std::path::Path;
 
 /// The windows of `path`: its lines, or with `pattern` the log lines the pattern matches.
 pub fn read(path: &Path, pattern: Option<&str>) -> Result<Vec<TimeRange>, String> {
+    read_up_to(path, pattern, MAX_WINDOWS)
+}
+
+/// `read`, with at most `limit` windows: a log of every block of a run holds thousands.
+pub fn read_up_to(path: &Path, pattern: Option<&str>, limit: usize) -> Result<Vec<TimeRange>, String> {
     let pattern = pattern.map(Pattern::parse).transpose()?;
     let file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut windows = Vec::new();
@@ -31,8 +36,8 @@ pub fn read(path: &Path, pattern: Option<&str>) -> Result<Vec<TimeRange>, String
             .map_or_else(|| listed(&line), |pattern| pattern.window(&line, number))
             .map_err(|error| format!("{} line {number}: {error}", path.display()))?;
         windows.extend(window);
-        if windows.len() > MAX_WINDOWS {
-            return Err(format!("{}: more than {MAX_WINDOWS} windows; report fewer at once", path.display()));
+        if windows.len() > limit {
+            return Err(format!("{}: more than {limit} windows; report fewer at once", path.display()));
         }
     }
     if windows.is_empty() {

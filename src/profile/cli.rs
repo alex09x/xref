@@ -187,8 +187,9 @@ pub struct TimeArgs {
     #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to"])]
     pub windows: Option<PathBuf>,
     /// Read the windows from the lines of the --windows file (a log) this pattern matches, as
-    /// `slow step name={label} end={end} took_ms={duration_ms}`.
-    #[arg(long, requires = "windows")]
+    /// `slow step name={label} end={end} took_ms={duration_ms}`; in `profile diff`, of the
+    /// --windows-before and --windows-after logs too.
+    #[arg(long)]
     pub log_pattern: Option<String>,
 }
 
@@ -205,6 +206,7 @@ impl TimeArgs {
     pub fn ranges(&self) -> Result<Vec<super::time_range::TimeRange>, String> {
         match &self.windows {
             Some(path) => super::windows_file::read(path, self.log_pattern.as_deref()),
+            None if self.log_pattern.is_some() => Err("--log-pattern reads the log --windows names".into()),
             None => Ok(self.range()?.into_iter().collect()),
         }
     }
@@ -310,6 +312,14 @@ pub enum ProfileCommand {
         /// Compare with the samples of BEFORE before this time on its clock.
         #[arg(long, value_parser = super::time_range::parse_seconds)]
         before_to: Option<u64>,
+        /// The windows of BEFORE, on its clock: a list (FROM TO LABEL) or its log read with
+        /// --log-pattern. With --windows-after, the two recordings are compared over the windows whose
+        /// labels both have (the same blocks of one workload), each side over its own.
+        #[arg(long, requires_all = ["after", "windows_after"], conflicts_with_all = ["from", "to", "time_from", "time_to", "windows", "before_from", "before_to"])]
+        windows_before: Option<PathBuf>,
+        /// The windows of AFTER, on its clock, read like --windows-before.
+        #[arg(long, requires = "windows_before")]
+        windows_after: Option<PathBuf>,
     },
     /// Convert perf.data or perf-script text to a .xprof recording.
     Import {

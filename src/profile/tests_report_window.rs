@@ -196,11 +196,13 @@ fn time_window_parses_and_conflicts_with_trigger_windows() -> Result {
         &["--windows", "w.txt", "--merge-windows"],
         &["--time-from", "1", "--from", "2"],
         &["--windows", "w.txt", "--time-to", "2"],
-        &["--log-pattern", "a={start} b={end}"],
     ] {
         let arguments = ["xref", "report", "run.xprof"].iter().chain(conflicting);
         assert!(Offline::try_parse_from(arguments).is_err(), "{conflicting:?}");
     }
+    // A log pattern reads the log --windows names (or, in diff, --windows-before and --windows-after).
+    let pattern = super::cli::TimeArgs { log_pattern: Some("a={start} b={end}".into()), ..Default::default() };
+    assert!(pattern.ranges().is_err_and(|error| error.contains("--log-pattern")));
     let clock = Offline::try_parse_from(["xref", "report", "run.xprof", "--time-from", "5021.25"])?;
     assert!(matches!(
         clock.command,

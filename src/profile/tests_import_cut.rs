@@ -165,6 +165,8 @@ fn keeps_the_windows_of_a_list_widened_by_the_margin() -> Result {
         time: TimeArgs { time_from: Some(10_000_025_000), time_to: Some(10_000_035_000), ..TimeArgs::default() },
         before_from: None,
         before_to: None,
+        windows_before: None,
+        windows_after: None,
     })?;
     assert!(
         diff.contains(

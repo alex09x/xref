@@ -47,6 +47,7 @@ pub mod lines;
 pub mod live_cli;
 #[cfg(target_os = "macos")]
 pub mod macos;
+mod matched_windows;
 #[cfg(any(target_os = "linux", test))]
 pub mod mcp;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

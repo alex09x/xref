@@ -128,18 +128,13 @@ pub fn run(
             time,
             before_from,
             before_to,
+            windows_before,
+            windows_after,
         } => {
             let exclude =
                 exclude.iter().map(|spec| super::focus::Pattern::parse(spec)).collect::<Result<Vec<_>, _>>()?;
             let options = super::focus::SampleOptions { exclude, ..super::focus::SampleOptions::default() };
             let other_image = other.as_ref().map(|path| Image::load_for_profile(path)).transpose()?;
-            let ranges = time.ranges()?;
-            let base = super::time_range::TimeRange::flags(
-                before_from,
-                before_to,
-                super::time_range::Clock::Recording,
-                ("--before-from", "--before-to"),
-            )?;
             if let Some(after) = &after {
                 let sha = |image: &Image| {
                     use sha2::Digest;
@@ -152,6 +147,23 @@ pub fn run(
                     other_image.as_ref().map(sha).as_deref(),
                 )?;
             }
+            // The same labelled windows of one workload on each side, from each side's own log.
+            if let (Some(before_log), Some(after_log), Some(after)) = (&windows_before, &windows_after, &after) {
+                use super::matched_windows::{Side, diff};
+                let after_image = other_image.as_ref().unwrap_or(image);
+                let sides = [
+                    Side { recording: &before, image, log: before_log },
+                    Side { recording: after, image: after_image, log: after_log },
+                ];
+                return diff(&sides, time.log_pattern.as_deref(), (top, json, min_delta), &options, out);
+            }
+            let ranges = time.ranges()?;
+            let base = super::time_range::TimeRange::flags(
+                before_from,
+                before_to,
+                super::time_range::Clock::Recording,
+                ("--before-from", "--before-to"),
+            )?;
             let after = match after {
                 Some(after) if ranges.is_empty() && base.is_none() => after,
                 after => {

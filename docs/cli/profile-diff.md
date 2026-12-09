@@ -41,9 +41,11 @@ xref profile diff [OPTIONS] <BEFORE> [AFTER]
 | `--time-from <TIME_FROM>` | Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
 | `--time-to <TIME_TO>` | Keep the samples before this time on the recording's clock. |  |
 | `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window. |  |
-| `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as `slow step name={label} end={end} took_ms={duration_ms}`. |  |
+| `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as `slow step name={label} end={end} took_ms={duration_ms}`; in `profile diff`, of the --windows-before and --windows-after logs too. |  |
 | `--before-from <BEFORE_FROM>` | Compare with the samples of BEFORE from this time on its clock, instead of all of them (or the rest of the one recording). |  |
 | `--before-to <BEFORE_TO>` | Compare with the samples of BEFORE before this time on its clock. |  |
+| `--windows-before <WINDOWS_BEFORE>` | The windows of BEFORE, on its clock: a list (FROM TO LABEL) or its log read with --log-pattern. With --windows-after, the two recordings are compared over the windows whose labels both have (the same blocks of one workload), each side over its own. |  |
+| `--windows-after <WINDOWS_AFTER>` | The windows of AFTER, on its clock, read like --windows-before. |  |
 <!-- /xref -->
 
 ## Examples
@@ -69,7 +71,7 @@ sample-share delta (self samples); libraries and the kernel paired by name; cros
 ```
 
 ```stderr
-xref: load 2.7ms, total 174.1ms
+xref: load 8.2ms, total 231.6ms
 ```
 <!-- /xref -->
 
@@ -122,7 +124,65 @@ sample-share delta (self samples); libraries and the kernel paired by name; the 
 ```
 
 ```stderr
-xref: load 120.0µs, total 229.5ms
+xref: load 276.6µs, total 326.6ms
+```
+<!-- /xref -->
+
+### The same blocks of two runs
+
+Two runs of one workload recorded for the same time do not cover the same
+work when one build is faster: it gets further into the input, and a diff by
+time mixes that change of workload into the result. `blocks`
+(`tests/fixtures/blocks.c`) logs a line per block, with its height and its
+span on `CLOCK_MONOTONIC`; its first 40 blocks do `early_work` and the rest
+`late_work`, and `blocks-faster` halves `common_work`. By time, `late_work`
+grows against `early_work`, because the faster build got further into the
+late blocks:
+
+<!-- xref:run max=8 -->
+```console
+$ xref -b blocks profile diff blocks.xprof blocks-faster.xprof --other blocks-faster --top 4
+```
+
+```text output
+sample-share delta (self samples); libraries and the kernel paired by name; the two builds' functions are paired by unique symbol name
+ +18.38%  24.24% -> 42.62%  target:late_work [by_name]
+ -16.98%  66.53% -> 49.54%  target:common_work [by_name]
+  -1.42%  9.09% -> 7.68%    target:early_work [by_name]
+  +0.03%  0.04% -> 0.06%    [kernel]:asm_sysvec_apic_timer_interrupt [by_name]
+```
+
+```stderr
+xref: load 62.5µs, total 336.1ms
+```
+<!-- /xref -->
+
+`--windows-before` and `--windows-after` take each run's own log (or list of
+`FROM TO LABEL` windows), read with `--log-pattern`. The two are then compared
+over the windows whose labels are inside both recordings, each side over its
+own windows, so both cover the same blocks; the first lines say how many
+matched and how much of each recording they cover. `early_work` and
+`late_work` now keep the same proportion to each other on both sides; their
+shares rise only because `common_work`, the code that changed, takes less:
+
+<!-- xref:run max=10 -->
+```console
+$ xref -b blocks profile diff blocks.xprof blocks-faster.xprof --other blocks-faster --windows-before blocks.log --windows-after blocks-faster.log --log-pattern 'block height={label} start_ns={start_ns} end_ns={end_ns}' --top 4
+```
+
+```text output
+matched windows: 99 labels inside both recordings
+before: 99 of 125 windows (104 inside the recording), 1.9 s of 2.0 s, 7428 of 7929 samples (93.7%)
+after: 99 of 187 windows (155 inside the recording), 1.3 s of 2.0 s, 4998 of 7882 samples (63.4%)
+sample-share delta (self samples); libraries and the kernel paired by name; the two builds' functions are paired by unique symbol name
+ -16.95%  66.51% -> 49.56%  target:common_work [by_name]
+ +12.98%  25.71% -> 38.70%  target:late_work [by_name]
+  +3.98%  7.70% -> 11.68%   target:early_work [by_name]
+  -0.03%  0.03% -> 0.00%    [kernel]:read_tsc -> - [only_before]
+```
+
+```stderr
+xref: load 65.1µs, total 316.5ms
 ```
 <!-- /xref -->
 
@@ -159,5 +219,5 @@ xref: load 120.0µs, total 229.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (a release-profile build of the diff-other-batches branch at 6148290) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the diff-log-windows branch at bb542ce) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `blocks` = tests/fixtures/blocks.c built with `cc -O2 -g`; `blocks-faster` = the same source built with `cc -O2 -g -DFASTER`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

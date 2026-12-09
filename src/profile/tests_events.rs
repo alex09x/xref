@@ -141,6 +141,8 @@ fn diff_compares_each_event_both_sampled() -> Result {
         time: super::cli::TimeArgs::default(),
         before_from: None,
         before_to: None,
+        windows_before: None,
+        windows_after: None,
     };
     super::offline_cli::run(&image, before.path(), command, &mut output)?;
     let json: serde_json::Value = serde_json::from_slice(&output)?;

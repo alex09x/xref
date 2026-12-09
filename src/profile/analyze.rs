@@ -430,6 +430,11 @@ fn read_metadata<R: Read>(input: &mut R) -> Result<Metadata, String> {
     Ok((header, footer.ok_or("profile footer missing")?, mappings, truncated, windows, reader.sample_span, events))
 }
 
+/// The first and last sample time of a recording on its clock, from one pass over its records.
+pub fn sample_span<R: Read>(input: &mut R) -> Result<Option<(u64, u64)>, String> {
+    read_metadata(input).map(|metadata| metadata.5)
+}
+
 pub(super) fn sample_frames(
     index: &MappingIndex,
     image: &Image,
