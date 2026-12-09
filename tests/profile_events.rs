@@ -81,5 +81,29 @@ fn one_session_samples_cycles_and_cache_misses_side_by_side() {
     let alone = |report: &serde_json::Value| report["total_period"].as_u64().unwrap() as f64;
     assert!(close(periods[0].as_u64().unwrap() as f64, alone(&cycles)), "{periods:?} {}", alone(&cycles));
     assert!(close(periods[1].as_u64().unwrap() as f64, alone(&misses)), "{periods:?} {}", alone(&misses));
+    // #314: each function row of the report counts every event itself, self and total, with ratios.
+    let function = |name: &str| {
+        both["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["label"] == format!("target:{name}"))
+            .unwrap_or_else(|| panic!("{name}: {both:#}"))
+            .clone()
+    };
+    let walk = function("walk_list");
+    let counted: Vec<&str> = walk["events"].as_array().unwrap().iter().map(|e| e["event"].as_str().unwrap()).collect();
+    assert_eq!(counted, ["cycles", "cache-misses"], "{walk:#}");
+    let misses = &walk["events"][1];
+    assert!(
+        misses["self_period"].as_u64().unwrap() > 0
+            && misses["total_period"].as_u64() >= misses["self_period"].as_u64()
+    );
+    assert!(misses["self_percent"].as_f64().unwrap() > 80.0, "{walk:#}");
+    assert_eq!(walk["ratios"]["self"]["cache_misses_per_kilo_cycle"], row("walk_list")["cache_misses_per_kilo_cycle"]);
+    assert!(walk["ratios"]["total"]["cache_misses_per_kilo_cycle"].as_f64().is_some(), "{walk:#}");
+    // So does each call chain.
+    let chain = both["paths"].as_array().unwrap().first().unwrap_or_else(|| panic!("{both:#}"));
+    assert_eq!(chain["events"].as_array().map(Vec::len), Some(2), "{chain:#}");
     let _ = std::fs::remove_dir_all(&dir);
 }

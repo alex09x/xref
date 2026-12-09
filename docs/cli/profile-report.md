@@ -372,7 +372,11 @@ xref: load 54.6µs, total 145.5ms
   time it was counted, and gives each function, caller path, line or call site
   one share per event, then the ratios two counted events make: cache and
   branch misses per thousand cycles, instructions per cycle. Rows rank by the
-  largest share of any event. `--json` puts them in `events`.
+  largest share of any event. `--json` puts them in `events`, and each row of
+  `functions` and `paths` also carries every event's counts in its own
+  `events` (self and total samples and counted periods for a function) and
+  their `ratios` (of self and of total counts for a function), so a script
+  comparing two runs reads every event from one report.
 - `warning:` lines name the reasons a chain stopped; they are counted, not
   hidden.
 - `note:` lines say when the report is likely to mislead, and what to do:
