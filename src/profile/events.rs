@@ -283,3 +283,71 @@ pub fn diff(
     }
     Ok(())
 }
+
+/// One event's counts of a function in a report row: self and total, samples and counted periods.
+#[derive(Clone, Debug, Serialize)]
+pub struct EventCounts {
+    pub event: String,
+    #[serde(flatten)]
+    pub counts: super::aggregate::Counts,
+    /// Of the event's samples.
+    pub self_percent: f64,
+    pub total_percent: f64,
+}
+
+/// The ratios of a function's counts: of its own code (self) and with its callees (total).
+#[derive(Clone, Debug, Serialize)]
+pub struct RowRatios {
+    #[serde(rename = "self")]
+    pub own: Ratios,
+    pub total: Ratios,
+}
+
+/// Each event's counts of `key` and their ratios, the leading event first; none for one event.
+pub fn function_counts(analysis: &Analysis, key: &FunctionKey) -> (Vec<EventCounts>, Option<RowRatios>) {
+    if analysis.events.is_empty() {
+        return (Vec::new(), None);
+    }
+    let events = aggregates(analysis);
+    let counts: Vec<EventCounts> = events
+        .iter()
+        .map(|(name, aggregate)| {
+            let counts = aggregate.functions.get(key).copied().unwrap_or_default();
+            EventCounts {
+                event: (*name).to_owned(),
+                counts,
+                self_percent: percent(counts.self_samples, aggregate.samples),
+                total_percent: percent(counts.total_samples, aggregate.samples),
+            }
+        })
+        .collect();
+    let of = |value: fn(&super::aggregate::Counts) -> (u64, u64)| {
+        let cells: Vec<Cell> = counts
+            .iter()
+            .map(|event| {
+                let (samples, period) = value(&event.counts);
+                Cell { event: event.event.clone(), samples, percent: 0.0, period }
+            })
+            .collect();
+        Ratios::of(&cells)
+    };
+    let ratios = RowRatios {
+        own: of(|counts| (counts.self_samples, counts.self_period)),
+        total: of(|counts| (counts.total_samples, counts.total_period)),
+    };
+    (counts, Some(ratios))
+}
+
+/// Each event's samples and counted periods of the call chain `frames`, and their ratios, the
+/// leading event first; none for one event.
+pub fn path_counts(analysis: &Analysis, frames: &Vec<FunctionKey>) -> (Vec<Cell>, Option<Ratios>) {
+    if analysis.events.is_empty() {
+        return (Vec::new(), None);
+    }
+    let events = aggregates(analysis);
+    let cells = cells(&events, |aggregate| {
+        (aggregate.paths.get(frames).copied().unwrap_or(0), aggregate.path_periods.get(frames).copied().unwrap_or(0))
+    });
+    let ratios = Ratios::of(&cells);
+    (cells, Some(ratios))
+}

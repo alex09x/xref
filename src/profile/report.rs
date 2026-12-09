@@ -23,6 +23,12 @@ pub struct FunctionRow {
     pub counts: Counts,
     pub self_percent: f64,
     pub total_percent: f64,
+    /// With several events: each event's counts of the function, the leading one first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<super::events::EventCounts>,
+    /// Their ratios (instructions per cycle, misses per 1000 cycles), of self and of total counts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ratios: Option<super::events::RowRatios>,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,6 +44,11 @@ pub struct PathRow {
     pub frames: Vec<FunctionKey>,
     pub samples: u64,
     pub percent: f64,
+    /// With several events: each event's samples and counted periods of the chain.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<super::events::Cell>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ratios: Option<super::events::Ratios>,
 }
 
 #[derive(Debug, Serialize)]
@@ -115,6 +126,8 @@ fn pt_report(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Op
             counts: *counts,
             self_percent: percent(counts.self_samples, total),
             total_percent: percent(counts.total_samples, total),
+            events: Vec::new(),
+            ratios: None,
         })
         .collect();
     functions.sort_by(|a, b| {
@@ -140,7 +153,13 @@ fn pt_report(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Op
     let mut paths: Vec<_> = aggregate
         .paths
         .iter()
-        .map(|(frames, count)| PathRow { frames: frames.clone(), samples: *count, percent: percent(*count, total) })
+        .map(|(frames, count)| PathRow {
+            frames: frames.clone(),
+            samples: *count,
+            percent: percent(*count, total),
+            events: Vec::new(),
+            ratios: None,
+        })
         .collect();
     paths.sort_by(|a, b| b.samples.cmp(&a.samples).then_with(|| a.frames.cmp(&b.frames)));
     functions.truncate(top);
@@ -246,6 +265,8 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
             counts: *counts,
             self_percent: percent(counts.self_samples, base),
             total_percent: percent(counts.total_samples, base),
+            events: Vec::new(),
+            ratios: None,
         })
         .collect();
     functions.sort_by(|a, b| {
@@ -272,7 +293,13 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
         .aggregate
         .paths
         .iter()
-        .map(|(frames, count)| PathRow { frames: frames.clone(), samples: *count, percent: percent(*count, base) })
+        .map(|(frames, count)| PathRow {
+            frames: frames.clone(),
+            samples: *count,
+            percent: percent(*count, base),
+            events: Vec::new(),
+            ratios: None,
+        })
         .collect();
     paths.sort_by(|a, b| b.samples.cmp(&a.samples).then_with(|| a.frames.cmp(&b.frames)));
     let mut blocks = super::blocks::collect(image, &analysis.aggregate);
@@ -280,6 +307,13 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
     instructions.truncate(top);
     blocks.truncate(top);
     paths.truncate(top);
+    // A capture of several events: every row also counts each of them.
+    for row in &mut functions {
+        (row.events, row.ratios) = super::events::function_counts(analysis, &row.function);
+    }
+    for row in &mut paths {
+        (row.events, row.ratios) = super::events::path_counts(analysis, &row.frames);
+    }
     Ok(Report {
         schema_version: 1,
         header: analysis.header.clone(),
