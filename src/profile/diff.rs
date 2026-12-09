@@ -97,6 +97,9 @@ fn shared_counts(analysis: &Analysis, image: &Image, side: u8) -> BTreeMap<Key, 
     out
 }
 
+/// The most functions of a cross-build diff paired by their code: the hottest that no name pairs.
+const MATCHED_BY_CODE: usize = 128;
+
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Rendering keeps the two analyses and their matching policy together.
 pub fn write(
     image: &Image,
@@ -148,20 +151,14 @@ pub fn write(
     };
     let old_counts = target_counts(old);
     let new_counts = target_counts(new);
-    let mut selected: Vec<_> = old_counts.iter().map(|(&address, &count)| (address, count)).collect();
-    selected.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    // Code matching decodes x86-64: arm64 builds pair functions by their symbol names only.
     let by_symbol = cross_build && (image.metadata.arm64 || other.metadata.arm64);
-    // Only the heuristic code matcher is bounded; pairing by name covers every function.
-    let matching_truncated = cross_build && !by_symbol && selected.len() > 128;
-    if cross_build && !by_symbol {
-        selected.truncate(128);
-    }
     let mut pairs = BTreeMap::new();
-    if by_symbol {
-        // Code matching decodes x86-64; arm64 builds pair functions by their symbol names, using
-        // only names one function holds in each build (file-local functions can share a name).
-        // Only symbols at function starts name functions (others are labels inside one); a pair is
-        // kept when either side has samples, so a function new in the profile shows its rise from 0.
+    if cross_build {
+        // Two builds pair the functions their symbols name, using only names one function holds in
+        // each build (file-local functions can share a name). Only symbols at function starts name
+        // functions (others are labels inside one); a pair is kept when either side has samples, so
+        // a function new in the profile shows its rise from 0.
         let unique = |image: &crate::image::Image| -> BTreeMap<String, Option<u64>> {
             let mut names: BTreeMap<String, Option<u64>> = BTreeMap::new();
             for (address, name) in &image.symbols {
@@ -179,11 +176,22 @@ pub fn write(
                 pairs.insert(*before, *after);
             }
         }
-    } else if cross_build && !selected.is_empty() {
-        let specs = selected.iter().map(|(address, _)| format!("{address:#x}")).collect::<Vec<_>>();
-        let matches =
-            crate::matching::match_images_report(image, other, &specs, crate::matching::MatchOptions::default())?;
-        let mut used = BTreeSet::new();
+    }
+    let by_name: BTreeSet<u64> = pairs.keys().copied().collect();
+    // The hottest functions sampled before that no name pairs (a stripped build, a renamed
+    // function) are matched by their code, heuristically, in one pass over both builds.
+    let mut rest: Vec<(u64, u64)> = if cross_build && !by_symbol {
+        old_counts.iter().filter(|(address, _)| !pairs.contains_key(*address)).map(|(&a, &c)| (a, c)).collect()
+    } else {
+        Vec::new()
+    };
+    rest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let matching_truncated = rest.len() > MATCHED_BY_CODE;
+    rest.truncate(MATCHED_BY_CODE);
+    if !rest.is_empty() {
+        let specs = rest.iter().map(|(address, _)| format!("{address:#x}")).collect::<Vec<_>>();
+        let matches = crate::matching::match_many(image, other, &specs, crate::matching::MatchOptions::default())?;
+        let mut used: BTreeSet<u64> = pairs.values().copied().collect();
         for result in matches {
             if !result.ambiguous
                 && let Some(candidate) = result.selected
@@ -224,7 +232,7 @@ pub fn write(
             delta_percent: target.map(|_| after - before),
             pairing: if target.is_none() {
                 "unmatched"
-            } else if by_symbol {
+            } else if by_name.contains(&address) {
                 "by_name"
             } else if cross_build {
                 "heuristic"
@@ -305,8 +313,14 @@ pub fn write(
             .then(a.after.cmp(&b.after))
     });
     rows.truncate(top);
+    // Every pair by name, or some by code too.
+    let coded = pairs.len() > by_name.len();
+    let named = !by_name.is_empty() && coded;
+    let by_symbol = by_symbol || (!by_name.is_empty() && !coded);
     let note = if shared && by_symbol {
         "percentages are sample shares; target functions of the two builds are paired by unique symbol name; library and kernel functions are paired by name"
+    } else if shared && named {
+        "percentages are sample shares; target functions of the two builds are paired by unique symbol name, the rest by their code (heuristic); library and kernel functions are paired by name"
     } else if shared {
         "percentages are sample shares; cross-build target matches are heuristic; library and kernel functions are paired by name"
     } else if allocated {
@@ -336,12 +350,17 @@ pub fn write(
         };
         let pairing = if by_symbol {
             "the two builds' functions are paired by unique symbol name"
+        } else if named {
+            "the two builds' functions are paired by unique symbol name, the rest by their code (heuristic)"
         } else {
             "cross-build target pairs are heuristic"
         };
         writeln!(out, "{share}; {pairing}")?;
         if matching_truncated {
-            writeln!(out, "warning: cross-build matching limited to 128 hottest old functions")?;
+            writeln!(
+                out,
+                "warning: code matching limited to the {MATCHED_BY_CODE} hottest old functions no symbol name pairs"
+            )?;
         }
         for row in rows {
             let delta = row.delta_percent.map_or_else(|| "unknown".to_owned(), |value| format!("{value:+.2}%"));

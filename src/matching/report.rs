@@ -71,11 +71,22 @@ pub(super) fn match_images_report(
     specs: &[String],
     options: MatchOptions,
 ) -> Result<Vec<MatchReport>, Box<dyn std::error::Error>> {
-    if !options.ambiguity_ratio.is_finite() || !(0.0..=1.0).contains(&options.ambiguity_ratio) {
-        return Err("ambiguity_ratio must be finite and between 0 and 1".into());
-    }
     if specs.len() > 64 {
         return Err("at most 64 query functions per matching request".into());
+    }
+    match_reports(image, other, specs, options)
+}
+
+/// `match_images_report` for any number of queries, each image read once: for callers inside xref
+/// (`profile diff --other` pairs the hottest functions of a profile) rather than a user request.
+pub(super) fn match_reports(
+    image: &Image,
+    other: &Image,
+    specs: &[String],
+    options: MatchOptions,
+) -> Result<Vec<MatchReport>, Box<dyn std::error::Error>> {
+    if !options.ambiguity_ratio.is_finite() || !(0.0..=1.0).contains(&options.ambiguity_ratio) {
+        return Err("ambiguity_ratio must be finite and between 0 and 1".into());
     }
     let ((sigs_a, graph_a), (sigs_b, graph_b)) = rayon::join(|| build_sigs(image), || build_sigs(other));
     let freqs_b = Freqs::from_sigs(&sigs_b);

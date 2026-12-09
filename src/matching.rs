@@ -315,7 +315,7 @@ pub type MatchHit = (Range<u64>, Option<(u64, Range<u64>, String)>);
 mod output;
 #[allow(unused_imports)]
 pub use output::best_matches;
-pub use output::{match_images, match_images_report, match_images_with_options};
+pub use output::{match_images, match_images_report, match_images_with_options, match_many};
 
 #[cfg(test)]
 mod tests {

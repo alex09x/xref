@@ -2,9 +2,11 @@
 
 Compare two profiles by sample share: which functions got hotter or cooler.
 Two recordings of the same binary are compared function by function; with
-`--other NEW_BINARY` the second profile is of another build, and functions are
-paired with [`match`](match.md) (heuristic, and marked as such). A time
-window of one recording can also be compared with the rest of it.
+`--other NEW_BINARY` the second profile is of another build. Its functions are
+then paired by the symbol names one function holds in each build, and the
+hottest of the rest (up to 128) by their code with [`match`](match.md)
+(heuristic, and marked as such). A time window of one recording can also be
+compared with the rest of it.
 
 ## Usage
 
@@ -28,7 +30,7 @@ xref profile diff [OPTIONS] <BEFORE> [AFTER]
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `--other <OTHER>` | Binary AFTER was recorded from, when it is another build; functions are then paired heuristically. |  |
+| `--other <OTHER>` | Binary AFTER was recorded from, when it is another build: functions are then paired by the symbol names one function holds in each build, and the hottest left by their code (heuristic). |  |
 | `--top <TOP>` | Number of rows to print. | `30` |
 | `--json` | Print the comparison as JSON. |  |
 | `--by <BY>` | What a row aggregates [possible values: function]. | `function` |
@@ -67,7 +69,7 @@ sample-share delta (self samples); libraries and the kernel paired by name; cros
 ```
 
 ```stderr
-xref: load 2.8ms, total 211.4ms
+xref: load 2.7ms, total 174.1ms
 ```
 <!-- /xref -->
 
@@ -100,15 +102,41 @@ sample-share delta (self samples); libraries and the kernel paired by name; cros
 instead of the rest. With two recordings, the window options select the
 samples of AFTER, and `--before-from` and `--before-to` those of BEFORE.
 
+### Two builds
+
+`many` (`tests/fixtures/many_functions.c`) runs 96 functions in turn;
+`many-slower` is the same source built with one of them doing more work. Every
+function pairs by its symbol name, and the slower one rises:
+
+<!-- xref:run max=8 -->
+```console
+$ xref -b many profile diff many.xprof many-slower.xprof --other many-slower --top 4
+```
+
+```text output
+sample-share delta (self samples); libraries and the kernel paired by name; the two builds' functions are paired by unique symbol name
+  +5.55%  0.76% -> 6.31%    target:work_17 [by_name]
+  -0.52%  1.61% -> 1.09%    target:work_61 [by_name]
+  -0.47%  1.79% -> 1.31%    target:work_86 [by_name]
+  -0.39%  1.54% -> 1.15%    target:work_74 [by_name]
+```
+
+```stderr
+xref: load 120.0µs, total 229.5ms
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - Each row: the change in sample share, the share before and after, the
   function (its name as [`profile report`](profile-report.md) prints it; both
   names when the two sides differ, `-` when one side has no counterpart), and
-  how they were paired: `same_image`, `heuristic` (cross-build match),
-  `same_module` or `by_name` (a library or kernel function of the same name in
-  both), `only_before` / `only_after` (a library or kernel function with
-  samples on one side only), or `unmatched`. An unnamed library function
+  how they were paired: `same_image`, `by_name` (a function of the binary
+  whose symbol name one function holds in each build, or a library or kernel
+  function of the same name in both), `same_module` (a library or kernel
+  function of the same name in the same build of its module), `heuristic`
+  (cross-build code match), `only_before` / `only_after` (a library or kernel
+  function with samples on one side only), or `unmatched`. An unnamed library function
   (`fn_ADDR`) is paired only within one build of the library.
 - Library and kernel functions are included, so a change such as `memset`
   going from 65% to 0% after a buffer stops being zeroed shows up. Heap
@@ -131,5 +159,5 @@ samples of AFTER, and `--before-from` and `--before-to` those of BEFORE.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (a release-profile build of the profile-focus branch at 149a246) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the diff-other-batches branch at 6148290) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -282,7 +282,8 @@ pub enum ProfileCommand {
         before: PathBuf,
         /// The later `.xprof` recording; without it, time windows of BEFORE are compared with the rest of it.
         after: Option<PathBuf>,
-        /// Binary AFTER was recorded from, when it is another build; functions are then paired heuristically.
+        /// Binary AFTER was recorded from, when it is another build: functions are then paired by the
+        /// symbol names one function holds in each build, and the hottest left by their code (heuristic).
         #[arg(long)]
         other: Option<PathBuf>,
         /// Number of rows to print.
