@@ -63,6 +63,8 @@ impl Callers {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub event: Event,
+    /// Further events sampled in the same session, each by its own sampler per thread.
+    pub extra_events: Vec<Event>,
     pub frequency_hz: Option<u64>,
     pub period: Option<u64>,
     pub duration: Duration,
@@ -116,6 +118,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             event: Event::Cycles,
+            extra_events: Vec::new(),
             frequency_hz: Some(4000),
             period: None,
             duration: Duration::from_secs(10),
@@ -136,6 +139,12 @@ impl Default for Config {
 
 impl Config {
     pub fn validate(&self) -> Result<(), String> {
+        if self.extra_events.len() > 3
+            || self.extra_events.contains(&self.event)
+            || self.extra_events.iter().enumerate().any(|(index, event)| self.extra_events[..index].contains(event))
+        {
+            return Err("--event takes up to four different events".to_owned());
+        }
         if self.duration.is_zero() || self.duration > Duration::from_millis(MAX_DURATION_MS) {
             return Err(format!("profile duration must be in 1..={MAX_DURATION_MS} ms"));
         }
@@ -157,6 +166,9 @@ impl Config {
         }
         if self.max_windows.is_some_and(|count| count == 0 || count > 10_000 || self.trigger_probe.is_none()) {
             return Err("max windows requires a trigger and must be between 1 and 10000".to_owned());
+        }
+        if self.trigger_probe.is_some() && !self.extra_events.is_empty() {
+            return Err("a trigger probe samples one --event".to_owned());
         }
         if self.trigger_probe.is_none() && (!self.trigger_fetch.is_empty() || !self.trigger_filter.is_empty()) {
             return Err("trigger fetches and filters require a trigger probe".to_owned());

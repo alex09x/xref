@@ -35,6 +35,8 @@ const BRANCH_CALL_STACK: u64 = 1 << 11;
 pub(super) struct ActiveSampler {
     pub tid: u32,
     pub sampler: Sampler,
+    /// The samplers of the further events (`config.extra_events`, in order); they record samples only.
+    pub extra: Vec<Sampler>,
     pub trigger: Option<Sampler>,
 }
 
@@ -45,8 +47,21 @@ impl ActiveSampler {
             trigger.enable().map_err(|error| sampling_error("profile trigger enable", &error))
         })
     }
+    /// Starts or stops sampling every event, leaving the trigger as it is.
+    pub fn set_sampling(&mut self, on: bool) -> Result<(), String> {
+        for sampler in std::iter::once(&mut self.sampler).chain(&mut self.extra) {
+            if on { sampler.enable() } else { sampler.disable() }.map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
     pub fn enable(&mut self) -> Result<(), String> {
         self.sampler.enable().map_err(|error| sampling_error("profile enable", &error))?;
+        for sampler in &mut self.extra {
+            if let Err(error) = sampler.enable() {
+                let _ = self.set_sampling(false);
+                return Err(sampling_error("profile enable", &error));
+            }
+        }
         if let Some(trigger) = &mut self.trigger
             && let Err(error) = trigger.enable()
         {
@@ -59,7 +74,7 @@ impl ActiveSampler {
         if let Some(trigger) = &mut self.trigger {
             let _ = trigger.disable();
         }
-        let _ = self.sampler.disable();
+        let _ = self.set_sampling(false);
     }
 }
 
@@ -121,13 +136,7 @@ pub(super) fn open_sampler(
     config: &Config,
     trigger: Option<&super::trigger::TriggerSetup>,
 ) -> Result<ActiveSampler, String> {
-    let event = match config.event {
-        Event::Cycles => Hardware::CPU_CYCLES,
-        Event::Instructions => Hardware::INSTRUCTIONS,
-        Event::CacheMisses => Hardware::CACHE_MISSES,
-        Event::BranchMisses => Hardware::BRANCH_MISSES,
-    };
-    let mut builder = Builder::new(event);
+    let mut builder = Builder::new(hardware(config.event));
     builder
         .observe_pid(i32::try_from(tid).map_err(|_| "TID exceeds pid_t")?)
         .any_cpu()
@@ -156,8 +165,66 @@ pub(super) fn open_sampler(
     attributes.branch_sample_type = branches;
     let counter = builder.build().map_err(|error| sampling_error("profile perf_event_open", &error))?;
     let sampler = counter.sampled(RING_BYTES).map_err(|error| sampling_error("profile perf mmap", &error))?;
+    let extra = config.extra_events.iter().map(|event| open_event(tid, config, *event)).collect::<Result<_, _>>()?;
     let trigger = trigger.map(|trigger| trigger.open(tid)).transpose()?.flatten();
-    Ok(ActiveSampler { tid, sampler, trigger })
+    Ok(ActiveSampler { tid, sampler, extra, trigger })
+}
+
+const fn hardware(event: Event) -> Hardware {
+    match event {
+        Event::Cycles => Hardware::CPU_CYCLES,
+        Event::Instructions => Hardware::INSTRUCTIONS,
+        Event::CacheMisses => Hardware::CACHE_MISSES,
+        Event::BranchMisses => Hardware::BRANCH_MISSES,
+    }
+}
+
+/// A sampler of a further event: the same samples as the first event's, and no mapping, task or
+/// command records (the first event's sampler records those).
+fn open_event(tid: u32, config: &Config, event: Event) -> Result<Sampler, String> {
+    let mut builder = Builder::new(hardware(event));
+    builder
+        .observe_pid(i32::try_from(tid).map_err(|_| "TID exceeds pid_t")?)
+        .any_cpu()
+        .inherit(false)
+        .remove_on_exec(true)
+        .sample_id_all(true)
+        .clockid(Clock::MONOTONIC)
+        .exclude_kernel(!config.include_kernel)
+        .wakeup_events(1);
+    if let Some(frequency) = config.frequency_hz {
+        builder.sample_frequency(frequency);
+    }
+    if let Some(period) = config.period {
+        builder.sample_period(period);
+    }
+    let (sample_type, registers, stack, branches) = layout(config);
+    let attributes = builder.attrs_mut();
+    attributes.sample_type = sample_type;
+    attributes.sample_regs_user = registers;
+    attributes.sample_stack_user = stack;
+    attributes.branch_sample_type = branches;
+    let counter = builder
+        .build()
+        .map_err(|error| sampling_error(&format!("profile perf_event_open {}", event.name()), &error))?;
+    counter.sampled(RING_BYTES).map_err(|error| sampling_error("profile perf mmap", &error))
+}
+
+/// How long each event's samplers were enabled and counting, summed over threads.
+fn event_times(samplers: &mut [ActiveSampler], events: usize) -> Vec<(u64, u64)> {
+    let mut times = vec![(0_u64, 0_u64); events];
+    for active in samplers {
+        for (index, sampler) in std::iter::once(&mut active.sampler).chain(&mut active.extra).enumerate() {
+            if let (Ok(data), Some(slot)) = (sampler.read_full(), times.get_mut(index)) {
+                let nanos = |span: Option<std::time::Duration>| {
+                    span.map_or(0, |span| u64::try_from(span.as_nanos()).unwrap_or(u64::MAX))
+                };
+                slot.0 = slot.0.saturating_add(nanos(data.time_enabled()));
+                slot.1 = slot.1.saturating_add(nanos(data.time_running()));
+            }
+        }
+    }
+    times
 }
 
 pub(super) fn initial_mapping(
@@ -241,7 +308,14 @@ pub fn capture<W: Write>(
     let header = Header {
         // Schema 4 marks a system-wide trigger (every trigger capture since it became mandatory),
         // so older trigger profiles, possibly per-thread, keep their short-lived-thread warning.
-        schema_version: if trigger.is_some() { 4 } else { 1 },
+        // Schema 5 adds the records of several events to schema 4.
+        schema_version: if !config.extra_events.is_empty() {
+            5
+        } else if trigger.is_some() {
+            4
+        } else {
+            1
+        },
         image_sha256: image_hash,
         pid: session.process.pid,
         process_exe_sha256: session.process.exe_sha256.clone(),
@@ -275,6 +349,12 @@ pub fn capture<W: Write>(
     }
     if let Some(marker) = super::names::boot_marker() {
         writer.write_record(&Record::Mapping(marker)).map_err(|error| error.to_string())?;
+    }
+    if !config.extra_events.is_empty() {
+        let names = std::iter::once(config.event).chain(config.extra_events.iter().copied());
+        writer
+            .write_record(&Record::Events(names.map(|event| event.name().to_owned()).collect()))
+            .map_err(|error| error.to_string())?;
     }
     let started = Instant::now();
     let mut stats = CaptureStats {
@@ -371,6 +451,17 @@ pub fn capture<W: Write>(
         }
         // Perf sampling is enabled by the observer after it receives a trigger.
         stats.partial_coverage = true;
+    }
+    if !config.extra_events.is_empty() {
+        let times = event_times(&mut samplers, config.extra_events.len() + 1);
+        for (event, (enabled_ns, running_ns)) in times.into_iter().enumerate() {
+            let event = u8::try_from(event).map_err(|_| "too many events")?;
+            // A thread's counter can stop between the two reads; running never exceeds enabled.
+            let running_ns = running_ns.min(enabled_ns);
+            writer
+                .write_record(&Record::EventTimes { event, enabled_ns, running_ns })
+                .map_err(|error| error.to_string())?;
+        }
     }
     drop(samplers);
     refresh_session_identity(session);

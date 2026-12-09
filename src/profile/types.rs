@@ -126,5 +126,20 @@ pub enum Record {
         pid: u32,
         tid: u32,
     },
+    /// The events of a capture that sampled several (schema 5), in order: the samples of the first are
+    /// `Sample` records, those of the others `EventSample`.
+    Events(Vec<String>),
+    /// A sample of event `event` (an index into `Events`, 1 and up).
+    EventSample {
+        event: u8,
+        sample: Sample,
+    },
+    /// How long the samplers of event `event` were enabled and counting, summed over threads: less
+    /// running than enabled time means the event was multiplexed.
+    EventTimes {
+        event: u8,
+        enabled_ns: u64,
+        running_ns: u64,
+    },
     End(Footer),
 }

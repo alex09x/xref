@@ -116,6 +116,10 @@ samples of AFTER, and `--before-from` and `--before-to` those of BEFORE.
 - `-b` is the build of the BEFORE profile and `--other` the build of AFTER.
   When a recording does not match its build, the error names the profile and
   both image hashes, and says when the two builds are swapped.
+- Two recordings that each sampled several events (`live profile --event
+  cycles --event cache-misses`) are compared once per event both sampled: an
+  `event NAME:` section each, the leading event first (`--json`: an `events`
+  object by name).
 - Shares are normalized by each profile's sample count, so recordings of
   different lengths compare directly. Small deltas between two runs of the
   same workload, as here, are sampling noise.

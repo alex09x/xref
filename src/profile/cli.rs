@@ -36,9 +36,10 @@ pub struct LiveProfileArgs {
     /// Hardware events per sample instead of a frequency.
     #[arg(long, conflicts_with = "freq")]
     pub period: Option<u64>,
-    /// Hardware event that drives sampling.
-    #[arg(long, value_enum, default_value_t = Event::Cycles)]
-    pub event: Event,
+    /// Hardware event that drives sampling; repeat it to sample up to four events in one session, each
+    /// with its own sampler per thread (the first leads the report, the others add columns).
+    #[arg(long = "event", value_enum, default_value = "cycles")]
+    pub events: Vec<Event>,
     /// Sample only this thread ID (repeatable); all threads by default.
     #[arg(long = "tid")]
     pub tids: Vec<u32>,
@@ -89,7 +90,8 @@ pub struct LiveProfileArgs {
 impl LiveProfileArgs {
     pub fn config(&self) -> Config {
         Config {
-            event: self.event,
+            event: self.events.first().copied().unwrap_or_default(),
+            extra_events: self.events.iter().skip(1).copied().collect(),
             frequency_hz: self.period.is_none().then_some(self.freq.unwrap_or(4000)),
             period: self.period,
             duration: self.duration_ms.map_or(self.duration, Duration::from_millis),

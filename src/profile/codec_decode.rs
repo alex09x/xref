@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 use super::super::types::{Footer, Mapping, Record};
-use super::{Cursor, MAX_PATH, invalid};
+use super::{Cursor, MAX_EVENTS, MAX_PATH, invalid};
 use crate::profile::codec_sample::decode_sample;
 use std::io;
 
@@ -113,6 +113,38 @@ pub(super) fn decode_record(bytes: &[u8]) -> io::Result<Record> {
                 trigger_timestamp_ns,
                 trigger_lost,
             })
+        }
+        9 => {
+            let count = usize::from(cursor.u8()?);
+            if !(2..=MAX_EVENTS).contains(&count) {
+                return Err(invalid("invalid profile event list"));
+            }
+            let mut names = Vec::with_capacity(count);
+            for _ in 0..count {
+                let length = cursor.len(64)?;
+                let name = std::str::from_utf8(cursor.take(length)?).map_err(|_| invalid("invalid event name"))?;
+                if name.is_empty() {
+                    return Err(invalid("invalid event name"));
+                }
+                names.push(name.to_owned());
+            }
+            Record::Events(names)
+        }
+        10 => {
+            let event = cursor.u8()?;
+            if event == 0 || usize::from(event) >= MAX_EVENTS {
+                return Err(invalid("invalid profile event index"));
+            }
+            Record::EventSample { event, sample: decode_sample(&mut cursor)? }
+        }
+        11 => {
+            let event = cursor.u8()?;
+            let enabled_ns = cursor.u64()?;
+            let running_ns = cursor.u64()?;
+            if usize::from(event) >= MAX_EVENTS || running_ns > enabled_ns {
+                return Err(invalid("invalid profile event times"));
+            }
+            Record::EventTimes { event, enabled_ns, running_ns }
         }
         _ => return Err(invalid("unknown profile record type")),
     };

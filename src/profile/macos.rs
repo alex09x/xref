@@ -165,6 +165,7 @@ pub fn run(bin: Option<&Path>, args: &LiveProfileArgs, out: &mut dyn Write) -> R
         || config.include_kernel
         || config.period.is_some()
         || config.event != super::config::Event::Cycles
+        || !config.extra_events.is_empty()
         || !matches!(config.callers, super::config::Callers::Dwarf | super::config::Callers::Fp)
         || args.max_samples != 10_000_000
         || args.follow_children

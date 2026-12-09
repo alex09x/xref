@@ -260,6 +260,12 @@ which a warning says.
   addresses can be reused within a boot, and `[vdso]` frames from the vdso. Both
   get names only when the report runs in the boot the recording was made in,
   because kernel addresses change with every boot.
+- A recording of several events (`live profile --event cycles --event
+  cache-misses`) adds `event` lines with each event's samples, count and the
+  time it was counted, and gives each function, caller path, line or call site
+  one share per event, then the ratios two counted events make: cache and
+  branch misses per thousand cycles, instructions per cycle. Rows rank by the
+  largest share of any event. `--json` puts them in `events`.
 - `warning:` lines name the reasons a chain stopped; they are counted, not
   hidden.
 - `note:` lines say when the report is likely to mislead, and what to do:

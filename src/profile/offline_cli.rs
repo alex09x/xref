@@ -141,11 +141,11 @@ pub fn run(
             };
             let mut input_before = BufReader::new(File::open(before)?);
             let mut input_after = BufReader::new(File::open(after)?);
-            let old = analyze::analyze(&mut input_before, image, &BTreeSet::new())?;
+            let mut old = analyze::analyze(&mut input_before, image, &BTreeSet::new())?;
             let new_image = other_image.as_ref().unwrap_or(image);
-            let new = analyze::analyze(&mut input_after, new_image, &BTreeSet::new())?;
+            let mut new = analyze::analyze(&mut input_after, new_image, &BTreeSet::new())?;
             let cross_build = old.header.image_sha256 != new.header.image_sha256;
-            diff::write(image, new_image, &old, &new, cross_build, top, json, min_delta, out)
+            super::events::diff(image, new_image, &mut old, &mut new, cross_build, top, json, min_delta, out)
         }
         ProfileCommand::Import { input, out: path, base, maps, target_path, pid, tids, cut } => {
             let keep = cut.admission()?;

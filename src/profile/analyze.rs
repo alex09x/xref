@@ -45,6 +45,31 @@ pub struct Analysis {
     pub notes: Vec<String>,
     /// The span kept by a time selection, when given.
     pub time_window: Option<super::time_range::TimeWindow>,
+    /// The events after the first of a capture that sampled several, each with its own counts (read
+    /// for the whole recording only).
+    pub events: Vec<EventPart>,
+    /// How long each event's samplers were enabled and counting, when the capture recorded it.
+    pub event_times: Vec<EventTime>,
+}
+
+/// A further event of a capture that sampled several.
+pub struct EventPart {
+    pub name: String,
+    pub aggregate: Aggregate,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct EventTime {
+    pub event: String,
+    pub enabled_ns: u64,
+    pub running_ns: u64,
+}
+
+impl EventTime {
+    /// The event shared the PMU and was counted only part of the time it was enabled.
+    pub const fn multiplexed(&self) -> bool {
+        self.running_ns < self.enabled_ns
+    }
 }
 
 /// Two passes preserve mapping timestamps even when rings are drained out of
@@ -110,7 +135,8 @@ pub fn analyze_parts<R: Read + Seek>(
     let (selected, require_windows) = trigger;
     let by_time = !ranges.is_empty() || rest;
     input.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
-    let (header, footer, mappings, maps_truncated, mut windows, sample_span) = read_metadata(input)?;
+    let (header, footer, mappings, maps_truncated, mut windows, sample_span, (event_names, times)) =
+        read_metadata(input)?;
     if windows.is_empty()
         && let (Some(trigger), Some(width)) = (footer.trigger_timestamp_ns, header.trigger_window_ns)
     {
@@ -160,6 +186,18 @@ pub fn analyze_parts<R: Read + Seek>(
             Part { aggregate, warnings: warnings.clone(), ignored: 0, unresolved: 0 }
         })
         .collect();
+    // The further events are read whole: a time selection or trigger windows read the first.
+    let whole = timeline.is_none() && windows.is_empty();
+    let mut extra: Vec<Part> = event_names
+        .iter()
+        .skip(1)
+        .map(|_| Part {
+            aggregate: Aggregate::new(Limits::default()),
+            warnings: BTreeSet::new(),
+            ignored: 0,
+            unresolved: 0,
+        })
+        .collect();
     let mut pt_aggregate = Aggregate::new(Limits::default());
     let mut pt_warnings = BTreeSet::new();
     let mut pt_ignored = 0_u64;
@@ -193,8 +231,29 @@ pub fn analyze_parts<R: Read + Seek>(
         &mut pt_ignored,
         &mut pt_unresolved,
     );
+    let mut extra_batches: Vec<_> = extra
+        .iter_mut()
+        .map(|part| {
+            super::parallel::FrameBatch::new(
+                &index,
+                image,
+                &header,
+                &unwinders,
+                within,
+                &mut part.aggregate,
+                &mut part.warnings,
+                &mut part.ignored,
+                &mut part.unresolved,
+            )
+        })
+        .collect();
     while let Some(record) = reader.read_record().map_err(|error| error.to_string())? {
         match record {
+            Record::EventSample { event, sample } if whole => {
+                if let Some(batch) = extra_batches.get_mut(usize::from(event).wrapping_sub(1)) {
+                    batch.push(sample);
+                }
+            }
             Record::Sample(sample) => match &mut timeline {
                 None if windows.is_empty() || window_index.contains(sample.timestamp_ns) => batches[0].push(sample),
                 None => {}
@@ -229,6 +288,25 @@ pub fn analyze_parts<R: Read + Seek>(
         }
     }
     let sites: Vec<_> = batches.into_iter().map(super::parallel::FrameBatch::finish).collect();
+    for batch in extra_batches {
+        batch.finish();
+    }
+    let mut events: Vec<EventPart> = if whole {
+        event_names
+            .iter()
+            .skip(1)
+            .zip(extra)
+            .map(|(name, part)| EventPart { name: name.clone(), aggregate: part.aggregate })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let event_times: Vec<EventTime> = times
+        .iter()
+        .filter_map(|&(event, enabled_ns, running_ns)| {
+            Some(EventTime { event: event_names.get(usize::from(event))?.clone(), enabled_ns, running_ns })
+        })
+        .collect();
     pt_batch.finish();
     let pt_seen = pt_aggregate.samples > 0 || pt_ignored > 0;
     if pt_seen {
@@ -260,6 +338,9 @@ pub fn analyze_parts<R: Read + Seek>(
         {
             part.aggregate.incomplete = true;
         }
+        if !whole && event_names.len() > 1 {
+            part.warnings.insert("further_events_are_reported_for_the_whole_recording_only".to_owned());
+        }
         let notes = super::hints::notes(&header, &mut part.aggregate, &index.modules, image, sites, &mut part.warnings);
         analyses.push(Analysis {
             header: header.clone(),
@@ -274,12 +355,16 @@ pub fn analyze_parts<R: Read + Seek>(
             warnings: part.warnings,
             notes,
             time_window,
+            events: std::mem::take(&mut events),
+            event_times: event_times.clone(),
         });
     }
     Ok(analyses)
 }
 
-type Metadata = (Header, Footer, Vec<Mapping>, bool, Vec<super::windowing::Window>, Option<(u64, u64)>);
+/// The event names of a capture that sampled several, and each event's enabled and running time.
+type Events = (Vec<String>, Vec<(u8, u64, u64)>);
+type Metadata = (Header, Footer, Vec<Mapping>, bool, Vec<super::windowing::Window>, Option<(u64, u64)>, Events);
 
 fn read_metadata<R: Read>(input: &mut R) -> Result<Metadata, String> {
     let mut reader = ProfileReader::new(input).map_err(|error| error.to_string())?;
@@ -288,8 +373,11 @@ fn read_metadata<R: Read>(input: &mut R) -> Result<Metadata, String> {
     let mut truncated = false;
     let mut footer = None;
     let mut windows = Vec::new();
+    let mut events: Events = (Vec::new(), Vec::new());
     while let Some(record) = reader.read_metadata_record().map_err(|error| error.to_string())? {
         match record {
+            Record::Events(names) => events.0 = names,
+            Record::EventTimes { event, enabled_ns, running_ns } => events.1.push((event, enabled_ns, running_ns)),
             Record::Mapping(mapping) if mappings.len() < MAX_MAPPINGS => mappings.push(mapping),
             Record::Mapping(_) => truncated = true,
             Record::Window { trigger_ns, end_ns } => {
@@ -306,7 +394,7 @@ fn read_metadata<R: Read>(input: &mut R) -> Result<Metadata, String> {
             _ => {}
         }
     }
-    Ok((header, footer.ok_or("profile footer missing")?, mappings, truncated, windows, reader.sample_span))
+    Ok((header, footer.ok_or("profile footer missing")?, mappings, truncated, windows, reader.sample_span, events))
 }
 
 pub(super) fn sample_frames(
