@@ -43,7 +43,12 @@ fn class(
 fn classes(list: Vec<Class>) -> Classes {
     let by_name = list.iter().map(|class| (class.name.clone(), class.vmt)).collect();
     let by_type: HashMap<u64, u64> = list.iter().map(|class| (class.type_info, class.vmt)).collect();
-    Classes { all: list.into_iter().map(|class| (class.vmt, class)).collect(), by_name, by_type }
+    Classes {
+        all: list.into_iter().map(|class| (class.vmt, class)).collect(),
+        by_name,
+        by_type,
+        records: HashMap::new(),
+    }
 }
 
 #[test]
@@ -84,7 +89,7 @@ fn field_names_follow_class_fields_and_temporaries() {
   f64 c = *(f64 *)(v_4 + 0x10);
 ";
     assert_eq!(
-        typed::name_fields(text, &classes, 0x200),
+        typed::name_fields(text, &classes, Some(0x200)),
         "\
   f64 a = arg_0->FMarket->FPrice * arg_0->FStep;
   void *v_3 = arg_0->FMarket;
@@ -155,4 +160,103 @@ fn a_method_table_names_published_methods() {
     // Code outside every code range: not a table.
     let elsewhere = vec![0x5000..0x6000, 0x7000..0x7010];
     assert_eq!(super::rtti::method_table(&image, 0x1000, &elsewhere), Vec::new());
+}
+
+#[test]
+fn record_fields_and_as_casts_read_by_name() {
+    use super::rtti::Record;
+    let field = |name: &str, offset: u64, type_info: Option<u64>, class: Option<u64>| Field {
+        name: name.to_owned(),
+        offset,
+        type_info,
+        class,
+    };
+    let mut bot = class(0x200, "TBot", None, &[], &[("FStep", 0x58, None)]);
+    bot.fields.push(field("Content", 0x28, Some(0x5000), None));
+    let mut classes = classes(vec![class(0x100, "TMarket", None, &[], &[("FPrice", 0x10, None)]), bot]);
+    // TContent (0x30 bytes): Market, a TMarket; Found; Inner, a TInner record (0x10 bytes) with Count.
+    classes.records.insert(
+        0x5000,
+        Record {
+            name: "TContent".to_owned(),
+            size: 0x30,
+            fields: vec![
+                field("Market", 0, Some(0x1100), Some(0x100)),
+                field("Found", 8, None, None),
+                field("Inner", 0x10, Some(0x6000), None),
+            ],
+        },
+    );
+    classes
+        .records
+        .insert(0x6000, Record { name: "TInner".to_owned(), size: 0x10, fields: vec![field("Count", 8, None, None)] });
+    let text = "\
+  void *ptr_1 = $fpc_do_as(0x100, arg_1);
+  f64 a = *(f64 *)(ptr_1 + 0x10);
+  u8 b = *(u8 *)(arg_0 + 0x30);
+  u64 c = *(u64 *)(arg_0 + 0x40);
+  u64 d = *(u64 *)(arg_0 + 0x50);
+  f64 e = *(f64 *)(*(u64 *)(arg_0 + 0x28) + 0x10);
+  u64 f = *(u64 *)(arg_0 + 0x58) + *(u64 *)(arg_0 + 0x60);
+";
+    assert_eq!(
+        typed::name_fields(text, &classes, Some(0x200)),
+        "\
+  void *ptr_1 = $fpc_do_as(0x100, arg_1);
+  f64 a = ptr_1->FPrice;
+  u8 b = arg_0->Content.Found;
+  u64 c = arg_0->Content.Inner.Count;
+  u64 d = arg_0->Content.f_28;
+  f64 e = arg_0->Content.Market->FPrice;
+  u64 f = arg_0->FStep + *(u64 *)(arg_0 + 0x60);
+"
+    );
+    // Outside a method only the cast is known.
+    let cast = "  void *v_1 = fpc_do_as(0x100, arg_0);\n  f64 a = *(f64 *)(v_1 + 16);\n";
+    assert_eq!(
+        typed::name_fields(cast, &classes, None),
+        "  void *v_1 = fpc_do_as(0x100, arg_0);\n  f64 a = v_1->FPrice;\n"
+    );
+}
+
+#[test]
+fn a_record_rtti_gives_its_size_and_fields() {
+    use crate::image::{Image, Segment};
+    let base = 0x1000_u64;
+    let mut data = vec![0_u8; 0x300];
+    let put = |data: &mut Vec<u8>, at: u64, bytes: &[u8]| {
+        let at = usize::try_from(at - base).unwrap_or_default();
+        data[at..at + bytes.len()].copy_from_slice(bytes);
+    };
+    // FPC 3.3: kind, name, an attribute table, `RecInitInfo` (a tkRecord of the same name at
+    // 0x1100), `RecSize`, one managed field, then two extended entries.
+    put(&mut data, 0x1000, b"\x0d\x08TContent");
+    put(&mut data, 0x1100, b"\x0d\x08TContent");
+    put(&mut data, 0x1140, b"\x06Market");
+    put(&mut data, 0x1150, b"\x05Found");
+    put(&mut data, 0x1012, &0x1100_u64.to_le_bytes());
+    put(&mut data, 0x101a, &0x30_u32.to_le_bytes());
+    put(&mut data, 0x101e, &1_u32.to_le_bytes());
+    put(&mut data, 0x1032, &2_u16.to_le_bytes());
+    for (index, (offset, name)) in [(0_u64, 0x1140_u64), (8, 0x1150)].into_iter().enumerate() {
+        let entry = 0x1034 + index as u64 * 33;
+        put(&mut data, entry, &offset.to_le_bytes());
+        put(&mut data, entry + 17, &name.to_le_bytes());
+    }
+    // FPC 3.2: no attribute table and no extended entries.
+    put(&mut data, 0x1200, b"\x0d\x08TContent");
+    put(&mut data, 0x120a, &0x1100_u64.to_le_bytes());
+    put(&mut data, 0x1212, &0x10_u32.to_le_bytes());
+    let image = Image { data, segments: vec![Segment { va: base, offset: 0, size: 0x300 }], ..Image::default() };
+    let read = |at: u64| {
+        super::rtti::record(&image, at).map(|record| {
+            let fields: Vec<_> = record.fields.iter().map(|field| (field.name.clone(), field.offset)).collect();
+            (record.name, record.size, fields)
+        })
+    };
+    let named = vec![("Market".to_owned(), 0), ("Found".to_owned(), 8)];
+    assert_eq!(read(0x1000), Some(("TContent".to_owned(), 0x30, named)));
+    assert_eq!(read(0x1200), Some(("TContent".to_owned(), 0x10, Vec::new())));
+    // Not a record: the kind byte of the name.
+    assert!(super::rtti::record(&image, 0x1140).is_none());
 }

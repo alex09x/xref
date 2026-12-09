@@ -58,11 +58,13 @@ pub struct Field {
     pub class: Option<u64>,
 }
 
-/// What names a field offset of a class: a field or a property, and the class its value is.
+/// What names a field offset of a class: a field or a property, and the class its value is, or
+/// the record it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Member<'a> {
     pub name: &'a str,
     pub class: Option<u64>,
+    pub record: Option<&'a rtti::Record>,
 }
 
 /// One class: where its VMT is and what its RTTI says.
@@ -92,6 +94,8 @@ pub struct Classes {
     by_name: HashMap<String, u64>,
     /// The VMT of the class whose RTTI is at an address.
     by_type: HashMap<u64, u64>,
+    /// The record types of fields, by their RTTI.
+    records: HashMap<u64, rtti::Record>,
 }
 
 impl Classes {
@@ -142,8 +146,9 @@ impl Classes {
                 .map(|table| rtti::method_table(image, table, code))
                 .unwrap_or_default();
         }
+        let records = records(image, &by_vmt, &class_of);
         let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
-        Self { all: by_vmt, by_name, by_type: class_of }
+        Self { all: by_vmt, by_name, by_type: class_of, records }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -180,22 +185,52 @@ impl Classes {
         let mut fields = BTreeMap::new();
         for class in self.lineage(vmt) {
             for field in &class.fields {
-                fields.entry(field.offset).or_insert(Member { name: field.name.as_str(), class: field.class });
+                let record = field.type_info.and_then(|type_info| self.record(type_info));
+                fields.entry(field.offset).or_insert(Member { name: field.name.as_str(), class: field.class, record });
             }
             for property in &class.properties {
                 let class = property.type_info.and_then(|type_info| self.by_type_info(type_info));
                 for offset in [property.read, property.write].into_iter().flatten() {
-                    fields.entry(offset).or_insert(Member { name: property.name.as_str(), class });
+                    fields.entry(offset).or_insert(Member { name: property.name.as_str(), class, record: None });
                 }
             }
         }
         fields
     }
 
+    /// The record type whose RTTI is at `type_info`.
+    pub fn record(&self, type_info: u64) -> Option<&rtti::Record> {
+        self.records.get(&type_info)
+    }
+
     /// The class whose RTTI is at `type_info`.
     fn by_type_info(&self, type_info: u64) -> Option<u64> {
         self.by_type.get(&type_info).copied()
     }
+}
+
+/// The most record types read from one binary.
+const MAX_RECORDS: usize = 1 << 16;
+
+/// The record types the fields of `classes` hold, and those their fields hold in turn, by RTTI;
+/// each field of one that is a class says so.
+fn records(image: &Image, classes: &BTreeMap<u64, Class>, class_of: &HashMap<u64, u64>) -> HashMap<u64, rtti::Record> {
+    let mut records = HashMap::new();
+    let mut pending: Vec<u64> =
+        classes.values().flat_map(|class| &class.fields).filter_map(|field| field.type_info).collect();
+    let mut seen = std::collections::HashSet::new();
+    while let Some(type_info) = pending.pop() {
+        if records.len() >= MAX_RECORDS || !seen.insert(type_info) || class_of.contains_key(&type_info) {
+            continue;
+        }
+        let Some(mut record) = rtti::record(image, type_info) else { continue };
+        for field in &mut record.fields {
+            field.class = field.type_info.and_then(|type_info| class_of.get(&type_info).copied());
+            pending.extend(field.type_info);
+        }
+        records.insert(type_info, record);
+    }
+    records
 }
 
 /// The classes of `image`, scanned once; none unless it was built by Free Pascal.

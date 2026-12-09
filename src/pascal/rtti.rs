@@ -75,20 +75,64 @@ pub fn field_table(image: &Image, table: u64, instance_size: u64) -> Vec<super::
         at += 11 + name.len() as u64;
         fields.push(super::Field { name, offset, type_info: None, class });
     }
-    let Some(extended) = read_u16(image, at).filter(|&n| n > 0 && n <= MAX_FIELDS) else { return fields };
-    let mut found = Vec::with_capacity(usize::from(extended));
-    for index in 0..u64::from(extended) {
-        let entry = at + 2 + index * EXTENDED_FIELD;
-        let name = image.read_u64(entry + 17).and_then(|name| short_string(image, name));
-        let (Some(offset), Some(name)) = (image.read_u64(entry).filter(|&offset| offset < instance_size), name) else {
-            // Not an extended table after all: keep the published fields only.
-            return fields;
-        };
-        let type_info = image.read_u64(entry + 8).and_then(|reference| type_info(image, reference));
-        found.push(super::Field { name, offset, type_info, class: None });
-    }
-    fields.extend(found);
+    // Not an extended table after all: keep the published fields only.
+    fields.extend(extended_fields(image, at, instance_size).unwrap_or_default());
     fields
+}
+
+/// An extended field table at `at`: a count, then fixed entries of offset, type reference, flags,
+/// name pointer and attribute table; none unless every entry has a name and an offset below `limit`.
+fn extended_fields(image: &Image, at: u64, limit: u64) -> Option<Vec<super::Field>> {
+    let count = read_u16(image, at).filter(|&n| n > 0 && n <= MAX_FIELDS)?;
+    (0..u64::from(count))
+        .map(|index| {
+            let entry = at + 2 + index * EXTENDED_FIELD;
+            let offset = image.read_u64(entry).filter(|&offset| offset < limit)?;
+            let name = short_string(image, image.read_u64(entry + 17)?)?;
+            let type_info = image.read_u64(entry + 8).and_then(|reference| type_info(image, reference));
+            Some(super::Field { name, offset, type_info, class: None })
+        })
+        .collect()
+}
+
+/// `tkRecord` in `TTypeKind`.
+const TK_RECORD: u8 = 13;
+
+/// A record type: its name, its size, and the fields its extended RTTI names (FPC 3.3), offsets
+/// from the record's start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Record {
+    pub name: String,
+    pub size: u64,
+    pub fields: Vec<super::Field>,
+}
+
+/// The record whose RTTI is at `type_info`: kind and name, an attribute table (FPC 3.3), then
+/// `RecInitInfo` (a `tkRecord` of the same name), `RecSize`, the count of managed fields and their
+/// 16-byte entries, then with extended RTTI a field table like a class's. A record field of a
+/// class holds the record itself, so an offset inside it reads one of its fields.
+pub fn record(image: &Image, type_info: u64) -> Option<Record> {
+    if image.read(type_info, 1)?.first() != Some(&TK_RECORD) {
+        return None;
+    }
+    let name = short_string(image, type_info + 1)?;
+    let same = |init: u64| {
+        image.read(init, 1).is_some_and(|kind| kind[0] == TK_RECORD)
+            && short_string(image, init + 1).is_some_and(|other| other == name)
+    };
+    let base = type_info + 2 + name.len() as u64;
+    let at = [8, 0].into_iter().map(|skip| base + skip).find(|&at| image.read_u64(at).is_some_and(same))?;
+    let size = u64::from(read_u32(image, at + 8)?);
+    let managed = read_u32(image, at + 12)?;
+    if size == 0 || size > super::MAX_INSTANCE || managed > u32::from(MAX_FIELDS) {
+        return None;
+    }
+    let fields = extended_fields(image, at + 16 + u64::from(managed) * 16, size).unwrap_or_default();
+    Some(Record { name, size, fields })
+}
+
+fn read_u32(image: &Image, at: u64) -> Option<u32> {
+    Some(u32::from_le_bytes(image.read(at, 4)?.try_into().ok()?))
 }
 
 /// The most published methods one method table is believed to hold.

@@ -16,9 +16,10 @@ use crate::image::Image;
 /// The pseudo-C `text` of the function at `start` with Free Pascal fields and classes named.
 pub fn rewrite(image: &Image, start: u64, text: String) -> String {
     let Some(classes) = super::classes(image) else { return text };
-    let mut text = text;
-    if let Some(class) = crate::names::at(image, start).and_then(|name| super::method_class(classes, name)) {
-        text = super::typed::name_fields(&text, classes, class.vmt);
+    let method = crate::names::at(image, start).and_then(|name| super::method_class(classes, name));
+    // Outside a method, the objects a cast with `as` gives still read their fields by name.
+    let mut text = super::typed::name_fields(&text, classes, method.map(|class| class.vmt));
+    if let Some(class) = method {
         text = note_self(&text, &class.name);
     }
     let text = note_virtual_calls(&text, |offset| super::slot_note(image, classes, offset));

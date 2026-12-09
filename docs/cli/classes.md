@@ -17,8 +17,12 @@ named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
 reads `arg_0` as the object, and the header says so. A field the RTTI names
 reads `arg_0->Name`. When the field's type is a class, the fields of the
 object it holds are named the same way (`arg_0->Market->Price`), and so are
-those of a temporary every assignment of which is such an object. A VMT
-address reads as its class. A call through a VMT slot, in `c`,
+those of a temporary every assignment of which is such an object. A field
+that holds a record reads through it by the names the record's extended RTTI
+gives (`arg_0->Content.Price`, nested records too), and `f_<offset>` where the
+record names no field; `--fields` gives such a field's record type and size.
+The result of `x as TClass` (`fpc_do_as`) is an object of that class, in any
+function. A VMT address reads as its class. A call through a VMT slot, in `c`,
 [`calls`](calls.md) and [`asm`](asm.md), says which methods that slot holds
 in the classes that have it.
 
