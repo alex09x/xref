@@ -18,17 +18,7 @@ use crate::image::Image;
 use crate::scan::{decode, immediates};
 use crate::sig::FnSig;
 
-const VOLATILE: [Register; 9] = [
-    Register::RAX,
-    Register::RCX,
-    Register::RDX,
-    Register::RSI,
-    Register::RDI,
-    Register::R8,
-    Register::R9,
-    Register::R10,
-    Register::R11,
-];
+use crate::abi::VOLATILE;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum BaseId {

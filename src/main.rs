@@ -11,6 +11,7 @@
 //! xref: ultra blazing fast cross-references of an x86-64 ELF binary. Every query decodes all
 //! functions (exact `.eh_frame` ranges) on every core, so no index is kept or cached.
 
+mod abi;
 mod abs_pointers;
 mod api;
 mod args;
@@ -203,6 +204,8 @@ fn main() -> ExitCode {
         Image::load(bin)
     };
     let result = loaded.and_then(|image| {
+        // A PE32+ image's code is read with the Microsoft x64 convention (#301).
+        abi::set(abi::of(&image));
         let loaded = started.elapsed();
         let mut out = BufWriter::new(io::stdout().lock());
         if let Some(path) = &result_cache {

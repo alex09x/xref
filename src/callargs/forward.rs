@@ -137,12 +137,14 @@ struct CopyEvent {
 
 /// The stores in one function and the (callee, argument) pairs it passes the value on to.
 fn walk(image: &Image, callee: u64, slot: Slot, width: usize, forward: bool) -> Option<Walked> {
-    // A register argument, or `stack{k}`: `[rsp + 8 + 8k]` at entry, above the return address.
+    // A register argument, or `stack{k}`: `[rsp + 8 + 8k]` at entry, above the return address
+    // (and above the shadow area in the Windows x64 convention).
     let start = match slot {
         Slot::Reg(_) => Held::entry(slot.register().and_then(bit)?),
         Slot::Stack(k) => {
             let mut held = Held::entry(0);
-            held.spills.insert(8 * (i64::try_from(k).ok()? + 1), 8);
+            let shadow = i64::try_from(crate::abi::shadow()).ok()?;
+            held.spills.insert(8 * (i64::try_from(k).ok()? + 1) + shadow, 8);
             held
         }
     };
@@ -266,9 +268,11 @@ impl Walk<'_> {
                 // Outgoing stack arguments: `stack{k}` is `[rsp + 8k]` at a `call`, and
                 // `[rsp + 8(k + 1)]` at a tail jump, whose `[rsp]` already holds a return address.
                 let tail = !matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+                let shadow = i64::try_from(crate::abi::shadow()).unwrap_or(0);
                 for k in 0..STACK_SLOTS {
-                    let offset =
-                        held.frame.and_then(|frame| frame.checked_add(8 * (i64::try_from(k).ok()? + i64::from(tail))));
+                    let offset = held
+                        .frame
+                        .and_then(|frame| frame.checked_add(8 * (i64::try_from(k).ok()? + i64::from(tail)) + shadow));
                     if offset.is_some_and(|offset| held.spills.contains_key(&offset)) {
                         self.passed.entry((target, Slot::Stack(k))).or_insert_with(|| ins.ip());
                     }

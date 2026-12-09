@@ -45,13 +45,20 @@ functions keep synthetic `fn_<address>` names.
 
 ## Calling convention
 
-Every analysis reads code with the System V x86-64 calling convention:
-arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`. Windows x64 code passes
-them in `rcx`, `rdx`, `r8` and `r9`, with the rest on the stack past a 32-byte
-shadow area. The parameters `c`, `args` and the layout commands report for such
-a function are therefore wrong, and every answer on a PE image carries the
-warning `windows_x64_abi_read_as_system_v`. Calls, references, pointers,
-strings, imports and the assembly do not depend on the convention.
+Starting with v0.12.0, code in a PE32+ image is read with the Microsoft x64
+calling convention: the first four integer arguments in `rcx`, `rdx`, `r8` and
+`r9`, the rest on the stack past the 32-byte shadow area the caller reserves,
+and `rbx`, `rbp`, `rdi`, `rsi` and `r12` to `r15` kept across a call. `c`,
+`args`, `callargs`, `card` and the layout commands name parameters and stack
+arguments by it: `dispatch(int which, int value)` in the fixture reads
+`arg_0 (rcx)` and `arg_1 (rdx)`, and its caller passes `rdx=0x29`. ELF and
+Mach-O code keeps the System V convention; one convention holds for a run,
+chosen by the image given with `-b`.
+
+Floating-point arguments are read from `xmm0` up as they are used, not by
+their position among the integer ones, and `xmm6` to `xmm15` count as changed
+by a call although the convention preserves them. Calls, references,
+pointers, strings, imports and the assembly do not depend on the convention.
 
 ## Fixture provenance
 

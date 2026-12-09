@@ -28,22 +28,14 @@ use crate::scan::decode;
 
 /// Stack argument slots tracked before a call.
 pub const STACK_SLOTS: usize = 8;
-/// `[rsp + 8k]` slots held: one more than the arguments, for a tail jump's return address.
-const HELD_SLOTS: u64 = STACK_SLOTS as u64 + 1;
+/// `[rsp + 8k]` slots held: one more than the arguments, for a tail jump's return address, and
+/// four more for the Windows x64 shadow area below them.
+const HELD_SLOTS: u64 = STACK_SLOTS as u64 + 5;
 
-pub const VOLATILE: [Register; 9] = [
-    Register::RAX,
-    Register::RCX,
-    Register::RDX,
-    Register::RSI,
-    Register::RDI,
-    Register::R8,
-    Register::R9,
-    Register::R10,
-    Register::R11,
-];
+pub use crate::abi::VOLATILE;
 
-/// A System V AMD64 argument position: a register (index into `rdi..r9`) or a stack slot.
+/// An argument position of the convention this run reads code with: a register (an index into
+/// `ABI_ARGS`) or a stack slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slot {
     Reg(usize),
@@ -63,7 +55,7 @@ impl Slot {
             .ok_or_else(|| format!("{text}: expected rdi, rsi, rdx, rcx, r8, r9 or stack0..stack{}", STACK_SLOTS - 1))
     }
 
-    pub const fn register(self) -> Option<Register> {
+    pub fn register(self) -> Option<Register> {
         match self {
             Self::Reg(index) => Some(ABI_ARGS[index]),
             Self::Stack(_) => None,
@@ -176,7 +168,8 @@ impl Held {
             .enumerate()
             .filter_map(|(index, register)| Some((Slot::Reg(index), *self.regs.get(register)?)))
             .collect();
-        for (index, slot) in (u64::from(tail)..HELD_SLOTS).enumerate().take(STACK_SLOTS) {
+        let first = u64::from(tail) + crate::abi::shadow() / 8;
+        for (index, slot) in (first..HELD_SLOTS).enumerate().take(STACK_SLOTS) {
             if let Some(value) = self.slots.get(&slot) {
                 args.push((Slot::Stack(index), *value));
             }

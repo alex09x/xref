@@ -17,17 +17,7 @@ use crate::image::Image;
 use crate::locations::Location;
 use crate::scan::immediates;
 
-pub const VOLATILE: [Register; 9] = [
-    Register::RAX,
-    Register::RCX,
-    Register::RDX,
-    Register::RSI,
-    Register::RDI,
-    Register::R8,
-    Register::R9,
-    Register::R10,
-    Register::R11,
-];
+pub use crate::abi::VOLATILE;
 
 pub fn op_val(
     image: &Image,
@@ -110,8 +100,10 @@ impl Tracker {
             if instruction.memory_base().full_register() == Register::RSP
                 && instruction.memory_index() == Register::None
             {
+                // `stack{k}` is `[rsp + 8k]` at the call, above the shadow area in Windows x64.
                 let disp = instruction.memory_displacement64();
                 if let Ok(limit) = u64::try_from(max_stack)
+                    && let Some(disp) = disp.checked_sub(crate::abi::shadow())
                     && disp.is_multiple_of(8)
                     && disp < limit.saturating_mul(8)
                 {

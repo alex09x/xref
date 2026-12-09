@@ -97,14 +97,17 @@ fn caller_stack_slot(ins: &Instruction, uses_fp: bool, arg_base_rsp: Option<i64>
         return None;
     }
     let (disp, base) = (ins.memory_displacement64().cast_signed(), ins.memory_base().full_register());
-    let idx = if uses_fp && base == Register::RBP && disp >= 0x10 && (disp - 0x10) % 8 == 0 {
-        (disp - 0x10) / 8
+    // The first stack argument is above the return address, and above the shadow area the
+    // Windows x64 convention reserves for the four register arguments.
+    let shadow = i64::try_from(crate::abi::shadow()).unwrap_or(0);
+    let idx = if uses_fp && base == Register::RBP && disp >= 0x10 + shadow && (disp - 0x10) % 8 == 0 {
+        (disp - 0x10 - shadow) / 8
     } else if let Some(ab) = arg_base_rsp
         && base == Register::RSP
-        && disp >= ab
+        && disp >= ab + shadow
         && (disp - ab) % 8 == 0
     {
-        (disp - ab) / 8
+        (disp - ab - shadow) / 8
     } else {
         return None;
     };

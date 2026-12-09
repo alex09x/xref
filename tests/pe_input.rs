@@ -45,8 +45,14 @@ fn a_pe_image_reads_functions_imports_relocations_and_exports() -> Result<(), Bo
     let function: serde_json::Value = serde_json::from_str(&run(&["query", &request])?)?;
     assert_eq!(function["data"]["function"]["range_origin"], "pdata", "{function}");
     let warnings = function["warnings"].to_string();
-    assert!(warnings.contains("windows_x64_abi_read_as_system_v"), "{warnings}");
+    assert!(!warnings.contains("windows_x64_abi_read_as_system_v"), "{warnings}");
     assert!(c.contains("PE export"), "{c}");
+    // #301: the Microsoft x64 convention. `dispatch(int which, int value)` takes ecx and edx, and
+    // the entry point calls it with 41 in edx.
+    assert!(c.contains("arg_0 (rcx)") && c.contains("arg_1 (rdx)"), "{c}");
+    assert!(!c.contains("(rdi)") && !c.contains("arg_3"), "{c}");
+    let args = run(&["args", &dispatch])?;
+    assert!(args.contains("rdx=0x29") && !args.contains("rdi="), "{args}");
     Ok(())
 }
 

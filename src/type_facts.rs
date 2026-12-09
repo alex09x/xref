@@ -270,7 +270,7 @@ impl TypeFacts {
             }
         }
         for &sk in &sig.stack_args {
-            let idx = 6 + sk;
+            let idx = crate::abi::current().register_args() + sk;
             c_params.push(format!("unk64 arg_{idx}"));
             param_notes.push(format!(" *     arg_{idx} (stack +{:#x}): unk64 — caller stack argument", sk * 8));
         }
