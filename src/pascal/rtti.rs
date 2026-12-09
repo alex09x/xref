@@ -131,6 +131,19 @@ pub fn record(image: &Image, type_info: u64) -> Option<Record> {
     Some(Record { name, size, fields })
 }
 
+/// `tkPointer` in `TTypeKind`.
+const TK_POINTER: u8 = 29;
+
+/// The RTTI a typed pointer type (`POrder = ^TOrder`) at `type_info` points to: after its name, an
+/// attribute table (FPC 3.3) and `RefType`, a reference to the target's RTTI.
+pub fn pointer_target(image: &Image, type_info: u64) -> Option<u64> {
+    if image.read(type_info, 1)?.first() != Some(&TK_POINTER) {
+        return None;
+    }
+    let base = type_info + 2 + short_string(image, type_info + 1)?.len() as u64;
+    [8, 0].into_iter().find_map(|skip| self::type_info(image, image.read_u64(base + skip)?))
+}
+
 fn read_u32(image: &Image, at: u64) -> Option<u32> {
     Some(u32::from_le_bytes(image.read(at, 4)?.try_into().ok()?))
 }

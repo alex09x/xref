@@ -16,13 +16,21 @@ The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
 reads `arg_0` as the object, and the header says so. A field the RTTI names
 reads `arg_0->Name`. When the field's type is a class, the fields of the
-object it holds are named the same way (`arg_0->Market->Price`), and so are
-those of a temporary every assignment of which is such an object. A field
+object it holds are named the same way (`arg_0->Market->Price`). A field
 that holds a record reads through it by the names the record's extended RTTI
 gives (`arg_0->Content.Price`, nested records too), and `f_<offset>` where the
 record names no field; `--fields` gives such a field's record type and size.
-The result of `x as TClass` (`fpc_do_as`) is an object of that class, in any
-function. A VMT address reads as its class. A call through a VMT slot, in `c`,
+A typed-pointer field (`Order: ^TOrder`) reads the record it points to
+(`arg_0->Order->Price`). The address of a field, in its own parentheses, as
+an argument (a `var` parameter) or as an assigned value, reads
+`&arg_0->Content`, and a temporary holding the address of a record reads that
+record's fields (`ptr_1->Found`). The result of `x as TClass` (`fpc_do_as`) is
+an object of that class, in any function. A temporary takes the value of the
+assignment that reaches each line: the last one in the same or an enclosing
+block, not one a loop around the line overwrites, so a register reused for
+several values reads each by its own type; where the reaching value depends
+on a path (a flag set in one branch and tested later), it stays unnamed. A VMT
+address reads as its class. A call through a VMT slot, in `c`,
 [`calls`](calls.md) and [`asm`](asm.md), says which methods that slot holds
 in the classes that have it.
 

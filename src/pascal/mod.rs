@@ -12,8 +12,10 @@
 //! `+0x38`, and the virtual methods from `+0x60`. The RTTI (`tkClass`) lists the published
 //! properties; a property read or written through a field gives that field's offset a name.
 
+mod access;
 pub mod c_names;
 pub mod cli;
+mod flow;
 pub mod names;
 pub mod resources;
 mod rtti;
@@ -58,13 +60,15 @@ pub struct Field {
     pub class: Option<u64>,
 }
 
-/// What names a field offset of a class: a field or a property, and the class its value is, or
-/// the record it holds.
+/// What names a field offset of a class: a field or a property, and what its value is: an object
+/// of a class, a record held in place, or the address of a record (a typed pointer), each record by
+/// the address of its RTTI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Member<'a> {
     pub name: &'a str,
     pub class: Option<u64>,
-    pub record: Option<&'a rtti::Record>,
+    pub record: Option<u64>,
+    pub points_to: Option<u64>,
 }
 
 /// One class: where its VMT is and what its RTTI says.
@@ -96,6 +100,8 @@ pub struct Classes {
     by_type: HashMap<u64, u64>,
     /// The record types of fields, by their RTTI.
     records: HashMap<u64, rtti::Record>,
+    /// The record a typed pointer type (`^TOrder`) points to, both by their RTTI.
+    pointers: HashMap<u64, u64>,
 }
 
 impl Classes {
@@ -146,9 +152,9 @@ impl Classes {
                 .map(|table| rtti::method_table(image, table, code))
                 .unwrap_or_default();
         }
-        let records = records(image, &by_vmt, &class_of);
+        let (records, pointers) = records(image, &by_vmt, &class_of);
         let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
-        Self { all: by_vmt, by_name, by_type: class_of, records }
+        Self { all: by_vmt, by_name, by_type: class_of, records, pointers }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -185,13 +191,24 @@ impl Classes {
         let mut fields = BTreeMap::new();
         for class in self.lineage(vmt) {
             for field in &class.fields {
-                let record = field.type_info.and_then(|type_info| self.record(type_info));
-                fields.entry(field.offset).or_insert(Member { name: field.name.as_str(), class: field.class, record });
+                let record = field.type_info.filter(|type_info| self.records.contains_key(type_info));
+                let points_to = field.type_info.and_then(|type_info| self.pointee(type_info));
+                fields.entry(field.offset).or_insert(Member {
+                    name: field.name.as_str(),
+                    class: field.class,
+                    record,
+                    points_to,
+                });
             }
             for property in &class.properties {
                 let class = property.type_info.and_then(|type_info| self.by_type_info(type_info));
                 for offset in [property.read, property.write].into_iter().flatten() {
-                    fields.entry(offset).or_insert(Member { name: property.name.as_str(), class, record: None });
+                    fields.entry(offset).or_insert(Member {
+                        name: property.name.as_str(),
+                        class,
+                        record: None,
+                        points_to: None,
+                    });
                 }
             }
         }
@@ -203,6 +220,11 @@ impl Classes {
         self.records.get(&type_info)
     }
 
+    /// The record a typed pointer type whose RTTI is at `type_info` points to.
+    pub fn pointee(&self, type_info: u64) -> Option<u64> {
+        self.pointers.get(&type_info).copied()
+    }
+
     /// The class whose RTTI is at `type_info`.
     fn by_type_info(&self, type_info: u64) -> Option<u64> {
         self.by_type.get(&type_info).copied()
@@ -212,15 +234,25 @@ impl Classes {
 /// The most record types read from one binary.
 const MAX_RECORDS: usize = 1 << 16;
 
-/// The record types the fields of `classes` hold, and those their fields hold in turn, by RTTI;
-/// each field of one that is a class says so.
-fn records(image: &Image, classes: &BTreeMap<u64, Class>, class_of: &HashMap<u64, u64>) -> HashMap<u64, rtti::Record> {
+/// The record types the fields of `classes` hold or point to, and those their fields hold or point
+/// to in turn, by RTTI, with the typed pointers; each field of one that is a class says so.
+fn records(
+    image: &Image,
+    classes: &BTreeMap<u64, Class>,
+    class_of: &HashMap<u64, u64>,
+) -> (HashMap<u64, rtti::Record>, HashMap<u64, u64>) {
     let mut records = HashMap::new();
+    let mut pointers = HashMap::new();
     let mut pending: Vec<u64> =
         classes.values().flat_map(|class| &class.fields).filter_map(|field| field.type_info).collect();
     let mut seen = std::collections::HashSet::new();
     while let Some(type_info) = pending.pop() {
         if records.len() >= MAX_RECORDS || !seen.insert(type_info) || class_of.contains_key(&type_info) {
+            continue;
+        }
+        if let Some(target) = rtti::pointer_target(image, type_info) {
+            pointers.insert(type_info, target);
+            pending.push(target);
             continue;
         }
         let Some(mut record) = rtti::record(image, type_info) else { continue };
@@ -230,7 +262,9 @@ fn records(image: &Image, classes: &BTreeMap<u64, Class>, class_of: &HashMap<u64
         }
         records.insert(type_info, record);
     }
-    records
+    // A pointer is kept only when what it points to reads as a record.
+    pointers.retain(|_, target| records.contains_key(target));
+    (records, pointers)
 }
 
 /// The classes of `image`, scanned once; none unless it was built by Free Pascal.
