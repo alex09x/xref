@@ -6,10 +6,37 @@ package at version 0.1.0 remain ELF-only.
 Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and
 bundles with usable DWARF `__eh_frame`. An arm64 macOS host can analyze these
 x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by
-`LC_FUNCTION_STARTS`; see [ARM64 code analysis](arm64.md). 32-bit,
-fat/universal, encrypted, relocatable, kernel/cache/fileset and x86-64
-compact-unwind-only images are rejected. Input binaries are read and never
-executed.
+`LC_FUNCTION_STARTS`; see [ARM64 code analysis](arm64.md). Starting with
+v0.13.0 a universal (fat) Mach-O is read too, one slice at a time; see
+[Universal binaries](#universal-binaries). 32-bit, encrypted, relocatable,
+kernel/cache/fileset and x86-64 compact-unwind-only images are rejected.
+Input binaries are read and never executed.
+
+## Universal binaries
+
+Starting with v0.13.0 xref reads a universal Mach-O, with either the 32-bit
+(`0xcafebabe`) or the 64-bit (`0xcafebabf`) fat header. The global option
+`--arch x86_64|arm64|arm64e` (or `XREF_ARCH`) picks the slice. Without it xref
+reads the slice of the host's architecture when there is one, else the only
+x86_64 or arm64 slice, and otherwise stops with an error that names the slices.
+An arm64e slice is read as arm64. Slices of other architectures, such as i386
+or ppc, are listed but cannot be chosen.
+
+The chosen slice is read as a thin file: every address and file offset a
+command prints is the one `lipo -thin` would give for that slice. `stats`
+names the image as universal and lists every slice with its architecture,
+offset and size, marking the one it read:
+
+```text
+universal Mach-O: 2 slices, read arm64
+slice x86_64  offset 0x1000  size 0x1100
+slice arm64  offset 0x4000  size 0xc8f0  (read)
+```
+
+On a thin input `--arch` must name the input's own architecture; any other
+value is an error that names it. `tests/fixtures/macho/fat.macho` is written by
+`fat.py` from `basic.macho` and `../arm64/same.arm64.macho`, without running
+either.
 
 ## Addresses and function evidence
 

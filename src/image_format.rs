@@ -76,6 +76,8 @@ pub struct Metadata {
     pub dotnet: Option<Box<crate::dotnet::Assembly>>,
     /// Its classes, scanned once (`crate::pascal::classes`).
     pub pascal_classes: std::sync::OnceLock<crate::pascal::Classes>,
+    /// The slices of a universal Mach-O this image was read from, and which one.
+    pub universal: Option<crate::macho::fat::Universal>,
 }
 impl Metadata {
     pub const fn format(&self) -> &'static str {
@@ -119,8 +121,7 @@ impl fmt::Display for InputError {
 impl Error for InputError {}
 
 /// The inputs xref reads, as an error names them.
-const SUPPORTED: &str =
-    "supported input: little-endian x86-64 or aarch64 ELF, thin 64-bit x86-64 or arm64 Mach-O, or PE32+ x86-64";
+const SUPPORTED: &str = "supported input: little-endian x86-64 or aarch64 ELF, 64-bit x86-64 or arm64 Mach-O (thin or universal), or PE32+ x86-64";
 
 pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
     let magic = data.get(..4).unwrap_or_default();
@@ -135,7 +136,7 @@ pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
         _ => false,
     };
     if !architecture || !file.is_little_endian() || !file.is_64() {
-        return Err(InputError::unsupported(format!("{SUPPORTED}; fat and 32-bit inputs are unsupported")));
+        return Err(InputError::unsupported(format!("{SUPPORTED}; 32-bit inputs are unsupported")));
     }
     if file.format() == BinaryFormat::MachO {
         crate::macho::profile::validate(data)?;

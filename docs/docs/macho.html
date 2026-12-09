@@ -237,13 +237,21 @@
         <div class="doc-byline">by <a href="https://prod.codes/about/" rel="author">Alexander Panasenko</a> · <a href="https://xrefcode.com/">xrefcode.com</a></div>
         <details class="doc-toc" open><summary>On this page</summary>
           <ol>
+            <li class="toc-l2"><a href="#universal-binaries">Universal binaries</a></li>
             <li class="toc-l2"><a href="#addresses-and-function-evidence">Addresses and function evidence</a></li>
             <li class="toc-l2"><a href="#linkage-and-reconstruction">Linkage and reconstruction</a></li>
             <li class="toc-l2"><a href="#fixture-provenance">Fixture provenance</a></li>
           </ol>
         </details>
 <p>Available starting with v0.2.0. Published v0.1.0 binaries and the registry package at version 0.1.0 remain ELF-only.</p>
-<p>Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and bundles with usable DWARF <code>__eh_frame</code>. An arm64 macOS host can analyze these x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by <code>LC_FUNCTION_STARTS</code>; see <a href="/docs/arm64">ARM64 code analysis</a>. 32-bit, fat/universal, encrypted, relocatable, kernel/cache/fileset and x86-64 compact-unwind-only images are rejected. Input binaries are read and never executed.</p>
+<p>Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and bundles with usable DWARF <code>__eh_frame</code>. An arm64 macOS host can analyze these x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by <code>LC_FUNCTION_STARTS</code>; see <a href="/docs/arm64">ARM64 code analysis</a>. Starting with v0.13.0 a universal (fat) Mach-O is read too, one slice at a time; see <a href="#universal-binaries">Universal binaries</a>. 32-bit, encrypted, relocatable, kernel/cache/fileset and x86-64 compact-unwind-only images are rejected. Input binaries are read and never executed.</p>
+<h2 id="universal-binaries">Universal binaries</h2>
+<p>Starting with v0.13.0 xref reads a universal Mach-O, with either the 32-bit (<code>0xcafebabe</code>) or the 64-bit (<code>0xcafebabf</code>) fat header. The global option <code>--arch x86_64|arm64|arm64e</code> (or <code>XREF_ARCH</code>) picks the slice. Without it xref reads the slice of the host's architecture when there is one, else the only x86_64 or arm64 slice, and otherwise stops with an error that names the slices. An arm64e slice is read as arm64. Slices of other architectures, such as i386 or ppc, are listed but cannot be chosen.</p>
+<p>The chosen slice is read as a thin file: every address and file offset a command prints is the one <code>lipo -thin</code> would give for that slice. <code>stats</code> names the image as universal and lists every slice with its architecture, offset and size, marking the one it read:</p>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">universal Mach-O: 2 slices, read arm64
+slice x86_64  offset 0x1000  size 0x1100
+slice arm64  offset 0x4000  size 0xc8f0  (read)</pre></div>
+<p>On a thin input <code>--arch</code> must name the input's own architecture; any other value is an error that names it. <code>tests/fixtures/macho/fat.macho</code> is written by <code>fat.py</code> from <code>basic.macho</code> and <code>../arm64/same.arm64.macho</code>, without running either.</p>
 <h2 id="addresses-and-function-evidence">Addresses and function evidence</h2>
 <p>The JSON/MCP identity uses <code>format: "macho"</code>, architecture <code>x86_64</code>, and <code>rva_basis: "macho_text_segment_vmaddr"</code>. Base is <code>__TEXT.vmaddr</code>; zero-file-size <code>__PAGEZERO</code> cannot become RVA base zero. LC_MAIN offsets and supported LC_UNIXTHREAD x86-64 states are normalized to VAs. No ASLR slide is inferred.</p>
 <p>Typed function ranges still have <code>range_origin: "eh_frame_fde"</code>: an unwind range is not proof of a whole source function. LC_FUNCTION_STARTS is compared with FDE starts; incomplete coverage is visible in warnings and <code>info.format_details</code>. Compact-only functions in mixed images return <code>no_function</code> through the strict typed API. Human CLI synthetic spans remain labelled synthetic and are bounded by the instruction section and next recorded function start.</p>

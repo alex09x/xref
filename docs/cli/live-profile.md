@@ -191,9 +191,9 @@ hardened runtime, needs `sudo`. `sample` gives counts per frame, not per
 instruction, and whole seconds of capture: `--duration` must be whole seconds,
 and `--period`, `--event`, `--callers lbr|none`, `--tid`, `--max-samples`,
 `--include-kernel`, `--follow-children`, `--comm`, `--argv-match` and triggers
-are refused. A universal binary is refused
-too; give the slice the process runs (`lipo -thin arm64 APP -output
-APP.arm64`).
+are refused. Starting with v0.13.0 a universal binary is read too: xref reads
+the slice of the host's architecture, and `--arch` picks another one when the
+process runs a different slice (see [Mach-O inputs](../macho.md#universal-binaries)).
 
 ## Limits
 

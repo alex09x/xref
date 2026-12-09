@@ -407,6 +407,9 @@ fn disp(
 fn stats(image: &Image, out: &mut dyn Write) -> Res {
     let code: u64 = image.functions.iter().map(|f| f.end - f.start).sum();
     let largest = image.functions.iter().max_by_key(|f| f.end - f.start);
+    if let Some(universal) = &image.metadata.universal {
+        crate::macho::fat::describe(universal, out)?;
+    }
     writeln!(out, "functions {}  code {code:#x} bytes", image.functions.len())?;
     if let Some(f) = largest {
         writeln!(out, "largest {:#x}..{:#x} ({:#x} bytes)", f.start, f.end, f.end - f.start)?;

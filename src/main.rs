@@ -146,6 +146,7 @@ fn finish(run: impl FnOnce(&mut BufWriter<io::StdoutLock<'static>>) -> commands:
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    macho::fat::set_arch(cli.arch.clone());
     if let cli::Command::Live(cmd) = &cli.command {
         return finish(|out| live::run(cli.bin.as_deref(), cmd, out));
     }
@@ -188,7 +189,8 @@ fn main() -> ExitCode {
         };
     }
     let started = Instant::now();
-    let is_field = matches!(cli.command, cli::Command::Field { .. });
+    // A cached or served `field` answer was read from the default slice; `--arch` reads afresh.
+    let is_field = matches!(cli.command, cli::Command::Field { .. }) && cli.arch.is_none();
     let result_cache = is_field.then(|| field_result_cache::path_for(bin)).flatten();
     if let Some(code) = field_shortcut(&cli.command, bin, result_cache.as_deref(), started) {
         return code;

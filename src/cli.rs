@@ -24,6 +24,10 @@ pub struct Cli {
     /// takes its two builds as paths; required for the other static commands).
     #[arg(short, long, env = "XREF_BIN")]
     pub bin: Option<PathBuf>,
+    /// The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's
+    /// architecture, else the only readable slice. On a thin input it must name its architecture.
+    #[arg(long, global = true, env = "XREF_ARCH", value_name = "ARCH")]
+    pub arch: Option<String>,
     #[command(subcommand)]
     pub command: Command,
 }

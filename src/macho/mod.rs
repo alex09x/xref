@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 pub mod arm64;
+pub mod fat;
 pub mod linkage;
 pub mod profile;
 use std::collections::BTreeSet;
