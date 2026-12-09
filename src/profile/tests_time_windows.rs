@@ -104,6 +104,8 @@ fn diff_with(
         time,
         before_from: base.0,
         before_to: base.1,
+        windows_before: None,
+        windows_after: None,
     };
     super::offline_cli::run(image, path, command, &mut output)?;
     Ok(String::from_utf8(output)?)

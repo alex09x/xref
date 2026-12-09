@@ -226,6 +226,8 @@ fn filters_report_and_calculates_function_local_annotation() -> Result<(), Box<d
             time: super::cli::TimeArgs::default(),
             before_from: None,
             before_to: None,
+            windows_before: None,
+            windows_after: None,
         },
         &mut output,
     )?;
