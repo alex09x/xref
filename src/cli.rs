@@ -85,6 +85,12 @@ pub enum Command {
         #[arg(long)]
         fields: bool,
     },
+    /// Free Pascal resources: each entry of `fpc.resources` with its type, name, size and what its
+    /// bytes start with (a form says its class).
+    Resources {
+        /// Substring of the resource name; all resources when omitted.
+        pattern: Option<String>,
+    },
     /// The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its
     /// name, and its source line when the names come from DWARF.
     Func {

@@ -65,6 +65,7 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             Ok(())
         }
         Command::Func { addrs } => func(image, &addrs, out),
+        Command::Resources { pattern } => crate::pascal::resources::run(image, pattern.as_deref(), out),
         Command::Classes { pattern, properties, methods, fields } => {
             let show = crate::pascal::cli::Show { properties, methods, fields };
             crate::pascal::cli::run(image, pattern.as_deref(), show, out)
@@ -415,6 +416,13 @@ fn stats(image: &Image, out: &mut dyn Write) -> Res {
         if let Some(producer) = &debug.producer {
             writeln!(out, "producer {}", producer.escape_debug())?;
         }
+    }
+    if image.metadata.rtti_names > 0 {
+        writeln!(
+            out,
+            "names from Free Pascal RTTI (no .symtab, no DWARF): {} published and virtual methods",
+            image.metadata.rtti_names
+        )?;
     }
     if let Some(table) = crate::debug_lines::unless_panic_locations(image, &locations, None) {
         let mut files = std::collections::BTreeSet::new();

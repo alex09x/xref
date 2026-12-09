@@ -54,6 +54,8 @@ pub struct Metadata {
     /// How many `pointers` were found by scanning data: a position-dependent executable has no
     /// relocations to give them.
     pub scanned_pointers: usize,
+    /// How many function names came from Free Pascal RTTI: the binary has no `.symtab` or DWARF names.
+    pub rtti_names: usize,
     /// Built by Free Pascal: it has `.fpcdata` or `fpc.resources`.
     pub free_pascal: bool,
     /// Its classes, scanned once (`crate::pascal::classes`).
