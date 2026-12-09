@@ -48,6 +48,7 @@ fn classes(list: Vec<Class>) -> Classes {
         by_name,
         by_type,
         records: HashMap::new(),
+        pointers: HashMap::new(),
     }
 }
 
@@ -259,4 +260,103 @@ fn a_record_rtti_gives_its_size_and_fields() {
     assert_eq!(read(0x1200), Some(("TContent".to_owned(), 0x10, Vec::new())));
     // Not a record: the kind byte of the name.
     assert!(super::rtti::record(&image, 0x1140).is_none());
+}
+
+/// #328 and #329: the address of a field (`&arg_0->Content`, a var parameter), reads through a
+/// temporary holding a record's address, a typed-pointer field, and a temporary that holds several
+/// values in turn, typed by the assignment that reaches each line.
+#[test]
+fn addresses_pointers_and_temporaries_reused_for_several_values() {
+    use super::rtti::Record;
+    let field = |name: &str, offset: u64, type_info: Option<u64>, class: Option<u64>| Field {
+        name: name.to_owned(),
+        offset,
+        type_info,
+        class,
+    };
+    let mut bot = class(0x200, "TBot", None, &[], &[("SellPrice", 0x58, None)]);
+    bot.fields.push(field("Content", 0x28, Some(0x5000), None));
+    // `Order: ^TOrder`: its RTTI at 0x7000 points to TOrder's at 0x8000.
+    bot.fields.push(field("Order", 0x60, Some(0x7000), None));
+    let mut classes = classes(vec![bot]);
+    classes.records.insert(
+        0x5000,
+        Record { name: "TContent".to_owned(), size: 0x30, fields: vec![field("Found", 8, None, None)] },
+    );
+    classes.records.insert(
+        0x8000,
+        Record {
+            name: "TOrder".to_owned(),
+            size: 0x90,
+            fields: vec![field("Price", 0x50, None, None), field("Closed", 0x81, None, None)],
+        },
+    );
+    classes.pointers.insert(0x7000, 0x8000);
+    let text = "\
+  void *ptr_1 = (arg_0 + 0x28);
+  if (*(u8 *)(ptr_1 + 8) == 0) {
+    ptr_1 = *(u64 *)(arg_0 + 0x60);
+    f64 a = *(f64 *)(ptr_1 + 0x50) + *(f64 *)(arg_0->Order + 0x50);
+  }
+  Grow(v_3, arg_0 + 0x58);
+  ptr_1 = arg_1;
+  u8 b = *(u8 *)(ptr_1 + 8);
+  ptr_2 = (arg_0 + 0x28);
+  while (x) {
+    u8 c = *(u8 *)(ptr_2 + 8);
+    ptr_2 = arg_1;
+  }
+  void *ptr_3 = (arg_0 + 0x28);
+  if (x) {
+    ptr_3 = 0;
+  } else {
+    u8 d = *(u8 *)(ptr_3 + 8);
+  }
+  u8 e = *(u8 *)(ptr_3 + 8);
+";
+    assert_eq!(
+        typed::name_fields(text, &classes, Some(0x200)),
+        "\
+  void *ptr_1 = &arg_0->Content;
+  if (ptr_1->Found == 0) {
+    ptr_1 = arg_0->Order;
+    f64 a = ptr_1->Price + arg_0->Order->Price;
+  }
+  Grow(v_3, &arg_0->SellPrice);
+  ptr_1 = arg_1;
+  u8 b = *(u8 *)(ptr_1 + 8);
+  ptr_2 = &arg_0->Content;
+  while (x) {
+    u8 c = *(u8 *)(ptr_2 + 8);
+    ptr_2 = arg_1;
+  }
+  void *ptr_3 = &arg_0->Content;
+  if (x) {
+    ptr_3 = 0;
+  } else {
+    u8 d = ptr_3->Found;
+  }
+  u8 e = *(u8 *)(ptr_3 + 8);
+"
+    );
+}
+
+#[test]
+fn a_typed_pointer_rtti_names_its_target() {
+    use crate::image::{Image, Segment};
+    let base = 0x1000_u64;
+    let mut data = vec![0_u8; 0x100];
+    let put = |data: &mut Vec<u8>, at: u64, bytes: &[u8]| {
+        let at = usize::try_from(at - base).unwrap_or_default();
+        data[at..at + bytes.len()].copy_from_slice(bytes);
+    };
+    // The target: a record's RTTI at 0x1000. `POrder` at 0x1040: tkPointer (29), its name, an
+    // attribute table, then `RefType`, the variable at 0x1080 holding the target's address.
+    put(&mut data, 0x1000, b"\x0d\x06TOrder");
+    put(&mut data, 0x1040, b"\x1d\x06POrder");
+    put(&mut data, 0x1050, &0x1080_u64.to_le_bytes());
+    put(&mut data, 0x1080, &0x1000_u64.to_le_bytes());
+    let image = Image { data, segments: vec![Segment { va: base, offset: 0, size: 0x100 }], ..Image::default() };
+    assert_eq!(super::rtti::pointer_target(&image, 0x1040), Some(0x1000));
+    assert_eq!(super::rtti::pointer_target(&image, 0x1000), None);
 }

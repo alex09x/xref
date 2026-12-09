@@ -7,15 +7,20 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! An expression whose class is known reads its fields by name: `arg_0` in a method, a field whose
-//! type is a class (`arg_0->Market`), a field of a record a field holds (`arg_0->Content.Price`),
-//! the result of `x as TClass` (`fpc_do_as`), and a temporary every assignment of which is such an
-//! expression of one class. `*(f64 *)(arg_0->Market + 0x10)` becomes `arg_0->Market->Price`.
+//! An expression whose value is known reads its fields by name. A value is an object of a class
+//! (`arg_0` in a method, a class-typed field, the result of `x as TClass`) or the address of a
+//! record (a typed-pointer field such as `^TOrder`, or `&arg_0->Content` for a record held in
+//! place). A temporary takes the value of the assignment that reaches each line (`super::flow`), or
+//! of all its assignments when they agree. `*(f64 *)(arg_0->Market + 0x10)` becomes
+//! `arg_0->Market->Price`, `(arg_0 + 0x28)` becomes `&arg_0->Content`, and a read through that
+//! address `ptr_1->Found`.
 
 use std::collections::{BTreeMap, HashMap};
 
+use super::access::{address, chain_len, deref, is_word};
+use super::flow;
 use super::rtti::Record;
-use super::{Classes, Member};
+use super::{Classes, Field, Member};
 
 /// The most records nested in one another that a name follows.
 const MAX_NESTING: usize = 8;
@@ -23,10 +28,26 @@ const MAX_NESTING: usize = 8;
 /// The most rounds of naming and typing temporaries.
 const ROUNDS: usize = 8;
 
-/// The classes of expressions in one function.
+/// What an expression holds: an object of the class at a VMT, or the address of the record whose
+/// RTTI is at an address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Value {
+    Object(u64),
+    Record(u64),
+}
+
+/// Where a chain leads: a value, or a record held in place (reached with `.`).
+#[derive(Clone, Copy)]
+enum At {
+    Value(Value),
+    Inline(u64),
+}
+
+/// The values of expressions in one function.
 struct Types<'a> {
     classes: &'a Classes,
-    vars: HashMap<String, u64>,
+    /// Temporaries every assignment of which gives the same value, and `arg_0` in a method.
+    vars: HashMap<String, Value>,
     fields: HashMap<u64, BTreeMap<u64, Member<'a>>>,
 }
 
@@ -36,14 +57,25 @@ impl<'a> Types<'a> {
         self.fields.entry(class).or_insert_with(|| classes.fields(class))
     }
 
-    /// The class of `chain` (`var`, `var->A->B`, `var->A.B` through a record field), when every
-    /// link is known.
-    fn class_of(&mut self, chain: &str) -> Option<u64> {
+    /// What a field of a record holds.
+    fn field_at(&self, field: &Field) -> Option<At> {
+        let classes = self.classes;
+        match field.type_info {
+            Some(type_info) if classes.record(type_info).is_some() => Some(At::Inline(type_info)),
+            _ if field.class.is_some() => field.class.map(|class| At::Value(Value::Object(class))),
+            type_info => {
+                type_info.and_then(|type_info| classes.pointee(type_info)).map(|r| At::Value(Value::Record(r)))
+            }
+        }
+    }
+
+    /// Where `chain` (`var`, `var->A->B`, `var->A.B`) leads, its temporary's value taken from
+    /// `local` (the assignment reaching this line) or `vars`.
+    fn place(&mut self, chain: &str, local: &dyn Fn(&str) -> Option<Value>) -> Option<At> {
         let classes = self.classes;
         let word = |text: &str| text.bytes().take_while(|&b| is_word(b)).count();
         let (var, mut rest) = chain.split_at(word(chain));
-        // A class, or a record a field holds.
-        let mut at: (Option<u64>, Option<&Record>) = (Some(*self.vars.get(var)?), None);
+        let mut at = At::Value(local(var).or_else(|| self.vars.get(var).copied())?);
         while !rest.is_empty() {
             let (arrow, after) = match rest.strip_prefix("->") {
                 Some(after) => (true, after),
@@ -52,46 +84,94 @@ impl<'a> Types<'a> {
             let (name, next) = after.split_at(word(after));
             rest = next;
             at = match (at, arrow) {
-                ((Some(class), _), true) => {
+                (At::Value(Value::Object(class)), true) => {
                     let member = self.fields(class).values().find(|member| member.name == name).copied()?;
-                    (member.class, member.record)
+                    match (member.record, member.class, member.points_to) {
+                        (Some(record), _, _) => At::Inline(record),
+                        (None, Some(class), _) => At::Value(Value::Object(class)),
+                        (None, None, Some(record)) => At::Value(Value::Record(record)),
+                        _ => return None,
+                    }
                 }
-                ((_, Some(record)), false) => {
-                    let field = record.fields.iter().find(|field| field.name == name)?;
-                    (field.class, field.type_info.and_then(|type_info| classes.record(type_info)))
+                (At::Value(Value::Record(record)), true) | (At::Inline(record), false) => {
+                    let field = classes.record(record)?.fields.iter().find(|field| field.name == name)?;
+                    self.field_at(field)?
                 }
                 _ => return None,
             };
         }
-        at.0
+        Some(at)
     }
 
-    /// What `offset` in an object of `class` reads: a field, or a field of the record a field holds
-    /// (`Content.Price`), as deep as the records go, and `f_<offset>` in the record past what its
-    /// RTTI names.
-    fn name_at(&mut self, class: u64, offset: u64) -> Option<String> {
+    /// The value `expression` gives: a chain, the address of a record held in place (`&chain`), or
+    /// `x as TClass`.
+    fn value_of(&mut self, expression: &str, local: &dyn Fn(&str) -> Option<Value>) -> Option<Value> {
+        if let Some(chain) = expression.strip_prefix('&').filter(|chain| chain_len(chain) == chain.len()) {
+            return match self.place(chain, local)? {
+                At::Inline(record) => Some(Value::Record(record)),
+                At::Value(_) => None,
+            };
+        }
+        if chain_len(expression) == expression.len() {
+            return match self.place(expression, local)? {
+                At::Value(value) => Some(value),
+                At::Inline(_) => None,
+            };
+        }
+        as_cast(expression, self.classes).map(Value::Object)
+    }
+
+    /// What `offset` read through a base holding `value` names: a field, through records held in
+    /// place (`Content.Price`), and `f_<offset>` in a record past what its RTTI names.
+    fn name_in(&mut self, value: Value, offset: u64) -> Option<String> {
         let classes = self.classes;
-        let (&start, &member) = self.fields(class).range(..=offset).next_back()?;
-        match member.record {
-            Some(record) => Some(format!("{}.{}", member.name, record_path(classes, record, offset - start, 0)?)),
-            None => (start == offset).then(|| member.name.to_owned()),
+        match value {
+            Value::Object(class) => {
+                let (&start, &member) = self.fields(class).range(..=offset).next_back()?;
+                match member.record.and_then(|record| classes.record(record)) {
+                    Some(record) => {
+                        Some(format!("{}.{}", member.name, record_path(classes, record, offset - start, 0)?))
+                    }
+                    None => (start == offset).then(|| member.name.to_owned()),
+                }
+            }
+            Value::Record(record) => record_path(classes, classes.record(record)?, offset, 0),
+        }
+    }
+
+    /// The field starting `offset` past a base holding `value`, outermost first (a record held in
+    /// place rather than its first field), and the address's value when that field is a record.
+    fn address_in(&mut self, value: Value, offset: u64) -> Option<(String, Option<Value>)> {
+        let classes = self.classes;
+        match value {
+            Value::Object(class) => {
+                let (&start, &member) = self.fields(class).range(..=offset).next_back()?;
+                if start == offset {
+                    return Some((member.name.to_owned(), member.record.map(Value::Record)));
+                }
+                let record = classes.record(member.record?)?;
+                let (path, value) = record_address(classes, record, offset - start, 0)?;
+                Some((format!("{}.{path}", member.name), value))
+            }
+            Value::Record(record) => record_address(classes, classes.record(record)?, offset, 0),
         }
     }
 }
 
 /// `text` with the fields of `arg_0`, an object of the class at `vmt` in a method, and of
-/// everything reached from it or cast with `as`, named.
+/// everything reached from it, cast with `as` or pointed to by a typed pointer, named.
 pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
-    let vars = vmt.map(|vmt| ("arg_0".to_owned(), vmt)).into_iter().collect();
+    let vars = vmt.map(|vmt| ("arg_0".to_owned(), Value::Object(vmt))).into_iter().collect();
     let mut types = Types { classes, vars, fields: HashMap::new() };
     let mut text = text.to_owned();
     for _ in 0..ROUNDS {
-        // Each pass names the innermost field of a nested access: repeat until nothing changes.
-        while let Some(next) = name_pass(&text, &mut types) {
+        // Each pass names the innermost access of a nested one: repeat until nothing changes.
+        for _ in 0..ROUNDS * 4 {
+            let Some(next) = flow_pass(&text, &mut types) else { break };
             text = next;
         }
         let found = typed_vars(&text, &mut types);
-        if found.iter().all(|(var, class)| types.vars.get(var) == Some(class)) {
+        if found.iter().all(|(var, value)| types.vars.get(var) == Some(value)) {
             break;
         }
         types.vars.extend(found);
@@ -99,67 +179,84 @@ pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
     text
 }
 
-/// Every `*(T *)(BASE + OFF)` whose BASE has a class naming OFF, as `BASE->Name`; none when
-/// nothing changes.
-fn name_pass(text: &str, types: &mut Types<'_>) -> Option<String> {
-    let mut out = String::with_capacity(text.len());
+/// One pass over the lines, each temporary taking the value of the assignment that reaches the
+/// line; none when nothing changes.
+fn flow_pass(text: &str, types: &mut Types<'_>) -> Option<String> {
+    let lines = flow::lines(text);
+    let loops = flow::loops(&lines);
+    let assigned = flow::assigned(&lines);
+    let mut values = flow::Values::new();
+    let mut out = Vec::with_capacity(lines.len());
+    let mut changed = false;
+    for (index, line) in lines.iter().enumerate() {
+        values.enter(line, index);
+        let local = |var: &str| {
+            values
+                .get(var)
+                .filter(|&(_, def)| flow::reaches(&loops, &assigned, var, def, index))
+                .map(|(value, _)| value)
+        };
+        let text = rewrite_line(line.text, types, &local);
+        changed |= text.is_some();
+        let text = text.unwrap_or_else(|| line.text.to_owned());
+        let assigned_here = flow::assignment(line.text).map(|(var, value)| {
+            let assignment = flow::assignment(&text).map_or(value, |(_, value)| value);
+            (var, types.value_of(assignment, &local))
+        });
+        if let Some((var, value)) = assigned_here {
+            values.assign(var, value, line.indent, index);
+        }
+        out.push(text);
+    }
+    changed.then(|| out.join("\n"))
+}
+
+/// `line` with every `*(T *)(BASE + OFF)` read and every `BASE + OFF` address whose BASE's value
+/// names OFF written by name; none when nothing changes.
+fn rewrite_line(line: &str, types: &mut Types<'_>, local: &dyn Fn(&str) -> Option<Value>) -> Option<String> {
+    let mut out = String::with_capacity(line.len());
     let mut copied = 0;
     let mut changed = false;
     let mut from = 0;
-    while let Some(found) = text[from..].find("*(") {
-        let start = from + found;
-        from = start + 2;
-        let Some((base, offset, end)) = deref(&text[start..]) else { continue };
-        let Some(class) = types.class_of(base) else { continue };
-        let Some(name) = types.name_at(class, offset) else { continue };
-        out.push_str(&text[copied..start]);
+    while let Some(found) = line[from..].find(" + ") {
+        let plus = from + found;
+        from = plus + 3;
+        // A read: `*(T *)(BASE + OFF)`, BASE starting after the cast's `)(`.
+        let read = line[..plus].rfind("*(").filter(|&start| start >= copied).and_then(|start| {
+            let (base, offset, end) = deref(&line[start..])?;
+            (start + end > plus).then_some((start, base, offset, end))
+        });
+        if let Some((start, base, offset, end)) = read {
+            let Some(At::Value(value)) = types.place(base, local) else { continue };
+            let Some(name) = types.name_in(value, offset) else { continue };
+            out.push_str(&line[copied..start]);
+            out.push_str(base);
+            out.push_str("->");
+            out.push_str(&name);
+            copied = start + end;
+            from = copied;
+            changed = true;
+            continue;
+        }
+        // An address: `(BASE + OFF)`, or `BASE + OFF` as an argument or an assigned value.
+        let Some((start, end, base, offset)) = address(line, plus).filter(|&(start, ..)| start >= copied) else {
+            continue;
+        };
+        let Some(At::Value(value)) = types.place(base, local) else { continue };
+        let Some((name, _)) = types.address_in(value, offset).filter(|(name, _)| !name.contains("f_")) else {
+            continue;
+        };
+        out.push_str(&line[copied..start]);
+        out.push('&');
         out.push_str(base);
         out.push_str("->");
         out.push_str(&name);
-        copied = start + end;
+        copied = end;
         from = copied;
         changed = true;
     }
-    out.push_str(&text[copied..]);
+    out.push_str(&line[copied..]);
     changed.then_some(out)
-}
-
-/// `*(T *)(BASE + OFF)` at the start of `text`: BASE, OFF and the length of the access.
-fn deref(text: &str) -> Option<(&str, u64, usize)> {
-    let rest = text.strip_prefix("*(")?;
-    let ty = rest.find(" *)(")?;
-    if ty == 0 || !rest[..ty].bytes().all(is_word) {
-        return None;
-    }
-    let inner = &rest[ty + 4..];
-    let base_len = chain_len(inner);
-    let after = inner[base_len..].strip_prefix(" + ")?;
-    let digits = after.find(')')?;
-    let offset = super::c_names::parse_offset(&after[..digits])?;
-    let end = 2 + ty + 4 + base_len + 3 + digits + 1;
-    (base_len > 0).then(|| (&inner[..base_len], offset, end))
-}
-
-/// The length of a chain `name((->|.)name)*` at the start of `text`.
-fn chain_len(text: &str) -> usize {
-    let bytes = text.as_bytes();
-    let word = |from: usize| bytes.get(from..).map_or(0, |rest| rest.iter().take_while(|&&b| is_word(b)).count());
-    let mut at = word(0);
-    while at > 0 {
-        let link = if bytes.get(at..at + 2) == Some(b"->".as_slice()) {
-            2
-        } else if bytes.get(at) == Some(&b'.') {
-            1
-        } else {
-            break;
-        };
-        let next = word(at + link);
-        if next == 0 {
-            break;
-        }
-        at += link + next;
-    }
-    at
 }
 
 /// The name of `offset` in `record`: its field there, through nested records; `f_<offset>` when no
@@ -181,6 +278,19 @@ fn record_path(classes: &Classes, record: &Record, offset: u64, depth: usize) ->
     Some(format!("f_{offset:x}"))
 }
 
+/// The field of `record` starting at `offset`, the outermost one (`sc`, not its first field), and
+/// the record it holds in place; none when no field starts there.
+fn record_address(classes: &Classes, record: &Record, offset: u64, depth: usize) -> Option<(String, Option<Value>)> {
+    let field = record.fields.iter().filter(|field| field.offset <= offset).max_by_key(|field| field.offset)?;
+    let nested = field.type_info.filter(|&type_info| classes.record(type_info).is_some());
+    if field.offset == offset {
+        return Some((field.name.clone(), nested.map(Value::Record)));
+    }
+    let inner = classes.record(nested?).filter(|_| depth < MAX_NESTING)?;
+    let (path, value) = record_address(classes, inner, offset - field.offset, depth + 1)?;
+    Some((format!("{}.{path}", field.name), value))
+}
+
 /// `fpc_do_as(VMT, x)`, the code of `x as TClass`: an object of the class at VMT.
 fn as_cast(value: &str, classes: &Classes) -> Option<u64> {
     let (callee, args) = value.strip_suffix(')')?.split_once('(')?;
@@ -191,47 +301,20 @@ fn as_cast(value: &str, classes: &Classes) -> Option<u64> {
     classes.at(vmt).map(|class| class.vmt)
 }
 
-/// The temporaries every assignment of which is a chain of one class.
-fn typed_vars(text: &str, types: &mut Types<'_>) -> HashMap<String, u64> {
-    let mut seen: HashMap<String, Option<u64>> = HashMap::new();
+/// The temporaries every assignment of which gives one value.
+fn typed_vars(text: &str, types: &mut Types<'_>) -> HashMap<String, Value> {
+    let mut seen: HashMap<String, Option<Value>> = HashMap::new();
+    let none = |_: &str| None;
     for line in text.lines() {
-        let Some((lhs, rhs)) = line.trim().split_once(" = ") else { continue };
-        // `T var = ...` or `var = ...`; a store (`*(T *)(p) = ...`, `a->b = ...`) is not one.
-        let Some(var) = lhs
-            .rsplit([' ', '*'])
-            .next()
-            .filter(|var| !var.is_empty() && var.bytes().all(is_word) && !lhs.contains(['(', '[', '-', '.']))
-        else {
-            continue;
-        };
+        let Some((var, value)) = flow::assignment(line) else { continue };
         if var == "arg_0" {
             continue;
         }
-        let value = rhs.split(';').next().unwrap_or(rhs).trim();
-        let class = if chain_len(value) == value.len() { types.class_of(value) } else { as_cast(value, types.classes) };
-        let entry = seen.entry(var.to_owned()).or_insert(class);
-        if *entry != class {
+        let value = types.value_of(value, &none);
+        let entry = seen.entry(var.to_owned()).or_insert(value);
+        if *entry != value {
             *entry = None;
         }
     }
-    seen.into_iter().filter_map(|(var, class)| Some((var, class?))).collect()
-}
-
-const fn is_word(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte == b'_'
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{chain_len, deref};
-
-    #[test]
-    fn accesses_and_chains_are_read_whole() {
-        assert_eq!(chain_len("arg_0->Market + 8"), 13);
-        assert_eq!(chain_len("v_3)"), 3);
-        assert_eq!(chain_len("->x"), 0);
-        assert_eq!(deref("*(f64 *)(arg_0->Market + 0x10) * 2"), Some(("arg_0->Market", 0x10, 30)));
-        assert_eq!(deref("*(u64 *)(*(u64 *)(arg_0 + 8) + 16)"), None);
-        assert_eq!(deref("*(const u8 *)(arg_0 + 8)"), None);
-    }
+    seen.into_iter().filter_map(|(var, value)| Some((var, value?))).collect()
 }
