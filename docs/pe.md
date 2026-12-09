@@ -1,0 +1,61 @@
+# PE32+ input support
+
+Available starting with v0.10.0. Earlier releases read ELF and Mach-O only.
+
+Supported inputs: PE32+ x86-64 executables and DLLs. A 32-bit PE (PE32) and a
+PE image for any other machine are rejected. Input binaries are read and never
+executed.
+
+## Addresses and functions
+
+The JSON/MCP identity uses `format: "pe"`, architecture `x86_64` and
+`rva_basis: "pe_image_base"`. Addresses are virtual addresses at the preferred
+`ImageBase`; no relocation is applied.
+
+Function ranges come from the exception directory (`.pdata`): each
+`RUNTIME_FUNCTION` entry gives a start and an end, and its typed range has
+`range_origin: "pdata"`. A function whose unwind information is chained over
+several entries shows up as several ranges.
+
+Leaf functions have no `.pdata` entry. xref starts one at the entry point, at
+each export, at each relocated pointer into code, and at each direct call target
+inside code it has already bounded; the leaves found this way are read for
+their own calls, up to eight rounds. Only code inside functions is decoded,
+because some compilers (Delphi among them) keep data in `.text`. A leaf ends at
+the next function start, at most 64 KiB later; its typed range has
+`range_origin: "function_starts"`, and the warning
+`function_ends_at_next_function_start` says so.
+
+## Imports, pointers and names
+
+The import directory names each IAT slot after its function, or
+`library#ordinal` for an import by ordinal. A `call [rip+slot]` through the
+IAT is shown as a call to that import.
+
+Base relocations of type `DIR64` say which data words hold pointers. An image
+linked at a fixed base keeps no relocations (Delphi links this way); its data is
+then scanned for the starts of functions, as the data of a position-dependent
+ELF is, and `stats` says so.
+
+Exported functions become symbols; the `c` header calls their names a
+`PE export`. An export directory at an unaligned address, as `lld-link` writes
+it, is read too. Neither a PDB nor the COFF symbol table is read, so other
+functions keep synthetic `fn_<address>` names.
+
+## Calling convention
+
+Every analysis reads code with the System V x86-64 calling convention:
+arguments in `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`. Windows x64 code passes
+them in `rcx`, `rdx`, `r8` and `r9`, with the rest on the stack past a 32-byte
+shadow area. The parameters `c`, `args` and the layout commands report for such
+a function are therefore wrong, and every answer on a PE image carries the
+warning `windows_x64_abi_read_as_system_v`. Calls, references, pointers,
+strings, imports and the assembly do not depend on the convention.
+
+## Fixture provenance
+
+`tests/fixtures/pe/` holds `app.exe` and `lib.dll`, built from `app.c` and
+`lib.c` by `build.sh` with clang 18 and `lld-link`, without a Windows SDK or C
+runtime. The program has a function with an unwind entry that calls a table of
+leaf functions and an import from the DLL, plus an export and strings reached
+through relocated pointers. The tests read these files and never run them.

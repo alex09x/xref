@@ -25,6 +25,8 @@ pub enum Kind {
     #[default]
     Elf,
     MachO,
+    /// PE32+ (`crate::pe`).
+    Pe,
 }
 #[derive(Default)]
 pub struct Metadata {
@@ -66,12 +68,14 @@ impl Metadata {
         match self.kind {
             Kind::Elf => "elf",
             Kind::MachO => "macho",
+            Kind::Pe => "pe",
         }
     }
     pub const fn rva_basis(&self) -> &'static str {
         match self.kind {
             Kind::Elf => "lowest_load_segment_va",
             Kind::MachO => "macho_text_segment_vmaddr",
+            Kind::Pe => "pe_image_base",
         }
     }
     pub fn warn(&mut self, value: &'static str) {
@@ -101,7 +105,8 @@ impl fmt::Display for InputError {
 impl Error for InputError {}
 
 /// The inputs xref reads, as an error names them.
-const SUPPORTED: &str = "supported input: little-endian x86-64 or aarch64 ELF, or thin 64-bit x86-64 or arm64 Mach-O";
+const SUPPORTED: &str =
+    "supported input: little-endian x86-64 or aarch64 ELF, thin 64-bit x86-64 or arm64 Mach-O, or PE32+ x86-64";
 
 pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
     let magic = data.get(..4).unwrap_or_default();

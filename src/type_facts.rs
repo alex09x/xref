@@ -80,6 +80,8 @@ fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, Str
                 "Free Pascal RTTI"
             } else if image.metadata.kind == crate::image_format::Kind::MachO {
                 "Mach-O symbol"
+            } else if image.metadata.kind == crate::image_format::Kind::Pe {
+                "PE export"
             } else {
                 "ELF symbol"
             };
@@ -94,6 +96,14 @@ fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, Str
         && let Some(id) = crate::names::c_ident(imp, false)
     {
         return (id, "PLT import".to_owned());
+    }
+    if image.metadata.kind == crate::image_format::Kind::Pe {
+        let origin = if image.metadata.function_starts.binary_search(&start).is_ok() {
+            "synthetic; ends at the next function"
+        } else {
+            "synthetic; .pdata entry"
+        };
+        return (format!("fn_{start:x}"), origin.to_owned());
     }
     (format!("fn_{start:x}"), "synthetic FDE entry".to_owned())
 }
