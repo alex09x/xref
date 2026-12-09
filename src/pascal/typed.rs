@@ -8,12 +8,17 @@
  */
 
 //! An expression whose class is known reads its fields by name: `arg_0` in a method, a field whose
-//! type is a class (`arg_0->Market`), and a temporary every assignment of which is such an
+//! type is a class (`arg_0->Market`), a field of a record a field holds (`arg_0->Content.Price`),
+//! the result of `x as TClass` (`fpc_do_as`), and a temporary every assignment of which is such an
 //! expression of one class. `*(f64 *)(arg_0->Market + 0x10)` becomes `arg_0->Market->Price`.
 
 use std::collections::{BTreeMap, HashMap};
 
+use super::rtti::Record;
 use super::{Classes, Member};
+
+/// The most records nested in one another that a name follows.
+const MAX_NESTING: usize = 8;
 
 /// The most rounds of naming and typing temporaries.
 const ROUNDS: usize = 8;
@@ -31,21 +36,54 @@ impl<'a> Types<'a> {
         self.fields.entry(class).or_insert_with(|| classes.fields(class))
     }
 
-    /// The class of `chain` (`var`, `var->A->B`), when every link is known.
+    /// The class of `chain` (`var`, `var->A->B`, `var->A.B` through a record field), when every
+    /// link is known.
     fn class_of(&mut self, chain: &str) -> Option<u64> {
-        let mut links = chain.split("->");
-        let mut class = *self.vars.get(links.next()?)?;
-        for name in links {
-            class = self.fields(class).values().find(|member| member.name == name)?.class?;
+        let classes = self.classes;
+        let word = |text: &str| text.bytes().take_while(|&b| is_word(b)).count();
+        let (var, mut rest) = chain.split_at(word(chain));
+        // A class, or a record a field holds.
+        let mut at: (Option<u64>, Option<&Record>) = (Some(*self.vars.get(var)?), None);
+        while !rest.is_empty() {
+            let (arrow, after) = match rest.strip_prefix("->") {
+                Some(after) => (true, after),
+                None => (false, rest.strip_prefix('.')?),
+            };
+            let (name, next) = after.split_at(word(after));
+            rest = next;
+            at = match (at, arrow) {
+                ((Some(class), _), true) => {
+                    let member = self.fields(class).values().find(|member| member.name == name).copied()?;
+                    (member.class, member.record)
+                }
+                ((_, Some(record)), false) => {
+                    let field = record.fields.iter().find(|field| field.name == name)?;
+                    (field.class, field.type_info.and_then(|type_info| classes.record(type_info)))
+                }
+                _ => return None,
+            };
         }
-        Some(class)
+        at.0
+    }
+
+    /// What `offset` in an object of `class` reads: a field, or a field of the record a field holds
+    /// (`Content.Price`), as deep as the records go, and `f_<offset>` in the record past what its
+    /// RTTI names.
+    fn name_at(&mut self, class: u64, offset: u64) -> Option<String> {
+        let classes = self.classes;
+        let (&start, &member) = self.fields(class).range(..=offset).next_back()?;
+        match member.record {
+            Some(record) => Some(format!("{}.{}", member.name, record_path(classes, record, offset - start, 0)?)),
+            None => (start == offset).then(|| member.name.to_owned()),
+        }
     }
 }
 
-/// `text` with the fields of `arg_0`, an object of the class at `vmt`, and of everything reached
-/// from it, named.
-pub fn name_fields(text: &str, classes: &Classes, vmt: u64) -> String {
-    let mut types = Types { classes, vars: HashMap::from([("arg_0".to_owned(), vmt)]), fields: HashMap::new() };
+/// `text` with the fields of `arg_0`, an object of the class at `vmt` in a method, and of
+/// everything reached from it or cast with `as`, named.
+pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
+    let vars = vmt.map(|vmt| ("arg_0".to_owned(), vmt)).into_iter().collect();
+    let mut types = Types { classes, vars, fields: HashMap::new() };
     let mut text = text.to_owned();
     for _ in 0..ROUNDS {
         // Each pass names the innermost field of a nested access: repeat until nothing changes.
@@ -73,11 +111,11 @@ fn name_pass(text: &str, types: &mut Types<'_>) -> Option<String> {
         from = start + 2;
         let Some((base, offset, end)) = deref(&text[start..]) else { continue };
         let Some(class) = types.class_of(base) else { continue };
-        let Some(member) = types.fields(class).get(&offset).copied() else { continue };
+        let Some(name) = types.name_at(class, offset) else { continue };
         out.push_str(&text[copied..start]);
         out.push_str(base);
         out.push_str("->");
-        out.push_str(member.name);
+        out.push_str(&name);
         copied = start + end;
         from = copied;
         changed = true;
@@ -102,19 +140,55 @@ fn deref(text: &str) -> Option<(&str, u64, usize)> {
     (base_len > 0).then(|| (&inner[..base_len], offset, end))
 }
 
-/// The length of a chain `name(->name)*` at the start of `text`.
+/// The length of a chain `name((->|.)name)*` at the start of `text`.
 fn chain_len(text: &str) -> usize {
     let bytes = text.as_bytes();
     let word = |from: usize| bytes.get(from..).map_or(0, |rest| rest.iter().take_while(|&&b| is_word(b)).count());
     let mut at = word(0);
-    while at > 0 && bytes.get(at..at + 2) == Some(b"->".as_slice()) {
-        let next = word(at + 2);
+    while at > 0 {
+        let link = if bytes.get(at..at + 2) == Some(b"->".as_slice()) {
+            2
+        } else if bytes.get(at) == Some(&b'.') {
+            1
+        } else {
+            break;
+        };
+        let next = word(at + link);
         if next == 0 {
             break;
         }
-        at += 2 + next;
+        at += link + next;
     }
     at
+}
+
+/// The name of `offset` in `record`: its field there, through nested records; `f_<offset>` when no
+/// field starts there; none past the record.
+fn record_path(classes: &Classes, record: &Record, offset: u64, depth: usize) -> Option<String> {
+    if offset >= record.size {
+        return None;
+    }
+    let field = record.fields.iter().filter(|field| field.offset <= offset).max_by_key(|field| field.offset);
+    if let Some(field) = field {
+        let nested = field.type_info.and_then(|type_info| classes.record(type_info)).filter(|_| depth < MAX_NESTING);
+        if let Some(path) = nested.and_then(|nested| record_path(classes, nested, offset - field.offset, depth + 1)) {
+            return Some(format!("{}.{path}", field.name));
+        }
+        if field.offset == offset {
+            return Some(field.name.clone());
+        }
+    }
+    Some(format!("f_{offset:x}"))
+}
+
+/// `fpc_do_as(VMT, x)`, the code of `x as TClass`: an object of the class at VMT.
+fn as_cast(value: &str, classes: &Classes) -> Option<u64> {
+    let (callee, args) = value.strip_suffix(')')?.split_once('(')?;
+    if !callee.trim_start_matches('$').eq_ignore_ascii_case("fpc_do_as") {
+        return None;
+    }
+    let vmt = super::c_names::parse_offset(args.split(',').next()?.trim())?;
+    classes.at(vmt).map(|class| class.vmt)
 }
 
 /// The temporaries every assignment of which is a chain of one class.
@@ -134,7 +208,7 @@ fn typed_vars(text: &str, types: &mut Types<'_>) -> HashMap<String, u64> {
             continue;
         }
         let value = rhs.split(';').next().unwrap_or(rhs).trim();
-        let class = (chain_len(value) == value.len()).then(|| types.class_of(value)).flatten();
+        let class = if chain_len(value) == value.len() { types.class_of(value) } else { as_cast(value, types.classes) };
         let entry = seen.entry(var.to_owned()).or_insert(class);
         if *entry != class {
             *entry = None;

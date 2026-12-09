@@ -69,7 +69,14 @@ pub fn run(image: &Image, pattern: Option<&str>, show: Show, out: &mut dyn Write
             for field in &class.fields {
                 let class =
                     field.class.and_then(|vmt| classes.at(vmt)).map_or_else(String::new, |of| format!("  {}", of.name));
-                writeln!(out, "  +{:#x}  {}{class}", field.offset, field.name)?;
+                // A record the field holds: what `c` names inside it.
+                let record = field.type_info.and_then(|type_info| classes.record(type_info)).map_or_else(
+                    String::new,
+                    |record| {
+                        format!("  {} (record, {:#x} bytes, {} named)", record.name, record.size, record.fields.len())
+                    },
+                );
+                writeln!(out, "  +{:#x}  {}{class}{record}", field.offset, field.name)?;
             }
         }
         if properties {
