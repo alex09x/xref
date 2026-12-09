@@ -10,7 +10,14 @@ from `+0x60`. The field table names the published fields, and, in a class
 built by Free Pascal 3.3 with extended RTTI, every field with its offset and
 type. The RTTI lists the published properties; a property read or written
 through a field gives that field a name too. The layouts of Free Pascal 3.2
-and 3.3 are both read. Other binaries have no classes to list.
+and 3.3 are both read.
+
+Starting with v0.13.0, the classes of a Delphi or C++Builder Win64 image are
+read too. Its VMT keeps the same entries at negative offsets from the class
+pointer (the self pointer at `-0xc8`, the class name at `-0x88`, the instance
+size at `-0x80`, the parent at `-0x78`), the field table names every field
+the extended RTTI covers, and the method table names the published and the
+extended-RTTI methods. Other binaries have no classes to list.
 
 The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
@@ -39,8 +46,12 @@ RTTI: a published method is `TClass.Method`, and a virtual method a class
 brings or overrides is `TClass.Destroy` (the slots every class has from
 `TObject`) or `TClass.virtual13` past them. An address in the slots of
 unrelated classes, such as the stub of an abstract method, gets no name from
-them. [`stats`](stats.md) says how many names came from the RTTI. The
-`fpc.resources` section is listed by [`resources`](resources.md).
+them. A Delphi image without symbols names its functions from the method
+tables of its classes (`TClass.Method`). [`stats`](stats.md) says how many
+names came from the RTTI. An address that holds a type's RTTI, of a kind code
+passes to the runtime (a string, record, dynamic array, class or interface),
+reads `TypeInfo(TBytes)` in `c`. The resources (`fpc.resources`, or a PE
+image's resource directory) are listed by [`resources`](resources.md).
 
 ## Usage
 

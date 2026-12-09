@@ -76,8 +76,12 @@ fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, Str
         if let Some(id) = crate::names::c_ident_at(image, start) {
             let source = if image.metadata.debug_info.is_some() {
                 "DWARF debug info"
-            } else if image.metadata.rtti_names > 0 {
-                "Free Pascal RTTI"
+            } else if image.metadata.rtti_names > 0 && !image.metadata.exports.contains(&start) {
+                if image.metadata.pascal == crate::image_format::Pascal::Delphi {
+                    "Delphi RTTI"
+                } else {
+                    "Free Pascal RTTI"
+                }
             } else if image.metadata.kind == crate::image_format::Kind::MachO {
                 "Mach-O symbol"
             } else if image.metadata.kind == crate::image_format::Kind::Pe {

@@ -1,10 +1,14 @@
 # xref resources
 
-List the resources a Free Pascal binary keeps in its `fpc.resources` section:
-each one's address, type, name, size and what its bytes start with.
+List the resources a Free Pascal binary keeps in its `fpc.resources` section,
+or a PE image in its resource directory (`.rsrc`): each one's address, type,
+name, size and what its bytes start with.
 
 Free Pascal stores the resources of an ELF as a tree: types, then names, then
-languages, each language entry pointing at the bytes. Numbered types carry
+languages, each language entry pointing at the bytes. A PE image keeps the same
+three levels in its resource directory, and starting with v0.13.0 `resources`
+reads it, so the forms of a Delphi or FireMonkey program (`RCDATA` entries named
+after the form class) are listed as well. Numbered types carry
 their Windows names (`10 (RCDATA)`, `24 (MANIFEST)`). The start of the bytes
 says what a resource is: a form saved by Lazarus or Delphi (`TPF0`, with its
 class name), a PNG, JPEG, GIF or bitmap image, XML, a zip or gzip archive,

@@ -435,7 +435,9 @@ fn stats(image: &Image, out: &mut dyn Write) -> Res {
             writeln!(out, "producer {}", producer.escape_debug())?;
         }
     }
-    if image.metadata.rtti_names > 0 {
+    if image.metadata.rtti_names > 0 && image.metadata.pascal == crate::image_format::Pascal::Delphi {
+        writeln!(out, "names from Delphi RTTI (the classes' method tables): {} methods", image.metadata.rtti_names)?;
+    } else if image.metadata.rtti_names > 0 {
         writeln!(
             out,
             "names from Free Pascal RTTI (no .symtab, no DWARF): {} published and virtual methods",
@@ -533,12 +535,19 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
             continue;
         }
         let found = image.find(target.as_bytes());
-        if found.is_empty() {
+        // Free Pascal and Delphi keep UnicodeString constants in UTF-16 (#340).
+        let wide: Vec<u8> = target.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let found_wide = if wide.is_empty() { Vec::new() } else { image.find(&wide) };
+        if found.is_empty() && found_wide.is_empty() {
             writeln!(out, "text {target:?} not found")?;
         }
         for at in &found {
             writeln!(out, "text {at:#x}  {target:?}")?;
         }
+        for at in &found_wide {
+            writeln!(out, "text {at:#x}  {target:?} (UTF-16)")?;
+        }
+        spans.extend(windows(&found_wide, back));
         // A fmt template is recognized from x86-64 code only.
         if found.len() <= MAX_TEXT_MATCHES && !image.metadata.arm64 {
             let len = target.len() as u64;

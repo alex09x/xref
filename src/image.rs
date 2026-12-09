@@ -233,8 +233,9 @@ impl Image {
         let mut metadata = crate::image_format::metadata(&file, &data, &segments, &functions)?;
         metadata.arm64 = arm64;
         metadata.debug_frame = !functions.is_empty() && file.section_by_name(".eh_frame").is_none();
-        metadata.free_pascal =
-            file.section_by_name(".fpcdata").is_some() || file.section_by_name("fpc.resources").is_some();
+        if file.section_by_name(".fpcdata").is_some() || file.section_by_name("fpc.resources").is_some() {
+            metadata.pascal = crate::image_format::Pascal::Fpc;
+        }
         if let Some(warning) = unwind_warning {
             metadata.warn(warning);
         }
@@ -306,7 +307,7 @@ impl Image {
         drop(file);
         let mut image = Self { data, segments, functions, pointers, imports, symbols, metadata };
         // A Free Pascal binary with neither still names some methods in its RTTI.
-        if image.symbols.is_empty() && image.metadata.free_pascal {
+        if image.symbols.is_empty() && image.metadata.pascal == crate::image_format::Pascal::Fpc {
             image.symbols = crate::pascal::names::rtti_names(&image);
             image.metadata.rtti_names = image.symbols.len();
         }

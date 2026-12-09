@@ -249,6 +249,8 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         }
         insns.push(*ins);
     });
+    // A frame pointer set from rsp after the allocation reads as rsp (#338).
+    crate::frame_alias::canonical(&mut insns);
 
     let starts: Vec<u64> = leaders.into_iter().collect();
     let idx_of = |addr: u64| starts.binary_search(&addr).ok();

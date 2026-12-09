@@ -29,7 +29,10 @@ pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instr
     {
         return true;
     }
-    if mnemonic == Mnemonic::Pop || (matches!(mnemonic, Mnemonic::Add | Mnemonic::Sub) && dst == Register::RSP) {
+    // `lea rsp, [rbp+N]` restores rsp in an epilogue, as `add rsp, N` does.
+    if mnemonic == Mnemonic::Pop
+        || (matches!(mnemonic, Mnemonic::Add | Mnemonic::Sub | Mnemonic::Lea) && dst == Register::RSP)
+    {
         state.in_prologue = false;
         state.pushed.clear();
         return true;

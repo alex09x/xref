@@ -35,7 +35,12 @@ pub fn op_val(
             fmt_rip(image, locs, instruction.ip_rel_memory_address())
         }
         OpKind::Memory => "mem (dynamic)".to_owned(),
-        _ => fmt_imm(immediates(instruction).next().unwrap_or(0)),
+        _ => {
+            let value = immediates(instruction).next().unwrap_or(0);
+            // A Pascal class or a type's RTTI passed as an absolute address (#342).
+            crate::pascal::address_note(image, value)
+                .map_or_else(|| fmt_imm(value), |note| format!("{value:#x} ({note})"))
+        }
     }
 }
 

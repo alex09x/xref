@@ -23,7 +23,8 @@ pub fn rewrite(image: &Image, start: u64, text: String) -> String {
         text = note_self(&text, &class.name);
     }
     let text = note_virtual_calls(&text, |offset| super::slot_note(image, classes, offset));
-    name_classes(&text, |va| classes.at(va).map(|class| class.name.as_str()))
+    // A VMT reads as its class, and a type's RTTI as `TypeInfo(Name)` (#342).
+    name_classes(&text, |va| super::address_note(image, va))
 }
 
 /// A statement calling through `*(u64 *)(*(u64 *)(object) + OFF)`, the slot at OFF of the object's
@@ -66,7 +67,7 @@ fn note_self(text: &str, class: &str) -> String {
 }
 
 /// Every `0x...` in `text` that `name` knows as a class's VMT, as the class.
-fn name_classes<'a>(text: &str, name: impl Fn(u64) -> Option<&'a str>) -> String {
+fn name_classes(text: &str, name: impl Fn(u64) -> Option<String>) -> String {
     let mut out = String::with_capacity(text.len());
     let bytes = text.as_bytes();
     let mut copied = 0;
@@ -82,7 +83,7 @@ fn name_classes<'a>(text: &str, name: impl Fn(u64) -> Option<&'a str>) -> String
             && let Some(class) = name(value)
         {
             out.push_str(&text[copied..start]);
-            out.push_str(class);
+            out.push_str(&class);
             copied = end;
         }
         i = end.max(start + 2);
@@ -112,7 +113,7 @@ mod tests {
     #[test]
     fn vmt_addresses_read_as_their_class_and_the_header_names_self() {
         let named = name_classes("v = f(0x426560, 0x4265601, a0x426560, 0x426560);", |va| {
-            (va == 0x42_6560).then_some("TShape")
+            (va == 0x42_6560).then(|| "TShape".to_owned())
         });
         assert_eq!(named, "v = f(TShape, 0x4265601, a0x426560, TShape);");
         let text = "/*\n * TShape.Signed — 0x10..0x20\n *   params:\n */";

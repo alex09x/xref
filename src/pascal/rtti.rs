@@ -131,6 +131,25 @@ pub fn record(image: &Image, type_info: u64) -> Option<Record> {
     Some(Record { name, size, fields })
 }
 
+/// The kinds whose RTTI code passes to the runtime (to initialize, copy or free a value): the
+/// strings, variants, arrays, records, interfaces, classes, objects and dynamic arrays of Free
+/// Pascal's `TTypeKind`, and of Delphi's, which numbers them differently.
+const FPC_PASSED: [u8; 9] = [9, 11, 12, 13, 14, 15, 16, 21, 24];
+const DELPHI_PASSED: [u8; 10] = [7, 10, 11, 12, 13, 14, 15, 17, 18, 22];
+
+/// The name of the type whose RTTI is at `va` (`TBytes`), for the kinds code passes to the
+/// runtime; a Free Pascal RTTI is 8-byte aligned (#342).
+pub fn type_info_name(image: &Image, va: u64) -> Option<String> {
+    let kind = *image.read(va, 1)?.first()?;
+    let passed = if image.metadata.pascal == crate::image_format::Pascal::Delphi {
+        DELPHI_PASSED.contains(&kind)
+    } else {
+        va.is_multiple_of(8) && FPC_PASSED.contains(&kind)
+    };
+    let name = short_string(image, va + 1).filter(|name| passed && name.len() >= 2)?;
+    Some(name)
+}
+
 /// `tkPointer` in `TTypeKind`.
 const TK_POINTER: u8 = 29;
 

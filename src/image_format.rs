@@ -28,6 +28,18 @@ pub enum Kind {
     /// PE32+ (`crate::pe`).
     Pe,
 }
+/// The Pascal compiler that built an image.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pascal {
+    /// Not built by a Pascal compiler xref recognizes.
+    #[default]
+    None,
+    /// Free Pascal: the image has `.fpcdata` or `fpc.resources`.
+    Fpc,
+    /// Delphi or C++Builder for Win64: a PE32+ image with `.didata`.
+    Delphi,
+}
+
 #[derive(Default)]
 pub struct Metadata {
     pub kind: Kind,
@@ -58,8 +70,8 @@ pub struct Metadata {
     pub scanned_pointers: usize,
     /// How many function names came from Free Pascal RTTI: the binary has no `.symtab` or DWARF names.
     pub rtti_names: usize,
-    /// Built by Free Pascal: it has `.fpcdata` or `fpc.resources`.
-    pub free_pascal: bool,
+    /// Which Pascal compiler built it, if one did.
+    pub pascal: Pascal,
     /// Its classes, scanned once (`crate::pascal::classes`).
     pub pascal_classes: std::sync::OnceLock<crate::pascal::Classes>,
 }
