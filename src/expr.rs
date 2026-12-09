@@ -21,10 +21,8 @@ use crate::reduce::trim_parens;
 use crate::simplify::simplify_linear;
 use crate::source::location_at;
 
-pub const ABI_ARGS: [Register; 6] =
-    [Register::RDI, Register::RSI, Register::RDX, Register::RCX, Register::R8, Register::R9];
-pub const CALLEE_SAVED: [Register; 6] =
-    [Register::RBX, Register::RBP, Register::R12, Register::R13, Register::R14, Register::R15];
+/// The argument and callee-saved registers of the convention this run reads code with (#301).
+pub use crate::abi::{ABI_ARGS, CALLEE_SAVED};
 pub const IGNORED: [Mnemonic; 3] = [Mnemonic::Nop, Mnemonic::Endbr64, Mnemonic::Leave];
 /// Moves, with the two-operand VEX forms of the SSE ones (`vmovsd xmm0, [m]`, `vmovaps xmm1, xmm0`);
 /// the three-operand `vmovsd`/`vmovss` register merges are lifted by `float_alu`.
@@ -216,19 +214,23 @@ pub fn describe_rip(image: &Image, locations: &[Location], place: u64, is_lea: b
 }
 
 fn caller_arg_name(state: &State, base: Register, disp: i64) -> Option<String> {
-    let idx = if state.uses_fp && base == Register::RBP && disp >= 0x10 && (disp - 0x10) % 8 == 0 {
-        (disp - 0x10) / 8
+    // Stack arguments follow the register ones, above the return address and the Windows x64
+    // shadow area.
+    let abi = crate::abi::current();
+    let shadow = i64::try_from(abi.shadow()).unwrap_or(0);
+    let idx = if state.uses_fp && base == Register::RBP && disp >= 0x10 + shadow && (disp - 0x10) % 8 == 0 {
+        (disp - 0x10 - shadow) / 8
     } else if let Some(ab) = state.arg_base_rsp
         && base == Register::RSP
-        && disp >= ab
+        && disp >= ab + shadow
         && (disp - ab) % 8 == 0
         && !state.stack.contains_key(&disp)
     {
-        (disp - ab) / 8
+        (disp - ab - shadow) / 8
     } else {
         return None;
     };
-    (idx < 8).then(|| format!("arg_{}", 6 + idx))
+    (idx < 8).then(|| format!("arg_{}", abi.register_args() + usize::try_from(idx).unwrap_or(0)))
 }
 
 pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instruction: &Instruction) -> String {

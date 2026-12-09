@@ -161,7 +161,6 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
         code_ranges,
         load_segments,
         exports: symbols.iter().map(|(at, _)| *at).collect(),
-        warnings: vec!["windows_x64_abi_read_as_system_v"],
         ..Metadata::default()
     };
     Ok(Parts { segments, functions, imports, symbols, relocated, metadata })
