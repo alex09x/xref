@@ -70,7 +70,8 @@ fn unordered_scalar_double_comparisons_follow_ucomisd_flags() {
     assert_eq!(condition(ConditionCode::e, &flags), "(xmm0 == xmm1 || (isnan(xmm0) || isnan(xmm1)))");
     assert_eq!(condition(ConditionCode::ne, &flags), "(xmm0 != xmm1 && !(isnan(xmm0) || isnan(xmm1)))");
     assert_eq!(condition(ConditionCode::b, &flags), "(xmm0 < xmm1 || (isnan(xmm0) || isnan(xmm1)))");
-    assert_eq!(condition(ConditionCode::a, &flags), "(xmm0 > xmm1 && !(isnan(xmm0) || isnan(xmm1)))");
+    assert_eq!(condition(ConditionCode::a, &flags), "(xmm0 > xmm1)");
+    assert_eq!(condition(ConditionCode::ae, &flags), "(xmm0 >= xmm1)");
     assert_eq!(condition(ConditionCode::p, &flags), "(isnan(xmm0) || isnan(xmm1))");
     assert_eq!(condition(ConditionCode::no, &flags), "1");
 }

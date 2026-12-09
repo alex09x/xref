@@ -18,15 +18,18 @@ use crate::{
 };
 use iced_x86::{ConditionCode, Instruction, Mnemonic, OpKind, Register};
 
+/// The C condition a branch on `ucomisd` flags takes. An unordered compare (a NaN) sets ZF, PF and
+/// CF: `ja` and `jae` are then false, as C's `>` and `>=` are, so they need no NaN test; `jb`, `jbe`
+/// and `je` are true, and `jne` false where C's `!=` is true, so those keep one.
 pub fn condition(cc: ConditionCode, flags: &Flags) -> String {
     let unordered = format!("(isnan({}) || isnan({}))", flags.lhs, flags.rhs);
     match cc {
         ConditionCode::e | ConditionCode::le => format!("({} == {} || {})", flags.lhs, flags.rhs, unordered),
         ConditionCode::ne | ConditionCode::g => format!("({} != {} && !{})", flags.lhs, flags.rhs, unordered),
         ConditionCode::b => format!("({} < {} || {})", flags.lhs, flags.rhs, unordered),
-        ConditionCode::ae => format!("({} >= {} && !{})", flags.lhs, flags.rhs, unordered),
+        ConditionCode::ae => format!("({} >= {})", flags.lhs, flags.rhs),
         ConditionCode::be => format!("({} <= {} || {})", flags.lhs, flags.rhs, unordered),
-        ConditionCode::a => format!("({} > {} && !{})", flags.lhs, flags.rhs, unordered),
+        ConditionCode::a => format!("({} > {})", flags.lhs, flags.rhs),
         ConditionCode::p => unordered,
         ConditionCode::np => format!("!{unordered}"),
         ConditionCode::o | ConditionCode::s | ConditionCode::l => "0".to_owned(),
@@ -54,6 +57,7 @@ pub const fn legacy(mnemonic: Mnemonic) -> Mnemonic {
         Mnemonic::Vmovss => Mnemonic::Movss,
         Mnemonic::Vcvtsi2sd => Mnemonic::Cvtsi2sd,
         Mnemonic::Vcvttsd2si => Mnemonic::Cvttsd2si,
+        Mnemonic::Vcvtsd2si => Mnemonic::Cvtsd2si,
         Mnemonic::Vcvtss2sd => Mnemonic::Cvtss2sd,
         Mnemonic::Vaddss => Mnemonic::Addss,
         Mnemonic::Vsubss => Mnemonic::Subss,
@@ -64,6 +68,7 @@ pub const fn legacy(mnemonic: Mnemonic) -> Mnemonic {
         Mnemonic::Vminss => Mnemonic::Minss,
         Mnemonic::Vcvtsi2ss => Mnemonic::Cvtsi2ss,
         Mnemonic::Vcvttss2si => Mnemonic::Cvttss2si,
+        Mnemonic::Vcvtss2si => Mnemonic::Cvtss2si,
         Mnemonic::Vcvtsd2ss => Mnemonic::Cvtsd2ss,
         Mnemonic::Vmovaps => Mnemonic::Movaps,
         Mnemonic::Vmovups => Mnemonic::Movups,
@@ -135,6 +140,7 @@ const fn scalar_float(mnemonic: Mnemonic) -> Option<&'static str> {
         | Mnemonic::Movsd
         | Mnemonic::Cvtsi2sd
         | Mnemonic::Cvttsd2si
+        | Mnemonic::Cvtsd2si
         | Mnemonic::Roundsd
         | Mnemonic::Cvtss2sd => Some(F64),
         Mnemonic::Addss
@@ -146,6 +152,7 @@ const fn scalar_float(mnemonic: Mnemonic) -> Option<&'static str> {
         | Mnemonic::Minss
         | Mnemonic::Cvtsi2ss
         | Mnemonic::Cvttss2si
+        | Mnemonic::Cvtss2si
         | Mnemonic::Roundss
         | Mnemonic::Ucomiss
         | Mnemonic::Comiss
@@ -213,6 +220,12 @@ fn expression(mnemonic: Mnemonic, left: &str, right: &str, source_bits: u32, des
         Mnemonic::Cvttsd2si | Mnemonic::Cvttss2si => {
             format!("(i{dest_bits})({right}) /* truncates toward zero; NaN/out-of-range yields i{dest_bits}_min */")
         }
+        // `cvtsd2si` rounds as MXCSR says: to the nearest, ties to even, unless the program changed it.
+        Mnemonic::Cvtsd2si | Mnemonic::Cvtss2si => {
+            format!(
+                "(i{dest_bits})lrint({right}) /* rounds to nearest even; NaN/out-of-range yields i{dest_bits}_min */"
+            )
+        }
         _ => return None,
     })
 }
@@ -274,7 +287,7 @@ pub fn step(
     block: &mut crate::cfg::Block,
 ) -> bool {
     let mnemonic = legacy(ins.mnemonic());
-    if mask::step(ctx, state, ins, block) {
+    if mask::step(ctx, state, ins, block) || x87::step(ctx, state, ins, ins_idx, block) {
         return true;
     }
     // `vmovss dst, merge, src` takes the scalar from `src`; the two-operand `movss` forms are moves.
@@ -338,8 +351,10 @@ pub fn rip_memory_address(ins: &Instruction) -> Option<u64> {
 }
 
 mod fused;
+pub mod guards;
 mod mask;
 mod u64_idiom;
+mod x87;
 pub use u64_idiom::step_u64_conversion_idiom;
 
 /// Adds `f64 zmmN;` (`f32` when every lifted use is single precision) for xmm registers used by

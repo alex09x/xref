@@ -105,7 +105,8 @@ fn compiled_and_stripped_elf_lifts_sse2_doubles_constants_and_slice_dependencies
         for literal in ["0.015", "1000.0", "31557600.0", "-0.5", "10.0", "INFINITY"] {
             assert!(report.contains(literal), "missing read-only double {literal} in:\n{report}");
         }
-        for operation in ["sqrt(", " > ", " < ", "isnan(", "f64 zmm"] {
+        // `ja` not taken is `!(a > b)`: true on a NaN too, so no separate NaN test (#281).
+        for operation in ["sqrt(", " > ", " < ", "if (!(", "f64 zmm"] {
             assert!(report.contains(operation), "missing scalar double operation {operation} in:\n{report}");
         }
         // xmm0 and xmm1 are read before written: parameters, not uninitialised locals.

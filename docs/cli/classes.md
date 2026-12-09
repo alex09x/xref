@@ -65,7 +65,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 1.2ms, total 1.2ms
+xref: load 865.9µs, total 916.5µs
 ```
 <!-- /xref -->
 
@@ -97,7 +97,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
   f64 zmm2;
 
   f64 fp_4010a3 = (f64)(i32)(arg_0->Limit);
-  if (!(isnan(arg_f0) || isnan(fp_4010a3)) && (arg_f0 > fp_4010a3 && !(isnan(arg_f0) || isnan(fp_4010a3)))) {
+  if (arg_f0 > fp_4010a3) {
     f64 fp_4010b0 = -0.0;
     zmm1 = ((-arg_f0) * arg_0->Scale);
     f64 fp_4010da = zmm1;
@@ -110,7 +110,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 769.9µs, total 1.9ms
+xref: load 899.7µs, total 2.1ms
 ```
 <!-- /xref -->
 
@@ -143,7 +143,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 818.6µs, total 860.5µs
+xref: load 768.7µs, total 820.2µs
 ```
 <!-- /xref -->
 
@@ -166,7 +166,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 719.3µs, total 1.4ms
+xref: load 771.1µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -191,5 +191,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (a pre-release build with Free Pascal classes and fields, #276) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (a pre-release build with Free Pascal classes and float lifting, #276 #281 #283) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

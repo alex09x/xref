@@ -69,6 +69,10 @@ fn pascal_methods_are_named_by_class_and_placed_in_their_unit() -> Result<(), Bo
     assert!(c.contains("self: arg_0, a TShape") && c.contains("fabs(arg_f0) * arg_0->Scale"), "{c}");
     let area = run(&["c", &symbols["TCircle.Area"]])?;
     assert!(area.contains("arg_0->Radius"), "{area}");
+    // `FRadius * FRadius * 3.14159 * FScale` goes through the x87 unit: an extended constant (#283).
+    assert!(area.contains("3.14159") && !area.contains("/* fld") && !area.contains("/* fmulp"), "{area}");
+    // The parity test before `Value > FLimit` is not needed in C (#281).
+    assert!(!c.contains("isnan"), "{c}");
     // `Shapes[I].Area`: a call through slot 13 of some class's VMT; a runtime class with that slot
     // is a candidate too, since the object's class is not known.
     let total = &symbols["Total"];
