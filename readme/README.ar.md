@@ -220,10 +220,14 @@ sudo xref -b ./app live probe --pid PID --callers 0x1f9f0       # bounded uprobe
 sudo xref -b ./app live watch --pid PID 0x55d1e1c3adc8          # DR0-DR3 write watch: writer instruction and value
 sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --callees-of 0x1f9f0 # ordered per-thread call windows
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
+sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
 sudo xref -b ./app live heap --pid PID --duration 60s           # call stacks holding the process's anonymous memory
+xref live stat --tid TID -e instructions,cycles --json --out a1.json # exact counter totals of one thread, no sampling
+xref stat diff a1.json a2.json -- b1.json b2.json        # change of each counter, with each side's spread
 xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP tool pinned to one process
 ```
 
@@ -232,6 +236,8 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - يستخدم `trace` نسخة معزولة من uprobes في `tracefs` ويتطلب tracefs قابلًا للكتابة (عادةً صلاحية root)؛ تُغلق نوافذه عند عنوان التوقف أو الرجوع المحدد وتتوقف عند حدود صريحة لعدد النوافذ والأحداث والوقت. أما `profile` فيأخذ العينات عبر أحداث perf ويفشل عندما لا تسمح سياسة النواة بالأحداث المطلوبة بدلًا من استبدالها بصمت. يتتبع `heap` استدعاءات نظام الذاكرة (`mmap`، `munmap`، `mremap`، `brk`) عبر نقاط تتبع النواة ويفك مكدس المستخدم عند كل منها؛ ولا يعترض `malloc`. لا تُنسب إلا الذاكرة التي عُيّنت أثناء مراقبة xref، وتُحسب ذاكرة الحلبة التي يعيد `malloc` لاحق استخدامها للمكدس الذي وسّعها أولًا.
 - يأخذ `profile --follow-children` أيضًا عيّنات من العمليات التي تنشئها العملية المرصودة بـ fork (بما في ذلك خدمة خلفية تبدأ بـ `fork` ثم `setsid` ثم `fork` ثانٍ)؛ ويضيف `--comm NAME` و`--argv-match TEXT` كل عملية من الملف التنفيذي نفسه تبدأ بهذا الاسم أو سطر الأوامر، ولكل منها تخطيط عناوينها الخاص.
 - يسجّل `sched` تبديلات السياق ونقاط التتبع `raw_syscalls`: الوقت خارج المعالج حسب المكدّس الذي توقف فيه الخيط (بما في ذلك استدعاء المكتبة، مثل `libc.so.6:poll`)، والتبديلات الطوعية والقسرية، ومرات الإيقاظ في الثانية، ومدرّجات زمن الاستجابة لكل استدعاء. ويضع `alloc` نقاط uprobe على `malloc` و`calloc` و`realloc` و`free` الخاصة بالمُخصِّص ويفك مكدّس كل حجز؛ ولا يُحتسب إلا الاستدعاء الخارجي للمُخصِّص في كل خيط. ويكتب كلاهما تسجيلات `.xprof` لـ `profile report` و`profile diff`.
+- يعدّ `stat` الأحداث دون أخذ عينات، بعدّاد perf واحد لكل خيط وحدث كما يفعل `perf stat`: يعدّ `--pid` كل خيط مع الخيوط التي ينشئها، ويعدّ `--tid` الخيط وحده. ويحفظ JSON الخاص به زمن التفعيل وزمن التشغيل لكل عدّاد، ويقارن `xref stat diff` تشغيلات نسختين مع تشتت كل جانب، لبوابة A/B.
+- يأخذ `profile` مع تكرار `--event` عيّنات حتى أربعة أحداث في جلسة واحدة، لكل حدث جامع عيّنات خاص به لكل خيط، وتعطي التقارير عمودًا لكل حدث مع إخفاقات الذاكرة المؤقتة لكل ألف دورة والتعليمات لكل دورة. ويوزّع `profile report --by callsite --of FUNCTION` دالة طرفية ساخنة مثل `memcpy` على الاستدعاءات التي دخلتها، ولكل استدعاء سلسلة الدوال المضمّنة عنده من DWARF والوسائط الثابتة التي استُدعي بها.
 - على macOS (Apple Silicon)، يشغّل `live profile` الأداة `/usr/bin/sample` على العملية ويتحقق من `LC_UUID` للملف الثنائي؛ ولا يُقرأ من Mach-O الخاص بـ arm64 إلا رموزه وبدايات دواله، لذلك يعمل `profile report` و`profile diff` ولا يعمل `annotate`.
 - تفصل النتائج بوضوح بين الملاحظة والاستنتاج: الإحصاء الصفري يغطي فقط النافذة الزمنية والخيوط المحددة، وتعليمة الكتابة المكتشفة هي مرشح بدرجة ثقة صريحة، وتجعل الأحداث المفقودة أو الخيوط المرتبطة متأخراً الإحصاءات حداً أدنى موثوقاً.
 

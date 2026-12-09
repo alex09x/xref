@@ -186,10 +186,14 @@ sudo xref -b ./app live probe --pid PID --callers 0x1f9f0       # bounded uprobe
 sudo xref -b ./app live watch --pid PID 0x55d1e1c3adc8          # DR0-DR3 write watch: writer instruction and value
 sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --callees-of 0x1f9f0 # ordered per-thread call windows
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
+sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
 sudo xref -b ./app live heap --pid PID --duration 60s           # call stacks holding the process's anonymous memory
+xref live stat --tid TID -e instructions,cycles --json --out a1.json # exact counter totals of one thread, no sampling
+xref stat diff a1.json a2.json -- b1.json b2.json        # change of each counter, with each side's spread
 xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP tool pinned to one process
 ```
 
@@ -198,6 +202,8 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `trace` usa uma instância isolada de uprobes em `tracefs` e exige tracefs gravável (normalmente root); suas janelas fecham no endereço de parada ou retorno informado e param em limites explícitos de janelas, eventos e tempo. `profile` amostra com eventos perf e falha quando a política do kernel não permite os eventos solicitados, em vez de substituí-los silenciosamente. `heap` acompanha as chamadas de sistema de memória (`mmap`, `munmap`, `mremap`, `brk`) por tracepoints do kernel e desenrola a pilha de usuário em cada uma; não intercepta `malloc`. Apenas a memória mapeada enquanto o xref observa é atribuída, e a memória de arena reutilizada por um `malloc` posterior conta para a pilha que primeiro a expandiu.
 - `profile --follow-children` também amostra os processos que um processo amostrado cria com fork (incluindo um daemon iniciado com `fork`, `setsid` e um segundo `fork`); `--comm NAME` e `--argv-match TEXT` adicionam cada processo do mesmo executável que inicia com esse nome ou linha de comando, cada um com seu próprio layout de endereços.
 - `sched` grava trocas de contexto e os tracepoints `raw_syscalls`: tempo fora da CPU pela pilha em que a thread bloqueou (incluindo a chamada de biblioteca, como `libc.so.6:poll`), trocas voluntárias e por preempção, despertares por segundo e histogramas de latência por chamada. `alloc` coloca uprobes em `malloc`, `calloc`, `realloc` e `free` do alocador e desenrola a pilha de cada alocação; só conta a chamada mais externa ao alocador de cada thread. Ambos gravam `.xprof` para `profile report` e `profile diff`.
+- `stat` conta eventos sem amostragem, com um contador perf por thread e evento, como o `perf stat`: `--pid` conta cada thread com as threads que ela cria, `--tid` apenas a própria thread. Seu JSON guarda o tempo habilitado e o tempo em execução de cada contador, e `xref stat diff` compara execuções de dois builds com a dispersão de cada lado, para um gate A/B.
+- `profile` com `--event` repetido amostra até quatro eventos em uma sessão, cada um com seu próprio amostrador por thread, e os relatórios dão uma coluna por evento com falhas de cache por mil ciclos e instruções por ciclo. `profile report --by callsite --of FUNCTION` atribui uma função folha quente como `memcpy` às chamadas que entraram nela, cada uma com a cadeia inline na chamada vinda do DWARF e os argumentos constantes da chamada.
 - No macOS (Apple Silicon), `live profile` executa `/usr/bin/sample` no processo e verifica o `LC_UUID` do binário; de um Mach-O arm64 são lidos apenas os símbolos e os inícios de funções, então `profile report` e `profile diff` funcionam e `annotate` não.
 - Os resultados distinguem rigorosamente observação de inferência: contagem zero cobre estritamente a janela e os threads informados, uma instrução gravadora reportada é uma candidata com confiança explícita, e eventos descartados ou threads anexados tardiamente tornam as contagens um limite inferior.
 

@@ -182,10 +182,14 @@ sudo xref -b ./app live probe --pid PID --callers 0x1f9f0       # bounded uprobe
 sudo xref -b ./app live watch --pid PID 0x55d1e1c3adc8          # DR0-DR3 write watch: writer instruction and value
 sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --callees-of 0x1f9f0 # ordered per-thread call windows
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
+sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
 sudo xref -b ./app live heap --pid PID --duration 60s           # call stacks holding the process's anonymous memory
+xref live stat --tid TID -e instructions,cycles --json --out a1.json # exact counter totals of one thread, no sampling
+xref stat diff a1.json a2.json -- b1.json b2.json        # change of each counter, with each side's spread
 xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP tool pinned to one process
 ```
 
@@ -194,6 +198,8 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `trace` 使用隔离的 `tracefs` uprobe 实例，需要可写的 tracefs（通常为 root）；其窗口在指定的停止地址或返回处关闭，并在明确的窗口数、事件数和时间上限处停止。`profile` 使用 perf 事件采样，当内核策略不允许所请求的事件时直接报错，而不会静默替换。 `heap` 通过内核跟踪点追踪内存系统调用（`mmap`、`munmap`、`mremap`、`brk`），并在每次调用时展开用户栈；它不挂钩 `malloc`。只有 xref 观察期间映射的内存会被归因，后续 `malloc` 重用的 arena 内存计入最初扩展它的调用栈。
 - `profile --follow-children` 还会采样被采样进程 fork 出的进程（包括通过 `fork`、`setsid` 和第二次 `fork` 启动的守护进程）；`--comm NAME` 和 `--argv-match TEXT` 会加入同一可执行文件中以该名称或命令行启动的每个进程，每个进程使用自己的地址布局。
 - `sched` 记录上下文切换和 `raw_syscalls` 跟踪点：按线程阻塞时所在栈统计的 off-CPU 时间（包括库调用，例如 `libc.so.6:poll`）、自愿切换和抢占切换、每秒唤醒次数以及每个调用的延迟直方图。`alloc` 在分配器的 `malloc`、`calloc`、`realloc` 和 `free` 上设置 uprobe，并展开每次分配的栈；只计算线程最外层的分配器调用。两者都会写出供 `profile report` 和 `profile diff` 使用的 `.xprof` 记录。
+- `stat` 不采样地计数事件，像 `perf stat` 一样为每个线程和事件使用一个 perf 计数器：`--pid` 计数每个线程及其创建的线程，`--tid` 只计数该线程本身。其 JSON 保留每个计数器的启用时间和运行时间，`xref stat diff` 比较两个构建的多次运行并给出每一侧的离散度，可用于 A/B 门禁。
+- 重复给出 `--event` 的 `profile` 可在一次会话中采样最多四个事件，每个事件在每个线程上有自己的采样器，报告为每个事件给出一列，并给出每千周期缓存未命中数和每周期指令数。`profile report --by callsite --of FUNCTION` 把 `memcpy` 这类热点叶函数按进入它的调用拆开，每个调用附带 DWARF 中该处的内联链和调用时的常量参数。
 - 在 macOS（Apple Silicon）上，`live profile` 对进程运行 `/usr/bin/sample` 并检查二进制文件的 `LC_UUID`；arm64 Mach-O 只读取其符号和函数起始地址，因此 `profile report` 和 `profile diff` 可用，而 `annotate` 不可用。
 - 结果严格区分实测观测与推导：零次计数仅覆盖指定的时间窗口与线程，报告的写入点是带有显式置信度的候选指令，而丢弃的事件或晚附加的线程会使计数成为下界。
 

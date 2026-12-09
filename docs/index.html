@@ -406,6 +406,12 @@ sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
           <article class="card"><div class="card-code">live heap</div>
             <h3>Anonymous Memory by Call Stack</h3>
             <p>Follow a process's memory syscalls through kernel tracepoints, unwind the user stack at each and report the stacks by the bytes they still hold, with snapshots for <code>profile diff</code>. No <code>malloc</code> hook; only memory mapped while xref observes is attributed. <a href="/docs/cli/live-heap">live heap</a>.</p></article>
+          <article class="card"><div class="card-code">live stat / stat diff</div>
+            <h3>Exact Counter Totals for A/B Runs</h3>
+            <p>One perf counter per thread and event, without sampling: instructions, cycles, cache and branch misses and page faults per thread, with the enabled and running time of each counter so multiplexing shows. <code>--tid</code> counts a thread without the threads it creates, and <code>stat diff</code> compares the runs of two builds with the spread of each side. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/live-stat.md">live stat</a> · <a href="https://github.com/alex09x/xref/blob/main/docs/cli/stat-diff.md">stat diff</a>.</p></article>
+          <article class="card"><div class="card-code">live profile --event / --by callsite</div>
+            <h3>Several Events &amp; Hot-Leaf Call Sites</h3>
+            <p>Sample cycles, cache misses and instructions in one session, each with its own sampler per thread, and read one column per event with misses per thousand cycles and instructions per cycle. <code>--by callsite --of '*memcpy*'</code> splits a hot leaf by the calls that entered it, each with its inline chain from DWARF and constant arguments such as the copy length. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md">profile report</a>.</p></article>
           <article class="card"><div class="card-code">profile / symbolize / edges</div>
             <h3>Offline Profiles &amp; Stacks</h3>
             <p>Summarize, annotate and diff <code>.xprof</code> recordings with frames named in shared libraries, the kernel and the vDSO, split samples by thread, import <code>perf.data</code> (programs started by <code>perf record -- CMD</code> included, with bounded Intel PT decoding) or <code>perf script</code> text, and map saved stacks and observed call edges onto the selected executable. <a href="https://github.com/alex09x/xref/blob/main/docs/trace-analysis.md">Offline traces</a>.</p></article>
@@ -462,7 +468,9 @@ xref changes ./app-old ./app                                             # ranke
 xref -b ./app-aarch64 callers 0x10984                                    # arm64 code: callers, calls, refs, asm, src
 xref -b ./app classes TShape --fields                                    # Free Pascal classes from their VMTs, fields and properties
 xref -b ./app.exe calls 0x140001030                                      # PE32+ input: .pdata functions, IAT imports, relocations
-sudo xref -b ./app live heap --pid PID --duration 60s                   # Linux: call stacks holding the process's anonymous memory</pre>
+sudo xref -b ./app live heap --pid PID --duration 60s                   # Linux: call stacks holding the process's anonymous memory
+xref live stat --tid TID -e instructions,cycles --json --out a1.json      # Linux: exact counter totals of one thread, no sampling
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*'   # the calls into a hot leaf, with inline chains and lengths</pre>
       </section>
       <section class="section" id="citation">
         <div class="section-head">

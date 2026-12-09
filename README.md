@@ -175,10 +175,14 @@ sudo xref -b ./app live probe --pid PID --callers 0x1f9f0       # bounded uprobe
 sudo xref -b ./app live watch --pid PID 0x55d1e1c3adc8          # DR0-DR3 write watch: writer instruction and value
 sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --callees-of 0x1f9f0 # ordered per-thread call windows
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
+sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
 sudo xref -b ./app live heap --pid PID --duration 60s           # call stacks holding the process's anonymous memory
+xref live stat --tid TID -e instructions,cycles --json --out a1.json # exact counter totals of one thread, no sampling
+xref stat diff a1.json a2.json -- b1.json b2.json        # change of each counter, with each side's spread
 xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP tool pinned to one process
 ```
 
@@ -187,6 +191,8 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `trace` uses an isolated `tracefs` uprobe instance and needs writable tracefs (normally root); its windows close on the stated stop address or return and stop at explicit window, event and time limits. `profile` samples with perf events and fails when the kernel policy does not permit the requested events instead of silently switching them. `heap` follows the memory syscalls (`mmap`, `munmap`, `mremap`, `brk`) through kernel tracepoints and unwinds the user stack at each one; it does not hook `malloc`. Only memory mapped while xref observes is attributed, and arena memory a later `malloc` reuses counts for the stack that first grew it.
 - `profile --follow-children` also samples the processes a sampled process forks (a daemon started by `fork`, `setsid` and a second `fork` included); `--comm NAME` and `--argv-match TEXT` add every process of the same executable that starts with that name or command line, each with its own address layout.
 - `sched` records context switches and the `raw_syscalls` tracepoints: off-CPU time by the stack the thread blocked in (including the library call, such as `libc.so.6:poll`), voluntary and preempted switches, wakeups per second and per-call latency histograms. `alloc` puts uprobes on the allocator's `malloc`, `calloc`, `realloc` and `free` and unwinds each allocation; only the outermost allocator call of a thread counts. Both write `.xprof` recordings for `profile report` and `profile diff`.
+- `stat` counts events without sampling, with one perf counter per thread and event, as `perf stat` does: `--pid` counts every thread with the threads it creates, `--tid` a thread alone. Its JSON keeps the enabled and running time of each counter, and `xref stat diff` compares runs of two builds with the spread of each side, for an A/B gate.
+- `profile` with `--event` repeated samples up to four events in one session, each with its own sampler per thread, and the reports give one column per event with cache misses per thousand cycles and instructions per cycle. `profile report --by callsite --of FUNCTION` attributes a hot leaf such as `memcpy` to the calls that entered it, each with the inline chain at the call from DWARF and the constant arguments it was made with.
 - On macOS (Apple Silicon), `live profile` runs `/usr/bin/sample` on the process and checks the binary's `LC_UUID`; an arm64 Mach-O is read for its symbols and function starts only, so `profile report` and `profile diff` work and `annotate` does not.
 - Results distinguish observation from inference: a zero count covers only the stated window and threads, a reported writer is a candidate with an explicit confidence, and dropped events or late-attached threads make counts a lower bound.
 

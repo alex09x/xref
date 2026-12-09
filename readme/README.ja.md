@@ -182,10 +182,14 @@ sudo xref -b ./app live probe --pid PID --callers 0x1f9f0       # bounded uprobe
 sudo xref -b ./app live watch --pid PID 0x55d1e1c3adc8          # DR0-DR3 write watch: writer instruction and value
 sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --callees-of 0x1f9f0 # ordered per-thread call windows
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
+sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
 sudo xref -b ./app live heap --pid PID --duration 60s           # call stacks holding the process's anonymous memory
+xref live stat --tid TID -e instructions,cycles --json --out a1.json # exact counter totals of one thread, no sampling
+xref stat diff a1.json a2.json -- b1.json b2.json        # change of each counter, with each side's spread
 xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP tool pinned to one process
 ```
 
@@ -194,6 +198,8 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `trace` は分離された `tracefs` uprobe インスタンスを使い、書き込み可能な tracefs（通常は root）が必要です。ウィンドウは指定した停止アドレスまたはリターンで閉じ、ウィンドウ数・イベント数・時間の明示的な上限で停止します。`profile` は perf イベントでサンプリングし、カーネルポリシーが要求イベントを許可しない場合は黙って置き換えずにエラーになります。 `heap` はメモリのシステムコール（`mmap`、`munmap`、`mremap`、`brk`）をカーネルのトレースポイントで追跡し、それぞれでユーザースタックを展開します。`malloc` はフックしません。xref の観測中にマップされたメモリだけが帰属され、後の `malloc` が再利用するアリーナメモリは最初にそれを拡張したスタックに計上されます。
 - `profile --follow-children` は、サンプリング中のプロセスが fork したプロセスもサンプリングします（`fork`、`setsid`、2 回目の `fork` で起動したデーモンを含む）。`--comm NAME` と `--argv-match TEXT` は、同じ実行ファイルでその名前またはコマンドラインで起動するすべてのプロセスを追加し、各プロセスは独自のアドレスレイアウトを持ちます。
 - `sched` はコンテキストスイッチと `raw_syscalls` トレースポイントを記録します。スレッドがブロックしたスタックごとの off-CPU 時間（`libc.so.6:poll` などのライブラリ呼び出しを含む）、自発的スイッチとプリエンプション、毎秒のウェイクアップ数、呼び出しごとのレイテンシヒストグラムです。`alloc` はアロケータの `malloc`、`calloc`、`realloc`、`free` に uprobe を置き、確保ごとにスタックを巻き戻します。数えるのはスレッドの最も外側のアロケータ呼び出しだけです。どちらも `profile report` と `profile diff` 用の `.xprof` 記録を書き出します。
+- `stat` はサンプリングせずにイベントを数えます。`perf stat` と同じく、スレッドとイベントごとに perf カウンターを 1 つ使います。`--pid` は各スレッドをそれが作るスレッドとともに数え、`--tid` はそのスレッドだけを数えます。JSON には各カウンターの有効時間と実行時間が入り、`xref stat diff` は 2 つのビルドの実行を各側のばらつきとともに比較するので、A/B ゲートに使えます。
+- `profile` に `--event` を繰り返して渡すと、1 回のセッションで最大 4 つのイベントをスレッドごとの専用サンプラーで記録し、レポートはイベントごとの列に加えて 1000 サイクルあたりのキャッシュミスとサイクルあたりの命令数を示します。`profile report --by callsite --of FUNCTION` は `memcpy` のようなホットなリーフ関数を、そこに入った呼び出しごとに分け、各呼び出しに DWARF のインラインチェーンと定数引数を付けます。
 - macOS（Apple Silicon）では、`live profile` はプロセスに対して `/usr/bin/sample` を実行し、バイナリの `LC_UUID` を確認します。arm64 Mach-O はシンボルと関数の開始位置だけを読むため、`profile report` と `profile diff` は使えますが `annotate` は使えません。
 - 結果は観測事実と推論を厳密に区別します。0 回のカウントは指定されたウィンドウおよびスレッドのみを対象とし、報告された書き込み箇所は明示的な信頼度を持つ候補であり、破棄されたイベントや後からアタッチされたスレッドがある場合、カウントは下限値となります。
 
