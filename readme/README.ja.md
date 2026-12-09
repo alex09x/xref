@@ -1,5 +1,5 @@
-<!-- translation-source: 40948678e481e28ad5c2276d115335685103acb2 -->
-> **注意**: このドキュメントは英語版コミット [4094867](https://github.com/alex09x/xref/blob/40948678e481e28ad5c2276d115335685103acb2/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
+<!-- translation-source: 89c50943f3175b823773ff1a38652f971ba1da6f -->
+> **注意**: このドキュメントは英語版コミット [89c5094](https://github.com/alex09x/xref/blob/89c50943f3175b823773ff1a38652f971ba1da6f/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | **[日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md)** | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -539,10 +539,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## 文献引用
 
-機械可読なソフトウェアメタデータは [`CITATION.cff`](../CITATION.cff) を参照してください。以下のエントリは最新のアーカイブスナップショット（`v0.11.0`）です。以前の `v0.10.0` スナップショット: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0` スナップショット: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` スナップショット: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)、`v0.4.0` スナップショット: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)、`v0.3.0` スナップショット: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)、`v0.2.0` スナップショット: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)、`v0.1.0` スナップショット: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790)。
+機械可読なソフトウェアメタデータは [`CITATION.cff`](../CITATION.cff) を参照してください。以下のエントリは最新のアーカイブスナップショット（`v0.12.0`）です。以前の `v0.11.0` スナップショット: [10.5281/zenodo.25008042](https://doi.org/10.5281/zenodo.25008042); `v0.10.0` スナップショット: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0` スナップショット: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` スナップショット: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)、`v0.4.0` スナップショット: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)、`v0.3.0` スナップショット: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)、`v0.2.0` スナップショット: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)、`v0.1.0` スナップショット: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790)。
 
 ```bibtex
-@software{panasenko_2026_25008042,
+@software{panasenko_2026_25025424,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -551,13 +551,13 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.11.0},
-  doi          = {10.5281/zenodo.25008042},
-  url          = {https://doi.org/10.5281/zenodo.25008042}
+  version      = {0.12.0},
+  doi          = {10.5281/zenodo.25025424},
+  url          = {https://doi.org/10.5281/zenodo.25025424}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.11.0). Zenodo. https://doi.org/10.5281/zenodo.25008042 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.12.0). Zenodo. https://doi.org/10.5281/zenodo.25025424 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
