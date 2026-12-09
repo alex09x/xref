@@ -15,6 +15,7 @@
 pub mod c_names;
 pub mod cli;
 mod rtti;
+mod typed;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -23,6 +24,7 @@ use crate::image::Image;
 /// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
 const PARENT: u64 = 0x10;
 const CLASS_NAME: u64 = 0x18;
+const FIELD_TABLE: u64 = 0x30;
 const TYPE_INFO: u64 = 0x38;
 const METHOD_START: u64 = 0x60;
 /// `tkClass` in `TTypeKind`.
@@ -32,12 +34,31 @@ const MAX_INSTANCE: u64 = 1 << 24;
 /// The most virtual method slots read from one VMT.
 const MAX_SLOTS: u64 = 4096;
 
-/// A published property: its name and the fields its reader and writer use, when they are fields.
+/// A published property: its name, the fields its reader and writer use when they are fields, and
+/// its type's RTTI.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Property {
     pub name: String,
     pub read: Option<u64>,
     pub write: Option<u64>,
+    pub type_info: Option<u64>,
+}
+
+/// A field the RTTI names: a published field (FPC 3.2), or any field of a class compiled with
+/// extended RTTI (FPC 3.3). `class` is the VMT of its type when that is a class.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Field {
+    pub name: String,
+    pub offset: u64,
+    pub type_info: Option<u64>,
+    pub class: Option<u64>,
+}
+
+/// What names a field offset of a class: a field or a property, and the class its value is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Member<'a> {
+    pub name: &'a str,
+    pub class: Option<u64>,
 }
 
 /// One class: where its VMT is and what its RTTI says.
@@ -49,7 +70,11 @@ pub struct Class {
     /// The parent's VMT.
     pub parent: Option<u64>,
     pub unit: Option<String>,
+    /// The class's own RTTI.
+    pub type_info: u64,
     pub properties: Vec<Property>,
+    /// The fields its field table names (`vmtFieldTable`).
+    pub fields: Vec<Field>,
     /// The virtual methods, slot 0 at `vmtMethodStart`.
     pub methods: Vec<u64>,
 }
@@ -57,8 +82,10 @@ pub struct Class {
 /// The classes of a Free Pascal binary, by VMT and by name.
 #[derive(Default)]
 pub struct Classes {
-    by_vmt: BTreeMap<u64, Class>,
+    all: BTreeMap<u64, Class>,
     by_name: HashMap<String, u64>,
+    /// The VMT of the class whose RTTI is at an address.
+    by_type: HashMap<u64, u64>,
 }
 
 impl Classes {
@@ -91,6 +118,8 @@ impl Classes {
             }
         }
         let code = &image.metadata.code_ranges;
+        // A field or property whose type is a class: its RTTI is that class's.
+        let class_of: HashMap<u64, u64> = by_vmt.values().map(|class| (class.type_info, class.vmt)).collect();
         for class in by_vmt.values_mut() {
             class.methods = (0..MAX_SLOTS)
                 .map_while(|slot| {
@@ -98,25 +127,28 @@ impl Classes {
                     code.iter().any(|range| range.contains(&target)).then_some(target)
                 })
                 .collect();
+            for field in &mut class.fields {
+                field.class = field.class.or_else(|| class_of.get(&field.type_info?).copied());
+            }
         }
         let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
-        Self { by_vmt, by_name }
+        Self { all: by_vmt, by_name, by_type: class_of }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.by_vmt.is_empty()
+        self.all.is_empty()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Class> {
-        self.by_vmt.values()
+        self.all.values()
     }
 
     pub fn at(&self, vmt: u64) -> Option<&Class> {
-        self.by_vmt.get(&vmt)
+        self.all.get(&vmt)
     }
 
     pub fn named(&self, name: &str) -> Option<&Class> {
-        self.by_vmt.get(self.by_name.get(name)?)
+        self.all.get(self.by_name.get(name)?)
     }
 
     /// The class and its ancestors, the class first.
@@ -131,18 +163,27 @@ impl Classes {
         })
     }
 
-    /// The property names of the fields of a class and its ancestors, by field offset; a field of
-    /// the class itself wins over an ancestor's.
-    pub fn fields(&self, vmt: u64) -> BTreeMap<u64, &str> {
+    /// What names each field offset of a class and its ancestors: the field the RTTI names, else
+    /// a published property that reads or writes it. The class's own names win over an ancestor's.
+    pub fn fields(&self, vmt: u64) -> BTreeMap<u64, Member<'_>> {
         let mut fields = BTreeMap::new();
         for class in self.lineage(vmt) {
+            for field in &class.fields {
+                fields.entry(field.offset).or_insert(Member { name: field.name.as_str(), class: field.class });
+            }
             for property in &class.properties {
+                let class = property.type_info.and_then(|type_info| self.by_type_info(type_info));
                 for offset in [property.read, property.write].into_iter().flatten() {
-                    fields.entry(offset).or_insert(property.name.as_str());
+                    fields.entry(offset).or_insert(Member { name: property.name.as_str(), class });
                 }
             }
         }
         fields
+    }
+
+    /// The class whose RTTI is at `type_info`.
+    fn by_type_info(&self, type_info: u64) -> Option<u64> {
+        self.by_type.get(&type_info).copied()
     }
 }
 
@@ -167,7 +208,22 @@ fn vmt_at(image: &Image, va: u64) -> Option<Class> {
         return None;
     }
     let (unit, properties) = rtti::class_data(image, va, type_info, &name).unwrap_or_default();
-    Some(Class { vmt: va, name, instance_size: size, parent: None, unit, properties, methods: Vec::new() })
+    let fields = image
+        .read_u64(va + FIELD_TABLE)
+        .filter(|&table| table != 0)
+        .map(|table| rtti::field_table(image, table, size))
+        .unwrap_or_default();
+    Some(Class {
+        vmt: va,
+        name,
+        instance_size: size,
+        parent: None,
+        unit,
+        type_info,
+        properties,
+        fields,
+        methods: Vec::new(),
+    })
 }
 
 /// The most methods a virtual slot note names; the rest are counted.

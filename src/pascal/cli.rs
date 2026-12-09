@@ -29,9 +29,18 @@ pub const TOBJECT_SLOTS: [&str; 13] = [
     "ToString",
 ];
 
-/// The classes whose name contains `pattern`, with their published properties and virtual
-/// methods when asked.
-pub fn run(image: &Image, pattern: Option<&str>, properties: bool, methods: bool, out: &mut dyn Write) -> Res {
+/// What `classes` lists under each class.
+#[derive(Clone, Copy, Default)]
+pub struct Show {
+    pub properties: bool,
+    pub methods: bool,
+    pub fields: bool,
+}
+
+/// The classes whose name contains `pattern`, with their published properties, virtual methods
+/// and fields when asked.
+pub fn run(image: &Image, pattern: Option<&str>, show: Show, out: &mut dyn Write) -> Res {
+    let Show { properties, methods, fields } = show;
     let Some(classes) = super::classes(image) else {
         writeln!(out, "no Free Pascal classes: no VMT whose class RTTI names it")?;
         return Ok(());
@@ -40,9 +49,15 @@ pub fn run(image: &Image, pattern: Option<&str>, properties: bool, methods: bool
     for class in classes.iter().filter(|class| pattern.is_none_or(|p| class.name.contains(p))) {
         let parent = class.parent.and_then(|vmt| classes.at(vmt)).map_or("-", |parent| parent.name.as_str());
         let plural = |count: usize, one: &str, many: &str| format!("{count} {}", if count == 1 { one } else { many });
+        // Only a class with a field table has fields to count.
+        let field_count = if class.fields.is_empty() {
+            String::new()
+        } else {
+            format!("  {}", plural(class.fields.len(), "field", "fields"))
+        };
         writeln!(
             out,
-            "{:#x}  {}  size {:#x}  parent {parent}  unit {}  {}  {}",
+            "{:#x}  {}  size {:#x}  parent {parent}  unit {}  {}{field_count}  {}",
             class.vmt,
             class.name,
             class.instance_size,
@@ -50,6 +65,13 @@ pub fn run(image: &Image, pattern: Option<&str>, properties: bool, methods: bool
             plural(class.properties.len(), "property", "properties"),
             plural(class.methods.len(), "virtual method", "virtual methods"),
         )?;
+        if fields {
+            for field in &class.fields {
+                let class =
+                    field.class.and_then(|vmt| classes.at(vmt)).map_or_else(String::new, |of| format!("  {}", of.name));
+                writeln!(out, "  +{:#x}  {}{class}", field.offset, field.name)?;
+            }
+        }
         if properties {
             for property in &class.properties {
                 let field =

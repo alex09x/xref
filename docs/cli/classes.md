@@ -1,21 +1,26 @@
 # xref classes
 
 List the classes of a Free Pascal binary: every VMT whose class RTTI names
-the same class, with its instance size, parent, unit, published properties
-and virtual methods.
+the same class, with its instance size, parent, unit, fields, published
+properties and virtual methods.
 
 A class's VMT holds its instance size, the parent's VMT, a pointer to the
-class name and the class RTTI, then the virtual methods from `+0x60`. The RTTI
-lists the published properties; a property read or written through a field
-gives the field its name. The layouts of Free Pascal 3.2 and 3.3 are both
-read. Other binaries have no classes to list.
+class name, the field table and the class RTTI, then the virtual methods
+from `+0x60`. The field table names the published fields, and, in a class
+built by Free Pascal 3.3 with extended RTTI, every field with its offset and
+type. The RTTI lists the published properties; a property read or written
+through a field gives that field a name too. The layouts of Free Pascal 3.2
+and 3.3 are both read. Other binaries have no classes to list.
 
 The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
-reads `arg_0` as the object: a field a published property reads or writes is
-`arg_0->Property`, and the header says so. A VMT address reads as its class.
-A call through a VMT slot, in `c`, [`calls`](calls.md) and [`asm`](asm.md),
-says which methods that slot holds in the classes that have it.
+reads `arg_0` as the object, and the header says so. A field the RTTI names
+reads `arg_0->Name`. When the field's type is a class, the fields of the
+object it holds are named the same way (`arg_0->Market->Price`), and so are
+those of a temporary every assignment of which is such an object. A VMT
+address reads as its class. A call through a VMT slot, in `c`,
+[`calls`](calls.md) and [`asm`](asm.md), says which methods that slot holds
+in the classes that have it.
 
 ## Usage
 
@@ -40,6 +45,7 @@ xref classes [OPTIONS] [PATTERN]
 | --- | --- | --- |
 | `--properties` | List each class's published properties and the fields they read and write. |  |
 | `--methods` | List each class's virtual methods by VMT slot. |  |
+| `--fields` | List the fields its RTTI names: published fields, and every field with extended RTTI. |  |
 <!-- /xref -->
 
 ## Examples
@@ -59,7 +65,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 812.2µs, total 855.0µs
+xref: load 1.2ms, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -79,7 +85,7 @@ $ xref -b shapes.x86_64.elf c 0x4010a0
 ```c output
 /*
  * TShape.Signed — 0x4010a0..0x4010df (63 bytes, 1 direct caller; DWARF debug info)
- *   self: arg_0, a TShape; fields named by its published properties
+ *   self: arg_0, a TShape; fields named by its RTTI
  *   source: shapes.pas:40:1
  *   params:
  *     arg_0 (rdi): const void * — reads +0x8 (8B), +0x10 (4B)
@@ -104,7 +110,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 704.4µs, total 1.8ms
+xref: load 769.9µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -137,7 +143,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 735.0µs, total 773.6µs
+xref: load 818.6µs, total 860.5µs
 ```
 <!-- /xref -->
 
@@ -160,7 +166,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 717.3µs, total 1.4ms
+xref: load 719.3µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -171,9 +177,11 @@ a candidate, the runtime's own included.
 
 - Classes are found in data by the shape of a VMT and checked against the
   class RTTI: a class without RTTI is not listed.
-- Published properties name only the fields they read or write through a
-  field; a property with getter and setter methods names no field, and
-  fields no published property uses keep their offsets.
+- Without extended RTTI, only the published fields and the fields published
+  properties read or write through a field are named; the others keep their
+  offsets. A field of an object whose class is not known (a parameter other
+  than `arg_0`, a temporary assigned objects of several classes) keeps its
+  offset too.
 - A method's object is read from its name, so a method without a name from
   DWARF or `.symtab` gets no field names. A class method (`class function`)
   gets its class in `arg_0`, not an object, and its name does not say so: its
@@ -183,5 +191,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (a pre-release build with Free Pascal classes, #276) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (a pre-release build with Free Pascal classes and fields, #276) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

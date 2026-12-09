@@ -48,6 +48,60 @@ pub fn class_data(image: &Image, vmt: u64, type_info: u64, name: &str) -> Option
     Some((unit, properties))
 }
 
+/// Bytes of an extended field entry: offset, type reference, flags, name pointer, attribute table.
+const EXTENDED_FIELD: u64 = 33;
+/// The most entries a field table is believed to hold.
+const MAX_FIELDS: u16 = 8192;
+
+/// The fields a `vmtFieldTable` at `table` names: its published fields (`Count`, `ClassTab`, then
+/// entries of offset, class index and name), then, from FPC 3.3 with extended RTTI, a count and
+/// fixed entries for every field. An offset past the instance ends the extended part.
+pub fn field_table(image: &Image, table: u64, instance_size: u64) -> Vec<super::Field> {
+    let mut fields = Vec::new();
+    let (Some(count), Some(class_tab)) = (read_u16(image, table), image.read_u64(table + 2)) else { return fields };
+    if count > MAX_FIELDS {
+        return fields;
+    }
+    let mut at = table + 10;
+    for _ in 0..count {
+        let (Some(offset), Some(index), Some(name)) =
+            (image.read_u64(at), read_u16(image, at + 8), short_string(image, at + 10))
+        else {
+            return fields;
+        };
+        // `ClassTab`: a count, then references to the variables holding each class's VMT.
+        let class =
+            image.read_u64(class_tab + 2 + u64::from(index) * 8).and_then(|reference| image.read_u64(reference));
+        at += 11 + name.len() as u64;
+        fields.push(super::Field { name, offset, type_info: None, class });
+    }
+    let Some(extended) = read_u16(image, at).filter(|&n| n > 0 && n <= MAX_FIELDS) else { return fields };
+    let mut found = Vec::with_capacity(usize::from(extended));
+    for index in 0..u64::from(extended) {
+        let entry = at + 2 + index * EXTENDED_FIELD;
+        let name = image.read_u64(entry + 17).and_then(|name| short_string(image, name));
+        let (Some(offset), Some(name)) = (image.read_u64(entry).filter(|&offset| offset < instance_size), name) else {
+            // Not an extended table after all: keep the published fields only.
+            return fields;
+        };
+        let type_info = image.read_u64(entry + 8).and_then(|reference| type_info(image, reference));
+        found.push(super::Field { name, offset, type_info, class: None });
+    }
+    fields.extend(found);
+    fields
+}
+
+/// The RTTI a type reference names: a `PPTypeInfo` (the variable holding it) or the RTTI itself.
+fn type_info(image: &Image, reference: u64) -> Option<u64> {
+    let is_rtti =
+        |at: u64| image.read(at, 1).is_some_and(|kind| kind[0] <= 32) && short_string(image, at + 1).is_some();
+    image.read_u64(reference).filter(|&at| is_rtti(at)).or_else(|| is_rtti(reference).then_some(reference))
+}
+
+fn read_u16(image: &Image, at: u64) -> Option<u16> {
+    Some(u16::from_le_bytes(image.read(at, 2)?.try_into().ok()?))
+}
+
 /// `count` properties from `at`, each with `gap` bytes before its name; none unless every name
 /// reads.
 fn properties(image: &Image, mut at: u64, count: u16, gap: u64) -> Option<Vec<Property>> {
@@ -61,7 +115,8 @@ fn properties(image: &Image, mut at: u64, count: u16, gap: u64) -> Option<Vec<Pr
         let name_at = at + PROP_HEAD + gap;
         let name = short_string(image, name_at)?;
         let field = |kind: u8, value: u64| (kind == PT_FIELD && value < super::MAX_INSTANCE).then_some(value);
-        found.push(Property { read: field(procs & 3, get), write: field((procs >> 2) & 3, set), name });
+        let type_info = image.read_u64(at).and_then(|reference| type_info(image, reference));
+        found.push(Property { read: field(procs & 3, get), write: field((procs >> 2) & 3, set), type_info, name });
         at = name_at + 1 + found.last()?.name.len() as u64;
     }
     Some(found)

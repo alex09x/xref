@@ -7,37 +7,129 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-use super::{Class, Classes, Property, method_class};
+use std::collections::HashMap;
 
-fn class(vmt: u64, name: &str, parent: Option<u64>, properties: &[(&str, Option<u64>, Option<u64>)]) -> Class {
+use super::{Class, Classes, Field, Property, method_class, typed};
+
+type Properties<'a> = &'a [(&'a str, Option<u64>, Option<u64>)];
+
+fn class(
+    vmt: u64,
+    name: &str,
+    parent: Option<u64>,
+    properties: Properties<'_>,
+    fields: &[(&str, u64, Option<u64>)],
+) -> Class {
     Class {
         vmt,
         name: name.to_owned(),
         instance_size: 0x40,
         parent,
         unit: None,
+        type_info: vmt + 0x1000,
         properties: properties
             .iter()
-            .map(|&(name, read, write)| Property { name: name.to_owned(), read, write })
+            .map(|&(name, read, write)| Property { name: name.to_owned(), read, write, type_info: None })
+            .collect(),
+        fields: fields
+            .iter()
+            .map(|&(name, offset, class)| Field { name: name.to_owned(), offset, type_info: None, class })
             .collect(),
         methods: Vec::new(),
     }
 }
 
+fn classes(list: Vec<Class>) -> Classes {
+    let by_name = list.iter().map(|class| (class.name.clone(), class.vmt)).collect();
+    let by_type: HashMap<u64, u64> = list.iter().map(|class| (class.type_info, class.vmt)).collect();
+    Classes { all: list.into_iter().map(|class| (class.vmt, class)).collect(), by_name, by_type }
+}
+
 #[test]
 fn fields_come_from_the_class_and_its_ancestors() {
-    let classes = [
-        class(0x100, "TShape", None, &[("Scale", Some(8), Some(8)), ("Limit", Some(0x10), None)]),
-        class(0x200, "TCircle", Some(0x100), &[("Radius", Some(0x18), Some(0x18)), ("Size", None, Some(0x10))]),
-    ];
-    let by_name = classes.iter().map(|class| (class.name.clone(), class.vmt)).collect();
-    let classes = Classes { by_vmt: classes.into_iter().map(|class| (class.vmt, class)).collect(), by_name };
-    let fields = classes.fields(0x200);
+    let classes = classes(vec![
+        class(0x100, "TShape", None, &[("Scale", Some(8), Some(8)), ("Limit", Some(0x10), None)], &[]),
+        class(0x200, "TCircle", Some(0x100), &[("Radius", Some(0x18), Some(0x18)), ("Size", None, Some(0x10))], &[]),
+    ]);
+    let names: Vec<_> = classes.fields(0x200).into_iter().map(|(offset, member)| (offset, member.name)).collect();
     // The class's own property wins at a field an ancestor's also uses.
-    assert_eq!(fields.into_iter().collect::<Vec<_>>(), [(8, "Scale"), (0x10, "Size"), (0x18, "Radius")]);
+    assert_eq!(names, [(8, "Scale"), (0x10, "Size"), (0x18, "Radius")]);
     assert_eq!(classes.lineage(0x200).map(|class| class.name.as_str()).collect::<Vec<_>>(), ["TCircle", "TShape"]);
     assert_eq!(method_class(&classes, "TCircle.Area").map(|class| class.vmt), Some(0x200));
     // A routine nested in a method gets the method's frame, not the object.
     assert!(method_class(&classes, "TCircle.Area.Inner").is_none());
     assert!(method_class(&classes, "Total").is_none());
+}
+
+#[test]
+fn field_names_follow_class_fields_and_temporaries() {
+    let classes = classes(vec![
+        class(0x100, "TMarket", None, &[], &[("FPrice", 0x10, None)]),
+        // A field the RTTI names wins over a property using the same field.
+        class(
+            0x200,
+            "TBot",
+            None,
+            &[("Market", Some(0x18), None)],
+            &[("FMarket", 0x18, Some(0x100)), ("FStep", 0x20, None)],
+        ),
+    ]);
+    let text = "\
+  f64 a = *(f64 *)(*(u64 *)(arg_0 + 0x18) + 16) * *(f64 *)(arg_0 + 32);
+  void *v_3 = *(u64 *)(arg_0 + 24);
+  f64 b = *(f64 *)(v_3 + 0x10);
+  v_4 = *(u64 *)(arg_0 + 24);
+  v_4 = arg_1;
+  f64 c = *(f64 *)(v_4 + 0x10);
+";
+    assert_eq!(
+        typed::name_fields(text, &classes, 0x200),
+        "\
+  f64 a = arg_0->FMarket->FPrice * arg_0->FStep;
+  void *v_3 = arg_0->FMarket;
+  f64 b = v_3->FPrice;
+  v_4 = arg_0->FMarket;
+  v_4 = arg_1;
+  f64 c = *(f64 *)(v_4 + 0x10);
+"
+    );
+}
+
+#[test]
+fn a_field_table_names_published_and_extended_fields() {
+    use crate::image::{Image, Segment};
+    let base = 0x1000_u64;
+    let mut data = vec![0_u8; 0x200];
+    let put = |data: &mut Vec<u8>, at: u64, bytes: &[u8]| {
+        let at = usize::try_from(at - base).unwrap_or_default();
+        data[at..at + bytes.len()].copy_from_slice(bytes);
+    };
+    // Names as short strings.
+    put(&mut data, 0x1100, b"\x05FName");
+    put(&mut data, 0x1110, b"\x07FMarket");
+    put(&mut data, 0x1120, b"\x05FStep");
+    // `ClassTab`: one class, through the variable at 0x1180 holding its VMT 0x1300.
+    put(&mut data, 0x1170, &1_u16.to_le_bytes());
+    put(&mut data, 0x1172, &0x1180_u64.to_le_bytes());
+    put(&mut data, 0x1180, &0x1300_u64.to_le_bytes());
+    // The table: one published field (offset 8, class 0, `FName`), then two extended entries.
+    let table = 0x1000_u64;
+    put(&mut data, table, &1_u16.to_le_bytes());
+    put(&mut data, table + 2, &0x1170_u64.to_le_bytes());
+    put(&mut data, table + 10, &8_u64.to_le_bytes());
+    put(&mut data, table + 18, &0_u16.to_le_bytes());
+    put(&mut data, table + 20, b"\x05FName");
+    let extended = table + 26;
+    put(&mut data, extended, &2_u16.to_le_bytes());
+    for (index, (offset, name)) in [(0x18_u64, 0x1110_u64), (0x20, 0x1120)].into_iter().enumerate() {
+        let entry = extended + 2 + index as u64 * 33;
+        put(&mut data, entry, &offset.to_le_bytes());
+        put(&mut data, entry + 17, &name.to_le_bytes());
+    }
+    let image = Image { data, segments: vec![Segment { va: base, offset: 0, size: 0x200 }], ..Image::default() };
+    let fields = super::rtti::field_table(&image, table, 0x40);
+    let read: Vec<_> = fields.iter().map(|field| (field.name.as_str(), field.offset, field.class)).collect();
+    assert_eq!(read, [("FName", 8, Some(0x1300)), ("FMarket", 0x18, None), ("FStep", 0x20, None)]);
+    // An offset past the instance: not an extended table, the published field stays.
+    assert_eq!(super::rtti::field_table(&image, table, 0x10).len(), 1);
 }

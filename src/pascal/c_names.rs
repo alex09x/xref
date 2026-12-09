@@ -7,11 +7,9 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! In a method named `TClass.Method`, `arg_0` is the object (`Self`): a read or write of a field
-//! that a published property of the class or an ancestor reads or writes is named by the property
-//! (`arg_0->Scale` for `*(f64 *)(arg_0 + 8)`). A VMT address reads as its class (`TShape`).
-
-use std::collections::BTreeMap;
+//! In a method named `TClass.Method`, `arg_0` is the object (`Self`): its fields, and those of the
+//! objects it reaches, read by the names the RTTI gives them (`crate::pascal::typed`). A call through
+//! a VMT slot says what the slot holds, and a VMT address reads as its class (`TShape`).
 
 use crate::image::Image;
 
@@ -20,10 +18,7 @@ pub fn rewrite(image: &Image, start: u64, text: String) -> String {
     let Some(classes) = super::classes(image) else { return text };
     let mut text = text;
     if let Some(class) = crate::names::at(image, start).and_then(|name| super::method_class(classes, name)) {
-        let fields = classes.fields(class.vmt);
-        if !fields.is_empty() {
-            text = name_fields(&text, &fields);
-        }
+        text = super::typed::name_fields(&text, classes, class.vmt);
         text = note_self(&text, &class.name);
     }
     let text = note_virtual_calls(&text, |offset| super::slot_note(image, classes, offset));
@@ -55,42 +50,8 @@ fn note_virtual_calls(text: &str, note: impl Fn(u64) -> Option<String>) -> Strin
     out
 }
 
-/// `*(T *)(arg_0 + OFF)` as `arg_0->Name` where `fields` names the field at OFF.
-fn name_fields(text: &str, fields: &BTreeMap<u64, &str>) -> String {
-    const NEEDLE: &str = "(arg_0 + ";
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find(NEEDLE) {
-        let (before, after) = (&rest[..at], &rest[at + NEEDLE.len()..]);
-        let named = after.find(')').and_then(|close| {
-            let offset = parse_offset(&after[..close])?;
-            let name = fields.get(&offset)?;
-            Some((deref_start(before)?, close, name))
-        });
-        if let Some((start, close, name)) = named {
-            out.push_str(&before[..start]);
-            out.push_str("arg_0->");
-            out.push_str(name);
-            rest = &after[close + 1..];
-        } else {
-            out.push_str(&rest[..at + NEEDLE.len()]);
-            rest = after;
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// Where `*(T *)` starts, when `before` ends with one (`T` a plain type name).
-fn deref_start(before: &str) -> Option<usize> {
-    let cast = before.strip_suffix(" *)")?;
-    let open = cast.rfind("*(")?;
-    let ty = &cast[open + 2..];
-    (!ty.is_empty() && ty.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some(open)
-}
-
 /// `0x1c48` or `16`.
-fn parse_offset(text: &str) -> Option<u64> {
+pub(super) fn parse_offset(text: &str) -> Option<u64> {
     text.strip_prefix("0x").map_or_else(|| text.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok())
 }
 
@@ -100,7 +61,7 @@ fn note_self(text: &str, class: &str) -> String {
     let Some(end) = text.strip_prefix("/*\n").and_then(|rest| rest.find('\n')).map(|at| at + 3) else {
         return text.to_owned();
     };
-    format!("{}\n *   self: arg_0, a {class}; fields named by its published properties{}", &text[..end], &text[end..])
+    format!("{}\n *   self: arg_0, a {class}; fields named by its RTTI{}", &text[..end], &text[end..])
 }
 
 /// Every `0x...` in `text` that `name` knows as a class's VMT, as the class.
@@ -135,7 +96,7 @@ const fn is_word(byte: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{name_classes, name_fields, note_self, note_virtual_calls};
+    use super::{name_classes, note_self, note_virtual_calls};
 
     #[test]
     fn a_call_through_a_vmt_slot_says_what_the_slot_holds() {
@@ -145,17 +106,6 @@ mod tests {
             noted,
             "  x = 1;\n  *(u64 *)(*(u64 *)(((u64 *)arg_0)[v_1]) + 200)(v_2); /* virtual slot 13 */\n  y = 2;\n"
         );
-    }
-    use std::collections::BTreeMap;
-
-    #[test]
-    fn fields_of_self_take_their_property_names() {
-        let fields = BTreeMap::from([(8, "Scale"), (0x1c48, "PriceDelta")]);
-        let text = "f64 a = *(f64 *)(arg_0 + 8) * *(f64 *)(arg_0 + 0x1c48);\n*(u32 *)(arg_0 + 16) = 1;";
-        assert_eq!(name_fields(text, &fields), "f64 a = arg_0->Scale * arg_0->PriceDelta;\n*(u32 *)(arg_0 + 16) = 1;");
-        // Only `arg_0` itself, through a plain cast.
-        let other = "x = *(f64 *)(ptr_1 + 8) + (arg_0 + 8) + *(const u8 *)(arg_0 + 8);";
-        assert_eq!(name_fields(other, &fields), other);
     }
 
     #[test]
@@ -167,7 +117,7 @@ mod tests {
         let text = "/*\n * TShape.Signed — 0x10..0x20\n *   params:\n */";
         assert_eq!(
             note_self(text, "TShape"),
-            "/*\n * TShape.Signed — 0x10..0x20\n *   self: arg_0, a TShape; fields named by its published properties\n *   params:\n */"
+            "/*\n * TShape.Signed — 0x10..0x20\n *   self: arg_0, a TShape; fields named by its RTTI\n *   params:\n */"
         );
     }
 }
