@@ -273,38 +273,38 @@
 0xa2516  call memcpy via 0x1de5d8
 0xa2554  call 0x15fe80
 0xa2561  call 0x1267c5
-9 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 611.9µs, total 939.4µs</pre></div></div>
+9 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 610.9µs, total 927.0µs</pre></div></div>
 <h3 id="calls">Calls</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped calls <span class="tok-num">0xc7d60</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0xc7d60..0xc7fbf
 0xc7e0b  call 0x160550
 0xc7e18  call 0x124d50
 0xc7f66  call 0xa5e20
 0xc7fba  call 0x160bb0
-4 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 678.1µs, total 998.6µs</pre></div></div>
+4 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 588.8µs, total 865.0µs</pre></div></div>
 <h3 id="calls-1">Calls</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped calls <span class="tok-num">0x9a8a0</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x9a8a0..0x9a97a
 0x9a908  call 0xfb8e0
 0x9a954  call 0x15ff61
 0x9a966  call 0x15ff61
 0x9a975  call 0x15ff61
-4 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 702.9µs, total 969.3µs</pre></div></div>
+4 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 635.1µs, total 877.0µs</pre></div></div>
 <h3 id="calls-2">Calls</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped calls <span class="tok-num">0xfbff0</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0xfbff0..0xfc159
 0xfc12a  call 0x15ff61
 0xfc13f  call 0x15ff61
 0xfc154  call 0x15ff61
-3 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 557.7µs, total 820.7µs</pre></div></div>
+3 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 477.9µs, total 736.0µs</pre></div></div>
 <h3 id="a-call-through-an-arm64-stub">A call through an arm64 stub</h3>
 <p><code>same_import</code> of the same fixture, built for arm64 macOS, ends in a tail jump to its <code>__stubs</code> entry. The stub loads the slot that dyld binds to <code>getpid</code>, and the jump is named after it.</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> same.arm64.macho calls <span class="tok-num">0x100000844</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x100000844..0x100000848
 0x100000844  jump 0x1000016c0 (getpid)
-1 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 93.8µs, total 103.6µs</pre></div></div>
+1 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 88.8µs, total 98.6µs</pre></div></div>
 <h3 id="a-call-through-the-import-table-of-a-pe-image">A call through the import table of a PE image</h3>
 <p><code>app.exe</code> (<code>tests/fixtures/pe</code>, built for Windows x86-64) imports <code>scale_by</code> from <code>lib.dll</code>. <code>dispatch</code> calls a handler through a table of relocated pointers, then <code>scale_by</code> through its IAT slot, which the import directory names. See <a href="/docs/pe">PE32+ inputs</a>.</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> app.exe calls <span class="tok-num">0x140001030</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x140001030..0x14000108b dispatch
 0x14000105c  call indirect: call qword ptr [r8+rax*8]
 0x140001084  jump scale_by via 0x1400020c8
-2 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 347.4µs, total 730.9µs</pre></div></div>
+2 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 215.7µs, total 598.6µs</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The first line is the function range; then every call and tail jump in code order: instruction address and target.</li><li>Imports are named (<code>memcpy via 0x1de5d8</code>: through that GOT slot). <code>jmp</code> lines are tail calls.</li><li>An indirect call through constant records (a trait object's vtable chosen by branch) ends with its possible targets: <code>-&gt; {0x1150 (when eax == 0xa), 0x11a0} via 5 records +0x18</code>. <a href="/docs/cli/table"><code>table</code></a> dumps the records.</li></ul>
 <h3 id="calls-in-program-order">Calls in program order</h3>
@@ -316,7 +316,7 @@
 <h2 id="limits">Limits</h2>
 <ul><li>An indirect call is resolved only through constant records whose address is set in the same function (see <a href="/docs/cli/table"><code>table</code></a>); a call through a register loaded any other way is listed with its operand only.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples); <code>same.arm64.macho</code> = tests/fixtures/arm64/same.arm64.macho, <code>same.rs</code> built for arm64 macOS; <code>app.exe</code> = tests/fixtures/pe/app.exe, <code>app.c</code> built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples); <code>same.arm64.macho</code> = tests/fixtures/arm64/same.arm64.macho, <code>same.rs</code> built for arm64 macOS; <code>app.exe</code> = tests/fixtures/pe/app.exe, <code>app.c</code> built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/calls.md" rel="noopener">docs/cli/calls.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

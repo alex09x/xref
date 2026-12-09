@@ -44,12 +44,12 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run -->
 ```console
-$ xref -b rg live resolve --pid 101272 0x10b0c0
+$ xref -b rg live resolve --pid 1222957 0x10b0c0
 ```
 
 ```text output
-pid 101272  starttime 1775261949  match verified_sha256  pie_slide +0x71d8fd000000  alive true  changed false
-0x10b0c0  static_to_runtime  static 0x10b0c0  runtime 0x71d8fd10b0c0  file 0x10b0c0  sym -  /srv/xref-docs/rg+0x10b0c0
+pid 1222957  starttime 1779795272  match verified_sha256  pie_slide +0x747527200000  alive true  changed false
+0x10b0c0  static_to_runtime  static 0x10b0c0  runtime 0x74752730b0c0  file 0x10b0c0  sym -  /srv/xref-docs/rg+0x10b0c0
 ```
 <!-- /xref -->
 
@@ -67,5 +67,5 @@ pid 101272  starttime 1775261949  match verified_sha256  pie_slide +0x71d8fd0000
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

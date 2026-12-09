@@ -49,7 +49,7 @@ $ xref -b xref.stripped error 13
 ```
 
 ```stderr
-xref: load 763.1µs, total 3.4ms
+xref: load 672.9µs, total 3.3ms
 ```
 <!-- /xref -->
 
@@ -66,5 +66,5 @@ xref: load 763.1µs, total 3.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

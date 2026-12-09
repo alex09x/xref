@@ -122,7 +122,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.8ms, total 39.3ms
+xref: load 2.5ms, total 41.4ms
 ```
 <!-- /xref -->
 
@@ -177,7 +177,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.5ms, total 28.5ms
+xref: load 2.7ms, total 28.5ms
 ```
 <!-- /xref -->
 
@@ -225,7 +225,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.7ms, total 24.3ms
+xref: load 2.4ms, total 23.7ms
 ```
 <!-- /xref -->
 
@@ -287,7 +287,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.5ms, total 39.1ms
+xref: load 3.4ms, total 44.4ms
 ```
 <!-- /xref -->
 
@@ -305,12 +305,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  26.1ms
-out/0x183750.c  2058 bytes  59.9ms
+out/0x1835f0.c  2210 bytes  25.7ms
+out/0x183750.c  2058 bytes  63.8ms
 ```
 
 ```stderr
-xref: load 2.7ms, total 65.2ms
+xref: load 2.5ms, total 68.3ms
 ```
 <!-- /xref -->
 
@@ -346,6 +346,30 @@ shadow area. `dispatch(int which, int value)` in `app.exe`
 ```console
 $ xref -b app.exe c 0x140001030
 ```
+
+```c output
+/*
+ * dispatch — 0x140001030..0x14000108b (91 bytes, 0 direct callers; PE export)
+ *   params:
+ *     arg_0 (rcx): i32 — signed comparison/arithmetic
+ *     arg_1 (rdx): u32 — 32-bit register read
+ *   return: unk64 in rax
+ */
+unk64 dispatch(i32 arg_0, u32 arg_1) {
+  usize v_1 = arg_0;
+  u64 v_2 = (v_1 * 0x55555556);
+  u64 v_3 = (v_2 >> 63);
+  usize v_4 = ((v_2 >> 32) + v_3);
+  usize v_5 = (u64)(i64)(i32)(v_1 - v_4 * 3);
+  u32 v_6 = ((u64 *)fn_140001000)[v_5](arg_1, fn_140001000);
+  *(u32 *)0x140003000 = *(u8 *)(((u64 *)"pe fixture ready")[(v_6 >> 31)]);
+  return scale_by(v_6, 3);
+}
+```
+
+```stderr
+xref: load 220.9µs, total 1.0ms
+```
 <!-- /xref -->
 
 ## Limits
@@ -366,5 +390,5 @@ $ xref -b app.exe c 0x140001030
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

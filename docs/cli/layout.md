@@ -48,7 +48,7 @@ other pointer args: rsi (3 fields)  (use --reg <REG>)
 ```
 
 ```stderr
-xref: load 623.6µs, total 1.7ms
+xref: load 572.7µs, total 5.0ms
 ```
 <!-- /xref -->
 
@@ -69,7 +69,7 @@ other pointer args: rsi (3 fields)  (use --reg <REG>)
 ```
 
 ```stderr
-xref: load 494.6µs, total 1.5ms
+xref: load 517.5µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -90,7 +90,7 @@ other pointer args: rdi (3 fields)  (use --reg <REG>)
 ```
 
 ```stderr
-xref: load 460.7µs, total 1.4ms
+xref: load 571.9µs, total 1.6ms
 ```
 <!-- /xref -->
 
@@ -111,7 +111,7 @@ layout of rdi in 0x9a8a0..0x9a97a:
 ```
 
 ```stderr
-xref: load 510.3µs, total 1.5ms
+xref: load 556.3µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -130,5 +130,5 @@ xref: load 510.3µs, total 1.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -270,31 +270,31 @@ off-CPU stacks by time (root -&gt; leaf):
      1.97 s 100.00%  target:_start -&gt; … -&gt; target:main -&gt; target:wait_tick -&gt; libc.so.6:poll</pre></div>
 <h3 id="a-process-waiting-in-read">A process waiting in read</h3>
 <p>The ripgrep process of the other examples, fed one line every 10 ms (<code>while sleep 0.01; do echo ...; done | rg --line-buffered needle</code>), spends its time waiting in <code>read</code>:</p>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">sudo xref</span> <span class="tok-flag">-b</span> rg live sched <span class="tok-flag">--pid</span> 101272 <span class="tok-flag">--duration</span> 2s <span class="tok-flag">--top</span> 5</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">live sched: 2000 ms, 1 threads (0 unattached), 3469828 lost and 0 undecoded records, stop duration
-context switches: 1499 (749.5/s): 200 voluntary, 1299 preempted; wakeups: 200 (100.0/s)
-system calls: 2720985 (1360492.5/s)
-off-CPU: 18.3 ms summed over threads
-warning: 3469828 records lost; waits and calls across a loss are left out
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">sudo xref</span> <span class="tok-flag">-b</span> rg live sched <span class="tok-flag">--pid</span> 1222957 <span class="tok-flag">--duration</span> 2s <span class="tok-flag">--top</span> 5</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">live sched: 2000 ms, 1 threads (0 unattached), 3052499 lost and 0 undecoded records, stop duration
+context switches: 1149 (574.5/s): 113 voluntary, 1036 preempted; wakeups: 113 (56.5/s)
+system calls: 2906179 (1453089.5/s)
+off-CPU: 11.0 ms summed over threads
+warning: 3052499 records lost; waits and calls across a loss are left out
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  write                2719578 1359789.0   2573553    467.9 ms     181 ns     183 ns     399 ns    12.9 us
-  read                    1407     703.5      1337     10.2 ms     7.6 us     4.6 us    22.5 us     1.6 ms
+  write                2904678 1452339.0   2800793    546.5 ms     195 ns     223 ns     447 ns     6.2 us
+  read                    1501     750.5      1455      7.7 ms     5.3 us     4.0 us    18.4 us   112.1 us
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-    101272 rg                   18.3 ms        200       1299       200   2720985
+   1222957 rg                   11.0 ms        113       1036       113   2906179
 off-CPU stacks by time (root -&gt; leaf):
-    18.1 ms  99.37%  target:unknown
-    32.6 us   0.18%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020 -&gt; target:fn_fb4b0 -&gt; target:fn_de140 -&gt; target:fn_138ef0 -&gt; target:fn_430060
-    19.7 us   0.11%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020
-    11.7 us   0.06%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020 -&gt; target:fn_407240 -&gt; target:fn_406040 -&gt; target:fn_4062e0
-    11.0 us   0.06%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020 -&gt; target:fn_fb4b0</pre></div></div>
+    10.8 ms  98.72%  target:unknown
+    30.1 us   0.27%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020 -&gt; target:fn_fb4b0 -&gt; target:fn_de140 -&gt; target:fn_138ef0 -&gt; target:fn_430060
+    26.0 us   0.24%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020
+    14.6 us   0.13%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020 -&gt; target:fn_fb4b0 -&gt; target:fn_de140
+    11.5 us   0.11%  target:fn_1918d0 -&gt; target:fn_193790 -&gt; target:fn_171040 -&gt; target:fn_b79e0 -&gt; target:fn_d2680 -&gt; target:fn_fc020 -&gt; target:fn_406fd0 -&gt; target:fn_405f60 -&gt; target:fn_406150</pre></div></div>
 <p>Its stack ends in <code>target:unknown</code>: <code>rg</code> is a static, stripped binary, so the blocking frame has no name.</p>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li><strong>Context switches</strong> are voluntary (the thread blocked: a system call that waits, a futex, a page fault on I/O, or it yielded) or preempted (the scheduler took the CPU from a runnable thread). A <strong>wakeup</strong> is a thread getting a CPU again after leaving it voluntarily, so an idle process that never wakes shows 0 of both.</li><li><strong>System calls</strong>: <code>count</code> is the calls entered while observed, <code>returned</code> those that also returned. Latencies are of the returned calls, from entry to exit, waiting included, so <code>poll</code> with a timeout shows the timeout. Quantiles are kept in buckets within 1/16 of a doubling of each other.</li><li>A wait already in progress when a thread is attached counts from the attachment (the <code>note:</code> line says how many). A lost record breaks its thread's stream: no wait or call is paired across it.</li><li><strong>Off-CPU stacks</strong> add up the time each thread spent off CPU after leaving it in that stack; the frames below the program's last one are named by library file and function (<code>libc.so.6:poll</code>): the call the thread waited in.</li><li>Threads that start during the capture are attached when xref sees them (every 25 ms), so their first records can be missed.</li></ul>
 <h2 id="limits">Limits</h2>
 <ul><li>Needs root or <code>CAP_PERFMON</code> with tracefs access: the switch events count in the kernel, and system calls come from the <code>raw_syscalls</code> tracepoints (<code>--no-syscalls</code> leaves them out).</li><li>Who woke a thread is not reported; that needs system-wide scheduler tracepoints.</li><li>Every system call of every thread is recorded, so a process making millions of calls a second slows down while it is observed.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/live-sched.md" rel="noopener">docs/cli/live-sched.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>
