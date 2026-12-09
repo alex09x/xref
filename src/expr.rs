@@ -113,6 +113,8 @@ pub struct State {
     /// Variable standing for a non-GPR register between blocks (`arg_f0` for a float parameter in
     /// `xmm0`); registers not listed use their own name.
     pub homes: Vec<(Register, String)>,
+    /// The x87 register stack, `st(0)` last (`crate::float_alu::x87`).
+    pub x87: Vec<String>,
 }
 
 impl State {

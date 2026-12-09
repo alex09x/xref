@@ -314,7 +314,11 @@ fn check_v3_shapes(binary: &Path) -> Result<(), Box<dyn Error>> {
     }
 
     let report = c(binary, syms["smaller"])?;
-    assert!(report.contains("isnan(arg_f1) || isnan(arg_f0)"), "a float compare with NaN cases:\n{report}");
+    // `jbe` after `comiss`: true when not above, a NaN included, which C's `!(b > a)` says (#281).
+    assert!(
+        report.contains("!(arg_f1 > arg_f0)") && !report.contains("isnan"),
+        "a float compare with NaN cases:\n{report}"
+    );
     assert!(!report.contains("isnan(arg_f1, ") && !report.contains("comiss"), "{report}");
     // #161: the taken path returns `arg_f0` untouched in xmm0, so both paths return a value.
     assert!(report.lines().any(|l| l.starts_with("f32 smaller(f32 arg_f0, f32 arg_f1)")), "{report}");

@@ -18,7 +18,7 @@ fn build() -> Result<(tempfile::TempDir, BTreeMap<String, u64>), Box<dyn Error>>
     let dir = tempfile::tempdir()?;
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/f64_masks.c");
     let output = Command::new("cc")
-        .args(["-O2", "-fno-inline", "-o"])
+        .args(["-O2", "-fno-inline", "-fno-math-errno", "-o"])
         .arg(dir.path().join("masks"))
         .arg(source)
         .arg("-lm")
@@ -55,5 +55,8 @@ fn sign_and_abs_masks_lift_to_negation_and_fabs() -> Result<(), Box<dyn Error>> 
     // A double field read by SSE arithmetic is a double, not a u64.
     let text = c(dir.path(), symbols["negated"])?;
     assert!(text.contains("*(f64 *)(arg_0 + 8)") && !text.contains("*(u64 *)(arg_0 + 8)"), "{text}");
+    // `cvtsd2si` rounds to nearest, as `lrint` does (#283).
+    let rounded = c(dir.path(), symbols["rounded"])?;
+    assert!(rounded.contains("lrint(") && !rounded.contains("/* cvtsd2si"), "{rounded}");
     Ok(())
 }
