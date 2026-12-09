@@ -38,14 +38,27 @@ impl Pattern {
     }
 
     /// Whether the frame named `name` (`module:function`, or a function) matches: the whole
-    /// name, or the function without its module.
+    /// name, the function without its module, or with only the module's file name
+    /// (`libc.so.6:memcpy`). A plain name also matches the variant glibc's ifunc resolved it to
+    /// (`memcpy` the leaf `__memcpy_avx512_unaligned_erms`).
     pub fn matches(&self, name: &str) -> bool {
-        let bare = name.split_once(':').filter(|(module, _)| !module.contains("::")).map_or(name, |(_, rest)| rest);
+        let (module, bare) = name.split_once(':').filter(|(module, _)| !module.contains("::")).unwrap_or(("", name));
+        let short = (!module.is_empty()).then(|| format!("{}:{bare}", module.rsplit('/').next().unwrap_or(module)));
+        let texts = [Some(name), Some(bare), short.as_deref()];
         match self {
-            Self::Glob(glob) => [name, bare].iter().any(|text| super::callsite::glob(glob, text)),
-            Self::Regex(regex) => regex.is_match(name) || regex.is_match(bare),
+            Self::Glob(glob) => {
+                texts.iter().flatten().any(|text| super::callsite::glob(glob, text)) || ifunc_variant(glob, bare)
+            }
+            Self::Regex(regex) => texts.iter().flatten().any(|text| regex.is_match(text)),
         }
     }
+}
+
+/// Whether `bare` is a variant glibc names after the plain function `name`: `__memcpy_avx2_movbe`.
+fn ifunc_variant(name: &str, bare: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['*', '?', '[', ':'])
+        && bare.strip_prefix("__").and_then(|rest| rest.strip_prefix(name)).is_some_and(|rest| rest.starts_with('_'))
 }
 
 /// One frame of a sample, inline frames counted: its name and the source line it was at.
@@ -339,6 +352,21 @@ mod tests {
                 || Pattern::parse("/^verify_/").unwrap().matches("target:verify_x")
         );
         assert!(Pattern::parse("app::State::load").unwrap().matches("target:app::State::load"));
+        // A library leaf by every name the report gives it, its library's file name, or the plain
+        // function its ifunc variant implements.
+        let leaf = "/usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms";
+        for spec in [
+            "__memcpy_avx512_unaligned_erms",
+            "libc.so.6:__memcpy_avx512_unaligned_erms",
+            leaf,
+            "memcpy",
+            "libc.so.6:*memcpy*",
+        ] {
+            assert!(Pattern::parse(spec).unwrap().matches(leaf), "{spec}");
+        }
+        assert!(!Pattern::parse("memcpy").unwrap().matches("/usr/lib/libc.so.6:__memcpyx"));
+        assert!(!Pattern::parse("mem").unwrap().matches(leaf));
+        assert!(!Pattern::parse("ld.so:memcpy").unwrap().matches(leaf));
     }
 
     #[test]
