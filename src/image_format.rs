@@ -51,6 +51,9 @@ pub struct Metadata {
     pub subprogram_ranges: Vec<u64>,
     /// The whole line table, read once for commands that place many functions (`c`, `dump`).
     pub line_table: std::sync::OnceLock<Option<crate::debug_lines::LineTable>>,
+    /// How many `pointers` were found by scanning data: a position-dependent executable has no
+    /// relocations to give them.
+    pub scanned_pointers: usize,
     /// Built by Free Pascal: it has `.fpcdata` or `fpc.resources`.
     pub free_pascal: bool,
     /// Its classes, scanned once (`crate::pascal::classes`).

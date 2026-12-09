@@ -391,6 +391,9 @@ fn stats(image: &Image, out: &mut dyn Write) -> Res {
         image.imports.len(),
         image.symbols.len()
     )?;
+    if image.metadata.scanned_pointers > 0 {
+        writeln!(out, "pointers: function starts found in data (no relocations in a position-dependent executable)")?;
+    }
     let locations = crate::locations::locations(image);
     let mut files: Vec<&str> = locations.iter().map(|l| l.file.as_str()).collect();
     files.sort_unstable();
