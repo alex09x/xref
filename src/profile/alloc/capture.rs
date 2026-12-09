@@ -27,7 +27,7 @@ use super::super::capture::REGISTER_MASK;
 use super::super::perf_decode::{self, SAMPLE_IP, SAMPLE_REGS_USER, SAMPLE_STACK_USER, SAMPLE_TID, SAMPLE_TIME};
 use super::super::resolve::MappingIndex;
 use super::super::types::{Header, Mapping, Sample};
-use super::symbols::Allocator;
+use super::symbols::{Allocator, Call};
 use crate::live::probe::tracefs::read_tid_set;
 use crate::live::procfs::{LiveSession, refresh_session_identity};
 
@@ -37,23 +37,16 @@ const ENTRY_SAMPLE: u64 = SAMPLE_IP | SAMPLE_TID | SAMPLE_TIME | SAMPLE_REGS_USE
 const RETURN_SAMPLE: u64 = SAMPLE_TID | SAMPLE_TIME | SAMPLE_REGS_USER;
 /// `rax` only, the return value.
 const RETURN_REGISTERS: u64 = 1;
-/// Positions of `rsi`, `rdi` in the sampled registers of `REGISTER_MASK` (AX, BX, CX, DX, SI, DI, ...).
-const SI: usize = 4;
-const DI: usize = 5;
 const UNWIND_FRAMES: usize = 128;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum Call {
-    Malloc,
-    Calloc,
-    Realloc,
-    Free,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Probe {
     call: Call,
     exit: bool,
+    /// The allocator entry (an index into `Allocator::entries`): a return matches its own entry.
+    id: usize,
+    /// The registers of the two values the entry's accounting reads.
+    args: (usize, usize),
 }
 
 struct ThreadProbes {
@@ -70,16 +63,14 @@ fn retprobe_bit() -> u64 {
         .map_or(1, |bit| 1 << bit)
 }
 
+/// An entry probe for every allocator entry, and a return probe for those that return a block.
 fn probes(allocator: &Allocator) -> Vec<(Probe, u64)> {
-    let mut out = vec![
-        (Probe { call: Call::Malloc, exit: false }, allocator.malloc),
-        (Probe { call: Call::Malloc, exit: true }, allocator.malloc),
-        (Probe { call: Call::Free, exit: false }, allocator.free),
-    ];
-    for (call, offset) in [(Call::Calloc, allocator.calloc), (Call::Realloc, allocator.realloc)] {
-        if let Some(offset) = offset {
-            out.push((Probe { call, exit: false }, offset));
-            out.push((Probe { call, exit: true }, offset));
+    let mut out = Vec::new();
+    for (id, entry) in allocator.entries.iter().enumerate() {
+        let probe = Probe { call: entry.call, exit: false, id, args: entry.args };
+        out.push((probe, entry.offset));
+        if entry.call != Call::Free {
+            out.push((Probe { exit: true, ..probe }, entry.offset));
         }
     }
     out
@@ -182,6 +173,8 @@ pub struct AllocStats {
     pub live_bytes: u64,
     pub lost: u64,
     pub undecoded: u64,
+    /// Times the kernel throttled a probe and dropped its hits.
+    pub throttled: u64,
     pub stop_reason: &'static str,
 }
 
@@ -275,7 +268,7 @@ impl Ledger {
         }
         // The matching entry is the innermost open call of the same function; entries above it
         // lost their returns and are dropped.
-        let Some(position) = open.iter().rposition(|entry| entry.probe.call == hit.probe.call) else { return };
+        let Some(position) = open.iter().rposition(|entry| entry.probe.id == hit.probe.id) else { return };
         let entry = open.remove(position);
         open.truncate(position);
         if !open.is_empty() {
@@ -374,8 +367,11 @@ fn decode(probe: Probe, bytes: &[u8], pid: u32, unwind: &Unwind<'_>) -> Result<O
         return Ok(None);
     }
     let register = |index: usize| sample.registers.get(index).copied();
-    let (a0, a1) =
-        if probe.exit { (register(0).ok_or(())?, 0) } else { (register(DI).ok_or(())?, register(SI).ok_or(())?) };
+    let (a0, a1) = if probe.exit {
+        (register(0).ok_or(())?, 0)
+    } else {
+        (register(probe.args.0).ok_or(())?, register(probe.args.1).ok_or(())?)
+    };
     let chain = entry_with_stack.then(|| unwind.chain(&sample));
     Ok(Some(Hit { ts: sample.timestamp_ns, tid: sample.tid, probe, a0, a1, chain, gap: false, block: None }))
 }
@@ -390,6 +386,8 @@ const fn gap(ts: u64, tid: u32, probe: Probe) -> Hit {
 struct Counts {
     lost: u64,
     undecoded: u64,
+    /// Times the kernel throttled a probe (`perf_event_max_sample_rate`): its hits were dropped.
+    throttled: u64,
 }
 
 /// Applies one record read from the ring of `probe` on thread `tid`; `broken` marks a ring whose
@@ -431,6 +429,12 @@ fn on_record(
                 *broken = true;
             }
         },
+        // PERF_RECORD_THROTTLE: the kernel drops the probe's hits until it unthrottles, so the
+        // thread's open calls are dropped at its next hit.
+        5 => {
+            counts.throttled += 1;
+            *broken = true;
+        }
         _ => {}
     }
 }
@@ -575,6 +579,7 @@ fn observe_with(
     ledger.stats.unattached_threads = failed.len();
     ledger.stats.lost = counts.lost;
     ledger.stats.undecoded = counts.undecoded;
+    ledger.stats.throttled = counts.throttled;
     ledger.stats.stop_reason = stop_reason;
     ledger.stats.elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     Ok(Capture { stats: ledger.stats, chains: ledger.chains })

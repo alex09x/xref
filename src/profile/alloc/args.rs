@@ -21,8 +21,10 @@ pub struct AllocArgs {
     /// User stack bytes copied at each allocation for DWARF unwinding.
     #[arg(long, default_value_t = 4096)]
     pub stack_bytes: u32,
-    /// The allocator to trace: a path the process maps that exports `malloc` and `free` (by
-    /// default the executable, then other libraries, then libc; the others are listed).
+    /// The allocator to trace: `auto` (the default: mimalloc or jemalloc linked into the program,
+    /// then the `__rust_*` shims of a `#[global_allocator]` that does not end in libc, then an
+    /// exported `malloc` in the executable, other libraries or libc), `libc`, `rust`, `mimalloc`,
+    /// `jemalloc`, or the path of a mapped file that exports `malloc` and `free`.
     #[arg(long)]
     pub allocator: Option<String>,
     /// Directory (new) for `alloc.xprof` (bytes allocated by stack) and `live.xprof` (bytes still
