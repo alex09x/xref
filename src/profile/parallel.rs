@@ -29,6 +29,29 @@ pub struct FrameBatch<'a, 'image> {
     /// Return addresses are checked against call instructions when the base was supplied.
     check_base: bool,
     sites: super::hints::ReturnSites,
+    select: Option<Select<'a>>,
+}
+
+/// Selection of samples by the names of their frames, inline frames counted.
+pub struct Select<'a> {
+    pub options: &'a super::focus::SampleOptions,
+    pub names: &'a std::cell::RefCell<super::focus::Names<'a>>,
+    /// Samples `--exclude` dropped.
+    pub excluded: &'a mut u64,
+    /// The counts of `--of FN`.
+    pub focus: &'a mut super::focus::Focus,
+}
+
+impl<'a> Select<'a> {
+    /// A selection when `options` reads frame names; none otherwise.
+    pub fn new(
+        options: &'a super::focus::SampleOptions,
+        names: &'a std::cell::RefCell<super::focus::Names<'a>>,
+        excluded: &'a mut u64,
+        focus: &'a mut super::focus::Focus,
+    ) -> Option<Self> {
+        options.reads_names().then_some(Self { options, names, excluded, focus })
+    }
 }
 
 struct Resolved {
@@ -51,6 +74,7 @@ impl<'a, 'image> FrameBatch<'a, 'image> {
         warnings: &'a mut BTreeSet<String>,
         ignored: &'a mut u64,
         unresolved: &'a mut u64,
+        select: Option<Select<'a>>,
     ) -> Self {
         Self {
             index,
@@ -66,6 +90,7 @@ impl<'a, 'image> FrameBatch<'a, 'image> {
             bytes: 0,
             check_base: super::hints::checks_base(header, image),
             sites: super::hints::ReturnSites::default(),
+            select,
         }
     }
 
@@ -118,11 +143,28 @@ impl<'a, 'image> FrameBatch<'a, 'image> {
         };
         for item in resolved {
             self.warnings.extend(item.warnings);
-            if !self.within.is_empty()
-                && !item.frames.iter().any(|frame| {
+            let by_address = || {
+                item.frames.iter().any(|frame| {
                     frame.function.module == 1 && frame.function.start.is_some_and(|start| self.within.contains(&start))
                 })
-            {
+            };
+            let kept = match &mut self.select {
+                Some(select) => {
+                    let frames = select.names.borrow_mut().expand(&item.frames);
+                    if select.options.excluded(&frames) {
+                        *select.excluded = select.excluded.saturating_add(1);
+                        continue;
+                    }
+                    let filtered = !self.within.is_empty() || !select.options.within.is_empty();
+                    let kept = !filtered || by_address() || select.options.within(&frames);
+                    if kept && let Some(mode) = select.options.mode {
+                        select.focus.add(&select.options.of, mode, &frames, item.period);
+                    }
+                    kept
+                }
+                None => self.within.is_empty() || by_address(),
+            };
+            if !kept {
                 *self.ignored = self.ignored.saturating_add(1);
                 continue;
             }

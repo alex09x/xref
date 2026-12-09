@@ -72,6 +72,9 @@ fn report(image: &crate::image::Image, path: &std::path::Path, time: TimeArgs, j
         merge_windows: false,
         time,
         of: Vec::new(),
+        exclude: Vec::new(),
+        share: super::cli::Share::Remaining,
+        depth: 2,
     };
     super::offline_cli::run(image, path, command, &mut output)?;
     Ok(String::from_utf8(output)?)
@@ -97,6 +100,7 @@ fn diff_with(
         json,
         by: DiffGroup::Function,
         min_delta: 0.0,
+        exclude: Vec::new(),
         time,
         before_from: base.0,
         before_to: base.1,

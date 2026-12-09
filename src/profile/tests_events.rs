@@ -51,6 +51,9 @@ fn report(image: &crate::image::Image, path: &std::path::Path, by: GroupBy, json
         window: None,
         merge_windows: false,
         of: Vec::new(),
+        exclude: Vec::new(),
+        share: super::cli::Share::Remaining,
+        depth: 2,
         time: super::cli::TimeArgs::default(),
     };
     super::offline_cli::run(image, path, command, &mut output)?;
@@ -134,6 +137,7 @@ fn diff_compares_each_event_both_sampled() -> Result {
         json: true,
         by: super::cli::DiffGroup::Function,
         min_delta: 0.0,
+        exclude: Vec::new(),
         time: super::cli::TimeArgs::default(),
         before_from: None,
         before_to: None,

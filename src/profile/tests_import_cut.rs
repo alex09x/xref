@@ -118,6 +118,9 @@ fn keeps_only_the_samples_between_two_times() -> Result {
         window: None,
         merge_windows: false,
         of: Vec::new(),
+        exclude: Vec::new(),
+        share: super::cli::Share::Remaining,
+        depth: 2,
         time: TimeArgs::default(),
     })?;
     assert!(report.contains("import_kept_only_the_samples_within_time_spans"), "{report}");
@@ -158,6 +161,7 @@ fn keeps_the_windows_of_a_list_widened_by_the_margin() -> Result {
         json: false,
         by: DiffGroup::Function,
         min_delta: 0.0,
+        exclude: Vec::new(),
         time: TimeArgs { time_from: Some(10_000_025_000), time_to: Some(10_000_035_000), ..TimeArgs::default() },
         before_from: None,
         before_to: None,

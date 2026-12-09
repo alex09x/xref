@@ -85,6 +85,7 @@ mod scan;
 mod schema;
 mod serde_fields;
 mod sig;
+mod simple_regex;
 mod simplify;
 mod slice;
 mod slice_parse;
