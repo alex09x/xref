@@ -14,6 +14,8 @@
 
 pub mod c_names;
 pub mod cli;
+pub mod names;
+pub mod resources;
 mod rtti;
 pub mod strings;
 mod typed;
@@ -25,6 +27,7 @@ use crate::image::Image;
 /// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
 const PARENT: u64 = 0x10;
 const CLASS_NAME: u64 = 0x18;
+const METHOD_TABLE: u64 = 0x28;
 const FIELD_TABLE: u64 = 0x30;
 const TYPE_INFO: u64 = 0x38;
 const METHOD_START: u64 = 0x60;
@@ -78,6 +81,8 @@ pub struct Class {
     pub fields: Vec<Field>,
     /// The virtual methods, slot 0 at `vmtMethodStart`.
     pub methods: Vec<u64>,
+    /// The published methods its method table (`vmtMethodTable`) names, with their code.
+    pub published: Vec<(String, u64)>,
 }
 
 /// The classes of a Free Pascal binary, by VMT and by name.
@@ -131,6 +136,11 @@ impl Classes {
             for field in &mut class.fields {
                 field.class = field.class.or_else(|| class_of.get(&field.type_info?).copied());
             }
+            class.published = image
+                .read_u64(class.vmt + METHOD_TABLE)
+                .filter(|&table| table != 0)
+                .map(|table| rtti::method_table(image, table, code))
+                .unwrap_or_default();
         }
         let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
         Self { all: by_vmt, by_name, by_type: class_of }
@@ -224,6 +234,7 @@ fn vmt_at(image: &Image, va: u64) -> Option<Class> {
         properties,
         fields,
         methods: Vec::new(),
+        published: Vec::new(),
     })
 }
 

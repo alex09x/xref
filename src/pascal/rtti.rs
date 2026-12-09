@@ -91,6 +91,29 @@ pub fn field_table(image: &Image, table: u64, instance_size: u64) -> Vec<super::
     fields
 }
 
+/// The most published methods one method table is believed to hold.
+const MAX_METHODS: u32 = 4096;
+
+/// The published methods a `vmtMethodTable` at `table` names: a 32-bit count, then pairs of a name
+/// pointer and code; none unless every entry reads.
+pub fn method_table(image: &Image, table: u64, code: &[std::ops::Range<u64>]) -> Vec<(String, u64)> {
+    let Some(count) = image.read(table, 4).and_then(|bytes| bytes.try_into().ok()).map(u32::from_le_bytes) else {
+        return Vec::new();
+    };
+    if count > MAX_METHODS {
+        return Vec::new();
+    }
+    // FPC 3.3 writes an empty table here and its extended one after it, with the names inline: not
+    // read.
+    let entry = |index: u64| {
+        let at = table + 4 + index * 16;
+        let name = short_string(image, image.read_u64(at)?)?;
+        let address = image.read_u64(at + 8).filter(|address| code.iter().any(|range| range.contains(address)))?;
+        Some((name, address))
+    };
+    (0..u64::from(count)).map(entry).collect::<Option<Vec<_>>>().unwrap_or_default()
+}
+
 /// The RTTI a type reference names: a `PPTypeInfo` (the variable holding it) or the RTTI itself.
 fn type_info(image: &Image, reference: u64) -> Option<u64> {
     let is_rtti =

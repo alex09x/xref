@@ -300,7 +300,13 @@ impl Image {
             metadata.scanned_pointers = pointers.len();
         }
         drop(file);
-        Ok(Self { data, segments, functions, pointers, imports, symbols, metadata })
+        let mut image = Self { data, segments, functions, pointers, imports, symbols, metadata };
+        // A Free Pascal binary with neither still names some methods in its RTTI.
+        if image.symbols.is_empty() && image.metadata.free_pascal {
+            image.symbols = crate::pascal::names::rtti_names(&image);
+            image.metadata.rtti_names = image.symbols.len();
+        }
+        Ok(image)
     }
 
     /// `len` bytes at virtual address `va`, when one segment holds them.

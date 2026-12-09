@@ -37,7 +37,7 @@ pub fn suffix(image: &Image, start: u64) -> String {
 
 /// The function starting at `start` as pseudo-C names it, when its symbol makes an identifier.
 pub fn c_ident_at(image: &Image, start: u64) -> Option<String> {
-    c_ident(at(image, start)?, image.metadata.debug_info.is_some())
+    c_ident(at(image, start)?, image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0)
 }
 
 /// What pseudo-C calls the function at `addr`: its symbol as an identifier, else `fn_<addr>`.

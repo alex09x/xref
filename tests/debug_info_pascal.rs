@@ -19,6 +19,34 @@ fn run(args: &[&str]) -> Result<String, Box<dyn Error>> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
+/// Without `.symtab` and DWARF names, the RTTI still names the methods a class brings to its VMT
+/// (#276). The unwind table stays, as `.eh_frame` does in a stripped FPC 3.3 binary.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_fully_stripped_pascal_binary_names_its_vmt_methods() -> Result<(), Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let stripped = dir.path().join("shapes.stripped");
+    let strip = Command::new("objcopy")
+        .args(["--strip-all", "--keep-section=.debug_frame"])
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pascal/shapes.x86_64.elf"))
+        .arg(&stripped)
+        .output()?;
+    assert!(strip.status.success(), "{}", String::from_utf8_lossy(&strip.stderr));
+    let xref = |args: &[&str]| -> Result<String, Box<dyn Error>> {
+        let output = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(&stripped).args(args).output()?;
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        Ok(String::from_utf8(output.stdout)?)
+    };
+    let stats = xref(&["stats"])?;
+    assert!(stats.contains("names from Free Pascal RTTI"), "{stats}");
+    let sym = xref(&["sym", "."])?;
+    // Area is slot 13, which TShape brings and TCircle overrides; TObject brings the first 13.
+    for name in ["TShape.virtual13", "TCircle.virtual13", "TObject.Destroy", "TObject.NewInstance"] {
+        assert!(sym.contains(&format!("  {name}\n")), "{name}:\n{sym}");
+    }
+    Ok(())
+}
+
 /// The functions `sym` lists, by name.
 fn symbols() -> Result<BTreeMap<String, String>, Box<dyn Error>> {
     let listed = run(&["sym", ""])?;

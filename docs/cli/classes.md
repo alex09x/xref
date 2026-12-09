@@ -22,6 +22,14 @@ address reads as its class. A call through a VMT slot, in `c`,
 [`calls`](calls.md) and [`asm`](asm.md), says which methods that slot holds
 in the classes that have it.
 
+A binary with neither `.symtab` nor DWARF names still gets some from the
+RTTI: a published method is `TClass.Method`, and a virtual method a class
+brings or overrides is `TClass.Destroy` (the slots every class has from
+`TObject`) or `TClass.virtual13` past them. An address in the slots of
+unrelated classes, such as the stub of an abstract method, gets no name from
+them. [`stats`](stats.md) says how many names came from the RTTI. The
+`fpc.resources` section is listed by [`resources`](resources.md).
+
 ## Usage
 
 <!-- xref:usage classes -->

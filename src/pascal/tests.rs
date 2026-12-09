@@ -36,6 +36,7 @@ fn class(
             .map(|&(name, offset, class)| Field { name: name.to_owned(), offset, type_info: None, class })
             .collect(),
         methods: Vec::new(),
+        published: Vec::new(),
     }
 }
 
@@ -132,4 +133,26 @@ fn a_field_table_names_published_and_extended_fields() {
     assert_eq!(read, [("FName", 8, Some(0x1300)), ("FMarket", 0x18, None), ("FStep", 0x20, None)]);
     // An offset past the instance: not an extended table, the published field stays.
     assert_eq!(super::rtti::field_table(&image, table, 0x10).len(), 1);
+}
+
+#[test]
+fn a_method_table_names_published_methods() {
+    use crate::image::{Image, Segment};
+    let mut data = vec![0_u8; 0x80];
+    // Two entries: `Click` and `Paint`, each a name pointer and code in 0x2000..0x3000.
+    data[..4].copy_from_slice(&2_u32.to_le_bytes());
+    for (index, (name, code)) in [(0x1040_u64, 0x2000_u64), (0x1050, 0x2100)].into_iter().enumerate() {
+        let at = 4 + index * 16;
+        data[at..at + 8].copy_from_slice(&name.to_le_bytes());
+        data[at + 8..at + 16].copy_from_slice(&code.to_le_bytes());
+    }
+    data[0x40..0x46].copy_from_slice(b"\x05Click");
+    data[0x50..0x56].copy_from_slice(b"\x05Paint");
+    let image = Image { data, segments: vec![Segment { va: 0x1000, offset: 0, size: 0x80 }], ..Image::default() };
+    let code = vec![0x2000..0x3000, 0x4000..0x4010];
+    let methods = super::rtti::method_table(&image, 0x1000, &code);
+    assert_eq!(methods, [("Click".to_owned(), 0x2000), ("Paint".to_owned(), 0x2100)]);
+    // Code outside every code range: not a table.
+    let elsewhere = vec![0x5000..0x6000, 0x7000..0x7010];
+    assert_eq!(super::rtti::method_table(&image, 0x1000, &elsewhere), Vec::new());
 }
