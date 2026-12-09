@@ -291,6 +291,14 @@ impl Image {
             return Err("no .eh_frame section".into());
         }
         symbols.sort_unstable();
+        // A position-dependent executable has no relocations to say where data holds pointers.
+        if pointers.is_empty()
+            && file.kind() == object::ObjectKind::Executable
+            && metadata.kind == crate::image_format::Kind::Elf
+        {
+            pointers = crate::abs_pointers::scan(&data, &metadata.load_segments, &functions);
+            metadata.scanned_pointers = pointers.len();
+        }
         drop(file);
         Ok(Self { data, segments, functions, pointers, imports, symbols, metadata })
     }
