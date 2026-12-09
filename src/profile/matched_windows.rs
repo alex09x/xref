@@ -147,10 +147,20 @@ pub fn diff(
     out: &mut dyn Write,
 ) -> Result {
     let (top, json, min_delta) = view;
+    // Without `{label}` a log line's window is named by its line number, which means nothing
+    // in the other run's log.
+    if let Some(pattern) = pattern
+        && !super::windows_file::has_label(pattern)?
+    {
+        return Err(
+            "--log-pattern needs a {label} (a block height, a step) to match the windows of the two logs".into()
+        );
+    }
     let mut windows = Vec::with_capacity(2);
     let mut spans = [(0, 0); 2];
     for (index, side) in sides.iter().enumerate() {
-        windows.push(super::windows_file::read_up_to(side.log, pattern, MAX_LOG_WINDOWS)?);
+        // A block that took no time has an empty window: it is left out, not an error.
+        windows.push(super::windows_file::read_up_to(side.log, pattern, MAX_LOG_WINDOWS, true)?);
         let mut input = BufReader::new(File::open(side.recording)?);
         spans[index] = analyze::sample_span(&mut input)?
             .ok_or_else(|| format!("{}: no CPU samples to select by time", side.recording.display()))?;

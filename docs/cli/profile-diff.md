@@ -161,7 +161,9 @@ xref: load 62.5µs, total 336.1ms
 `FROM TO LABEL` windows), read with `--log-pattern`. The two are then compared
 over the windows whose labels are inside both recordings, each side over its
 own windows, so both cover the same blocks; the first lines say how many
-matched and how much of each recording they cover. `early_work` and
+matched and how much of each recording they cover. The pattern needs a
+`{label}`, since a line number names nothing in the other log, and a block
+that took no time (an empty window) is left out. `early_work` and
 `late_work` now keep the same proportion to each other on both sides; their
 shares rise only because `common_work`, the code that changed, takes less:
 

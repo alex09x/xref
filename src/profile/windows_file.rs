@@ -18,11 +18,18 @@ use std::path::Path;
 
 /// The windows of `path`: its lines, or with `pattern` the log lines the pattern matches.
 pub fn read(path: &Path, pattern: Option<&str>) -> Result<Vec<TimeRange>, String> {
-    read_up_to(path, pattern, MAX_WINDOWS)
+    read_up_to(path, pattern, MAX_WINDOWS, false)
 }
 
-/// `read`, with at most `limit` windows: a log of every block of a run holds thousands.
-pub fn read_up_to(path: &Path, pattern: Option<&str>, limit: usize) -> Result<Vec<TimeRange>, String> {
+/// `read`, with at most `limit` windows: a log of every block of a run holds thousands. With
+/// `skip_empty`, a log line whose window is empty (a block that took 0 ms) gives none instead of
+/// an error.
+pub fn read_up_to(
+    path: &Path,
+    pattern: Option<&str>,
+    limit: usize,
+    skip_empty: bool,
+) -> Result<Vec<TimeRange>, String> {
     let pattern = pattern.map(Pattern::parse).transpose()?;
     let file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut windows = Vec::new();
@@ -33,7 +40,7 @@ pub fn read_up_to(path: &Path, pattern: Option<&str>, limit: usize) -> Result<Ve
         let number = index + 1;
         let window = pattern
             .as_ref()
-            .map_or_else(|| listed(&line), |pattern| pattern.window(&line, number))
+            .map_or_else(|| listed(&line), |pattern| pattern.window(&line, number, skip_empty))
             .map_err(|error| format!("{} line {number}: {error}", path.display()))?;
         windows.extend(window);
         if windows.len() > limit {
@@ -45,6 +52,11 @@ pub fn read_up_to(path: &Path, pattern: Option<&str>, limit: usize) -> Result<Ve
         return Err(format!("{}: {what}", path.display()));
     }
     Ok(windows)
+}
+
+/// Whether the log pattern `pattern` reads a label from each line (`{label}`).
+pub fn has_label(pattern: &str) -> Result<bool, String> {
+    Ok(Pattern::parse(pattern)?.pieces.iter().any(|piece| matches!(piece, Piece::Label)))
 }
 
 /// The window of a line `FROM TO [LABEL]`, or none for a blank line or a comment.
@@ -122,7 +134,7 @@ impl Pattern {
     }
 
     /// The window line `number` gives, or none when the pattern does not match it.
-    fn window(&self, line: &str, number: usize) -> Result<Option<TimeRange>, String> {
+    fn window(&self, line: &str, number: usize, skip_empty: bool) -> Result<Option<TimeRange>, String> {
         let mut at = 0;
         let mut times: [Option<u64>; 3] = [None; 3];
         let mut labels = Vec::new();
@@ -168,7 +180,7 @@ impl Pattern {
             _ => return Err("the line gives no window".into()),
         };
         if end <= begin {
-            return Err("the window is empty: it ends before it starts".into());
+            return if skip_empty { Ok(None) } else { Err("the window is empty: it ends before it starts".into()) };
         }
         let label = if labels.is_empty() { format!("line {number}") } else { labels.join(" ") };
         Ok(Some(TimeRange { from_ns: begin, to_ns: Some(end), clock: Clock::Recording, label: Some(label) }))
@@ -235,21 +247,27 @@ mod tests {
     fn a_pattern_reads_a_window_from_a_log_line() -> Result<(), String> {
         let pattern = Pattern::parse("slow step name={label} end_ns={end_ns} took_ms={duration_ms}")?;
         let line = "12:00:01 slow step name=compaction id=12 end_ns=5022875000000 rows=91 took_ms=1625";
-        assert_eq!(pattern.window(line, 4)?, Some(clock(5_021_250_000_000, 5_022_875_000_000, Some("compaction"))));
-        assert_eq!(pattern.window("slow query name=x end_ns=5 took_ms=1", 1)?, None);
+        assert_eq!(
+            pattern.window(line, 4, false)?,
+            Some(clock(5_021_250_000_000, 5_022_875_000_000, Some("compaction")))
+        );
+        assert_eq!(pattern.window("slow query name=x end_ns=5 took_ms=1", 1, false)?, None);
         // Without a label the window is named by its line.
         let pattern = Pattern::parse(" ms={duration_ms} at={start}")?;
-        let window = pattern.window("slow step name=flush total_ms=1 ms=9334 at=12.5", 7)?;
+        let window = pattern.window("slow step name=flush total_ms=1 ms=9334 at=12.5", 7, false)?;
         assert_eq!(window, Some(clock(12_500_000_000, 21_834_000_000, Some("line 7"))));
         // A field at the start of a line: the second column of `SECONDS SECONDS TEXT`.
         let pattern = Pattern::parse(" {end} slow step took_ms={duration_ms}")?;
-        let window = pattern.window("1790000000.500000 5022.875 slow step took_ms=1625", 1)?;
+        let window = pattern.window("1790000000.500000 5022.875 slow step took_ms=1625", 1, false)?;
         assert_eq!(window, Some(clock(5_021_250_000_000, 5_022_875_000_000, Some("line 1"))));
         // A label stops at the text after it.
         let pattern = Pattern::parse("step={label},{start_ns}..{end_ns}")?;
-        assert_eq!(pattern.window("step=fees,10..20", 1)?, Some(clock(10, 20, Some("fees"))));
-        assert!(pattern.window("step=fees,20..10", 1).is_err_and(|error| error.contains("empty")));
-        assert!(pattern.window("step=fees,1.5..2", 1).is_err_and(|error| error.contains("not a time")));
+        assert_eq!(pattern.window("step=fees,10..20", 1, false)?, Some(clock(10, 20, Some("fees"))));
+        assert!(pattern.window("step=fees,20..10", 1, false).is_err_and(|error| error.contains("empty")));
+        assert!(pattern.window("step=fees,1.5..2", 1, false).is_err_and(|error| error.contains("not a time")));
+        // A log of every block may hold a block that took no time: skipped when asked.
+        assert_eq!(pattern.window("step=fees,20..20", 1, true)?, None);
+        assert!(has_label("step={label},{start_ns}..{end_ns}")? && !has_label(" ms={duration_ms} at={start}")?);
         Ok(())
     }
 
