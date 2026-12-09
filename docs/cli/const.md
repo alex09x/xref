@@ -49,7 +49,7 @@ data 0x492fc0  5 users
 ```
 
 ```stderr
-xref: load 2.6ms, total 11.6ms
+xref: load 2.6ms, total 12.8ms
 ```
 <!-- /xref -->
 
@@ -92,5 +92,5 @@ by function:
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

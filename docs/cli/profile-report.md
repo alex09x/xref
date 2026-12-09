@@ -55,24 +55,25 @@ $ xref -b rg profile report rg.xprof --top 8
 ```
 
 ```text output
-7995 samples, 0 lost, 0 dropped; partial=true
+7899 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  32.50% self   32.50% total       2598 [kernel]:entry_SYSCALL_64
-  18.65% self   26.43% total       1491 target:fn_430060
-  14.15% self   60.86% total       1131 target:unknown
-  11.87% self   11.89% total        949 target:fn_10b0c0
-   3.56% self    3.56% total        285 [kernel]:__fsnotify_parent
-   3.51% self    3.51% total        281 [kernel]:ksys_write
-   3.50% self    3.53% total        280 target:fn_4752a0
-   3.29% self    7.60% total        263 target:fn_4302b0
+  20.65% self   30.52% total       1631 target:fn_430060
+  12.79% self   12.79% total       1010 [kernel]:entry_SYSCALL_64
+  10.09% self   12.95% total        797 target:fn_10b0c0
+   9.87% self   45.77% total        780 target:fn_de140
+   4.53% self   35.88% total        358 target:fn_138ef0
+   4.13% self    4.13% total        326 target:fn_4307b0
+   4.03% self   49.79% total        318 target:fn_fb4b0
+   3.08% self   31.33% total        243 target:unknown
 warning: capture_coverage_is_incomplete
+warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
 warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 4.6ms, total 289.2ms
+xref: load 2.3ms, total 176.2ms
 ```
 <!-- /xref -->
 
@@ -84,22 +85,23 @@ $ xref -b rg profile report rg.xprof --top 6 --by instruction
 ```
 
 ```text output
-7995 samples, 0 lost, 0 dropped; partial=true
+7899 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  18.65%       1491 0x43009e
-  11.86%        948 0x10b1fa
-   8.63%        690 0x469f32
-   5.40%        432 0x467b7d
-   3.39%        271 0x4752a1
-   2.45%        196 0x4302c1
+  20.10%       1588 0x43009e
+   9.27%        732 0x10b1fa
+   3.49%        276 0x138ef1
+   2.68%        212 0xe2eae
+   1.61%        127 0xe3042
+   1.22%         96 0x4307b1
 warning: capture_coverage_is_incomplete
+warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
-warning: unresolved_frames_preserved_by_module
 ```
+*Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 3.3ms, total 205.5ms
+xref: load 2.9ms, total 168.4ms
 ```
 <!-- /xref -->
 
@@ -231,7 +233,7 @@ callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms:
 ```
 
 ```stderr
-xref: load 65.8µs, total 212.4ms
+xref: load 645.4µs, total 166.9ms
 ```
 <!-- /xref -->
 
@@ -284,5 +286,5 @@ which a warning says.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (a release-profile build of the profile-callsite branch at acd529e) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

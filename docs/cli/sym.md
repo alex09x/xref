@@ -42,7 +42,7 @@ $ xref -b xref-0.4.0 sym field_by_keys
 ```
 
 ```stderr
-xref: load 3.2ms, total 3.3ms
+xref: load 3.1ms, total 3.2ms
 ```
 <!-- /xref -->
 
@@ -62,7 +62,7 @@ $ xref -b rg sym main
 ```
 
 ```stderr
-xref: load 2.7ms, total 2.7ms
+xref: load 2.9ms, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -77,5 +77,5 @@ A stripped binary has no symbol table, so nothing is found.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

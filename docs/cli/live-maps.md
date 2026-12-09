@@ -37,23 +37,23 @@ addresses belong to that run; ASLR changes them on every start.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live maps --pid 1809118
+$ xref -b rg live maps --pid 3617278
 ```
 
 ```text output
-pid 1809118  starttime 1748692542  match verified_sha256  pie_slide +0x74de28a00000  alive true  changed false
-0x555566c76000..0x555566c77000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
-0x555566c77000..0x555566c78000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x74de28600000..0x74de28a00000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x74de28a00000..0x74de28f86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
-0x74de29185000..0x74de2924b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
-0x74de2924b000..0x74de29297000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x74de293a6000..0x74de293a7000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x74de293a7000..0x74de293a9000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x74de293a9000..0x74de293ab000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7ffe62b7a000..0x7ffe62b9b000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7ffe62bc2000..0x7ffe62bc6000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7ffe62bc6000..0x7ffe62bc8000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
+pid 3617278  starttime 1773053305  match verified_sha256  pie_slide +0x7e7645800000  alive true  changed false
+0x555573086000..0x555573087000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
+0x555573087000..0x555573088000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x7e7645400000..0x7e7645800000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7e7645800000..0x7e7645d86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
+0x7e7645f85000..0x7e764604b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
+0x7e764604b000..0x7e7646097000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7e76461ec000..0x7e76461ed000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x7e76461ed000..0x7e76461ef000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7e76461ef000..0x7e76461f1000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ffda4605000..0x7ffda4626000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7ffda46a5000..0x7ffda46a9000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7ffda46a9000..0x7ffda46ab000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
 13 regions (7 scannable_rwp)
 ```
@@ -78,5 +78,5 @@ pid 1809118  starttime 1748692542  match verified_sha256  pie_slide +0x74de28a00
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

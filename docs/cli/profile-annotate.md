@@ -47,12 +47,31 @@ $ xref -b rg profile annotate rg.xprof 0x10b0c0 --min-samples 1
 ```
 
 ```text output
-   0.11% function    0.01% profile        1 0x10b1d3  je 0x10b29b
-  99.89% function   11.86% profile      948 0x10b1fa  mov [rbx+0x10], rax
+   0.13% function    0.01% profile        1 0x10b0c0  push rbp
+   0.13% function    0.01% profile        1 0x10b0c1  push r15
+   0.13% function    0.01% profile        1 0x10b0c3  push r14
+   0.13% function    0.01% profile        1 0x10b0c5  push r12
+   0.13% function    0.01% profile        1 0x10b0cc  mov rbx, rdi
+   0.50% function    0.05% profile        4 0x10b0d3  mov rax, [rsi+0x20]
+   0.25% function    0.03% profile        2 0x10b0de  test r8, r8
+   0.38% function    0.04% profile        3 0x10b0fc  jne short 0x10b13d
+   0.25% function    0.03% profile        2 0x10b129  je short 0x10b13d
+   0.25% function    0.03% profile        2 0x10b144  test byte ptr fs:[rax], 1
+   0.25% function    0.03% profile        2 0x10b148  je 0x10b213
+   0.25% function    0.03% profile        2 0x10b161  mov r8, [rdx+0x28]
+   0.25% function    0.03% profile        2 0x10b191  mov rax, [rsi+0x18]
+   0.50% function    0.05% profile        4 0x10b199  dec rsi
+   0.25% function    0.03% profile        2 0x10b1bb  mov rsi, [rsp+8]
+   0.13% function    0.01% profile        1 0x10b1cf  cmp rsi, 2
+   1.13% function    0.11% profile        9 0x10b1d3  je 0x10b29b
+   0.50% function    0.05% profile        4 0x10b1dd  jmp short 0x10b1f5
+   0.25% function    0.03% profile        2 0x10b1f5  mov rax, [rsp+0x38]
+  91.84% function    9.27% profile      732 0x10b1fa  mov [rbx+0x10], rax
 ```
+*Output cut here: lines 1–20 of 26 shown.*
 
 ```stderr
-xref: load 2.3ms, total 123.2ms
+xref: load 2.7ms, total 168.9ms
 ```
 <!-- /xref -->
 
@@ -66,5 +85,5 @@ xref: load 2.3ms, total 123.2ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -67,24 +67,24 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 1816789 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 3620971 --duration 2s --top 5
 ```
 
 ```text output
-live sched: 2001 ms, 1 threads (0 unattached), 0 lost and 0 undecoded records, stop duration
-context switches: 190 (95.0/s): 190 voluntary, 0 preempted; wakeups: 190 (95.0/s)
-system calls: 380 (189.9/s)
+live sched: 2000 ms, 1 threads (0 unattached), 0 lost and 0 undecoded records, stop duration
+context switches: 194 (97.0/s): 194 voluntary, 0 preempted; wakeups: 194 (97.0/s)
+system calls: 388 (194.0/s)
 off-CPU: 2.00 s summed over threads
 note: 1 waits began before their thread was attached and count from the attachment
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  read                     190      95.0       189      1.96 s    10.4 ms    10.5 ms    11.0 ms    12.9 ms
-  write                    190      95.0       190     66.2 us     348 ns     303 ns     1.3 us     1.7 us
+  read                     194      97.0       193      1.99 s    10.3 ms    10.4 ms    10.4 ms    10.4 ms
+  write                    194      97.0       194     49.5 us     255 ns     223 ns     575 ns     621 ns
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-   1816789 rg                    2.00 s        190          0       190       380
+   3620971 rg                    2.00 s        194          0       194       388
 off-CPU stacks by time (root -> leaf):
-     1.97 s 100.00%  target:unknown
+     2.00 s 100.00%  target:unknown
 ```
 <!-- /xref -->
 
@@ -124,5 +124,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
