@@ -102,7 +102,8 @@ xref: counting 1 thread of pid 3530498: instructions
 - A counter that shared the PMU with others ran only part of the time it was
   enabled. Its value is then scaled by the enabled over the running time,
   marked `*`, and a line says how long it ran; the JSON keeps the raw value,
-  both times and the estimate, and sets `multiplexed`.
+  both times and the estimate, and sets `multiplexed`. The times of the
+  total are the sums of its threads'.
 - Counting stops after `--duration`, when the process exits (`--pid`), when
   every `--tid` thread exits, or at Ctrl-C; `stop` says which.
 
@@ -116,7 +117,8 @@ xref: counting 1 thread of pid 3530498: instructions
 - With `--pid`, a thread created after counting started has no line of its
   own; with `--tid`, threads it creates are not counted at all.
 - Counting starts when each counter is enabled, a few microseconds apart
-  between threads.
+  between threads. A thread created while the counters are being opened
+  (a few milliseconds) may be missed, as with `perf stat -p`.
 
 ## Provenance
 

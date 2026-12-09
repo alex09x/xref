@@ -183,3 +183,27 @@ fn a_report_reads_back_from_its_json() {
     assert!(super::diff::load(&path).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_command_line_gives_default_events_threads_and_sides() {
+    use crate::cli::{Cli, Command};
+    use crate::live::cli::LiveSubcommand;
+    use clap::Parser;
+    let stat = |args: &[&str]| match Cli::try_parse_from(args).unwrap().command {
+        Command::Live(live) => match live.subcommand {
+            LiveSubcommand::Stat(stat) => stat,
+            other => panic!("{other:?}"),
+        },
+        _ => panic!("not live"),
+    };
+    assert_eq!(stat(&["xref", "live", "stat", "--pid", "5"]).events, ["instructions", "cycles"]);
+    let threads = stat(&["xref", "live", "stat", "--tid", "5", "--tid", "6", "-e", "cycles,page-faults"]);
+    assert_eq!((threads.tids, threads.events), (vec![5, 6], strings(&["cycles", "page-faults"])));
+    let Command::Stat(command) =
+        Cli::try_parse_from(["xref", "stat", "diff", "a1", "a2", "--", "b1", "b2"]).unwrap().command
+    else {
+        panic!("not stat");
+    };
+    let super::StatSubcommand::Diff(diff) = command.command;
+    assert_eq!((diff.runs.len(), diff.other.len()), (2, 2));
+}
