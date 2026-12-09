@@ -79,6 +79,18 @@ fn writes_rax(factory: &mut InstructionInfoFactory, ins: &Instruction) -> bool {
         })
 }
 
+/// A read of `rax`, as an operand or in an address; a zero idiom (`xor eax, eax`) reads nothing.
+fn reads_rax(factory: &mut InstructionInfoFactory, ins: &Instruction) -> bool {
+    zero_idiom_reg(ins) != Some(Register::RAX)
+        && factory.info(ins).used_registers().iter().any(|u| {
+            u.register().full_register() == Register::RAX
+                && matches!(
+                    u.access(),
+                    OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite
+                )
+        })
+}
+
 impl RetScan<'_> {
     fn transfer(&self, factory: &mut InstructionInfoFactory, st: &mut RetState, ins: &Instruction) {
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
@@ -86,6 +98,11 @@ impl RetScan<'_> {
             st.kinds[0] = (self.call_ret)(ins.ip()).map_or(OTHER, width_bit);
             st.rax = RAX_NONE;
             return;
+        }
+        // A value read after it was written is a scratch one (`lea rax, [mask]; andpd xmm0, [rax]`),
+        // not a result left for the caller.
+        if reads_rax(factory, ins) {
+            st.rax = RAX_NONE;
         }
         if writes_rax(factory, ins) {
             st.rax = RAX_SET;

@@ -206,6 +206,9 @@ pub fn describe_rip(image: &Image, locations: &[Location], place: u64, is_lea: b
         }
         _ => {}
     }
+    if is_lea && let Some(text) = crate::pascal::strings::literal(image, place) {
+        return text;
+    }
     if is_lea && let Some((text, true)) = image.rodata_preview(place) {
         return format!("{text:?}");
     }
@@ -306,7 +309,11 @@ pub fn op_expr(
     match instruction.op_kind(operand) {
         OpKind::Register => state.reg(instruction.op_register(operand)),
         OpKind::Memory => mem_expr(image, locations, state, instruction),
-        _ => num(instruction.immediate(operand)),
+        // A Free Pascal string constant is passed by the address of its text.
+        _ => {
+            let value = instruction.immediate(operand);
+            crate::pascal::strings::literal(image, value).unwrap_or_else(|| num(value))
+        }
     }
 }
 

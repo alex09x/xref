@@ -15,6 +15,7 @@
 pub mod c_names;
 pub mod cli;
 mod rtti;
+pub mod strings;
 mod typed;
 
 use std::collections::{BTreeMap, HashMap};
