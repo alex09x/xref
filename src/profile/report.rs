@@ -63,6 +63,10 @@ pub struct Report {
     pub header: Header,
     pub footer: Footer,
     pub samples: u64,
+    /// Samples `--exclude` left out.
+    pub excluded_samples: u64,
+    /// The samples the shares are of.
+    pub share_base: u64,
     pub total_period: u64,
     pub ignored_samples: u64,
     pub unresolved_frames: u64,
@@ -230,6 +234,8 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
         return Err("profile --top must be in 1..=10000".to_owned());
     }
     let samples = analysis.aggregate.samples;
+    // Shares are of the samples kept, or with `--share total` of every sample read.
+    let base = analysis.share_base();
     let mut functions: Vec<_> = analysis
         .aggregate
         .functions
@@ -238,8 +244,8 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
             function: *function,
             label: label(image, &analysis.modules, *function),
             counts: *counts,
-            self_percent: percent(counts.self_samples, samples),
-            total_percent: percent(counts.total_samples, samples),
+            self_percent: percent(counts.self_samples, base),
+            total_percent: percent(counts.total_samples, base),
         })
         .collect();
     functions.sort_by(|a, b| {
@@ -257,7 +263,7 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
             function: *function,
             address: *address,
             samples: *count,
-            percent: percent(*count, samples),
+            percent: percent(*count, base),
         })
         .collect();
     instructions
@@ -266,7 +272,7 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
         .aggregate
         .paths
         .iter()
-        .map(|(frames, count)| PathRow { frames: frames.clone(), samples: *count, percent: percent(*count, samples) })
+        .map(|(frames, count)| PathRow { frames: frames.clone(), samples: *count, percent: percent(*count, base) })
         .collect();
     paths.sort_by(|a, b| b.samples.cmp(&a.samples).then_with(|| a.frames.cmp(&b.frames)));
     let mut blocks = super::blocks::collect(image, &analysis.aggregate);
@@ -279,6 +285,8 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
         header: analysis.header.clone(),
         footer: analysis.footer.clone(),
         samples,
+        excluded_samples: analysis.excluded_samples,
+        share_base: base,
         total_period: analysis.aggregate.total_period,
         ignored_samples: analysis.ignored_samples,
         unresolved_frames: analysis.unresolved_frames,
@@ -408,6 +416,16 @@ pub fn write(
         "{} samples, {} lost, {} dropped; partial={}",
         report.samples, report.footer.lost, report.footer.dropped, report.incomplete
     )?;
+    if report.excluded_samples > 0 {
+        let read = report.samples.saturating_add(report.excluded_samples);
+        writeln!(
+            output,
+            "excluded: {} samples ({:.2}% of {read} read); shares are of {} samples",
+            report.excluded_samples,
+            percent(report.excluded_samples, read),
+            report.share_base
+        )?;
+    }
     if let Some(window) = &report.time_window {
         window.write(output)?;
     }
@@ -476,7 +494,9 @@ pub fn write(
             }
         }
         super::cli::GroupBy::Line => unreachable!(),
-        super::cli::GroupBy::Callsite => return Err("--by callsite needs --of; profile report reads it".into()),
+        super::cli::GroupBy::Callsite | super::cli::GroupBy::Caller => {
+            return Err("--by callsite and --by caller need --of; profile report reads them".into());
+        }
     }
     if let Some(pt) = &report.pt {
         writeln!(
@@ -516,7 +536,7 @@ pub fn write(
                 }
             }
             // PT instruction events carry no thread split.
-            super::cli::GroupBy::Thread | super::cli::GroupBy::Callsite => {}
+            super::cli::GroupBy::Thread | super::cli::GroupBy::Callsite | super::cli::GroupBy::Caller => {}
             super::cli::GroupBy::Line => unreachable!(),
         }
     }

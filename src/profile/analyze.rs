@@ -50,12 +50,19 @@ pub struct Analysis {
     pub events: Vec<EventPart>,
     /// How long each event's samplers were enabled and counting, when the capture recorded it.
     pub event_times: Vec<EventTime>,
+    /// Samples `--exclude` dropped (counted in neither `aggregate` nor `ignored_samples`).
+    pub excluded_samples: u64,
+    /// The counts of `--of FN`, when asked for.
+    pub focus: Option<super::focus::Focus>,
+    /// Shares are of every sample read, the excluded ones too (`--share total`).
+    pub share_total: bool,
 }
 
 /// A further event of a capture that sampled several.
 pub struct EventPart {
     pub name: String,
     pub aggregate: Aggregate,
+    pub focus: Option<super::focus::Focus>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -63,6 +70,17 @@ pub struct EventTime {
     pub event: String,
     pub enabled_ns: u64,
     pub running_ns: u64,
+}
+
+impl Analysis {
+    /// The samples shares are of: those kept, or with `--share total` the excluded ones too.
+    pub const fn share_base(&self) -> u64 {
+        if self.share_total {
+            self.aggregate.samples.saturating_add(self.excluded_samples)
+        } else {
+            self.aggregate.samples
+        }
+    }
 }
 
 impl EventTime {
@@ -86,7 +104,7 @@ pub fn analyze_windows<R: Read + Seek>(
     selected: Option<usize>,
     require_windows: bool,
 ) -> Result<Analysis, String> {
-    analyze_selected(input, image, within, selected, require_windows, None)
+    analyze_selected(input, image, within, selected, require_windows, None, &super::focus::SampleOptions::default())
 }
 
 /// Analyze a trigger window, the union of windows, or the samples of a time range; a range with
@@ -98,9 +116,10 @@ pub fn analyze_selected<R: Read + Seek>(
     selected: Option<usize>,
     require_windows: bool,
     time: Option<TimeRange>,
+    options: &super::focus::SampleOptions,
 ) -> Result<Analysis, String> {
     let ranges: Vec<TimeRange> = time.into_iter().collect();
-    let analysis = analyze_parts(input, image, within, (selected, require_windows), &ranges, false)?
+    let analysis = analyze_parts(input, image, within, (selected, require_windows), &ranges, false, options)?
         .pop()
         .ok_or("the recording was not analyzed")?;
     if let Some(window) = &analysis.time_window
@@ -118,6 +137,15 @@ struct Part {
     warnings: BTreeSet<String>,
     ignored: u64,
     unresolved: u64,
+    /// Samples `--exclude` dropped.
+    excluded: u64,
+    focus: super::focus::Focus,
+}
+
+impl Part {
+    fn new(aggregate: Aggregate, warnings: BTreeSet<String>) -> Self {
+        Self { aggregate, warnings, ignored: 0, unresolved: 0, excluded: 0, focus: super::focus::Focus::default() }
+    }
 }
 
 /// Analyze each time range of `ranges`, then with `rest` the samples outside all of them, in
@@ -131,6 +159,7 @@ pub fn analyze_parts<R: Read + Seek>(
     trigger: (Option<usize>, bool),
     ranges: &[TimeRange],
     rest: bool,
+    options: &super::focus::SampleOptions,
 ) -> Result<Vec<Analysis>, String> {
     let (selected, require_windows) = trigger;
     let by_time = !ranges.is_empty() || rest;
@@ -183,27 +212,21 @@ pub fn analyze_parts<R: Read + Seek>(
         .map(|_| {
             let mut aggregate = Aggregate::new(Limits::default());
             aggregate.incomplete = incomplete;
-            Part { aggregate, warnings: warnings.clone(), ignored: 0, unresolved: 0 }
+            Part::new(aggregate, warnings.clone())
         })
         .collect();
     // The further events are read whole: a time selection or trigger windows read the first.
     let whole = timeline.is_none() && windows.is_empty();
-    let mut extra: Vec<Part> = event_names
-        .iter()
-        .skip(1)
-        .map(|_| Part {
-            aggregate: Aggregate::new(Limits::default()),
-            warnings: BTreeSet::new(),
-            ignored: 0,
-            unresolved: 0,
-        })
-        .collect();
+    let mut extra: Vec<Part> =
+        event_names.iter().skip(1).map(|_| Part::new(Aggregate::new(Limits::default()), BTreeSet::new())).collect();
     let mut pt_aggregate = Aggregate::new(Limits::default());
     let mut pt_warnings = BTreeSet::new();
     let mut pt_ignored = 0_u64;
     let mut pt_unresolved = 0_u64;
     let mut pt_header = header.clone();
     "fp".clone_into(&mut pt_header.callchain);
+    // Frame names (inline frames expanded) are read once for every part, when a selection needs them.
+    let names = std::cell::RefCell::new(super::focus::Names::new(image, &index.modules));
     let mut batches: Vec<_> = parts
         .iter_mut()
         .map(|part| {
@@ -217,6 +240,7 @@ pub fn analyze_parts<R: Read + Seek>(
                 &mut part.warnings,
                 &mut part.ignored,
                 &mut part.unresolved,
+                super::parallel::Select::new(options, &names, &mut part.excluded, &mut part.focus),
             )
         })
         .collect();
@@ -230,6 +254,7 @@ pub fn analyze_parts<R: Read + Seek>(
         &mut pt_warnings,
         &mut pt_ignored,
         &mut pt_unresolved,
+        None,
     );
     let mut extra_batches: Vec<_> = extra
         .iter_mut()
@@ -244,6 +269,7 @@ pub fn analyze_parts<R: Read + Seek>(
                 &mut part.warnings,
                 &mut part.ignored,
                 &mut part.unresolved,
+                super::parallel::Select::new(options, &names, &mut part.excluded, &mut part.focus),
             )
         })
         .collect();
@@ -296,7 +322,11 @@ pub fn analyze_parts<R: Read + Seek>(
             .iter()
             .skip(1)
             .zip(extra)
-            .map(|(name, part)| EventPart { name: name.clone(), aggregate: part.aggregate })
+            .map(|(name, part)| EventPart {
+                name: name.clone(),
+                aggregate: part.aggregate,
+                focus: options.mode.map(|_| part.focus),
+            })
             .collect()
     } else {
         Vec::new()
@@ -356,6 +386,9 @@ pub fn analyze_parts<R: Read + Seek>(
             notes,
             time_window,
             events: std::mem::take(&mut events),
+            excluded_samples: part.excluded,
+            focus: options.mode.map(|_| part.focus),
+            share_total: false,
             event_times: event_times.clone(),
         });
     }

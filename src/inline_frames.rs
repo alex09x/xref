@@ -63,3 +63,45 @@ fn frames<R: gimli::Reader>(context: &addr2line::Context<R>, address: u64) -> Ve
     }
     found
 }
+
+type Owned = gimli::EndianArcSlice<gimli::LittleEndian>;
+
+/// The inline chains of one image, read from one DWARF context kept open (owned, so it can be
+/// kept with an analysis), with the chains already asked for.
+pub struct Index {
+    context: Option<addr2line::Context<Owned>>,
+    cache: std::collections::HashMap<u64, std::sync::Arc<Vec<InlineFrame>>>,
+}
+
+impl Index {
+    /// The index of `image`; without DWARF every address has no frames.
+    pub fn new(image: &Image) -> Self {
+        let context = object::File::parse(&*image.data).ok().and_then(|file| {
+            let sections = crate::debug_info::sections(&file, Some(&image.metadata.expanded_debug)).ok()?;
+            if !sections.contains_key(&gimli::SectionId::DebugInfo) {
+                return None;
+            }
+            let load = |id: gimli::SectionId| -> Result<Owned, std::convert::Infallible> {
+                let bytes = sections.get(&id).map_or(&[][..], AsRef::as_ref);
+                Ok(gimli::EndianArcSlice::new(std::sync::Arc::from(bytes), gimli::LittleEndian))
+            };
+            let dwarf = match gimli::Dwarf::load(load) {
+                Ok(dwarf) => dwarf,
+                Err(never) => match never {},
+            };
+            addr2line::Context::from_dwarf(dwarf).ok()
+        });
+        Self { context, cache: std::collections::HashMap::new() }
+    }
+
+    /// The frames at `address`, innermost first; empty without DWARF for it.
+    pub fn at(&mut self, address: u64) -> std::sync::Arc<Vec<InlineFrame>> {
+        if let Some(found) = self.cache.get(&address) {
+            return found.clone();
+        }
+        let found =
+            std::sync::Arc::new(self.context.as_ref().map(|context| frames(context, address)).unwrap_or_default());
+        self.cache.insert(address, found.clone());
+        found
+    }
+}

@@ -23,33 +23,39 @@ pub fn run(
     out: &mut dyn Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match command {
-        ProfileCommand::Report { profile, top, by, json, folded, within, window, merge_windows, time, of } => {
+        ProfileCommand::Report {
+            profile,
+            top,
+            by,
+            json,
+            folded,
+            within,
+            window,
+            merge_windows,
+            time,
+            of,
+            exclude,
+            share,
+            depth,
+        } => {
             check_report(image, top, by)?;
             let callsite = matches!(by, super::cli::GroupBy::Callsite);
-            if callsite == of.is_empty() {
-                return Err(if callsite {
-                    "--by callsite needs --of FUNCTION: the function whose callers to list".into()
-                } else {
-                    "--of goes with --by callsite".into()
-                });
+            let (within, options) = super::focus::options(image, by, &of, &within, &exclude, depth)?;
+            if (callsite || options.mode.is_some()) && time.windows.is_some() {
+                return Err("--of reports one span: give it with --time-from and --time-to".into());
             }
-            if callsite && time.windows.is_some() {
-                return Err("--by callsite reports one span: give it with --time-from and --time-to".into());
-            }
-            let within = within
-                .iter()
-                .map(|name| crate::graph::resolve(image, name).map(|range| range.start))
-                .collect::<Result<BTreeSet<_>, _>>()?;
             if time.windows.is_some() {
                 if folded.is_some() {
                     return Err("--folded writes the stacks of one span: give it with --time-from and --time-to".into());
                 }
                 let ranges = time.ranges()?;
-                return super::windows_cli::report(image, &profile, &within, &ranges, (top, by, json), out);
+                return super::windows_cli::report(image, &profile, &within, &ranges, (top, by, json), &options, out);
             }
             let time = time.range()?;
             let mut input = BufReader::new(File::open(profile)?);
-            let analysis = analyze::analyze_selected(&mut input, image, &within, window, merge_windows, time)?;
+            let mut analysis =
+                analyze::analyze_selected(&mut input, image, &within, window, merge_windows, time, &options)?;
+            analysis.share_total = share == super::cli::Share::Total;
             let heap = analysis.header.event == super::heap::EVENT;
             let alloc = super::heap::is_bytes_event(&analysis.header.event) && !heap;
             let off_cpu = analysis.header.event == super::sched::EVENT;
@@ -91,6 +97,12 @@ pub fn run(
                 }
                 return super::callsite::write(&analysis, image, &of, top, json, out);
             }
+            if let Some(mode) = options.mode {
+                if heap || alloc {
+                    return Err("--of reads CPU samples".into());
+                }
+                return super::focus::write(&analysis, mode, top, json, out);
+            }
             report::write(&analysis, image, top, by, json, out)
         }
         ProfileCommand::Annotate { profile, function, c, json, min_samples, percent } => {
@@ -104,7 +116,22 @@ pub fn run(
             refuse_weighted(&analysis.header.event)?;
             annotate::write(&analysis, image, &function, c, json, min_samples, percent, out)
         }
-        ProfileCommand::Diff { before, after, other, top, json, by: _, min_delta, time, before_from, before_to } => {
+        ProfileCommand::Diff {
+            before,
+            after,
+            other,
+            top,
+            json,
+            by: _,
+            min_delta,
+            exclude,
+            time,
+            before_from,
+            before_to,
+        } => {
+            let exclude =
+                exclude.iter().map(|spec| super::focus::Pattern::parse(spec)).collect::<Result<Vec<_>, _>>()?;
+            let options = super::focus::SampleOptions { exclude, ..super::focus::SampleOptions::default() };
             let other_image = other.as_ref().map(|path| Image::load_for_profile(path)).transpose()?;
             let ranges = time.ranges()?;
             let base = super::time_range::TimeRange::flags(
@@ -136,14 +163,16 @@ pub fn run(
                         base,
                         listed: time.windows.is_some(),
                     };
-                    return super::windows_cli::diff(image, &sides, (top, json, min_delta), out);
+                    return super::windows_cli::diff(image, &sides, (top, json, min_delta), &options, out);
                 }
             };
             let mut input_before = BufReader::new(File::open(before)?);
             let mut input_after = BufReader::new(File::open(after)?);
-            let mut old = analyze::analyze(&mut input_before, image, &BTreeSet::new())?;
+            let mut old =
+                analyze::analyze_selected(&mut input_before, image, &BTreeSet::new(), None, false, None, &options)?;
             let new_image = other_image.as_ref().unwrap_or(image);
-            let mut new = analyze::analyze(&mut input_after, new_image, &BTreeSet::new())?;
+            let mut new =
+                analyze::analyze_selected(&mut input_after, new_image, &BTreeSet::new(), None, false, None, &options)?;
             let cross_build = old.header.image_sha256 != new.header.image_sha256;
             super::events::diff(image, new_image, &mut old, &mut new, cross_build, top, json, min_delta, out)
         }

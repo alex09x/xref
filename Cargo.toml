@@ -36,7 +36,7 @@ bin-dir = "{ bin }{ binary-ext }"
 [dependencies]
 clap = { version = "4.5", features = ["derive", "env"] }
 addr2line = { version = "0.24", default-features = false, features = ["std"] }
-gimli = { version = "0.31", default-features = false, features = ["read", "std"] }
+gimli = { version = "0.31", default-features = false, features = ["read", "std", "endian-reader"] }
 libc = "0.2"
 linux-perf-data = { version = "0.13", default-features = false, features = ["zstd"] }
 miniz_oxide = "0.8"

@@ -27,8 +27,11 @@ xref profile report [OPTIONS] <PROFILE>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--top <TOP>` | Number of rows to print. | `30` |
-| `--by <BY>` | What a row aggregates: function, basic block, source line, caller path, instruction, thread (each thread with its hottest functions), or callsite (the calls into the `--of` functions). Values: `function`; `block`; `line`; `caller-path`; `instruction`; `thread` (Each thread with its samples and the functions they were in); `callsite` (The call instructions that entered the `--of` functions, with the inline chain and the constant arguments at each). | `function` |
-| `--of <FUNCTION>` | With `--by callsite`: a function whose samples to attribute to the calls that entered it, by name or glob (`'mem*'`, `'*memmove*'`); repeatable. |  |
+| `--by <BY>` | What a row aggregates: function, basic block, source line, caller path, instruction, thread (each thread with its hottest functions), callsite (the calls into the `--of` functions), or caller (the frame that called the `--of` function). With `--of`, line, caller and caller-path read the samples through that function: its own lines, its callers, the chains above it. Values: `function`; `block`; `line`; `caller-path`; `instruction`; `thread` (Each thread with its samples and the functions they were in); `callsite` (The call instructions that entered the `--of` functions, with the inline chain and the constant arguments at each); `caller` (The frame that called the `--of` function, inline frames counted). | `function` |
+| `--of <FUNCTION>` | The function `--by callsite`, `line`, `caller` and `caller-path` look at: a name, a glob (`'mem*'`, `'*memmove*'`) or a regex between slashes, of the binary or a library; repeatable. |  |
+| `--exclude <PATTERN>` | Leave out the samples a frame of which (inline frames counted) matches: a name, a glob or a regex between slashes; repeatable. The report gives the share left out. |  |
+| `--share <SHARE>` | What the shares are of: the samples left after `--exclude`, or every sample read. Values: `remaining` (The samples left after `--exclude`); `total` (Every sample read, the excluded ones too). | `remaining` |
+| `--depth <DEPTH>` | With `--by caller-path --of FUNCTION`: how many frames above it each chain keeps. | `2` |
 | `--json` | Print the report as JSON. |  |
 | `--folded <FOLDED>` | Also write folded stacks (flame-graph input) to this file. |  |
 | `--within <WITHIN>` | Keep samples whose call chain includes this function or address. |  |
@@ -73,7 +76,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.3ms, total 176.2ms
+xref: load 3.6ms, total 185.6ms
 ```
 <!-- /xref -->
 
@@ -101,7 +104,7 @@ warning: cfi_unwind_stopped_return_address_unavailable
 *Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 2.9ms, total 168.4ms
+xref: load 2.9ms, total 181.0ms
 ```
 <!-- /xref -->
 
@@ -233,7 +236,7 @@ callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms:
 ```
 
 ```stderr
-xref: load 645.4µs, total 166.9ms
+xref: load 700.4µs, total 142.9ms
 ```
 <!-- /xref -->
 
@@ -242,6 +245,108 @@ chain passes through a function, as for the other reports. A caller in a
 library has no row detail, and a recording without DWARF call chains
 (`--callers fp`) can name the caller's caller for a leaf that keeps no frame,
 which a warning says.
+
+### One function's lines, callers and the chains above it
+
+`--of FUNCTION` (a name, a glob or a regex between slashes; a function of the
+binary or of a library) reads only the samples whose chain passes through it,
+inline frames counted from the binary's DWARF, and counts each at the
+function's innermost frame. `focus` (`tests/fixtures/focus.c`) inlines two
+lookups into `scan`, calls `memcmp` from two functions, and reaches
+`hash_block` from two paths.
+
+`--by line --of` gives the function's own source lines, each with the frame it
+called there (here the helper inlined on that line), so a line that pays for a
+generic container shows which one:
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b focus profile report focus.xprof --by line --of scan
+```
+
+```text output
+3015 samples through the --of function (37.81% of 7974), by its lines (with the frame each called)
+  75.49%       2276  /srv/xref-docs/focus.c:29  target:scan  -> target:lookup_large
+  24.51%        739  /srv/xref-docs/focus.c:28  target:scan  -> target:lookup_small
+```
+
+```stderr
+xref: load 58.2µs, total 154.0ms
+```
+<!-- /xref -->
+
+`--by caller --of` gives the frame that called the function, a library
+function too:
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b focus profile report focus.xprof --by caller --of '*memcmp*'
+```
+
+```text output
+413 samples through the --of function (5.18% of 7974), by the frame that called it
+  51.57%        213  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe <- target:compare_left
+  48.43%        200  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe <- target:compare_right
+```
+
+```stderr
+xref: load 60.5µs, total 192.2ms
+```
+<!-- /xref -->
+
+`--by caller-path --of ... --depth N` gives the chains of up to N frames above
+it:
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b focus profile report focus.xprof --by caller-path --of hash_block --depth 2
+```
+
+```text output
+3035 samples through the --of function (38.06% of 7974), by the frames above it
+  50.31%       1527  target:hash_block <- target:path_two <- target:main
+  49.69%       1508  target:hash_block <- target:path_one <- target:main
+```
+
+```stderr
+xref: load 57.5µs, total 178.1ms
+```
+<!-- /xref -->
+
+The rows add up to the samples through the function. `--within` takes the
+same patterns: a name the binary does not define (`'*memcmp*'`, a library
+function) keeps the samples through any frame that matches.
+
+### Leaving out a pass
+
+`--exclude PATTERN` (repeatable) leaves out the samples a frame of which
+matches, inline frames counted, and says how many: here a verification pass
+the measured path does not run. Shares are of the samples left, or with
+`--share total` of every sample read. `profile diff --exclude` and `--folded`
+leave them out too.
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b focus profile report focus.xprof --exclude 'verify*' --top 4
+```
+
+```text output
+6465 samples, 0 lost, 0 dropped; partial=true
+excluded: 1509 samples (18.92% of 7974 read); shares are of 6465 samples
+target mapping: /srv/xref-docs/focus
+  46.85% self   46.95% total       3029 target:hash_block
+  46.62% self   46.64% total       3014 target:scan
+   6.39% self    6.39% total        413 /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe
+   0.03% self    0.03% total          2 [kernel]:read_tsc
+warning: capture_coverage_is_incomplete
+warning: cfi_unwind_stopped_return_address_unavailable
+warning: module_file_snapshot_not_proof_of_live_memory_bytes
+```
+
+```stderr
+xref: load 54.6µs, total 145.5ms
+```
+<!-- /xref -->
 
 ## Reading the output
 
@@ -286,5 +391,5 @@ which a warning says.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the profile-focus branch at 149a246) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

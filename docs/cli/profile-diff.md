@@ -33,6 +33,7 @@ xref profile diff [OPTIONS] <BEFORE> [AFTER]
 | `--json` | Print the comparison as JSON. |  |
 | `--by <BY>` | What a row aggregates [possible values: function]. | `function` |
 | `--min-delta <MIN_DELTA>` | Omit rows whose share changed by fewer percentage points than this. | `0` |
+| `--exclude <PATTERN>` | Leave out the samples a frame of which matches, on both sides (repeatable). |  |
 | `--from <FROM>` | Keep the samples from this time on, in seconds from the first sample (12, 2.5 or 500ms). |  |
 | `--to <TO>` | Keep the samples before this time, in seconds from the first sample. |  |
 | `--time-from <TIME_FROM>` | Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
@@ -66,7 +67,7 @@ sample-share delta (self samples); libraries and the kernel paired by name; cros
 ```
 
 ```stderr
-xref: load 2.8ms, total 202.9ms
+xref: load 2.8ms, total 211.4ms
 ```
 <!-- /xref -->
 
@@ -116,6 +117,9 @@ samples of AFTER, and `--before-from` and `--before-to` those of BEFORE.
 - `-b` is the build of the BEFORE profile and `--other` the build of AFTER.
   When a recording does not match its build, the error names the profile and
   both image hashes, and says when the two builds are swapped.
+- `--exclude PATTERN` leaves out, on both sides, the samples a frame of which
+  matches (as in [`profile report`](profile-report.md)), so the shares
+  compared are of what is left.
 - Two recordings that each sampled several events (`live profile --event
   cycles --event cache-misses`) are compared once per event both sampled: an
   `event NAME:` section each, the leading event first (`--json`: an `events`
@@ -127,5 +131,5 @@ samples of AFTER, and `--before-from` and `--before-to` those of BEFORE.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the profile-focus branch at 149a246) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

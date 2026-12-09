@@ -134,6 +134,18 @@ pub enum GroupBy {
     /// The call instructions that entered the `--of` functions, with the inline chain and the constant
     /// arguments at each.
     Callsite,
+    /// The frame that called the `--of` function, inline frames counted.
+    Caller,
+}
+
+/// What the shares of `profile report` are of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+pub enum Share {
+    /// The samples left after `--exclude`.
+    #[default]
+    Remaining,
+    /// Every sample read, the excluded ones too.
+    Total,
 }
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -208,13 +220,25 @@ pub enum ProfileCommand {
         #[arg(long, default_value_t = 30)]
         top: usize,
         /// What a row aggregates: function, basic block, source line, caller path, instruction, thread
-        /// (each thread with its hottest functions), or callsite (the calls into the `--of` functions).
+        /// (each thread with its hottest functions), callsite (the calls into the `--of` functions), or
+        /// caller (the frame that called the `--of` function). With `--of`, line, caller and caller-path
+        /// read the samples through that function: its own lines, its callers, the chains above it.
         #[arg(long, value_enum, default_value_t = GroupBy::Function)]
         by: GroupBy,
-        /// With `--by callsite`: a function whose samples to attribute to the calls that entered it, by
-        /// name or glob (`'mem*'`, `'*memmove*'`); repeatable.
+        /// The function `--by callsite`, `line`, `caller` and `caller-path` look at: a name, a glob
+        /// (`'mem*'`, `'*memmove*'`) or a regex between slashes, of the binary or a library; repeatable.
         #[arg(long = "of", value_name = "FUNCTION")]
         of: Vec<String>,
+        /// Leave out the samples a frame of which (inline frames counted) matches: a name, a glob or a
+        /// regex between slashes; repeatable. The report gives the share left out.
+        #[arg(long = "exclude", value_name = "PATTERN")]
+        exclude: Vec<String>,
+        /// What the shares are of: the samples left after `--exclude`, or every sample read.
+        #[arg(long, value_enum, default_value_t = Share::Remaining)]
+        share: Share,
+        /// With `--by caller-path --of FUNCTION`: how many frames above it each chain keeps.
+        #[arg(long, default_value_t = 2)]
+        depth: usize,
         /// Print the report as JSON.
         #[arg(long)]
         json: bool,
@@ -273,6 +297,9 @@ pub enum ProfileCommand {
         /// Omit rows whose share changed by fewer percentage points than this.
         #[arg(long, default_value = "0", value_parser = parse_delta)]
         min_delta: f64,
+        /// Leave out the samples a frame of which matches, on both sides (repeatable).
+        #[arg(long = "exclude", value_name = "PATTERN")]
+        exclude: Vec<String>,
         #[command(flatten)]
         time: TimeArgs,
         /// Compare with the samples of BEFORE from this time on its clock, instead of all of them (or the rest of

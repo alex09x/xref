@@ -28,11 +28,12 @@ pub fn report(
     within: &BTreeSet<u64>,
     ranges: &[TimeRange],
     view: (usize, GroupBy, bool),
+    options: &super::focus::SampleOptions,
     out: &mut dyn Write,
 ) -> Result {
     let (top, by, json) = view;
     let mut input = BufReader::new(File::open(path)?);
-    let analyses = analyze::analyze_parts(&mut input, image, within, (None, false), ranges, false)?;
+    let analyses = analyze::analyze_parts(&mut input, image, within, (None, false), ranges, false, options)?;
     let mut values = Vec::new();
     for (index, analysis) in analyses.iter().enumerate() {
         if json {
@@ -67,7 +68,14 @@ pub struct Sides<'a> {
 
 /// `profile diff` by time: each window compared with BEFORE's samples, by `view` (rows, JSON,
 /// smallest change shown).
-pub fn diff(image: &Image, sides: &Sides<'_>, view: (usize, bool, f64), out: &mut dyn Write) -> Result {
+#[allow(clippy::too_many_lines)] // Each side read, then each window compared, in one place.
+pub fn diff(
+    image: &Image,
+    sides: &Sides<'_>,
+    view: (usize, bool, f64),
+    options: &super::focus::SampleOptions,
+    out: &mut dyn Write,
+) -> Result {
     let (top, json, min_delta) = view;
     let open = |path: &Path| File::open(path).map(BufReader::new);
     let none = BTreeSet::new();
@@ -84,17 +92,38 @@ pub fn diff(image: &Image, sides: &Sides<'_>, view: (usize, bool, f64), out: &mu
             let mut ranges = sides.ranges.clone();
             ranges.extend(sides.base.clone());
             let mut input = open(sides.before)?;
-            let mut parts =
-                analyze::analyze_parts(&mut input, image, &none, (None, false), &ranges, sides.base.is_none())?;
+            let mut parts = analyze::analyze_parts(
+                &mut input,
+                image,
+                &none,
+                (None, false),
+                &ranges,
+                sides.base.is_none(),
+                options,
+            )?;
             let baseline = parts.pop().ok_or("the recording was not analyzed")?;
             (baseline, parts, image)
         }
         Some(after) => {
-            let baseline =
-                analyze::analyze_selected(&mut open(sides.before)?, image, &none, None, false, sides.base.clone())?;
+            let baseline = analyze::analyze_selected(
+                &mut open(sides.before)?,
+                image,
+                &none,
+                None,
+                false,
+                sides.base.clone(),
+                options,
+            )?;
             let after_image = sides.other.unwrap_or(image);
-            let parts =
-                analyze::analyze_parts(&mut open(after)?, after_image, &none, (None, false), &sides.ranges, false)?;
+            let parts = analyze::analyze_parts(
+                &mut open(after)?,
+                after_image,
+                &none,
+                (None, false),
+                &sides.ranges,
+                false,
+                options,
+            )?;
             (baseline, parts, after_image)
         }
     };
