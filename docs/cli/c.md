@@ -122,7 +122,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.7ms, total 28.6ms
+xref: load 2.8ms, total 39.3ms
 ```
 <!-- /xref -->
 
@@ -177,7 +177,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.5ms, total 35.1ms
+xref: load 2.5ms, total 28.5ms
 ```
 <!-- /xref -->
 
@@ -225,7 +225,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.7ms, total 24.1ms
+xref: load 2.7ms, total 24.3ms
 ```
 <!-- /xref -->
 
@@ -287,7 +287,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.7ms, total 28.3ms
+xref: load 2.5ms, total 39.1ms
 ```
 <!-- /xref -->
 
@@ -305,12 +305,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  27.2ms
-out/0x183750.c  2058 bytes  49.8ms
+out/0x1835f0.c  2210 bytes  26.1ms
+out/0x183750.c  2058 bytes  59.9ms
 ```
 
 ```stderr
-xref: load 2.6ms, total 54.7ms
+xref: load 2.7ms, total 65.2ms
 ```
 <!-- /xref -->
 
@@ -353,5 +353,5 @@ starts.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

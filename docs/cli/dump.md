@@ -43,7 +43,7 @@ dumped 4 functions into 1 files (12708 bytes) in out-loops (10.3ms)
 ```
 
 ```stderr
-xref: load 741.6µs, total 11.1ms
+xref: load 658.8µs, total 11.0ms
 ```
 <!-- /xref -->
 
@@ -59,5 +59,5 @@ xref: load 741.6µs, total 11.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

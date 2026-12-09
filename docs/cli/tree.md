@@ -51,7 +51,7 @@ $ xref -b xref.stripped tree 0xd0aa0 --callers --depth 2
 ```
 
 ```stderr
-xref: load 640.9µs, total 4.3ms
+xref: load 648.3µs, total 4.5ms
 ```
 <!-- /xref -->
 
@@ -79,7 +79,7 @@ $ xref -b xref.stripped tree 0x9ef60 --callees --depth 2
 ```
 
 ```stderr
-xref: load 949.8µs, total 8.3ms
+xref: load 618.0µs, total 4.1ms
 ```
 <!-- /xref -->
 
@@ -95,5 +95,5 @@ xref: load 949.8µs, total 8.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -38,7 +38,7 @@ $ xref -b xref.stripped istr "while ("
 ```
 
 ```stderr
-xref: load 502.2µs, total 4.7ms
+xref: load 994.0µs, total 2.6ms
 ```
 <!-- /xref -->
 
@@ -55,5 +55,5 @@ it, the text, and how many of its bytes were found in the stores
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.11.0 (the remapped Linux x86-64 release build of 396aa48, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

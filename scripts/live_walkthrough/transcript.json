@@ -1,17 +1,17 @@
 {
  "meta": {
-  "xref_commit": "e9ffb48b5ee2ca03f1f5cc25ca68218e3f4a099e",
-  "xref_version": "xref 0.10.0",
-  "xref_sha256": "16bad1da75bf95992559dae8f940c739a9f76c8260be6c3215c8d079e35a981a",
+  "xref_commit": "396aa483a9c15895a631a71c7cfe5a1af4face59",
+  "xref_version": "xref 0.11.0",
+  "xref_sha256": "4f5dcd58695b72f8ddd1491e69db3bf2f3f9ec0b68f25ec680aa27292d20916b",
   "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
   "fixture_build": "rustc --edition=2021 -O -C strip=symbols -o vault-daemon tests/fixtures/live_daemon_app.rs",
   "fixture_source_sha256": "febf7570f2130801942216a8ec216c32dffe0f806f64b35431cc6157e891fdc3",
-  "fixture_sha256": "931bab7bd92d98ad9ac50a78c4523ef8f4fd852802ca88f2a6b9904ef2d5a384",
+  "fixture_sha256": "f6899578f792f75e51de57b1dcf939fcb687f55cc009a76824fd2f18b9c1a565",
   "kernel": "Linux 6.8.0-111-generic x86_64",
-  "recorded_utc": "2026-12-09T02:50:34Z"
+  "recorded_utc": "2026-12-09T08:58:39Z"
  },
- "pid": "3621604",
- "banner": "DAEMON_READY pid=3621604",
+ "pid": "110229",
+ "banner": "DAEMON_READY pid=110229",
  "start_io": [
   {
    "send": "DEPOSIT 777 500000",
@@ -34,9 +34,9 @@
     "live",
     "maps",
     "--pid",
-    "3621604"
+    "110229"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\n0x6162738e1000..0x6162738fb000  r--p  off 0x00000000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon\n0x6162738fb000..0x616273947000  r-xp  off 0x00019000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon\n0x616273947000..0x61627394b000  r--p  off 0x00064000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon\n0x61627394b000..0x61627394d000  rw-p  off 0x00067000  scannable_rwp               target  /tmp/xref-walkthrough/vault-daemon\n0x616277557000..0x616277578000  rw-p  off 0x00000000  scannable_rwp               -       [heap]\n0x72460a000000..0x72460a028000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x72460a028000..0x72460a1b1000  r-xp  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x72460a1b1000..0x72460a200000  r--p  off 0x001b1000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x72460a200000..0x72460a204000  r--p  off 0x001ff000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x72460a204000..0x72460a206000  rw-p  off 0x00203000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x72460a206000..0x72460a213000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x72460a36a000..0x72460a36d000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x72460a36d000..0x72460a371000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x72460a371000..0x72460a395000  r-xp  off 0x00004000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x72460a395000..0x72460a399000  r--p  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x72460a399000..0x72460a39a000  r--p  off 0x0002b000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x72460a39a000..0x72460a39b000  rw-p  off 0x0002c000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x72460a3a3000..0x72460a3a4000  ---p  off 0x00000000  skipped_non_writable        -       [anon]\n0x72460a3a4000..0x72460a3a6000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x72460a3a6000..0x72460a3a8000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x72460a3a8000..0x72460a3a9000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x72460a3a9000..0x72460a3d4000  r-xp  off 0x00001000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x72460a3d4000..0x72460a3de000  r--p  off 0x0002c000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x72460a3de000..0x72460a3e0000  r--p  off 0x00036000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x72460a3e0000..0x72460a3e2000  rw-p  off 0x00038000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x7ffdb090d000..0x7ffdb092e000  rw-p  off 0x00000000  scannable_rwp               -       [stack]\n0x7ffdb098a000..0x7ffdb098e000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]\n0x7ffdb098e000..0x7ffdb0990000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]\n0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]\n29 regions (7 scannable_rwp)\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\n0x60031166f000..0x600311689000  r--p  off 0x00000000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon\n0x600311689000..0x6003116d5000  r-xp  off 0x00019000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon\n0x6003116d5000..0x6003116d9000  r--p  off 0x00064000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon\n0x6003116d9000..0x6003116db000  rw-p  off 0x00067000  scannable_rwp               target  /tmp/xref-walkthrough/vault-daemon\n0x600325a89000..0x600325aaa000  rw-p  off 0x00000000  scannable_rwp               -       [heap]\n0x7e2b13600000..0x7e2b13628000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x7e2b13628000..0x7e2b137b1000  r-xp  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x7e2b137b1000..0x7e2b13800000  r--p  off 0x001b1000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x7e2b13800000..0x7e2b13804000  r--p  off 0x001ff000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x7e2b13804000..0x7e2b13806000  rw-p  off 0x00203000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libc.so.6\n0x7e2b13806000..0x7e2b13813000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x7e2b13a06000..0x7e2b13a09000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x7e2b13a09000..0x7e2b13a0d000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x7e2b13a0d000..0x7e2b13a31000  r-xp  off 0x00004000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x7e2b13a31000..0x7e2b13a35000  r--p  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x7e2b13a35000..0x7e2b13a36000  r--p  off 0x0002b000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x7e2b13a36000..0x7e2b13a37000  rw-p  off 0x0002c000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1\n0x7e2b13a3f000..0x7e2b13a40000  ---p  off 0x00000000  skipped_non_writable        -       [anon]\n0x7e2b13a40000..0x7e2b13a42000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x7e2b13a42000..0x7e2b13a44000  rw-p  off 0x00000000  scannable_rwp               -       [anon]\n0x7e2b13a44000..0x7e2b13a45000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x7e2b13a45000..0x7e2b13a70000  r-xp  off 0x00001000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x7e2b13a70000..0x7e2b13a7a000  r--p  off 0x0002c000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x7e2b13a7a000..0x7e2b13a7c000  r--p  off 0x00036000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x7e2b13a7c000..0x7e2b13a7e000  rw-p  off 0x00038000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\n0x7ffd1bec1000..0x7ffd1bee2000  rw-p  off 0x00000000  scannable_rwp               -       [stack]\n0x7ffd1bf6a000..0x7ffd1bf6e000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]\n0x7ffd1bf6e000..0x7ffd1bf70000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]\n0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]\n29 regions (7 scannable_rwp)\n",
    "stderr": "",
    "exit": 0,
    "daemon_io": []
@@ -50,13 +50,13 @@
     "live",
     "memscan",
     "--pid",
-    "3621604",
+    "110229",
     "--after-words",
     "11",
     "0x4441454d4f4e5632",
     "0x778899aabbccddee"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\nneedle 0x32564e4f4d454144eeddccbbaa998877  align 8  elapsed 0ms  regions 7/29  bytes 0x58000  unreadable 0  stop complete  hits 2\nhit 0x61627394c7a8  /tmp/xref-walkthrough/vault-daemon+0x17a8\n   -0x10  0x000061627394c798  0x0000616273949c50  relro_ptr_candidate  candidates [0x65960, 0x65968, 0x65964]\n    -0x8  0x000061627394c7a0  0x0000000000000000  scalar               \n     0x0* 0x000061627394c7a8  0x4441454d4f4e5632  scalar               \n    +0x8* 0x000061627394c7b0  0x778899aabbccddee  scalar               \n   +0x10  0x000061627394c7b8  0x0000000000000001  scalar               \n   +0x18  0x000061627394c7c0  0x0000000000000309  scalar               \n   +0x20  0x000061627394c7c8  0x000000000007a120  scalar               \n   +0x28  0x000061627394c7d0  0x13579caa196801ee  scalar               \n   +0x30  0x000061627394c7d8  0x0000000000000000  scalar               \n   +0x38  0x000061627394c7e0  0x0000000000000000  scalar               \n   +0x40  0x000061627394c7e8  0x0000000000000000  scalar               \n   +0x48  0x000061627394c7f0  0x0000000000000000  scalar               \n   +0x50  0x000061627394c7f8  0x0000000000000000  scalar               \n   +0x58  0x000061627394c800  0x0000000000000000  scalar               \n   +0x60  0x000061627394c808  0x0000000000000000  scalar               \nhit 0x616277557da0  [heap]+0xda0\n   -0x10  0x0000616277557d90  0x0000000000000000  scalar               \n    -0x8  0x0000616277557d98  0x0000000000000071  scalar               \n     0x0* 0x0000616277557da0  0x4441454d4f4e5632  scalar               \n    +0x8* 0x0000616277557da8  0x778899aabbccddee  scalar               \n   +0x10  0x0000616277557db0  0x0000000000000001  scalar               \n   +0x18  0x0000616277557db8  0x0000000000000309  scalar               \n   +0x20  0x0000616277557dc0  0x000000000007a120  scalar               \n   +0x28  0x0000616277557dc8  0x13579caa196801ee  scalar               \n   +0x30  0x0000616277557dd0  0x0000000000420042  scalar               \n   +0x38  0x0000616277557dd8  0x0000616273903110  code_ptr             fn 0x22110+0x0  -\n   +0x40  0x0000616277557de0  0x00006162738ec5b4  static_data_ptr      \"XREF_DAEMON_VAULT_ACTIVE_V2\"\n   +0x48  0x0000616277557de8  0x0000616277557d80  heap_ptr             [heap]+0xd80\n   +0x50  0x0000616277557df0  0x0000616273947f00  relro_ptr_candidate  candidates [0x21fb0, 0x23eb0]\n   +0x58  0x0000616277557df8  0xe9992ca71d7036cd  scalar               \n   +0x60  0x0000616277557e00  0x00006162738ed89b  static_data_ptr      \"DAEMON_OP_DEPOSIT_V2ERR invalid DEPOSIT args\"\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\nneedle 0x32564e4f4d454144eeddccbbaa998877  align 8  elapsed 0ms  regions 7/29  bytes 0x58000  unreadable 0  stop complete  hits 2\nhit 0x6003116da7a8  /tmp/xref-walkthrough/vault-daemon+0x17a8\n   -0x10  0x00006003116da798  0x00006003116d7c50  relro_ptr_candidate  candidates [0x65960, 0x65968, 0x65964]\n    -0x8  0x00006003116da7a0  0x0000000000000000  scalar               \n     0x0* 0x00006003116da7a8  0x4441454d4f4e5632  scalar               \n    +0x8* 0x00006003116da7b0  0x778899aabbccddee  scalar               \n   +0x10  0x00006003116da7b8  0x0000000000000001  scalar               \n   +0x18  0x00006003116da7c0  0x0000000000000309  scalar               \n   +0x20  0x00006003116da7c8  0x000000000007a120  scalar               \n   +0x28  0x00006003116da7d0  0x13579caa196801ee  scalar               \n   +0x30  0x00006003116da7d8  0x0000000000000000  scalar               \n   +0x38  0x00006003116da7e0  0x0000000000000000  scalar               \n   +0x40  0x00006003116da7e8  0x0000000000000000  scalar               \n   +0x48  0x00006003116da7f0  0x0000000000000000  scalar               \n   +0x50  0x00006003116da7f8  0x0000000000000000  scalar               \n   +0x58  0x00006003116da800  0x0000000000000000  scalar               \n   +0x60  0x00006003116da808  0x0000000000000000  scalar               \nhit 0x600325a89da0  [heap]+0xda0\n   -0x10  0x0000600325a89d90  0x0000000000000000  scalar               \n    -0x8  0x0000600325a89d98  0x0000000000000071  scalar               \n     0x0* 0x0000600325a89da0  0x4441454d4f4e5632  scalar               \n    +0x8* 0x0000600325a89da8  0x778899aabbccddee  scalar               \n   +0x10  0x0000600325a89db0  0x0000000000000001  scalar               \n   +0x18  0x0000600325a89db8  0x0000000000000309  scalar               \n   +0x20  0x0000600325a89dc0  0x000000000007a120  scalar               \n   +0x28  0x0000600325a89dc8  0x13579caa196801ee  scalar               \n   +0x30  0x0000600325a89dd0  0x0000000000420042  scalar               \n   +0x38  0x0000600325a89dd8  0x0000600311691110  code_ptr             fn 0x22110+0x0  -\n   +0x40  0x0000600325a89de0  0x000060031167a5eb  static_data_ptr      \"XREF_DAEMON_VAULT_ACTIVE_V2\"\n   +0x48  0x0000600325a89de8  0x0000600325a89d80  heap_ptr             [heap]+0xd80\n   +0x50  0x0000600325a89df0  0x00006003116d5f00  relro_ptr_candidate  candidates [0x21fb0, 0x23eb0]\n   +0x58  0x0000600325a89df8  0xe9992ca71d7036cd  scalar               \n   +0x60  0x0000600325a89e00  0x000060031167b89b  static_data_ptr      \"DAEMON_OP_DEPOSIT_V2ERR invalid DEPOSIT args\"\n",
    "stderr": "",
    "exit": 0,
    "daemon_io": []
@@ -70,11 +70,11 @@
     "live",
     "resolve",
     "--pid",
-    "3621604",
-    "0x0000616273903110",
-    "0x00006162738ed89b"
+    "110229",
+    "0x0000600311691110",
+    "0x000060031167b89b"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\n0x616273903110  runtime_to_static  static 0x22110  runtime 0x616273903110  file 0x21110  sym -  /tmp/xref-walkthrough/vault-daemon+0x8110\n0x6162738ed89b  runtime_to_static  static 0xc89b  runtime 0x6162738ed89b  file 0xc89b  sym -  /tmp/xref-walkthrough/vault-daemon+0xc89b\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\n0x600311691110  runtime_to_static  static 0x22110  runtime 0x600311691110  file 0x21110  sym -  /tmp/xref-walkthrough/vault-daemon+0x8110\n0x60031167b89b  runtime_to_static  static 0xc89b  runtime 0x60031167b89b  file 0xc89b  sym -  /tmp/xref-walkthrough/vault-daemon+0xc89b\n",
    "stderr": "",
    "exit": 0,
    "daemon_io": []
@@ -89,7 +89,7 @@
     "0xc89b"
    ],
    "stdout": "0x2214e  in 0x22130  lea rax, [0xc89b]\n1 hits\n",
-   "stderr": "xref: load 186.4µs, total 1.9ms\n",
+   "stderr": "xref: load 210.1µs, total 3.3ms\n",
    "exit": 0,
    "daemon_io": []
   },
@@ -103,7 +103,7 @@
     "0x22130"
    ],
    "stdout": "/*\n * fn_22130 — 0x22130..0x22227 (247 bytes, 1 direct caller; synthetic FDE entry)\n *   params:\n *     arg_0 (rdi): void * — writes +0x0 (8B), +0x8 (8B), +0x10 (8B), +0x18 (8B)\n *     arg_1 (rsi): unk64 — 64-bit register (signedness unconstrained)\n *     arg_2 (rdx): unk64 — 64-bit register (signedness unconstrained)\n *   return: unk64 in rax (consumed by 1/1 direct call site)\n */\nunk64 fn_22130(void *arg_0, unk64 arg_1, unk64 arg_2) {\n  unk64 slot_0; /* [rsp+0x0], addr-taken */\n  unk64 slot_8; /* [rsp+0x8] */\n  unk64 slot_10; /* [rsp+0x10] */\n\n  slot_8 = arg_2;\n  slot_10 = arg_1;\n  slot_0 = 0xc89b;\n  *(u64 *)(arg_0 + 96) = slot_0;\n  slot_0 = 0x4441454d4f4e5632;\n  unk64 v_1 = slot_0;\n  *(u64 *)(arg_0) = v_1;\n  slot_0 = 0x778899aabbccddee;\n  unk64 v_2 = slot_0;\n  *(u64 *)(arg_0 + 8) = v_2;\n  unk64 v_3 = *(u64 *)(arg_0 + 48);\n  unk64 v_4 = (*(u64 *)(arg_0 + 16) + 1);\n  *(u64 *)(arg_0 + 16) = v_4;\n  *(u64 *)(arg_0 + 24) = arg_1;\n  unk64 v_5 = (*(u64 *)(arg_0 + 32) + arg_2);\n  *(u64 *)(arg_0 + 32) = v_5;\n  unk64 v_6 = *(u64 *)(arg_0 + 56)(v_5, v_3, arg_1);\n  unk64 v_7 = v_6;\n  *(u64 *)(arg_0 + 40) = v_6;\n  unk64 v_21 = *(u64 *)(*(u64 *)(arg_0 + 80) + 24)(*(u64 *)(arg_0 + 72), v_4, v_7);\n  *(u64 *)(arg_0 + 88) = v_21;\n  unk64 v_8 = slot_10;\n  fn_23ed0(v_8, slot_8, v_4);\n  /* xchg [0x6b7a8], r14 */\n  /* xchg [0x6b7b0], rbx */\n  unk64 v_9 = v_4;\n  /* xchg [0x6b7b8], r12 */\n  /* xchg [0x6b7c0], r15 */\n  /* xchg [0x6b7c8], r13 */\n  /* xchg [0x6b7d0], rbp */\n  return v_9;\n}\n",
-   "stderr": "xref: load 192.2µs, total 2.1ms\n",
+   "stderr": "xref: load 204.5µs, total 2.3ms\n",
    "exit": 0,
    "daemon_io": []
   },
@@ -117,7 +117,7 @@
     "0x22110"
    ],
    "stdout": "/*\n * fn_22110 — 0x22110..0x22128 (24 bytes, 0 direct callers; synthetic FDE entry)\n *   params:\n *     arg_0 (rdi): unk64 — 64-bit register (signedness unconstrained)\n *     arg_1 (rsi): usize — count/index (scaled by 201527)\n *   return: unk64 in rax\n */\nunk64 fn_22110(unk64 arg_0, usize arg_1) {\n  return ((arg_1 * 0x31337) + (0x13579bdf2468ace0 ^ arg_0));\n}\n",
-   "stderr": "xref: load 225.7µs, total 1.5ms\n",
+   "stderr": "xref: load 192.9µs, total 1.7ms\n",
    "exit": 0,
    "daemon_io": []
   },
@@ -132,7 +132,7 @@
     "live",
     "probe",
     "--pid",
-    "3621604",
+    "110229",
     "--callers",
     "--regs",
     "--duration-ms",
@@ -140,8 +140,8 @@
     "0x22130",
     "0x22110"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\nbackend perf  pid_isolated_bp true  elapsed 1500ms/1500ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0\nprobe static 0x22130  runtime 0x616273903130  file 0x21130  insn push    cfi entry_rsp+8_ra-8    fn 0x22130 (-)  hits 2\n  caller ra 0x616273903800 (static 0x22800)  fn 0x22460  call_site 0x227fb  verified true  hits 2  [unwind_evidence_only_tail_call_possible]\n  regs tid 3621604  rdi 0x616277557da0  rsi 0x309  rdx 0x3d090  rcx 0x616277559e40  r8 0x0  r9 0x616277559e32  rax 0x1  rsp 0x7ffdb092ca28  rbp 0x309  [raw_register_bits_do_not_prove_source_types]\n  regs tid 3621604  rdi 0x616277557da0  rsi 0x309  rdx 0x1e848  rcx 0x616277559e40  r8 0x0  r9 0x616277559e32  rax 0x1  rsp 0x7ffdb092ca28  rbp 0x309  [raw_register_bits_do_not_prove_source_types]\nprobe static 0x22110  runtime 0x616273903110  file 0x21110  insn mov     cfi entry_rsp+8_ra-8    fn 0x22110 (-)  hits 1\n  caller ra 0x6162739031ba (static 0x221ba)  fn 0x22130  call_site 0x221b6  verified true  hits 1  [unwind_evidence_only_tail_call_possible]\n  regs tid 3621604  rdi 0xb71b0  rsi 0x420042  rdx 0x3d090  rcx 0x309  r8 0x0  r9 0x616277559e32  rax 0x7ffdb092c9e0  rsp 0x7ffdb092c9d8  rbp 0x309  [raw_register_bits_do_not_prove_source_types]\n",
-   "stderr": "xref: probe_ready {\"backend\":\"perf\",\"pid\":3621604,\"attached_tids\":[3621604],\"probes\":[\"0x22130\",\"0x22110\"]}\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\nbackend perf  pid_isolated_bp true  elapsed 1500ms/1500ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0\nprobe static 0x22130  runtime 0x600311691130  file 0x21130  insn push    cfi entry_rsp+8_ra-8    fn 0x22130 (-)  hits 2\n  caller ra 0x600311691800 (static 0x22800)  fn 0x22460  call_site 0x227fb  verified true  hits 2  [unwind_evidence_only_tail_call_possible]\n  regs tid 110229  rdi 0x600325a89da0  rsi 0x309  rdx 0x3d090  rcx 0x600325a8be40  r8 0x0  r9 0x600325a8be32  rax 0x1  rsp 0x7ffd1bedfa98  rbp 0x309  [raw_register_bits_do_not_prove_source_types]\n  regs tid 110229  rdi 0x600325a89da0  rsi 0x309  rdx 0x1e848  rcx 0x600325a8be40  r8 0x0  r9 0x600325a8be32  rax 0x1  rsp 0x7ffd1bedfa98  rbp 0x309  [raw_register_bits_do_not_prove_source_types]\nprobe static 0x22110  runtime 0x600311691110  file 0x21110  insn mov     cfi entry_rsp+8_ra-8    fn 0x22110 (-)  hits 1\n  caller ra 0x6003116911ba (static 0x221ba)  fn 0x22130  call_site 0x221b6  verified true  hits 1  [unwind_evidence_only_tail_call_possible]\n  regs tid 110229  rdi 0xb71b0  rsi 0x420042  rdx 0x3d090  rcx 0x309  r8 0x0  r9 0x600325a8be32  rax 0x7ffd1bedfa50  rsp 0x7ffd1bedfa48  rbp 0x309  [raw_register_bits_do_not_prove_source_types]\n",
+   "stderr": "xref: probe_ready {\"backend\":\"perf\",\"pid\":110229,\"attached_tids\":[110229],\"probes\":[\"0x22130\",\"0x22110\"]}\n",
    "exit": 0,
    "daemon_io": [
     {
@@ -169,13 +169,13 @@
     "live",
     "watch",
     "--pid",
-    "3621604",
+    "110229",
     "--duration-ms",
     "1200",
-    "0x0000616277557dc8"
+    "0x0000600325a89dc8"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\nbackend perf_breakpoint  pid_isolated_wp true  elapsed 1200ms/1200ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0\nwatch runtime 0x616277557dc8  static -  len 8B  access write  region [heap]+0xdc8 (rw-p)  init 0xfedcba99ddb00a59  latest 0xfedcba99db270a59  hits 2\n  writer 0x221bd (trap 0x6162739031c1 / static 0x221c1)  fn 0x22130 (-)  insn \"mov [r15+0x28], rax\"  conf candidate_linear_predecessor_store  hits 2  values 0xfedcba99db270a59..=0xfedcba99de2d0a59  [candidate_linear_predecessor_store_operand_assumes_no_indirect_or_cross_fde_entry]\n  sample tid 3621604  writer 0x221bd  trap 0x6162739031c1  value candidate_reg:rax(8B)=0xfedcba99de2d0a59\n  sample tid 3621604  writer 0x221bd  trap 0x6162739031c1  value candidate_reg:rax(8B)=0xfedcba99db270a59\n",
-   "stderr": "xref: watch_ready {\"backend\":\"perf_breakpoint\",\"pid\":3621604,\"attached_tids\":[3621604],\"watches\":[\"0x616277557dc8\"],\"access\":\"write\",\"len_bytes\":8}\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\nbackend perf_breakpoint  pid_isolated_wp true  elapsed 1200ms/1200ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0\nwatch runtime 0x600325a89dc8  static -  len 8B  access write  region [heap]+0xdc8 (rw-p)  init 0xfedcba99ddb00a59  latest 0xfedcba99db270a59  hits 2\n  writer 0x221bd (trap 0x6003116911c1 / static 0x221c1)  fn 0x22130 (-)  insn \"mov [r15+0x28], rax\"  conf candidate_linear_predecessor_store  hits 2  values 0xfedcba99db270a59..=0xfedcba99de2d0a59  [candidate_linear_predecessor_store_operand_assumes_no_indirect_or_cross_fde_entry]\n  sample tid 110229  writer 0x221bd  trap 0x6003116911c1  value candidate_reg:rax(8B)=0xfedcba99de2d0a59\n  sample tid 110229  writer 0x221bd  trap 0x6003116911c1  value candidate_reg:rax(8B)=0xfedcba99db270a59\n",
+   "stderr": "xref: watch_ready {\"backend\":\"perf_breakpoint\",\"pid\":110229,\"attached_tids\":[110229],\"watches\":[\"0x600325a89dc8\"],\"access\":\"write\",\"len_bytes\":8}\n",
    "exit": 0,
    "daemon_io": [
     {
@@ -197,13 +197,13 @@
     "live",
     "memscan",
     "--pid",
-    "3621604",
+    "110229",
     "--after-words",
     "12",
     "0x5852454654595045",
     "0x1122334455667788"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\nneedle 0x45505954464552588877665544332211  align 8  elapsed 0ms  regions 7/30  bytes 0x58000  unreadable 0  stop complete  hits 1\nhit 0x616277557480  [heap]+0x480\n   -0x10  0x0000616277557470  0x000072460a203228  mapped_ptr           /usr/lib/x86_64-linux-gnu/libc.so.6+0x3228\n    -0x8  0x0000616277557478  0x0000000000000081  scalar               \n     0x0* 0x0000616277557480  0x5852454654595045  scalar               \n    +0x8* 0x0000616277557488  0x1122334455667788  scalar               \n   +0x10  0x0000616277557490  0x0000000000000001  scalar               \n   +0x18  0x0000616277557498  0x0000000000000309  scalar               \n   +0x20  0x00006162775574a0  0x00000000000007d0  scalar               \n   +0x28  0x00006162775574a8  0x8000000100000019  scalar               \n   +0x30  0x00006162775574b0  0xff011234ffffffff  scalar               \n   +0x38  0x00006162775574b8  0xfffffff6389adc00  scalar               \n   +0x40  0x00006162775574c0  0x000000003fc00000  scalar               \n   +0x48  0x00006162775574c8  0x4009000000000000  scalar               \n   +0x50  0x00006162775574d0  0x0000616277559e90  heap_ptr             [heap]+0x2e90\n   +0x58  0x00006162775574d8  0x0000000000000008  scalar               \n   +0x60  0x00006162775574e0  0x0000000000000006  scalar               \n   +0x68  0x00006162775574e8  0x000061627394bd10  static_data_ptr      \"XREF\"\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\nneedle 0x45505954464552588877665544332211  align 8  elapsed 0ms  regions 7/30  bytes 0x58000  unreadable 0  stop complete  hits 1\nhit 0x600325a89480  [heap]+0x480\n   -0x10  0x0000600325a89470  0x00007e2b13803228  mapped_ptr           /usr/lib/x86_64-linux-gnu/libc.so.6+0x3228\n    -0x8  0x0000600325a89478  0x0000000000000081  scalar               \n     0x0* 0x0000600325a89480  0x5852454654595045  scalar               \n    +0x8* 0x0000600325a89488  0x1122334455667788  scalar               \n   +0x10  0x0000600325a89490  0x0000000000000001  scalar               \n   +0x18  0x0000600325a89498  0x0000000000000309  scalar               \n   +0x20  0x0000600325a894a0  0x00000000000007d0  scalar               \n   +0x28  0x0000600325a894a8  0x8000000100000019  scalar               \n   +0x30  0x0000600325a894b0  0xff011234ffffffff  scalar               \n   +0x38  0x0000600325a894b8  0xfffffff6389adc00  scalar               \n   +0x40  0x0000600325a894c0  0x000000003fc00000  scalar               \n   +0x48  0x0000600325a894c8  0x4009000000000000  scalar               \n   +0x50  0x0000600325a894d0  0x0000600325a8be90  heap_ptr             [heap]+0x2e90\n   +0x58  0x0000600325a894d8  0x0000000000000008  scalar               \n   +0x60  0x0000600325a894e0  0x0000000000000006  scalar               \n   +0x68  0x0000600325a894e8  0x00006003116d9d10  static_data_ptr      \"XREF\"\n",
    "stderr": "",
    "exit": 0,
    "daemon_io": []
@@ -219,14 +219,14 @@
     "live",
     "watch",
     "--pid",
-    "3621604",
+    "110229",
     "--duration-ms",
     "1600",
     "--follow",
-    "ptr_slot=0x00006162775574d0,offset=0,len_slot=0x00006162775574e0,min_len=1,guard_slot=0x0000616277557480,guard_val=0x5852454654595045"
+    "ptr_slot=0x0000600325a894d0,offset=0,len_slot=0x0000600325a894e0,min_len=1,guard_slot=0x0000600325a89480,guard_val=0x5852454654595045"
    ],
-   "stdout": "pid 3621604  starttime 1773055927  match verified_build_id  pie_slide +0x6162738e1000  alive true  changed false\nbackend perf_breakpoint  pid_isolated_wp true  elapsed 1600ms/1600ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0 (lower_bound)\nfollow ptr_slot 0x6162775574d0+0  state bound  gen 2  leaf 0x616277559ee0  slots 2  root_hits 1  leaf_hits 2\n  writer 0x232f8 (trap 0x6162739042fb / static 0x232fb)  fn 0x22460 (-)  insn \"mov [rcx], rdx\"  conf ambiguous_branch_target  hits 2  [trap_ip_is_intra_function_branch_target_predecessor_not_unique]\n  sample tid 3621604  writer 0x232f8  trap 0x6162739042fb  value unknown(ambiguous_branch_target_at_trap_ip)\n  sample tid 3621604  writer 0x232f8  trap 0x6162739042fb  value unknown(ambiguous_branch_target_at_trap_ip)\n",
-   "stderr": "xref: watch_ready {\"backend\":\"perf_breakpoint\",\"pid\":3621604,\"attached_tids\":[3621604],\"watches\":[\"0x6162775574d0\",\"0x616277559e90\"],\"access\":\"write\",\"len_bytes\":8}\n",
+   "stdout": "pid 110229  starttime 1775264420  match verified_build_id  pie_slide +0x60031166f000  alive true  changed false\nbackend perf_breakpoint  pid_isolated_wp true  elapsed 1600ms/1600ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0 (lower_bound)\nfollow ptr_slot 0x600325a894d0+0  state bound  gen 2  leaf 0x600325a8bee0  slots 2  root_hits 1  leaf_hits 2\n  writer 0x232f8 (trap 0x6003116922fb / static 0x232fb)  fn 0x22460 (-)  insn \"mov [rcx], rdx\"  conf ambiguous_branch_target  hits 2  [trap_ip_is_intra_function_branch_target_predecessor_not_unique]\n  sample tid 110229  writer 0x232f8  trap 0x6003116922fb  value unknown(ambiguous_branch_target_at_trap_ip)\n  sample tid 110229  writer 0x232f8  trap 0x6003116922fb  value unknown(ambiguous_branch_target_at_trap_ip)\n",
+   "stderr": "xref: watch_ready {\"backend\":\"perf_breakpoint\",\"pid\":110229,\"attached_tids\":[110229],\"watches\":[\"0x600325a894d0\",\"0x600325a8be90\"],\"access\":\"write\",\"len_bytes\":8}\n",
    "exit": 0,
    "daemon_io": [
     {
