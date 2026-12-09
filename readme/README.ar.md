@@ -62,6 +62,7 @@
 - **صيغ serde على السلك وتعدادات الأخطاء (`xref schema`، `xref errors`، `xref route`).** يقرأ `schema` ما تتركه وحدات الماكرو derive في serde داخل الملف الثنائي ويطبع شكل كل نوع: الحقول بترتيب التصريح، والحقول التي يجوز لمدخل قصير أن يحذفها والتي يتجاوزها المُسلسِل، ومتغيرات enum مع فهارسها وطريقة وسمها، وما يحمله متغير newtype؛ ويقارن `--diff` بين بنائين. ويسرد `errors` انطلاقًا من إحدى رسائل enum الأخطاء جميع متغيراته مع قالب رسالة كل منها، ويطابق بين صفوف بنائين. وينتقل `route` من اسم المتغير على السلك إلى أنواع enum التي تحتويه، وجداول القفز التي توزّع عليها، ومعالجات فرعه.
 - **النسخ والتنفيذ والتغييرات بين البناءات (`xref twins`، `xref run`، `xref changes`).** يسرد `twins` النسخ الأحادية الشكل الأخرى لدالة في الملف الثنائي نفسه، مع درجة تعتمد على ما تشترك فيه من مواقع panic والسلاسل النصية وتدفق التحكم والدوال المستدعاة. وينفّذ `run` دالة واحدة في مفسّر x86-64 بسجلات وذاكرة وبدائل للواردات محددة، ويطبع ما تعيده أو سبب توقفها؛ ولا يُنفَّذ الملف الثنائي المُدخل نفسه أبدًا. ويقرأ `changes` بناءين ويرتب الفروق: أشكال serde، وجداول الأخطاء، والدوال التي تغيرت ثوابتها أو تدفق التحكم فيها، والدوال الموجودة في بناء واحد فقط.
 - **شيفرة ARM64 (`xref refs`، `xref callers`، `xref asm`، `xref src`).** اعتبارًا من v0.9.0 تُفكّ أيضًا شيفرة ملفات aarch64 ELF وarm64 Mach-O: تُتتبّع كل صفحة `adrp` حتى تعليمة `add` أو التحميل أو التخزين التي تُكمل العنوان، وتُسمّى الاستدعاءات عبر stubs ومدخلات PLT بأسماء استيراداتها، وتعطي أوامر البحث ومخطط الاستدعاءات والسرد وأسطر المصدر الإجابات نفسها التي تعطيها على بناء x86-64 للشيفرة نفسها. راجع [تحليل شيفرة ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md).
+- **Free Pascal وأسماء التنقيح ومدخلات Windows (`xref classes`, `xref resources`).** بدءًا من v0.10.0، يأخذ الملف الثنائي الذي احتفظ بـ DWARF وفقد جدول الرموز أسماء دواله ونطاقاتها وأسطر المصدر من DWARF. في ملف Free Pascal الثنائي، يسرد `classes` الأصناف من جداول VMT الخاصة بها مع حقولها وخصائصها وخاناتها الافتراضية؛ ويسمّي `c` حقول كائن الدالة العضو (`arg_0->Market->Price`)، ويقرأ ثوابت السلاسل النصية كقيم حرفية، وعندما لا يحوي الملف أي رموز يأخذ أسماء الدوال العضو من RTTI؛ ويسرد `resources` النماذج والملفات في `fpc.resources`. وتُقرأ أيضًا الملفات التنفيذية ومكتبات DLL بصيغة PE32+ x86-64. وتقرأ الشيفرة الزائفة C أقنعة الإشارة والقيمة المطلقة على أنها `-x` و`fabs(x)`، والضرب في رقم سحري على أنه `/` أو `%`، وكذلك شيفرة x87. انظر [الأسماء من DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) و[مدخلات PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md).
 - **مخرجات مهيكلة للوكلاء (`xref query`، `xref mcp`).** صيغة JSON ذات إصدارات لصورة واحدة غير قابلة للتغيير: يبدأ `info` بتقييم أولي (اللغة، وسلاسل الأدوات، والاعتماديات المضمنة، والاستعلامات التالية الجاهزة للتشغيل)، وتحمل كل إجابة مستوى ثقة (`observed`، `derived`، `inferred`) ومعرّف دليل حتميًا، ويُعلّم محتوى الملف الثنائي كبيانات غير موثوقة. يجعل `--compact` ردود MCP قصيرة.
 - **فحص عمليات لينكس قيد التشغيل (`xref live`).** يربط العرض الثابت بعملية Linux x86-64 قيد التشغيل: يعثر على القيم في ذاكرتها، ويحوّل مؤشرات وقت التشغيل إلى دوال ثابتة، ويعدّ الاستدعاءات والمستدعين باستخدام uprobes محدودة، ويحدد التعليمة التي تكتب حقلًا باستخدام نقاط المراقبة العتادية، ويسجّل نوافذ استدعاء مرتبة لكل خيط (`live trace`)، وملفات تعريف CPU محدودة (`live profile`، الذي يمكنه أيضًا تتبّع العمليات الفرعية المنشأة بـ fork وكل عملية تبدأ باسم معيّن)، وأماكن انتظار العملية (`live sched`: الوقت خارج المعالج مع المكدّسات التي توقفت فيها، وتبديلات السياق، ومرات الإيقاظ، وكل استدعاء نظام مع زمن استجابته)، وعمليات حجز الذاكرة حسب موضع الاستدعاء (`live alloc`: العدد والبايتات والبايتات التي ما زالت محجوزة في النهاية)، ومكدّسات الاستدعاء التي تحتفظ بالذاكرة المجهولة (`live heap`) — وتذكر كل نتيجة تغطيتها وحدودها. على macOS بمعالجات Apple Silicon، يأخذ `live profile` عيّنات من العملية عبر أداة النظام `sample`.
 - **ملفات التعريف والتتبعات دون اتصال (`xref profile`، `xref symbolize`، `xref edges`).** يلخّص تسجيلات `.xprof` ويعلّق عليها ويقارن بينها، ويسمّي الإطارات في المكتبات المشتركة والنواة وvDSO، ويقسّم العيّنات حسب الخيط، ويستورد `perf.data` (بما في ذلك البرامج التي بدأها `perf record -- CMD` وفك ترميز Intel PT المحدود) ونص `perf script`، ويربط المكدّسات المحفوظة وحواف الاستدعاء المرصودة بالملف التنفيذي المحدد. يقرن `profile diff` دوال المكتبات والنواة بالاسم، لذلك يظهر `memset` المحذوف على أنه اختفى.
@@ -83,7 +84,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 </div>
 
-يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.9.0` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
+يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.10.0` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
 
 ### عبر Homebrew (لأجهزة macOS مع معالجات Apple Silicon ولينكس `x86_64`)
 
@@ -106,10 +107,10 @@ xref --version
 <div dir="ltr">
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -126,7 +127,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.9.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
 ```
 
 </div>
@@ -434,6 +435,8 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
+xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 
 </div>

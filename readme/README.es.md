@@ -60,6 +60,7 @@ Las suites tradicionales de ingeniería inversa asumen la presencia de un analis
 - **Formatos de serde y enums de error (`xref schema`, `xref errors`, `xref route`).** `schema` lee lo que las macros derive de serde dejan en un binario e imprime la forma de cada tipo: los campos en orden de declaración, los que una entrada corta puede omitir y los que el serializador omite, las variantes de un enum con sus índices y su etiquetado, y lo que transporta una variante newtype; `--diff` compara dos compilaciones. `errors` lista todas las variantes de un enum de error a partir de uno de sus mensajes, con la plantilla de mensaje de cada una, y empareja las filas de dos compilaciones. `route` va del nombre de una variante en el formato de transmisión a los enums que la contienen, las tablas de saltos que despachan sobre ellos y los manejadores de su rama.
 - **Copias, ejecución y cambios entre compilaciones (`xref twins`, `xref run`, `xref changes`).** `twins` lista las demás copias monomorfizadas de una función en el mismo binario, puntuadas por las ubicaciones de pánico, cadenas, flujo de control y funciones llamadas que comparten. `run` ejecuta una función en un intérprete x86-64 con los registros, la memoria y las importaciones simuladas que se le den, e imprime lo que devuelve o por qué se detuvo; el binario de entrada nunca se ejecuta. `changes` lee dos compilaciones y ordena lo que difiere: formas de serde, tablas de errores, funciones cuyas constantes o flujo de control cambiaron y funciones que solo están en una compilación.
 - **Código ARM64 (`xref refs`, `xref callers`, `xref asm`, `xref src`).** Desde v0.9.0 también se decodifican binarios aarch64 ELF y Mach-O arm64: cada página `adrp` se sigue hasta el `add`, la carga o el almacenamiento que completa la dirección, las llamadas a través de stubs y entradas PLT se nombran por sus importaciones, y los comandos de búsqueda, grafo de llamadas, listado y líneas de código fuente dan las mismas respuestas que en una compilación x86-64 del mismo código. Consulte [Análisis de código ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md).
+- **Free Pascal, nombres de depuración y entradas de Windows (`xref classes`, `xref resources`).** Desde v0.10.0, un binario que conservó su DWARF pero perdió su tabla de símbolos toma del DWARF los nombres de sus funciones, sus rangos y sus líneas de código fuente. En un binario de Free Pascal, `classes` lista las clases a partir de sus VMT con sus campos, propiedades y ranuras virtuales; `c` nombra los campos del objeto de un método (`arg_0->Market->Price`), lee las constantes de cadena como literales y, cuando el binario no tiene ningún símbolo, nombra los métodos a partir de la RTTI; `resources` lista los formularios y archivos de `fpc.resources`. También se leen ejecutables y DLL PE32+ x86-64. El pseudo-C lee las máscaras de signo y de valor absoluto como `-x` y `fabs(x)`, una multiplicación por un número mágico como `/` o `%`, y el código x87. Consulta [nombres desde DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) y [entradas PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md).
 - **Salida estructurada para agentes (`xref query`, `xref mcp`).** JSON versionado para una imagen inmutable: `info` comienza con un diagnóstico inicial (lenguaje, herramientas, dependencias incrustadas y consultas siguientes listas para ejecutar), cada respuesta incluye un nivel de confianza (`observed`, `derived`, `inferred`) y un ID de evidencia determinista, y el contenido binario se marca como datos no fiables. `--compact` acorta las respuestas MCP.
 - **Inspección de procesos Linux en ejecución (`xref live`).** Conecta la vista estática con un proceso Linux x86-64 en ejecución: encuentra valores en su memoria, resuelve punteros de tiempo de ejecución a funciones estáticas, cuenta llamadas y llamadores con uprobes acotadas, nombra la instrucción que escribe un campo mediante watchpoints de hardware y registra ventanas de llamadas ordenadas por hilo (`live trace`), perfiles de CPU acotados (`live profile`, que también puede seguir a los hijos creados con fork y a cada proceso iniciado con un nombre dado), dónde espera un proceso (`live sched`: tiempo fuera de CPU con las pilas en las que se bloqueó, cambios de contexto, despertares y cada llamada al sistema con su latencia), asignaciones por punto de llamada (`live alloc`: cantidad, bytes y bytes aún vivos al final) y las pilas de llamadas que retienen memoria anónima (`live heap`); cada resultado indica su cobertura y sus límites. En macOS con Apple Silicon, `live profile` muestrea un proceso mediante la herramienta `sample` del sistema.
 - **Perfiles y trazas sin conexión (`xref profile`, `xref symbolize`, `xref edges`).** Resume, anota y compara grabaciones `.xprof`, nombra marcos en bibliotecas compartidas, el kernel y el vDSO, divide las muestras por hilo, importa `perf.data` (incluidos programas iniciados con `perf record -- CMD` y la decodificación acotada de Intel PT) y texto de `perf script`, y asigna pilas guardadas y aristas de llamada observadas al ejecutable seleccionado. `profile diff` empareja funciones de bibliotecas y del kernel por nombre, de modo que un `memset` eliminado aparece como desaparecido.
@@ -77,7 +78,7 @@ Explore **114 ejecuciones CLI grabadas textualmente** contra el propio `xref` si
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-El script elige el método por sí mismo: el binario publicado para tu plataforma, verificado con su SHA-256 publicado, o `cargo install xref-code --locked` cuando no hay binario precompilado adecuado. `XREF_VERSION=v0.9.0` fija una versión; `XREF_INSTALL_DIR` elige el directorio (por defecto `/usr/local/bin` si se puede escribir, si no `~/.local/bin`). Si lo prefieres, [lee el script](https://xrefcode.com/install.sh) antes.
+El script elige el método por sí mismo: el binario publicado para tu plataforma, verificado con su SHA-256 publicado, o `cargo install xref-code --locked` cuando no hay binario precompilado adecuado. `XREF_VERSION=v0.10.0` fija una versión; `XREF_INSTALL_DIR` elige el directorio (por defecto `/usr/local/bin` si se puede escribir, si no `~/.local/bin`). Si lo prefieres, [lee el script](https://xrefcode.com/install.sh) antes.
 
 ### Homebrew (macOS Apple Silicon y Linux `x86_64`)
 
@@ -94,10 +95,10 @@ xref --version
 Los archivos comprimidos precompilados (`x86_64-unknown-linux-gnu`, requiriendo `glibc >= 2.34`, y `aarch64-apple-darwin`) incluyen `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE` y `CITATION.cff`:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -110,7 +111,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.9.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
 ```
 
 ---
@@ -381,6 +382,8 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
+xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 
 ### Diseños de estructuras, desplazamientos y grafos de llamadas

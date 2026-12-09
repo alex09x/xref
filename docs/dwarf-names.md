@@ -1,6 +1,6 @@
 # Names from DWARF
 
-Added after v0.9.0; until the next release, build xref from `main`.
+Available starting with v0.10.0.
 
 A binary can keep its DWARF debug information and lose its symbol table.
 Free Pascal and the compilers built on it often ship programs this way:

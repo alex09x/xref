@@ -52,6 +52,7 @@ Traditional reverse-engineering suites assume one interactive analyst willing to
 - **Serde wire formats & error enums (`xref schema`, `xref errors`, `xref route`).** `schema` reads what serde's derive macros leave in a binary and prints the shape of each type: fields in declaration order, the ones a short input may leave out and the ones the serializer leaves out, enum variants with their indices and tagging, and what a newtype variant carries; `--diff` compares two builds. `errors` lists every variant of an error enum from one of its messages, with the message template of each, and pairs the rows of two builds. `route` goes from a variant's wire name to the enums holding it, the jump tables that dispatch over them and the handlers of its arm.
 - **Copies, execution & build-to-build changes (`xref twins`, `xref run`, `xref changes`).** `twins` lists the other monomorphized copies of a function in the same binary, scored by shared panic locations, strings, control flow and callees. `run` executes one function in an x86-64 interpreter on given registers, memory and stubbed imports and prints what it returns or why it stopped; the input binary itself is never executed. `changes` reads two builds and ranks what differs: serde shapes, error tables, functions whose constants or control flow changed, and functions found in one build only.
 - **ARM64 code (`xref refs`, `xref callers`, `xref asm`, `xref src`).** Starting with v0.9.0, aarch64 ELF and arm64 Mach-O binaries are decoded too: each `adrp` page is followed to the `add`, load or store that completes the address, calls through stubs and PLT entries are named by their imports, and the search, call-graph, listing and source-line commands give the answers they give on an x86-64 build of the same code. See [ARM64 code analysis](https://github.com/alex09x/xref/blob/main/docs/arm64.md).
+- **Free Pascal, debug names & Windows input (`xref classes`, `xref resources`).** Starting with v0.10.0, a binary that kept its DWARF but lost its symbol table takes its function names, ranges and source lines from the DWARF. In a Free Pascal binary, `classes` lists the classes from their VMTs with their fields, properties and virtual slots; `c` names a method's fields (`arg_0->Market->Price`), reads string constants as literals and, when the binary has no symbols at all, names methods from the RTTI; `resources` lists the forms and files in `fpc.resources`. PE32+ x86-64 executables and DLLs are read too. The pseudo-C reads sign and abs masks as `-x` and `fabs(x)`, a multiply by a magic number as `/` or `%`, and x87 code. See [names from DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) and [PE32+ inputs](https://github.com/alex09x/xref/blob/main/docs/pe.md).
 - **Structured output for agents (`xref query`, `xref mcp`).** Versioned JSON for one immutable image: `info` starts with a first-contact triage (language, toolchains, embedded dependencies, ready-to-run next queries), every answer carries a confidence tier (`observed`, `derived`, `inferred`) and a deterministic evidence ID, and binary contents are marked as untrusted data. `--compact` keeps MCP responses short.
 - **Live Linux process inspection (`xref live`).** Attaches the static view to a running x86-64 Linux process: finds values in its memory, resolves runtime pointers to static functions, counts calls and callers with bounded uprobes, names the instruction that writes a field with hardware watchpoints, records ordered per-thread call windows (`live trace`), bounded CPU profiles (`live profile`, which can also follow forked children and every process started with a given name), where a process waits (`live sched`: off-CPU time with the stacks it blocked in, context switches, wakeups and every system call with its latency), allocations by call site (`live alloc`: counts, bytes and bytes still live) and the call stacks that hold anonymous memory (`live heap`) — each result states its coverage and limits. On Apple Silicon macOS, `live profile` samples a process through the system's `sample` tool.
 - **Profiles & offline traces (`xref profile`, `xref symbolize`, `xref edges`).** Summarizes, annotates and compares `.xprof` recordings, names frames in shared libraries, the kernel and the vDSO, splits samples by thread, imports `perf.data` (including programs started by `perf record -- CMD` and bounded Intel PT decoding) and `perf script` text, and maps saved stacks and observed call edges onto the selected executable. `profile diff` pairs library and kernel functions by name, so a removed `memset` shows as gone.
@@ -68,7 +69,7 @@ Explore **114 verbatim recorded CLI runs** against stripped `xref` itself in the
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.9.0` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
+The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.10.0` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
 
 ### Homebrew (macOS Apple Silicon & Linux `x86_64`)
 
@@ -85,10 +86,10 @@ xref --version
 Prebuilt archives (`x86_64-unknown-linux-gnu`, requiring `glibc >= 2.34`, and `aarch64-apple-darwin`) bundle `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and `CITATION.cff`:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -101,7 +102,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.9.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
 ```
 
 ---
@@ -368,6 +369,8 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
+xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 
 ### Struct Layouts, Displacements & Call Graphs

@@ -56,6 +56,7 @@
 - **Serde 线上格式与错误枚举（`xref schema`、`xref errors`、`xref route`）。** `schema` 读取 serde 派生宏留在二进制文件中的信息，输出每个类型的结构：按声明顺序排列的字段、短输入可以省略的字段和序列化器会跳过的字段、带索引和标记方式的枚举变体，以及 newtype 变体携带的类型；`--diff` 比较两个构建。`errors` 从错误枚举的一条消息出发，列出它的全部变体及各自的消息模板，并对两个构建的行进行配对。`route` 从变体的线上名称出发，找到包含它的枚举、在这些枚举上分派的跳转表以及该分支的处理函数。
 - **副本、执行与构建间变化（`xref twins`、`xref run`、`xref changes`）。** `twins` 列出同一二进制文件中某个函数的其他单态化副本，并按共享的 panic 位置、字符串、控制流和被调函数打分。`run` 在 x86-64 解释器中以给定的寄存器、内存和桩化的导入执行一个函数，输出其返回值或停止原因；输入的二进制文件本身从不被执行。`changes` 读取两个构建并对差异排序：serde 结构、错误表、常量或控制流发生变化的函数，以及只存在于一个构建中的函数。
 - **ARM64 代码（`xref refs`、`xref callers`、`xref asm`、`xref src`）。** 从 v0.9.0 开始，aarch64 ELF 和 arm64 Mach-O 二进制也会被解码：每个 `adrp` 页都会被追踪到补全地址的 `add`、加载或存储指令，经由 stub 和 PLT 条目的调用以其导入名称标出，搜索、调用图、列表和源码行命令给出的答案与同一代码的 x86-64 构建相同。参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。
+- **Free Pascal、调试名称与 Windows 输入(`xref classes`, `xref resources`)。** 从 v0.10.0 起，保留了 DWARF 但丢失符号表的二进制也会从 DWARF 中取得函数名、函数范围和源码行。在 Free Pascal 二进制中，`classes` 根据 VMT 列出各个类及其字段、属性和虚函数槽；`c` 为方法所属对象的字段命名（`arg_0->Market->Price`），把字符串常量读作字面量，并在二进制完全没有符号时从 RTTI 取得方法名；`resources` 列出 `fpc.resources` 中的窗体和文件。也会读取 PE32+ x86-64 可执行文件和 DLL。伪 C 把符号掩码和绝对值掩码读作 `-x` 和 `fabs(x)`，把乘以魔数读作 `/` 或 `%`，并读取 x87 代码。参见 [来自 DWARF 的名称](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) 和 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。
 - **面向代理的结构化输出（`xref query`、`xref mcp`）。** 为一个不可变映像提供版本化 JSON：`info` 从初步诊断开始（语言、工具链、嵌入的依赖、可直接运行的后续查询），每个答案包含置信等级（`observed`、`derived`、`inferred`）和确定性的证据 ID，二进制内容标记为不可信数据。`--compact` 缩短 MCP 响应。
 - **运行中 Linux 进程检查（`xref live`）。** 将静态视图连接到正在运行的 x86-64 Linux 进程：在其内存中查找值，把运行时指针解析为静态函数，用有界 uprobe 统计调用次数和调用者，用硬件观察点指出写入某个字段的指令，并记录按线程排序的调用窗口（`live trace`）、有界 CPU 剖析（`live profile`，还可以跟随 fork 出的子进程以及以给定名称启动的每个进程）、进程在何处等待（`live sched`：带阻塞栈的 off-CPU 时间、上下文切换、唤醒以及每个系统调用及其延迟）、按调用点统计的内存分配（`live alloc`：次数、字节数以及结束时仍存活的字节数），以及持有匿名内存的调用栈（`live heap`）——每个结果都会说明其覆盖范围和限制。在 Apple Silicon macOS 上，`live profile` 通过系统的 `sample` 工具对进程采样。
 - **性能剖析与离线跟踪（`xref profile`、`xref symbolize`、`xref edges`）。** 汇总、标注并比较 `.xprof` 记录，为共享库、内核和 vDSO 中的帧命名，按线程拆分样本，导入 `perf.data`（包括由 `perf record -- CMD` 启动的程序和有界 Intel PT 解码）以及 `perf script` 文本，并把保存的调用栈和观测到的调用边映射到所选可执行文件。`profile diff` 按名称配对库函数和内核函数，因此被移除的 `memset` 会显示为消失。
@@ -73,7 +74,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.9.0` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
+脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.10.0` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
 ### Homebrew（macOS Apple Silicon 与 Linux `x86_64`）
 
@@ -90,10 +91,10 @@ xref --version
 预构建归档包（`x86_64-unknown-linux-gnu`，需要 `glibc >= 2.34`，以及 `aarch64-apple-darwin`）打包了 `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE` 和 `CITATION.cff`：
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -106,7 +107,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.9.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
 ```
 
 ---
@@ -378,6 +379,8 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
+xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 
 ### 结构体布局、位移与调用图

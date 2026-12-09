@@ -56,6 +56,7 @@
 - **serde のワイヤ形式とエラー enum（`xref schema`、`xref errors`、`xref route`）。** `schema` は serde の derive マクロがバイナリに残す情報を読み取り、各型の形を出力します。宣言順のフィールド、短い入力で省略できるフィールドとシリアライザが省略するフィールド、インデックスとタグ付け方式を伴う enum のバリアント、newtype バリアントが運ぶ型です。`--diff` は 2 つのビルドを比較します。`errors` はエラー enum のメッセージの 1 つから、すべてのバリアントをそれぞれのメッセージテンプレートとともに一覧表示し、2 つのビルドの行を対応付けます。`route` はバリアントのワイヤ上の名前から、それを持つ enum、それらをディスパッチするジャンプテーブル、そのアームのハンドラまでをたどります。
 - **コピー、実行、ビルド間の変更（`xref twins`、`xref run`、`xref changes`）。** `twins` は同じバイナリ内にある関数の他の単相化コピーを、共通するパニック位置、文字列、制御フロー、呼び出し先でスコア付けして一覧表示します。`run` は指定したレジスタ、メモリ、スタブ化したインポートで 1 つの関数を x86-64 インタプリタ上で実行し、戻り値または停止理由を出力します。入力バイナリ自体が実行されることはありません。`changes` は 2 つのビルドを読み、差分を順位付けします。対象は serde の形、エラーテーブル、定数や制御フローが変わった関数、一方のビルドにしかない関数です。
 - **ARM64 コード（`xref refs`、`xref callers`、`xref asm`、`xref src`）。** v0.9.0 以降、aarch64 ELF と arm64 Mach-O バイナリもデコードされます。各 `adrp` ページはアドレスを完成させる `add`、ロード、ストアまで追跡され、stub と PLT エントリ経由の呼び出しはインポート名で示され、検索、コールグラフ、リスティング、ソース行のコマンドは同じコードの x86-64 ビルドと同じ答えを返します。[ARM64 コード解析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)を参照してください。
+- **Free Pascal、デバッグ名、Windows 入力(`xref classes`, `xref resources`)。** v0.10.0 からは、DWARF を残したままシンボルテーブルを失ったバイナリでも、関数名、関数範囲、ソース行を DWARF から取得します。Free Pascal のバイナリでは、`classes` が VMT からクラスを一覧し、フィールド、プロパティ、仮想スロットを示します。`c` はメソッドのオブジェクトのフィールドに名前を付け（`arg_0->Market->Price`）、文字列定数をリテラルとして読み、シンボルがまったくないときは RTTI からメソッド名を付けます。`resources` は `fpc.resources` のフォームとファイルを一覧します。PE32+ x86-64 の実行ファイルと DLL も読み込みます。疑似 C は符号マスクと絶対値マスクを `-x` と `fabs(x)` として、マジックナンバーによる乗算を `/` または `%` として読み、x87 のコードも読みます。[DWARF からの名前](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)と[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。
 - **エージェント向け構造化出力（`xref query`、`xref mcp`）。** 一つの不変イメージに対するバージョン付き JSON です。`info` は初期診断（言語、ツールチェーン、埋め込み依存関係、実行可能な次のクエリ）から始まり、各回答は信頼度（`observed`、`derived`、`inferred`）と決定的な根拠 ID を持ち、バイナリ内容は信頼できないデータとしてマークされます。`--compact` は MCP 応答を短くします。
 - **実行中の Linux プロセス検査（`xref live`）。** 静的な解析結果を実行中の x86-64 Linux プロセスに結び付けます。メモリ内の値を探し、実行時ポインタを静的関数に解決し、上限付きの uprobe で呼び出しと呼び出し元を数え、ハードウェアウォッチポイントでフィールドに書き込む命令を特定し、スレッドごとに順序付けた呼び出しウィンドウ（`live trace`）、上限付きの CPU プロファイル（`live profile`。fork された子プロセスや、指定した名前で起動するすべてのプロセスも追跡できます）、プロセスが待機している箇所（`live sched`：ブロックしたスタック付きの off-CPU 時間、コンテキストスイッチ、ウェイクアップ、各システムコールとそのレイテンシ）、呼び出し箇所ごとのメモリ確保（`live alloc`：回数、バイト数、終了時点でまだ解放されていないバイト数）、匿名メモリを保持するコールスタック（`live heap`）を記録します。いずれの結果もカバー範囲と制限を明示します。Apple Silicon の macOS では、`live profile` はシステムの `sample` ツールでプロセスをサンプリングします。
 - **プロファイルとオフライントレース（`xref profile`、`xref symbolize`、`xref edges`）。** `.xprof` 記録を要約・注釈付け・比較し、共有ライブラリ、カーネル、vDSO 内のフレームに名前を付け、サンプルをスレッドごとに分け、`perf.data`（`perf record -- CMD` で起動したプログラムや上限付き Intel PT デコードを含む）と `perf script` テキストを取り込み、保存されたスタックと観測された呼び出しエッジを選択した実行ファイルに対応付けます。`profile diff` はライブラリとカーネルの関数を名前で対応付けるため、削除された `memset` は消えたものとして表示されます。
@@ -73,7 +74,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.9.0` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
+スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.10.0` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
 ### Homebrew（macOS Apple Silicon & Linux `x86_64`）
 
@@ -90,10 +91,10 @@ xref --version
 ビルド済みアーカイブ（`x86_64-unknown-linux-gnu` は `glibc >= 2.34` が必要、および `aarch64-apple-darwin`）には `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE`、`CITATION.cff` がバンドルされています：
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.9.0/xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.9.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -106,7 +107,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.9.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
 ```
 
 ---
@@ -378,6 +379,8 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
+xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 
 ### 構造体レイアウト、ディスプレイスメント、およびコールグラフ

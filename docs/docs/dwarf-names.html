@@ -5,22 +5,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Names from DWARF — XRef docs</title>
-    <meta name="description" content="Added after v0.9.0; until the next release, build xref from main." />
+    <meta name="description" content="Available starting with v0.10.0." />
     <link rel="canonical" href="https://xrefcode.com/docs/dwarf-names" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
     <meta property="og:title" content="Names from DWARF — XRef docs" />
-    <meta property="og:description" content="Added after v0.9.0; until the next release, build xref from main." />
+    <meta property="og:description" content="Available starting with v0.10.0." />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://xrefcode.com/docs/dwarf-names" />
     <meta property="og:image" content="https://xrefcode.com/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Names from DWARF — XRef docs" />
-    <meta name="twitter:description" content="Added after v0.9.0; until the next release, build xref from main." />
+    <meta name="twitter:description" content="Available starting with v0.10.0." />
     <meta name="twitter:image" content="https://xrefcode.com/og.png" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Names from DWARF","name":"Names from DWARF","description":"Added after v0.9.0; until the next release, build xref from main.","url":"https://xrefcode.com/docs/dwarf-names","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"Names from DWARF","name":"Names from DWARF","description":"Available starting with v0.10.0.","url":"https://xrefcode.com/docs/dwarf-names","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap" rel="stylesheet" />
@@ -241,7 +241,7 @@
             <li class="toc-l2"><a href="#limits">Limits</a></li>
           </ol>
         </details>
-<p>Added after v0.9.0; until the next release, build xref from <code>main</code>.</p>
+<p>Available starting with v0.10.0.</p>
 <p>A binary can keep its DWARF debug information and lose its symbol table. Free Pascal and the compilers built on it often ship programs this way: <code>.debug_info</code> still has a <code>DW_TAG_subprogram</code> entry for every function and <code>.debug_line</code> still maps code to source lines, but there is no <code>.symtab</code>. xref then takes function names, function ranges and source lines from the DWARF. Input binaries are read and never executed.</p>
 <h2 id="what-is-read">What is read</h2>
 <p>When an ELF has no function symbols in <code>.symtab</code>, every <code>DW_TAG_subprogram</code> with code names a function. The name is <code>DW_AT_name</code> inside the classes, structures and namespaces around the entry: <code>TShape.Area</code> in Pascal, Modula and Ada units, <code>ns::Box::size</code> in others. A definition without a name of its own (<code>DW_AT_specification</code>, <code>DW_AT_abstract_origin</code>) takes the name of the declaration it completes, and an entry with neither takes its linkage name. A binary that has <code>.symtab</code> names keeps them, and its DWARF is not read for names.</p>
