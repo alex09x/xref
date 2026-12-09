@@ -24,7 +24,7 @@
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.11.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.11.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.12.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.12.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.11.0</span>
+            <span class="brand-tag">xref v0.12.0</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -92,9 +92,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct Release Tarball (Linux x86-64 · glibc &gt;= 2.34)</strong> <span>macOS arm64 tarball also on Releases · verified SHA-256</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.12.0/xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.12.0/xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>
@@ -378,10 +378,10 @@ sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             <p>aarch64 ELF and arm64 Mach-O binaries answer the search, call-graph, listing and source-line commands: each <code>adrp</code> page is followed to the <code>add</code>, load or store that completes the address, and calls through stubs, PLT entries and loaded slots are named. Pseudo-C, slices, layouts, schema search and live inspection read x86-64 code only. <a href="https://github.com/alex09x/xref/blob/main/docs/arm64.md">ARM64 code</a>.</p></article>
           <article class="card"><div class="card-code">classes / resources / names from DWARF</div>
             <h3>Free Pascal Classes &amp; Debug Names</h3>
-            <p>A binary that kept its DWARF but lost its symbol table takes function names, ranges and source lines from the DWARF. In a Free Pascal binary, <code>classes</code> lists the classes from their VMTs with fields, properties and virtual slots, the pseudo-C names a method's fields (<code>arg_0-&gt;Market-&gt;Price</code>), the fields inside a record field (<code>arg_0-&gt;Content.Price</code>) and those of an object cast with <code>as</code>, and reads string constants as literals, and <code>resources</code> lists <code>fpc.resources</code>. Sign and abs masks read as <code>-x</code> and <code>fabs(x)</code>, a multiply by a magic number as <code>/</code> or <code>%</code>, and x87 code is lifted. <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md">Names from DWARF</a>.</p></article>
+            <p>A binary that kept its DWARF but lost its symbol table takes function names, ranges and source lines from the DWARF. In a Free Pascal binary, <code>classes</code> lists the classes from their VMTs with fields, properties and virtual slots, the pseudo-C names a method's fields (<code>arg_0-&gt;Market-&gt;Price</code>), the fields inside a record field (<code>arg_0-&gt;Content.Price</code>), through a typed pointer (<code>arg_0-&gt;Order-&gt;Price</code>), at a field's address (<code>&amp;arg_0-&gt;Content</code>) and those of an object cast with <code>as</code>, and reads string constants as literals, and <code>resources</code> lists <code>fpc.resources</code>. Sign and abs masks read as <code>-x</code> and <code>fabs(x)</code>, a multiply by a magic number as <code>/</code> or <code>%</code>, and x87 code is lifted. <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md">Names from DWARF</a>.</p></article>
           <article class="card"><div class="card-code">Mach-O / --stack / --goto</div>
             <h3>More Inputs &amp; Expert Views</h3>
-            <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian Mach-O</a>: x86-64 with DWARF FDEs, arm64 bounded by its function starts. <a href="https://github.com/alex09x/xref/blob/main/docs/pe.md">PE32+ x86-64 executables and DLLs</a>: functions from <code>.pdata</code>, imports, base relocations and exports, with code still read under the System V calling convention. Universal, 32-bit PE and x86-64 compact-unwind-only input remain unsupported. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
+            <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian Mach-O</a>: x86-64 with DWARF FDEs, arm64 bounded by its function starts. <a href="https://github.com/alex09x/xref/blob/main/docs/pe.md">PE32+ x86-64 executables and DLLs</a>: functions from <code>.pdata</code>, imports, base relocations and exports, with code read under the Microsoft x64 calling convention. Universal, 32-bit PE and x86-64 compact-unwind-only input remain unsupported. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
           <article class="card"><div class="card-code">live maps / memscan / resolve</div>
             <h3>Live Process Memory, Tied to Static Code</h3>
             <p>Verify the running executable, search private writable memory for known values and classify neighbouring words as code, string, heap or vtable pointers resolved to static functions. <a href="/live-walkthrough">Recorded walkthrough</a>.</p></article>

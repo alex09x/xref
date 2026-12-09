@@ -56,7 +56,7 @@
 - **serde のワイヤ形式とエラー enum（`xref schema`、`xref errors`、`xref route`）。** `schema` は serde の derive マクロがバイナリに残す情報を読み取り、各型の形を出力します。宣言順のフィールド、短い入力で省略できるフィールドとシリアライザが省略するフィールド、インデックスとタグ付け方式を伴う enum のバリアント、newtype バリアントが運ぶ型です。`--diff` は 2 つのビルドを比較します。`errors` はエラー enum のメッセージの 1 つから、すべてのバリアントをそれぞれのメッセージテンプレートとともに一覧表示し、2 つのビルドの行を対応付けます。`route` はバリアントのワイヤ上の名前から、それを持つ enum、それらをディスパッチするジャンプテーブル、そのアームのハンドラまでをたどります。
 - **コピー、実行、ビルド間の変更（`xref twins`、`xref run`、`xref changes`）。** `twins` は同じバイナリ内にある関数の他の単相化コピーを、共通するパニック位置、文字列、制御フロー、呼び出し先でスコア付けして一覧表示します。`run` は指定したレジスタ、メモリ、スタブ化したインポートで 1 つの関数を x86-64 インタプリタ上で実行し、戻り値または停止理由を出力します。入力バイナリ自体が実行されることはありません。`changes` は 2 つのビルドを読み、差分を順位付けします。対象は serde の形、エラーテーブル、定数や制御フローが変わった関数、一方のビルドにしかない関数です。
 - **ARM64 コード（`xref refs`、`xref callers`、`xref asm`、`xref src`）。** v0.9.0 以降、aarch64 ELF と arm64 Mach-O バイナリもデコードされます。各 `adrp` ページはアドレスを完成させる `add`、ロード、ストアまで追跡され、stub と PLT エントリ経由の呼び出しはインポート名で示され、検索、コールグラフ、リスティング、ソース行のコマンドは同じコードの x86-64 ビルドと同じ答えを返します。[ARM64 コード解析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)を参照してください。
-- **Free Pascal、デバッグ名、Windows 入力(`xref classes`, `xref resources`)。** v0.10.0 からは、DWARF を残したままシンボルテーブルを失ったバイナリでも、関数名、関数範囲、ソース行を DWARF から取得します。Free Pascal のバイナリでは、`classes` が VMT からクラスを一覧し、フィールド、プロパティ、仮想スロットを示します。`c` はメソッドのオブジェクトのフィールドに名前を付け（`arg_0->Market->Price`）、文字列定数をリテラルとして読み、シンボルがまったくないときは RTTI からメソッド名を付けます。`resources` は `fpc.resources` のフォームとファイルを一覧します。PE32+ x86-64 の実行ファイルと DLL も読み込みます。疑似 C は符号マスクと絶対値マスクを `-x` と `fabs(x)` として、マジックナンバーによる乗算を `/` または `%` として読み、x87 のコードも読みます。v0.11.0 からは、`c` はレコード型フィールドの中のフィールド（`arg_0->Content.Price`）と、`as` でキャストしたオブジェクトのフィールドにも名前を付けます。[DWARF からの名前](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)と[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。
+- **Free Pascal、デバッグ名、Windows 入力(`xref classes`, `xref resources`)。** v0.10.0 からは、DWARF を残したままシンボルテーブルを失ったバイナリでも、関数名、関数範囲、ソース行を DWARF から取得します。Free Pascal のバイナリでは、`classes` が VMT からクラスを一覧し、フィールド、プロパティ、仮想スロットを示します。`c` はメソッドのオブジェクトのフィールドに名前を付け（`arg_0->Market->Price`）、文字列定数をリテラルとして読み、シンボルがまったくないときは RTTI からメソッド名を付けます。`resources` は `fpc.resources` のフォームとファイルを一覧します。PE32+ x86-64 の実行ファイルと DLL も読み込みます。疑似 C は符号マスクと絶対値マスクを `-x` と `fabs(x)` として、マジックナンバーによる乗算を `/` または `%` として読み、x87 のコードも読みます。v0.11.0 からは、`c` はレコード型フィールドの中のフィールド（`arg_0->Content.Price`）と、`as` でキャストしたオブジェクトのフィールドにも名前を付けます。v0.12.0 からは、型付きポインタのフィールド（`arg_0->Order->Price`）をたどり、フィールドのアドレス（`&arg_0->Content`）に名前を付け、一時変数の型を各行に届く代入から決めます。[DWARF からの名前](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)と[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。
 - **エージェント向け構造化出力（`xref query`、`xref mcp`）。** 一つの不変イメージに対するバージョン付き JSON です。`info` は初期診断（言語、ツールチェーン、埋め込み依存関係、実行可能な次のクエリ）から始まり、各回答は信頼度（`observed`、`derived`、`inferred`）と決定的な根拠 ID を持ち、バイナリ内容は信頼できないデータとしてマークされます。`--compact` は MCP 応答を短くします。
 - **実行中の Linux プロセス検査（`xref live`）。** 静的な解析結果を実行中の x86-64 Linux プロセスに結び付けます。メモリ内の値を探し、実行時ポインタを静的関数に解決し、上限付きの uprobe で呼び出しと呼び出し元を数え、ハードウェアウォッチポイントでフィールドに書き込む命令を特定し、スレッドごとに順序付けた呼び出しウィンドウ（`live trace`）、上限付きの CPU プロファイル（`live profile`。fork された子プロセスや、指定した名前で起動するすべてのプロセスも追跡できます）、プロセスが待機している箇所（`live sched`：ブロックしたスタック付きの off-CPU 時間、コンテキストスイッチ、ウェイクアップ、各システムコールとそのレイテンシ）、呼び出し箇所ごとのメモリ確保（`live alloc`：回数、バイト数、終了時点でまだ解放されていないバイト数）、匿名メモリを保持するコールスタック（`live heap`）を記録します。いずれの結果もカバー範囲と制限を明示します。Apple Silicon の macOS では、`live profile` はシステムの `sample` ツールでプロセスをサンプリングします。
 - **プロファイルとオフライントレース（`xref profile`、`xref symbolize`、`xref edges`）。** `.xprof` 記録を要約・注釈付け・比較し、共有ライブラリ、カーネル、vDSO 内のフレームに名前を付け、サンプルをスレッドごとに分け、`perf.data`（`perf record -- CMD` で起動したプログラムや上限付き Intel PT デコードを含む）と `perf script` テキストを取り込み、保存されたスタックと観測された呼び出しエッジを選択した実行ファイルに対応付けます。`profile diff` はライブラリとカーネルの関数を名前で対応付けるため、削除された `memset` は消えたものとして表示されます。
@@ -74,7 +74,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.11.0` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
+スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.12.0` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
 ### Homebrew（macOS Apple Silicon & Linux `x86_64`）
 
@@ -91,10 +91,10 @@ xref --version
 ビルド済みアーカイブ（`x86_64-unknown-linux-gnu` は `glibc >= 2.34` が必要、および `aarch64-apple-darwin`）には `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE`、`CITATION.cff` がバンドルされています：
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.12.0/xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.12.0/xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -107,7 +107,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.11.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.12.0 --locked
 ```
 
 ---
@@ -509,7 +509,7 @@ flowchart LR
 <a name="scope--limitations"></a>
 ## 制約事項
 
-- **対応入力:** `x86-64` ELF バイナリと共有オブジェクト（`ET_EXEC`、`ET_DYN`）。v0.2.0 以降では、DWARF unwind 情報を持つ thin リトルエンディアン x86-64 Mach-O の実行ファイル、dylib、bundle にも対応します。[Mach-O 入力](https://github.com/alex09x/xref/blob/main/docs/macho.md)を参照してください。公開済み v0.1.0 は ELF のみです。v0.7.0 以降、thin arm64 Mach-O はプロファイル用に読み込まれます（シンボルと `LC_FUNCTION_STARTS`。macOS の `live profile`、`profile report`、`profile diff` 用）。v0.9.0 以降、little-endian aarch64 ELF と thin arm64 Mach-O バイナリのコードは `func`、`sym`、`refs`、`callers`、`calls`、`asm`、`src`、`where`、`files`、`stats`、`deps`、`data` のためにデコードされます。[ARM64 コード解析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)を参照してください。v0.10.0 からは PE32+ x86-64 の実行ファイルと DLL も読み込み、関数を `.pdata` から、さらにインポート、ベース再配置、エクスポートを読みます。解析は引き続き System V の呼び出し規約でコードを読みます。[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。32 ビット PE、fat/universal、compact unwind のみの x86-64 入力は未対応です。
+- **対応入力:** `x86-64` ELF バイナリと共有オブジェクト（`ET_EXEC`、`ET_DYN`）。v0.2.0 以降では、DWARF unwind 情報を持つ thin リトルエンディアン x86-64 Mach-O の実行ファイル、dylib、bundle にも対応します。[Mach-O 入力](https://github.com/alex09x/xref/blob/main/docs/macho.md)を参照してください。公開済み v0.1.0 は ELF のみです。v0.7.0 以降、thin arm64 Mach-O はプロファイル用に読み込まれます（シンボルと `LC_FUNCTION_STARTS`。macOS の `live profile`、`profile report`、`profile diff` 用）。v0.9.0 以降、little-endian aarch64 ELF と thin arm64 Mach-O バイナリのコードは `func`、`sym`、`refs`、`callers`、`calls`、`asm`、`src`、`where`、`files`、`stats`、`deps`、`data` のためにデコードされます。[ARM64 コード解析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)を参照してください。v0.10.0 からは PE32+ x86-64 の実行ファイルと DLL も読み込み、関数を `.pdata` から、さらにインポート、ベース再配置、エクスポートを読みます。v0.12.0 からはコードを Microsoft x64 の呼び出し規約で読みます。[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。32 ビット PE、fat/universal、compact unwind のみの x86-64 入力は未対応です。
 - **関数境界の検出:** 正確な関数スパンは `.eh_frame` アンワインドテーブルから取得されます（`x86-64` では `strip --strip-all` 後であっても `rustc`、`clang`、`gcc` によってデフォルトで生成されます）。アンワインドエントリが存在しない場合は、ギャップ／呼び出しターゲットに基づくスパンフォールバックが適用されます。`.eh_frame` が完全に除去されたバイナリ（`strip -R .eh_frame`）ではヒューリスティックなスパン境界判定に依存します。
 - **ライブ解析:** Linux x86-64 のみ、セッションごとに対象実行ファイルは 1 つです。共有ライブラリ内の書き込み命令や呼び出し元は、静的関数や書き込み値なしで対象実行ファイルの外部として報告されます。`probe`、`watch`、`trace` には perf または tracefs への特権アクセスが必要で、観測対象プロセスにトラップを追加します。`profile` を非特権で実行できるかは、カーネルの `perf_event_paranoid` ポリシー、対象への ptrace アクセス、選択したイベントに依存します。`--trigger-probe` モードにはシステム全体の perf アクセスと書き込み可能な tracefs が必要です。 例外は `live profile` で、Apple Silicon の macOS でも `sample` 経由で動作します（秒単位のタイマーサンプル、フレームポインタによるスタック、フレームごとのカウント）。`--follow-children`、`--comm`、`--argv-match` が追加するのは同じ実行ファイルのプロセスだけです。`sched` と `alloc` には特権付きの perf または tracefs アクセスが必要です。`alloc` はアロケータ呼び出しごとにスレッドを 2 回停止させ、`malloc` と `free` をエクスポートするアロケータか、プログラムにリンクされた mimalloc や jemalloc をシンボルから見つけて認識します。
 - **シリアライズ済みフィールド検索:** 書き込み関数のランク付けは命令の根拠に基づくヒューリスティックであり、関数が特定のオブジェクトを扱う証明ではありません。イメージ全体のスキャンには上限があり（262,144 関数、128 MiB のコード、エッジ数と 30 秒の予算）、上限に達した場合はカバレッジで報告します。

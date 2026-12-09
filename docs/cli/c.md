@@ -335,6 +335,19 @@ i64 v_23 = ((v_21 * 1000) + v_22);
 seconds of the day and `nanos` the fraction, as read where the arithmetic
 starts.
 
+### A Windows x64 function
+
+Code in a PE32+ image is read with the Microsoft x64 calling convention:
+integer arguments in `rcx`, `rdx`, `r8` and `r9`, then the stack past a 32-byte
+shadow area. `dispatch(int which, int value)` in `app.exe`
+(`tests/fixtures/pe`) takes `ecx` and `edx`; see [PE32+ inputs](../pe.md).
+
+<!-- xref:run max=20 -->
+```console
+$ xref -b app.exe c 0x140001030
+```
+<!-- /xref -->
+
 ## Limits
 
 - Types are inferred from how values are used, not recovered from debug

@@ -1,0 +1,8 @@
+{
+  "version": "0.12.0",
+  "new": ["Windows x64 convention", "Free Pascal pointers"],
+  "headline": "Read Windows x64 code by its own convention",
+  "subline": "PE32+ parameters in rcx, rdx, r8 and r9; Free Pascal typed pointers, field addresses and reused registers.",
+  "page": "c",
+  "example": "A Windows x64 function"
+}
