@@ -42,7 +42,7 @@ $ xref -b xref-0.4.0 sym field_by_keys
 ```
 
 ```stderr
-xref: load 3.1ms, total 3.2ms
+xref: load 2.9ms, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -62,11 +62,33 @@ $ xref -b rg sym main
 ```
 
 ```stderr
-xref: load 2.9ms, total 2.9ms
+xref: load 2.8ms, total 2.8ms
 ```
 <!-- /xref -->
 
-A stripped binary has no symbol table, so nothing is found.
+A stripped binary has no symbol table, so no function is found.
+
+### Imports
+
+The imports whose names match are listed after the symbols, each at its GOT
+slot. Pass the name or the slot to [`callers`](callers.md), [`args`](args.md)
+or [`path`](path.md):
+
+<!-- xref:run -->
+```console
+$ xref -b callsite sym memcpy
+```
+
+```text output
+0 symbols
+0x3fc8  memcpy (import, GOT slot)
+1 imports
+```
+
+```stderr
+xref: load 52.6µs, total 62.3µs
+```
+<!-- /xref -->
 
 ## Limits
 
@@ -77,5 +99,5 @@ A stripped binary has no symbol table, so nothing is found.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the import-slots branch at 829a0a2) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -184,8 +184,8 @@ pub enum Command {
     },
     /// Direct calls and jumps to an address, and code taking its address or loading a slot holding it.
     Callers {
-        /// Address or function name whose callers and references to list, or the name of an import
-        /// (`memcpy`): the calls through its PLT stubs and its GOT slot.
+        /// Address or function name whose callers and references to list, or an import by its name
+        /// (`memcpy`), GOT slot or PLT stub: the calls through its stubs and its slot.
         addr: String,
         /// Explicit observed-edge store tied to this binary; sample counts are not call counts.
         #[arg(long)]
@@ -216,8 +216,8 @@ pub enum Command {
     },
     /// Constant and symbolic arguments at every call site of a function (rdi..r9 and stack0..N).
     Args {
-        /// Function address or symbol name, or the name of an import (`memcpy`): its calls through
-        /// the PLT and its GOT slot.
+        /// Function address or symbol name, or an import by its name (`memcpy`), GOT slot or PLT
+        /// stub: its calls through the PLT and its GOT slot (`--filter` too).
         addr: String,
         /// Maximum number of stack argument slots to inspect.
         #[arg(long, default_value_t = 4)]
@@ -299,7 +299,8 @@ pub enum Command {
     Path {
         /// Function where chains start (address or symbol name).
         from: String,
-        /// Function where chains end (address or symbol name).
+        /// Function where chains end (address or symbol name), or an import (`memcpy`, its GOT slot or
+        /// PLT stub), reached by the calls through its slot or stubs.
         #[arg(required_unless_present = "to_any")]
         to: Option<String>,
         /// Instead of TO: which of these functions or code addresses (comma-separated or repeated; an

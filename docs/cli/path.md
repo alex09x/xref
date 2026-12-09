@@ -20,7 +20,7 @@ xref path [OPTIONS] <FROM> [TO]
 | Option | Description | Default |
 | --- | --- | --- |
 | `<FROM>` | Function where chains start (address or symbol name). |  |
-| `[TO]` | Function where chains end (address or symbol name). |  |
+| `[TO]` | Function where chains end (address or symbol name), or an import (`memcpy`, its GOT slot or PLT stub), reached by the calls through its slot or stubs. |  |
 
 **Options**
 
@@ -58,7 +58,7 @@ $ xref -b xref.stripped path 0xc7fc0 0x160bb0
 ```
 
 ```stderr
-xref: load 714.1µs, total 3.9ms
+xref: load 677.5µs, total 4.2ms
 ```
 <!-- /xref -->
 
@@ -78,7 +78,28 @@ $ xref -b rg path 0x1918d0 --to-any 0x1949ee,0x196325 --depth 3
 ```
 
 ```stderr
-xref: load 2.7ms, total 12.0ms
+xref: load 2.7ms, total 11.6ms
+```
+<!-- /xref -->
+
+### To an import
+
+TO can be an import (`memcpy`, by name, GOT slot or PLT stub): the chains end
+at it through each function that calls it, through its PLT stub or, in Rust
+and `-fno-plt` code, through its GOT slot.
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b callsite path main memcpy
+```
+
+```text output
+0x1100 main -> 0x12a0 pump -> 0x3fc8 memcpy (import)  (via 0x113c, 0x12ef)
+1 paths
+```
+
+```stderr
+xref: load 55.2µs, total 888.6µs
 ```
 <!-- /xref -->
 
@@ -121,7 +142,7 @@ via vtables: 1459 vtable methods at 17 slot offsets, 411 dyn call sites `call [r
 ```
 
 ```stderr
-xref: load 2.6ms, total 15.0ms
+xref: load 2.5ms, total 15.1ms
 ```
 <!-- /xref -->
 
@@ -139,5 +160,5 @@ it to find where to look, then confirm the type that reaches the call (`c`, `ori
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (the remapped release build of commit e9ffb48, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the import-slots branch at 829a0a2) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

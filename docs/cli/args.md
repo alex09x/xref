@@ -19,7 +19,7 @@ xref args [OPTIONS] <ADDR>
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `<ADDR>` | Function address or symbol name, or the name of an import (`memcpy`): its calls through the PLT and its GOT slot. |  |
+| `<ADDR>` | Function address or symbol name, or an import by its name (`memcpy`), GOT slot or PLT stub: its calls through the PLT and its GOT slot (`--filter` too). |  |
 
 **Options**
 
@@ -55,7 +55,7 @@ $ xref -b xref.stripped args 0xa2270
 ```
 
 ```stderr
-xref: load 1.8ms, total 5.6ms
+xref: load 718.0µs, total 4.4ms
 ```
 <!-- /xref -->
 
@@ -77,7 +77,7 @@ $ xref -b xref.stripped args 0xc7d60
 ```
 
 ```stderr
-xref: load 714.2µs, total 2.9ms
+xref: load 602.4µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -94,7 +94,7 @@ $ xref -b xref.stripped args 0x9a8a0
 ```
 
 ```stderr
-xref: load 649.0µs, total 2.7ms
+xref: load 545.0µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -112,7 +112,7 @@ $ xref -b xref.stripped args 0xfbff0
 ```
 
 ```stderr
-xref: load 863.6µs, total 3.2ms
+xref: load 616.9µs, total 2.6ms
 ```
 <!-- /xref -->
 
@@ -122,7 +122,25 @@ An import's name (`memcpy`, `send`) lists the calls the program makes to it,
 through its PLT stub or, in code built without a PLT (Rust, `-fno-plt`),
 through its GOT slot, each with the arguments that hold a constant there: a
 copy length, a flag. The first line names the stubs and slots. A function of
-the binary with the same name is taken first.
+the binary with the same name is taken first. The address of the GOT slot (as
+[`sym`](sym.md) and [`calls`](calls.md) print it) or of a PLT stub names the
+import too, and `--filter` keeps the calls whose argument can hold the value:
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b callsite args memcpy --filter 'rdx == 144'
+```
+
+```text output
+0x12ef  in 0x12a0..0x1341  satisfiable  rdi=rdi (dynamic)  rsi=0x6060  rdx=0x90
+0x1304  in 0x12a0..0x1341  unsatisfiable  rdi=rdi (dynamic)  rsi=r13  rdx=0x100
+2 call sites (1 unsatisfiable, 1 satisfiable, 0 unknown)
+```
+
+```stderr
+xref: load 51.0µs, total 852.4µs
+```
+<!-- /xref -->
 
 <!-- xref:run max=12 -->
 ```console
@@ -137,7 +155,7 @@ import memcpy: PLT 0x10e0; GOT slot 0x3fc8
 ```
 
 ```stderr
-xref: load 241.2µs, total 1.1ms
+xref: load 48.0µs, total 958.8µs
 ```
 <!-- /xref -->
 
@@ -156,5 +174,5 @@ xref: load 241.2µs, total 1.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (a release-profile build of the import-names branch at 58a854e) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the import-slots branch at 829a0a2) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
