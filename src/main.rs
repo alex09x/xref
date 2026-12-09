@@ -147,6 +147,9 @@ fn main() -> ExitCode {
     if let cli::Command::Changes(args) = &cli.command {
         return finish(|out| changes::run(args, out));
     }
+    if let cli::Command::Stat(command) = &cli.command {
+        return finish(|out| profile::stat::run_offline(command, out));
+    }
     let Some(bin) = cli.bin.as_deref() else {
         Cli::command()
             .error(

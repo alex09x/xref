@@ -73,6 +73,7 @@ pub mod report;
 pub mod resolve;
 pub mod sample_text;
 pub mod sched;
+pub mod stat;
 #[cfg(test)]
 mod tests_import_cut;
 #[cfg(all(test, target_os = "macos"))]

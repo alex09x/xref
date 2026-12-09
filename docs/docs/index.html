@@ -103,10 +103,12 @@
           <a href="/docs/cli/live-heap" class="cmd">live heap</a>
           <a href="/docs/cli/live-alloc" class="cmd">live alloc</a>
           <a href="/docs/cli/live-sched" class="cmd">live sched</a>
+          <a href="/docs/cli/live-stat" class="cmd">live stat</a>
           <div class="side-group-lbl"># profiles &amp; stacks</div>
           <a href="/docs/cli/profile-report" class="cmd">profile report</a>
           <a href="/docs/cli/profile-annotate" class="cmd">profile annotate</a>
           <a href="/docs/cli/profile-diff" class="cmd">profile diff</a>
+          <a href="/docs/cli/stat-diff" class="cmd">stat diff</a>
           <a href="/docs/cli/profile-import" class="cmd">profile import</a>
           <a href="/docs/cli/symbolize" class="cmd">symbolize</a>
           <a href="/docs/cli/edges" class="cmd">edges</a>
@@ -194,10 +196,12 @@
             <a href="/docs/cli/live-heap" class="cmd">live heap</a>
             <a href="/docs/cli/live-alloc" class="cmd">live alloc</a>
             <a href="/docs/cli/live-sched" class="cmd">live sched</a>
+            <a href="/docs/cli/live-stat" class="cmd">live stat</a>
             <div class="side-group-lbl"># profiles &amp; stacks</div>
             <a href="/docs/cli/profile-report" class="cmd">profile report</a>
             <a href="/docs/cli/profile-annotate" class="cmd">profile annotate</a>
             <a href="/docs/cli/profile-diff" class="cmd">profile diff</a>
+            <a href="/docs/cli/stat-diff" class="cmd">stat diff</a>
             <a href="/docs/cli/profile-import" class="cmd">profile import</a>
             <a href="/docs/cli/symbolize" class="cmd">symbolize</a>
             <a href="/docs/cli/edges" class="cmd">edges</a>
@@ -298,12 +302,14 @@
           <a class="card doc-card" href="/docs/cli/live-heap"><h3>xref live heap</h3><p>Find which call stacks hold the anonymous memory of a running process. xref follows the memory syscalls of every thread (mmap, munmap, mremap, brk, mprotect) through kernel tracepoints, copies the user stack at each one that maps memory, unwinds it from .eh_frame like live profile, and reports the s</p></a>
           <a class="card doc-card" href="/docs/cli/live-alloc"><h3>xref live alloc</h3><p>Count a running process&#x27;s allocations by call site: uprobes on the allocator&#x27;s malloc, calloc, realloc and free report, for every call stack and every function, how many allocations it made, how many bytes, and how many bytes are still allocated at the end. The stacks are unwound from .eh_frame whil</p></a>
           <a class="card doc-card" href="/docs/cli/live-sched"><h3>xref live sched</h3><p>See where a running process waits rather than where it computes: the time each thread spends off CPU together with the user stack it blocked in, voluntary and preempted context switches, wakeups, and every system call with its count and latency (p50, p99, max). The off-CPU stacks are saved as an .xp</p></a>
+          <a class="card doc-card" href="/docs/cli/live-stat"><h3>xref live stat</h3><p>Count events of a running process exactly, without sampling: instructions, cycles, cache and branch misses, page faults. xref opens one perf counter per thread and event, as perf stat does, and prints the totals per thread. Use it where a total matters more than where it is spent, such as an A/B gat</p></a>
         </div>
         <h2 class="doc-group">Profiles &amp; stacks</h2>
         <div class="grid-3">
           <a class="card doc-card" href="/docs/cli/profile-report"><h3>xref profile report</h3><p>Summarize a recorded profile (.xprof, from live profile or profile import): the hottest functions, basic blocks, source lines, caller paths or instructions, with self and total shares.</p></a>
           <a class="card doc-card" href="/docs/cli/profile-annotate"><h3>xref profile annotate</h3><p>Show where inside one function the samples fell: its disassembly (or pseudo-C with --c) with each line&#x27;s share of the function and of the whole profile.</p></a>
           <a class="card doc-card" href="/docs/cli/profile-diff"><h3>xref profile diff</h3><p>Compare two profiles by sample share: which functions got hotter or cooler. Two recordings of the same binary are compared function by function; with --other NEW_BINARY the second profile is of another build, and functions are paired with match (heuristic, and marked as such). A time window of one r</p></a>
+          <a class="card doc-card" href="/docs/cli/stat-diff"><h3>xref stat diff</h3><p>Compare runs of live stat --json: the change of each counter between two runs, or between the means of two sides when each side has several runs, with the spread of the runs on each side. Two builds can then be compared on instructions or cache misses, and the spread says whether a change is larger </p></a>
           <a class="card doc-card" href="/docs/cli/profile-import"><h3>xref profile import</h3><p>Convert a profile recorded by Linux perf (perf.data or perf script text) into an .xprof recording that the profile commands read. --pid selects every thread of the process; --tid keeps only some of them. The target&#x27;s runtime mapping comes from the recording&#x27;s own MMAP2 records, from a saved /proc/&lt;p</p></a>
           <a class="card doc-card" href="/docs/cli/symbolize"><h3>xref symbolize</h3><p>Map addresses from a saved run onto the selected executable: plain address lists, perf script call chains or folded stacks. It never attaches to a process. Frames outside the executable, in shared libraries, in an ambiguous mapping or in a range without unwind information stay explicitly unresolved.</p></a>
           <a class="card doc-card" href="/docs/cli/edges"><h3>xref edges</h3><p>Import observed caller → callee adjacencies from saved stacks (address lists, perf script call chains, folded stacks) into an evidence store that graph queries use when asked to. Static call graphs miss calls through pointers; observed stacks fill some of them in. Counts are stack samples, not call </p></a>

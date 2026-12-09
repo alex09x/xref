@@ -25,6 +25,8 @@ impl LiveCommand {
             LiveSubcommand::Heap(args) => args.pid,
             LiveSubcommand::Alloc(args) => args.pid,
             LiveSubcommand::Sched(args) => args.pid,
+            // 0 when only --tid is given: the process is read from the thread.
+            LiveSubcommand::Stat(args) => args.pid(),
             LiveSubcommand::Trace(args) => args.pid,
             LiveSubcommand::Maps { pid, .. }
             | LiveSubcommand::Resolve { pid, .. }
@@ -40,7 +42,8 @@ impl LiveCommand {
         if matches!(self.subcommand, LiveSubcommand::TracefsWatchdog { .. }) {
             return Ok(());
         }
-        let selected_by_match = matches!(&self.subcommand, LiveSubcommand::Profile(args) if args.pid.is_none());
+        let selected_by_match = matches!(&self.subcommand, LiveSubcommand::Profile(args) if args.pid.is_none())
+            || matches!(&self.subcommand, LiveSubcommand::Stat(args) if args.pid.is_none());
         if self.pid() == 0 && !selected_by_match {
             return Err("invalid --pid 0: process ID must be non-zero".to_owned());
         }
@@ -49,6 +52,7 @@ impl LiveCommand {
             LiveSubcommand::Heap(args) => args.validate(),
             LiveSubcommand::Alloc(args) => args.validate(),
             LiveSubcommand::Sched(args) => args.validate(),
+            LiveSubcommand::Stat(args) => args.validate(),
             LiveSubcommand::Trace(args) => args.validate(),
             LiveSubcommand::Maps { .. } | LiveSubcommand::TracefsWatchdog { .. } => Ok(()),
             LiveSubcommand::Resolve { addrs, .. } => {

@@ -194,6 +194,7 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         }
         Command::Error { text, back } => error(image, &text, back, out),
         Command::Changes(args) => crate::changes::run(&args, out),
+        Command::Stat(command) => crate::profile::stat::run_offline(&command, out),
         Command::Errors { target, table, back, diff, json } => {
             crate::errors_table::run(image, &crate::errors_table::Options { target, table, back, diff, json }, out)
         }

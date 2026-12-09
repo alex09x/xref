@@ -121,6 +121,9 @@ pub enum LiveSubcommand {
     /// Where a process waits: off-CPU time with the stacks it blocked in, voluntary and preempted
     /// context switches, wakeups, and every system call with its count and latency.
     Sched(crate::profile::sched::SchedArgs),
+    /// Exact counter totals per thread, without sampling: instructions, cycles, cache and branch misses,
+    /// page faults (as `perf stat`); `--tid` counts a thread without the threads it creates.
+    Stat(crate::profile::stat::StatArgs),
     /// Record ordered, thread-scoped call trace windows via Linux `tracefs` uprobes.
     Trace(crate::live::trace::cli::TraceArgs),
     /// Inspect `/proc/<pid>/maps` and `/proc/<pid>/smaps`, binary identity, and PIE slide.
