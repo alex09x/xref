@@ -94,7 +94,7 @@ fn the_closest_arm_across_tables_wins() {
             who_serializes: false,
         },
         Command::Layout { addr: "0x1000".to_owned(), reg: "rdi".to_owned(), callees: false },
-        Command::Callers { addr: 0x1030, with_observed: None },
+        Command::Callers { addr: "0x1030".to_owned(), with_observed: None },
         Command::Calls { addr: 0x1000, order: false },
         Command::Path {
             from: "0x1000".to_owned(),

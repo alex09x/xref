@@ -105,10 +105,21 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Disp { values, write, lea, all, stride, stack, within, who_serializes: false } => {
             disp(image, &values, crate::disp::DispOptions { write, lea, stride, stack }, all, within, out)
         }
-        Command::Callers { addr, with_observed } => match with_observed {
-            Some(path) => crate::trace_frontend::observed_graph::callers(image, &format!("{addr:#x}"), &path, out),
-            None => callers(image, addr, out),
-        },
+        Command::Callers { addr, with_observed } => {
+            let addr = match crate::graph::resolve_addr(image, &addr) {
+                Ok(addr) => addr,
+                Err(error) => {
+                    return match crate::graph::import_targets(image, &addr) {
+                        Some(import) if with_observed.is_none() => import_callers(image, &import, out),
+                        _ => Err(error),
+                    };
+                }
+            };
+            match with_observed {
+                Some(path) => crate::trace_frontend::observed_graph::callers(image, &format!("{addr:#x}"), &path, out),
+                None => callers(image, addr, out),
+            }
+        }
         Command::Calls { addr, order } => {
             if order {
                 crate::call_order::order(image, addr, out)
@@ -560,6 +571,30 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
     let hits = rows;
     writeln!(out, "{} hits", hits.len())?;
     Ok(())
+}
+
+/// The calls of an import: through each PLT stub, and through its GOT slot.
+fn import_callers(image: &Image, import: &crate::graph::ImportTargets, out: &mut dyn Write) -> Res {
+    let stubs: Vec<String> = import.stubs.iter().map(|stub| format!("{stub:#x}")).collect();
+    let slots: Vec<String> = import.slots.iter().map(|slot| format!("{slot:#x}")).collect();
+    writeln!(
+        out,
+        "import {}: PLT {}; GOT slot {}",
+        import.name,
+        if stubs.is_empty() { "none".to_owned() } else { stubs.join(", ") },
+        slots.join(", ")
+    )?;
+    writeln!(out, "branches")?;
+    for &stub in &import.stubs {
+        print_hits(image, out, &scan::search(image, &Query::Branch(stub)))?;
+    }
+    // The stubs' own jumps through the slot are not calls of the program.
+    let through_slot: Vec<_> = scan::search(image, &Query::Ref(import.slots.clone()))
+        .into_iter()
+        .filter(|hit| !import.stubs.iter().any(|stub| (*stub..stub + 16).contains(&hit.ip)))
+        .collect();
+    writeln!(out, "through the GOT slot")?;
+    print_hits(image, out, &through_slot)
 }
 
 fn callers(image: &Image, addr: u64, out: &mut dyn Write) -> Res {

@@ -472,3 +472,52 @@ mod tests {
         assert!(String::from_utf8_lossy(&callers_out).contains("0x1000..0x1011"));
     }
 }
+
+/// How the calls to an import are made: through the PLT stubs that jump via its GOT slot, or
+/// through the slot itself (`call [rip+slot]`, as Rust and `-fno-plt` code call).
+#[derive(Clone, Debug, Default)]
+pub struct ImportTargets {
+    pub name: String,
+    pub slots: Vec<u64>,
+    pub stubs: Vec<u64>,
+}
+
+impl ImportTargets {
+    /// Whether `instruction` (a call or jump) goes to the import.
+    pub fn matches(&self, instruction: &Instruction) -> bool {
+        branch_target(instruction).is_some_and(|target| self.stubs.contains(&target))
+            || (instruction.is_ip_rel_memory_operand() && self.slots.contains(&instruction.ip_rel_memory_address()))
+    }
+}
+
+/// The import named `name` (`memcpy`, or `memcpy@GLIBC_2.14` as a version is printed): its GOT slots
+/// and the PLT stubs the program calls it through; `None` when the binary imports no such name.
+pub fn import_targets(image: &Image, name: &str) -> Option<ImportTargets> {
+    let bare = |text: &str| text.split('@').next().unwrap_or(text).to_owned();
+    let wanted = bare(name);
+    let slots: Vec<u64> =
+        image.imports.iter().filter(|(_, import)| bare(import) == wanted).map(|(slot, _)| *slot).collect();
+    if slots.is_empty() {
+        return None;
+    }
+    let mut stubs: Vec<u64> = image
+        .functions
+        .par_iter()
+        .filter_map(|function| Some((function, image.code(function)?)))
+        .flat_map_iter(|(function, code)| {
+            let mut found = Vec::new();
+            crate::scan::decode(code, function.start, |instruction| {
+                if let Some(target) = branch_target(instruction)
+                    && !function.contains(&target)
+                    && crate::runtime::plt_import(image, target).is_some_and(|import| bare(import) == wanted)
+                {
+                    found.push(target);
+                }
+            });
+            found
+        })
+        .collect();
+    stubs.sort_unstable();
+    stubs.dedup();
+    Some(ImportTargets { name: wanted, slots, stubs })
+}
