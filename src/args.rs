@@ -30,7 +30,10 @@ mod tests;
 mod tracker;
 
 #[allow(unused_imports)]
-pub use preflight::{CallSitePreflight, CompareOp, Preflight, SiteStatus, SiteVerdict, ValueFilter, filter_preflight};
+pub use preflight::{
+    CallSitePreflight, CompareOp, Preflight, SiteStatus, SiteVerdict, ValueFilter, filter_preflight,
+    filter_preflight_by,
+};
 #[allow(unused_imports)]
 pub use resolve::{ResolvedArg, resolve_arg_in_block};
 pub use tracker::Tracker;
@@ -125,15 +128,23 @@ pub fn analyze_caller_by(
 }
 
 pub fn args(image: &Image, spec: &str, max_stack: usize, filter: Option<&str>, out: &mut dyn Write) -> Res {
-    let raw = match resolve_addr(image, spec) {
-        Ok(raw) => raw,
-        // A function the binary imports (`memcpy`): its calls through the PLT or its GOT slot.
-        Err(error) => match crate::graph::import_targets(image, spec) {
-            Some(import) if filter.is_none() => return import_args(image, &import, max_stack, out),
-            Some(_) => return Err("--filter takes a function of the binary, not an import".into()),
-            None => return Err(error),
-        },
-    };
+    // A function the binary imports (`memcpy`, its GOT slot or PLT stub): its calls through either.
+    if let Some(import) = crate::graph::import_named(image, spec) {
+        return match filter {
+            Some(expr) => {
+                let shown = import.stubs.first().or_else(|| import.slots.first()).copied().unwrap_or_default();
+                filter_preflight_by(image, shown, expr, &|instruction| {
+                    // The stubs' own jumps through the slot are not calls of the program.
+                    import.matches(instruction)
+                        && !import.stubs.iter().any(|stub| (*stub..stub + 16).contains(&instruction.ip()))
+                })?
+                .print(out)?;
+                Ok(())
+            }
+            None => import_args(image, &import, max_stack, out),
+        };
+    }
+    let raw = resolve_addr(image, spec)?;
     let target = image.function_at(raw).map_or(raw, |f| f.start);
 
     if let Some(filter_expr) = filter {

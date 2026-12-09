@@ -48,3 +48,66 @@ fn args_and_callers_take_an_import_name() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `tests/fixtures/import_calls.c`, built with `-fno-plt`: four calls of memcpy through its GOT slot
+/// in two functions, by name and by slot; `--filter` keeps the two 144-byte copies.
+#[test]
+fn calls_through_a_got_slot_are_found_by_name_and_by_slot() {
+    let dir = std::env::temp_dir().join(format!("xref-import-slot-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/import_calls.c");
+    let program = dir.join("import_calls");
+    let built = Command::new("cc")
+        .args(["-O2", "-g", "-U_FORTIFY_SOURCE", "-fno-builtin", "-fno-plt", "-o"])
+        .arg(&program)
+        .arg(&source)
+        .status();
+    if !built.is_ok_and(|status| status.success()) {
+        eprintln!("skipped: no C compiler");
+        return;
+    }
+    let sym = xref(&program, &["sym", "memcpy"]);
+    let slot = sym.lines().find(|line| line.ends_with("memcpy (import, GOT slot)")).unwrap_or_else(|| panic!("{sym}"));
+    let slot = slot.split_whitespace().next().unwrap().to_owned();
+    for spec in ["memcpy", slot.as_str()] {
+        let callers = xref(&program, &["callers", spec]);
+        let calls: Vec<&str> = callers.lines().filter(|line| line.contains(" in ") && line.contains("call")).collect();
+        assert_eq!(calls.len(), 4, "{spec}: {callers}");
+        assert_eq!(calls.iter().filter(|line| line.contains("copy_records")).count(), 3, "{callers}");
+        assert_eq!(calls.iter().filter(|line| line.contains("copy_key")).count(), 1, "{callers}");
+        let args = xref(&program, &["args", spec]);
+        assert!(args.contains("4 call sites"), "{spec}: {args}");
+    }
+    let filtered = xref(&program, &["args", "memcpy", "--filter", "rdx == 144"]);
+    let satisfiable: Vec<&str> = filtered.lines().filter(|line| line.contains("  satisfiable  ")).collect();
+    assert_eq!(satisfiable.len(), 2, "{filtered}");
+    assert!(satisfiable.iter().all(|line| line.contains("rdx=0x90")), "{filtered}");
+    assert!(filtered.contains("4 call sites (2 unsatisfiable, 2 satisfiable, 0 unknown)"), "{filtered}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `path main memcpy` ends at the import, through each function that calls it.
+#[test]
+fn path_ends_at_an_import() {
+    let dir = std::env::temp_dir().join(format!("xref-import-path-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/import_calls.c");
+    let program = dir.join("import_calls");
+    let built = Command::new("cc")
+        .args(["-O2", "-g", "-U_FORTIFY_SOURCE", "-fno-builtin", "-fno-plt", "-o"])
+        .arg(&program)
+        .arg(&source)
+        .status();
+    if !built.is_ok_and(|status| status.success()) {
+        eprintln!("skipped: no C compiler");
+        return;
+    }
+    let paths = xref(&program, &["path", "main", "memcpy"]);
+    for name in ["copy_records", "copy_key"] {
+        assert!(
+            paths.lines().any(|line| line.contains(&format!("{name} -> ")) && line.contains("memcpy (import)")),
+            "{name}: {paths}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

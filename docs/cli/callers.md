@@ -19,7 +19,7 @@ xref callers [OPTIONS] <ADDR>
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `<ADDR>` | Address or function name whose callers and references to list, or the name of an import (`memcpy`): the calls through its PLT stubs and its GOT slot. |  |
+| `<ADDR>` | Address or function name whose callers and references to list, or an import by its name (`memcpy`), GOT slot or PLT stub: the calls through its stubs and its slot. |  |
 
 **Options**
 
@@ -55,7 +55,7 @@ address taken
 ```
 
 ```stderr
-xref: load 648.6µs, total 3.1ms
+xref: load 579.4µs, total 2.8ms
 ```
 <!-- /xref -->
 
@@ -75,7 +75,7 @@ address taken
 ```
 
 ```stderr
-xref: load 595.7µs, total 3.1ms
+xref: load 588.9µs, total 2.7ms
 ```
 <!-- /xref -->
 
@@ -96,7 +96,7 @@ address taken
 ```
 
 ```stderr
-xref: load 742.7µs, total 3.2ms
+xref: load 597.4µs, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -123,7 +123,7 @@ address taken
 ```
 
 ```stderr
-xref: load 658.5µs, total 3.0ms
+xref: load 561.2µs, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -147,7 +147,7 @@ address taken
 ```
 
 ```stderr
-xref: load 205.0µs, total 749.2µs
+xref: load 41.7µs, total 735.0µs
 ```
 <!-- /xref -->
 
@@ -155,7 +155,8 @@ xref: load 205.0µs, total 749.2µs
 
 `callers` also takes a function name, and an import's name (`memcpy`): it then
 lists the branches to the import's PLT stubs and the calls through its GOT
-slot, which Rust and `-fno-plt` code make instead of calling the PLT.
+slot, which Rust and `-fno-plt` code make instead of calling the PLT. The
+address of the GOT slot or of a PLT stub names the import too.
 
 <!-- xref:run max=12 -->
 ```console
@@ -173,7 +174,7 @@ through the GOT slot
 ```
 
 ```stderr
-xref: load 61.8µs, total 1.8ms
+xref: load 43.0µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -192,5 +193,5 @@ xref: load 61.8µs, total 1.8ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.10.0 (a release-profile build of the import-names branch at 58a854e) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.10.0 (a release-profile build of the import-slots branch at 829a0a2) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

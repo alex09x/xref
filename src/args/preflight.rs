@@ -163,6 +163,19 @@ pub fn parse_reg_name(name: &str) -> Option<Register> {
 }
 
 pub fn filter_preflight(image: &Image, function_va: u64, filter_expr: &str) -> Result<Preflight, String> {
+    filter_preflight_by(image, function_va, filter_expr, &|instruction| {
+        call_target(image, instruction) == Some(function_va)
+    })
+}
+
+/// `filter_preflight` over the calls `reaches` accepts (an import'"'"'s calls through its PLT or GOT slot);
+/// `function_va` names the callee in the report.
+pub fn filter_preflight_by(
+    image: &Image,
+    function_va: u64,
+    filter_expr: &str,
+    reaches: &(dyn Fn(&iced_x86::Instruction) -> bool + Sync),
+) -> Result<Preflight, String> {
     let filter = ValueFilter::parse(filter_expr)?;
     let target_reg = parse_reg_name(&filter.field);
     let all_locs = locations(image);
@@ -171,7 +184,7 @@ pub fn filter_preflight(image: &Image, function_va: u64, filter_expr: &str) -> R
         .functions
         .par_iter()
         .filter_map(|f| Some((f, image.code(f)?)))
-        .flat_map_iter(|(f, bytes)| evaluate_caller_sites(image, &all_locs, f, bytes, function_va, &filter, target_reg))
+        .flat_map_iter(|(f, bytes)| evaluate_caller_sites(image, &all_locs, f, bytes, reaches, &filter, target_reg))
         .collect();
 
     sites.sort_by_key(|s| s.ip);
@@ -185,14 +198,14 @@ fn evaluate_caller_sites(
     locs: &[Location],
     f: &Range<u64>,
     bytes: &[u8],
-    target: u64,
+    reaches: &(dyn Fn(&iced_x86::Instruction) -> bool + Sync),
     filter: &ValueFilter,
     target_reg: Option<Register>,
 ) -> Vec<CallSitePreflight> {
     let mut has_call = false;
     let mut leaders = BTreeSet::new();
     decode(bytes, f.start, |instruction| {
-        if is_call(instruction, f) && call_target(image, instruction) == Some(target) {
+        if is_call(instruction, f) && reaches(instruction) {
             has_call = true;
         }
         if let Some(dest) = branch_target(instruction)
@@ -219,7 +232,7 @@ fn evaluate_caller_sites(
             block_start_idx = idx;
         }
 
-        if is_call(ins, f) && call_target(image, ins) == Some(target) {
+        if is_call(ins, f) && reaches(ins) {
             let block_insns = &all_insns[block_start_idx..idx];
             let mut resolved_snapshot = tracker.snapshot(4);
             enhance_snapshot_with_block_resolutions(image, locs, block_insns, &prior_writes, &mut resolved_snapshot);

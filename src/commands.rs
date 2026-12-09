@@ -62,6 +62,14 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
                 writeln!(out, "{addr:#x}  {name}")?;
             }
             writeln!(out, "{} symbols", matched.len())?;
+            // Imports by their GOT slot: `args` and `callers` take the name or the slot.
+            let imports: Vec<_> = image.imports.iter().filter(|(_, name)| name.contains(&pattern)).collect();
+            if !imports.is_empty() {
+                for (slot, name) in &imports {
+                    writeln!(out, "{slot:#x}  {name} (import, GOT slot)")?;
+                }
+                writeln!(out, "{} imports", imports.len())?;
+            }
             Ok(())
         }
         Command::Func { addrs } => func(image, &addrs, out),
@@ -106,15 +114,13 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             disp(image, &values, crate::disp::DispOptions { write, lea, stride, stack }, all, within, out)
         }
         Command::Callers { addr, with_observed } => {
-            let addr = match crate::graph::resolve_addr(image, &addr) {
-                Ok(addr) => addr,
-                Err(error) => {
-                    return match crate::graph::import_targets(image, &addr) {
-                        Some(import) if with_observed.is_none() => import_callers(image, &import, out),
-                        _ => Err(error),
-                    };
-                }
-            };
+            // An import (`memcpy`, its GOT slot or PLT stub): the calls through either.
+            if with_observed.is_none()
+                && let Some(import) = crate::graph::import_named(image, &addr)
+            {
+                return import_callers(image, &import, out);
+            }
+            let addr = crate::graph::resolve_addr(image, &addr)?;
             match with_observed {
                 Some(path) => crate::trace_frontend::observed_graph::callers(image, &format!("{addr:#x}"), &path, out),
                 None => callers(image, addr, out),

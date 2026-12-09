@@ -259,8 +259,23 @@ pub fn path_with(
     out: &mut dyn Write,
 ) -> Res {
     let from = resolve(image, from_spec)?.start;
-    let to = resolve(image, to_spec)?.start;
-    let graph = CallGraph::build(image);
+    let mut graph = CallGraph::build(image);
+    // An import (`memcpy`, its GOT slot or PLT stub) is one node, at its slot, reached by every call
+    // through the slot or a stub.
+    let mut import_name = None;
+    let to = match resolve(image, to_spec) {
+        Ok(function) => function.start,
+        Err(error) => {
+            let Some(import) = import_named(image, to_spec) else { return Err(error) };
+            let Some(&node) = import.slots.first().or_else(|| import.stubs.first()) else { return Err(error) };
+            for (ip, caller) in import_calls(image, &import) {
+                graph.callers.entry(node).or_default().push((ip, caller));
+                graph.callees.entry(caller).or_default().push((ip, node));
+            }
+            import_name = Some(import.name);
+            node
+        }
+    };
     let candidates = via_vtables.then(|| vtable_paths::Candidates::build(image, &graph));
     let mut guessed: HashMap<u64, Vec<(u64, u64)>> = HashMap::new();
     let mut dist: HashMap<u64, usize> = HashMap::new();
@@ -297,8 +312,13 @@ pub fn path_with(
     let is_guess = |caller: u64, ip: u64| guessed.get(&caller).is_some_and(|edges| edges.iter().any(|e| e.0 == ip));
     let mut any_guess = false;
     for (nodes, sites) in &chains {
-        let nodes_str: Vec<String> =
-            nodes.iter().map(|&n| format!("{n:#x}{}", crate::names::suffix(image, n))).collect();
+        let nodes_str: Vec<String> = nodes
+            .iter()
+            .map(|&n| match &import_name {
+                Some(name) if n == to => format!("{n:#x} {name} (import)"),
+                _ => format!("{n:#x}{}", crate::names::suffix(image, n)),
+            })
+            .collect();
         let sites_str: Vec<String> = nodes
             .iter()
             .zip(sites)
@@ -520,4 +540,51 @@ pub fn import_targets(image: &Image, name: &str) -> Option<ImportTargets> {
     stubs.sort_unstable();
     stubs.dedup();
     Some(ImportTargets { name: wanted, slots, stubs })
+}
+
+/// The import an address stands for: one of its GOT slots, or a PLT stub jumping through one.
+pub fn import_at(image: &Image, address: u64) -> Option<ImportTargets> {
+    let by_slot = image
+        .imports
+        .binary_search_by_key(&address, |(slot, _)| *slot)
+        .ok()
+        .map(|index| image.imports[index].1.as_str());
+    let name = by_slot.or_else(|| crate::runtime::plt_import(image, address))?.to_owned();
+    import_targets(image, &name)
+}
+
+/// The import `spec` names: an address of one of its slots or stubs, or its name when no symbol
+/// of the binary has that exact name.
+pub fn import_named(image: &Image, spec: &str) -> Option<ImportTargets> {
+    if let Ok(address) = parse_number(spec) {
+        return import_at(image, address);
+    }
+    if image.symbols.iter().any(|(_, name)| name == spec) {
+        return None;
+    }
+    import_targets(image, spec)
+}
+
+/// The calls and tail jumps of an import, outside its own stubs: `(ip, calling function's start)`.
+pub fn import_calls(image: &Image, import: &ImportTargets) -> Vec<(u64, u64)> {
+    let mut calls: Vec<(u64, u64)> = image
+        .functions
+        .par_iter()
+        .filter(|f| !import.stubs.iter().any(|stub| f.contains(stub)))
+        .filter_map(|f| Some((f, image.code(f)?)))
+        .flat_map_iter(|(f, bytes)| {
+            let mut calls = Vec::new();
+            crate::scan::decode(bytes, f.start, |instruction| {
+                use iced_x86::FlowControl::{Call, IndirectBranch, IndirectCall, UnconditionalBranch};
+                if matches!(instruction.flow_control(), Call | IndirectCall | UnconditionalBranch | IndirectBranch)
+                    && import.matches(instruction)
+                {
+                    calls.push((instruction.ip(), f.start));
+                }
+            });
+            calls
+        })
+        .collect();
+    calls.sort_unstable();
+    calls
 }
