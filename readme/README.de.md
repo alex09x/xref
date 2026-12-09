@@ -1,7 +1,7 @@
-<!-- translation-source: 4d12698527f561e3c3bfb9bc83b49d7689ed772e -->
+<!-- translation-source: df742bff16f79a1d7fb682e57516849ee61f8382 -->
 
 > [!NOTE]
-> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit 4d12698](https://github.com/alex09x/xref/blob/4d12698527f561e3c3bfb9bc83b49d7689ed772e/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
+> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit df742bf](https://github.com/alex09x/xref/blob/df742bff16f79a1d7fb682e57516849ee61f8382/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
 
 <div align="center">
 
@@ -539,10 +539,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## Zitierung
 
-Maschinenlesbare Software-Metadaten stehen in [`CITATION.cff`](../CITATION.cff). Der folgende Eintrag ist der neueste archivierte Stand (`v0.10.0`); früherer Stand `v0.9.0`: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); Stand `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+Maschinenlesbare Software-Metadaten stehen in [`CITATION.cff`](../CITATION.cff). Der folgende Eintrag ist der neueste archivierte Stand (`v0.11.0`); früherer Stand `v0.10.0`: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0`: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); Stand `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_24991871,
+@software{panasenko_2026_25008042,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -551,13 +551,13 @@ Maschinenlesbare Software-Metadaten stehen in [`CITATION.cff`](../CITATION.cff).
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.10.0},
-  doi          = {10.5281/zenodo.24991871},
-  url          = {https://doi.org/10.5281/zenodo.24991871}
+  version      = {0.11.0},
+  doi          = {10.5281/zenodo.25008042},
+  url          = {https://doi.org/10.5281/zenodo.25008042}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.10.0). Zenodo. https://doi.org/10.5281/zenodo.24991871 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.11.0). Zenodo. https://doi.org/10.5281/zenodo.25008042 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
