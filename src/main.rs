@@ -56,6 +56,7 @@ mod graph;
 mod image;
 mod image_format;
 mod inline;
+mod inline_frames;
 mod layout;
 mod layout_fmt;
 mod listing;

@@ -42,6 +42,8 @@ INPUTS = {
     "same.aarch64.elf": "`same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux",
     "same.arm64.macho": "`same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS",
     "shapes.x86_64.elf": "`shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`",
+    "callsite": "`callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`",
+    "callsite.xprof": "`callsite.xprof` = a 1.5 s `xref live profile` of `callsite 400000000`",
 }
 BLOCK = re.compile(r"(<!-- xref:(usage|options|run|provenance)([^>]*?) -->\n)(.*?)(<!-- /xref -->)", re.S)
 ENTRY = re.compile(r"^ {2,6}(?:(-[A-Za-z0-9])(?:, |$|(?=\s)))?(--[A-Za-z0-9-]+)?((?:\s?[<\[][^\]>]+[>\]](?:\.\.\.)?)*)(?:\s{2,}(.*))?$")

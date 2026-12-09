@@ -117,6 +117,7 @@ fn keeps_only_the_samples_between_two_times() -> Result {
         within: Vec::new(),
         window: None,
         merge_windows: false,
+        of: Vec::new(),
         time: TimeArgs::default(),
     })?;
     assert!(report.contains("import_kept_only_the_samples_within_time_spans"), "{report}");

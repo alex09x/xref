@@ -3,7 +3,7 @@
 Summarize a recorded profile (`.xprof`, from [`live profile`](live-profile.md)
 or [`profile import`](profile-import.md)): the hottest functions, basic
 blocks, source lines, caller paths or instructions, with self and total
-shares.
+shares, or the call sites that send a hot function its work.
 
 ## Usage
 
@@ -27,7 +27,8 @@ xref profile report [OPTIONS] <PROFILE>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--top <TOP>` | Number of rows to print. | `30` |
-| `--by <BY>` | What a row aggregates: function, basic block, source line, caller path, instruction, or thread (each thread with its hottest functions). Values: `function`; `block`; `line`; `caller-path`; `instruction`; `thread` (Each thread with its samples and the functions they were in). | `function` |
+| `--by <BY>` | What a row aggregates: function, basic block, source line, caller path, instruction, thread (each thread with its hottest functions), or callsite (the calls into the `--of` functions). Values: `function`; `block`; `line`; `caller-path`; `instruction`; `thread` (Each thread with its samples and the functions they were in); `callsite` (The call instructions that entered the `--of` functions, with the inline chain and the constant arguments at each). | `function` |
+| `--of <FUNCTION>` | With `--by callsite`: a function whose samples to attribute to the calls that entered it, by name or glob (`'mem*'`, `'*memmove*'`); repeatable. |  |
 | `--json` | Print the report as JSON. |  |
 | `--folded <FOLDED>` | Also write folded stacks (flame-graph input) to this file. |  |
 | `--within <WITHIN>` | Keep samples whose call chain includes this function or address. |  |
@@ -71,7 +72,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.5ms, total 121.4ms
+xref: load 4.6ms, total 289.2ms
 ```
 <!-- /xref -->
 
@@ -98,7 +99,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.5ms, total 122.5ms
+xref: load 3.3ms, total 205.5ms
 ```
 <!-- /xref -->
 
@@ -204,6 +205,42 @@ With `--json` the reports are the `windows` array of one object. `--folded`
 writes the stacks of one span, so it takes `--time-from` and `--time-to`
 rather than a list.
 
+### The call sites of a hot memcpy
+
+`--by callsite --of FUNCTION` takes the samples in that function (a name, or a
+glob such as `'*memcpy*'`) and groups them by the call that entered it: the
+caller's frame holds the return address, and the call is the instruction
+before it. Each row gives the inline chain at the call, innermost first, from
+the binary's DWARF, and the arguments the call is made with that hold a
+constant. `callsite` (`tests/fixtures/callsite.c`) copies with `memcpy` from
+two helpers inlined into one loop, 144 and 256 bytes:
+
+<!-- xref:run max=20 -->
+```console
+$ xref -b callsite profile report callsite.xprof --by callsite --of '*memcpy*'
+```
+
+```text output
+callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms: 4923 samples, 87.69% of 5614, from 2 call sites
+  52.10%       2565 0x12ef in target:pump (rdx=144)
+                   copy_header at /srv/xref-docs/callsite.c:16
+                   pump at /srv/xref-docs/callsite.c:25
+  47.90%       2358 0x1304 in target:pump (rdx=256)
+                   copy_record at /srv/xref-docs/callsite.c:20
+                   pump at /srv/xref-docs/callsite.c:26
+```
+
+```stderr
+xref: load 65.8µs, total 212.4ms
+```
+<!-- /xref -->
+
+The rows add up to the function's samples. `--within` keeps the samples whose
+chain passes through a function, as for the other reports. A caller in a
+library has no row detail, and a recording without DWARF call chains
+(`--callers fp`) can name the caller's caller for a leaf that keeps no frame,
+which a warning says.
+
 ## Reading the output
 
 - The first line: samples, lost and dropped samples, and `partial=true` when
@@ -241,5 +278,5 @@ rather than a list.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.9.0 (the remapped release build of commit 3e573e1, made before the tag) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.9.0 (a release-profile build of the profile-callsite branch at acd529e) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

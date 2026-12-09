@@ -17,6 +17,16 @@ pub struct FunctionKey {
     pub start: Option<u64>,
 }
 
+/// Where a sample's innermost function was entered from.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Callsite {
+    pub leaf: FunctionKey,
+    /// `None` when the sample has no caller frame.
+    pub caller: Option<FunctionKey>,
+    /// The caller's instruction in its module's static addresses, inside the call.
+    pub instruction: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     pub function: FunctionKey,
@@ -58,6 +68,9 @@ pub struct Aggregate {
     pub paths: HashMap<Vec<FunctionKey>, u64>,
     /// The summed `period` of each kept path (bytes for a heap capture).
     pub path_periods: HashMap<Vec<FunctionKey>, u64>,
+    /// Samples by the function they were in (the leaf), its caller and the caller's instruction (one
+    /// byte before the return address): the call site that entered the leaf.
+    pub callsites: HashMap<Callsite, u64>,
     /// Samples of each thread, with the functions its samples were in (self).
     pub threads: HashMap<u32, ThreadCounts>,
     limits: Limits,
@@ -105,6 +118,7 @@ impl Aggregate {
             instructions: HashMap::new(),
             paths: HashMap::new(),
             path_periods: HashMap::new(),
+            callsites: HashMap::new(),
             threads: HashMap::new(),
             limits,
             path_buffer: Vec::new(),
@@ -143,6 +157,21 @@ impl Aggregate {
             if self.instructions.contains_key(&key) || self.instructions.len() < self.limits.instructions {
                 let count = self.instructions.entry(key).or_default();
                 *count = add(*count, 1, &mut self.incomplete);
+            } else {
+                self.incomplete = true;
+            }
+        }
+        if let Some(leaf) = frames.first() {
+            let caller = frames.get(1);
+            let key = Callsite {
+                leaf: leaf.function,
+                caller: caller.map(|frame| frame.function),
+                instruction: caller.and_then(|frame| frame.instruction),
+            };
+            if let Some(count) = self.callsites.get_mut(&key) {
+                *count = add(*count, 1, &mut self.incomplete);
+            } else if self.callsites.len() < self.limits.instructions {
+                self.callsites.insert(key, 1);
             } else {
                 self.incomplete = true;
             }

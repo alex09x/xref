@@ -129,6 +129,9 @@ pub enum GroupBy {
     Instruction,
     /// Each thread with its samples and the functions they were in.
     Thread,
+    /// The call instructions that entered the `--of` functions, with the inline chain and the constant
+    /// arguments at each.
+    Callsite,
 }
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum)]
@@ -202,10 +205,14 @@ pub enum ProfileCommand {
         /// Number of rows to print.
         #[arg(long, default_value_t = 30)]
         top: usize,
-        /// What a row aggregates: function, basic block, source line, caller path, instruction, or thread
-        /// (each thread with its hottest functions).
+        /// What a row aggregates: function, basic block, source line, caller path, instruction, thread
+        /// (each thread with its hottest functions), or callsite (the calls into the `--of` functions).
         #[arg(long, value_enum, default_value_t = GroupBy::Function)]
         by: GroupBy,
+        /// With `--by callsite`: a function whose samples to attribute to the calls that entered it, by
+        /// name or glob (`'mem*'`, `'*memmove*'`); repeatable.
+        #[arg(long = "of", value_name = "FUNCTION")]
+        of: Vec<String>,
         /// Print the report as JSON.
         #[arg(long)]
         json: bool,

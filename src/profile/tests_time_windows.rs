@@ -71,6 +71,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, time: TimeArgs, j
         window: None,
         merge_windows: false,
         time,
+        of: Vec::new(),
     };
     super::offline_cli::run(image, path, command, &mut output)?;
     Ok(String::from_utf8(output)?)

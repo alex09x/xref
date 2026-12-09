@@ -449,6 +449,7 @@ pub fn write(
             }
         }
         super::cli::GroupBy::Line => unreachable!(),
+        super::cli::GroupBy::Callsite => return Err("--by callsite needs --of; profile report reads it".into()),
     }
     if let Some(pt) = &report.pt {
         writeln!(
@@ -488,7 +489,7 @@ pub fn write(
                 }
             }
             // PT instruction events carry no thread split.
-            super::cli::GroupBy::Thread => {}
+            super::cli::GroupBy::Thread | super::cli::GroupBy::Callsite => {}
             super::cli::GroupBy::Line => unreachable!(),
         }
     }
