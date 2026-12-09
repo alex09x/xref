@@ -64,12 +64,13 @@ impl Abi {
         }
     }
 
-    /// The integer argument registers in order, six entries; `Register::None` where the convention
-    /// passes that argument on the stack.
+    /// The integer argument registers in order, six entries. Where the convention passes that
+    /// argument on the stack the entry is a debug register, which user code never names: not
+    /// `Register::None`, which an operand without a register reads as and would match.
     pub const fn args(self) -> &'static [Register; 6] {
         match self {
             Self::SystemV => &[Register::RDI, Register::RSI, Register::RDX, Register::RCX, Register::R8, Register::R9],
-            Self::Win64 => &[Register::RCX, Register::RDX, Register::R8, Register::R9, Register::None, Register::None],
+            Self::Win64 => &[Register::RCX, Register::RDX, Register::R8, Register::R9, Register::DR6, Register::DR7],
         }
     }
 
@@ -183,6 +184,8 @@ mod tests {
         assert_eq!(win.args()[..4], [Register::RCX, Register::RDX, Register::R8, Register::R9]);
         assert!(win.callee_saved().contains(&Register::RDI) && !win.volatile().contains(&Register::RSI));
         assert_eq!(win.shadow(), 0x20);
+        // An operand without a register (`Register::None`) is no argument.
+        assert!(!win.args().contains(&Register::None));
         let sysv = Abi::SystemV;
         assert_eq!(sysv.args()[0], Register::RDI);
         assert_eq!((sysv.volatile().len(), sysv.shadow()), (9, 0));
