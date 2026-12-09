@@ -105,6 +105,13 @@ pub fn calls(image: &Image, keep: &Keep<'_>) -> Vec<Call> {
     found
 }
 
+/// The call at `ip` in `f` with the constant arguments it is made with; `None` when `ip` is not a
+/// call with a resolved target.
+pub fn at(image: &Image, f: &Range<u64>, ip: u64) -> Option<Call> {
+    let bytes = image.code(f)?;
+    in_function(image, f, bytes, &|_, _| true).into_iter().find(|call| call.ip == ip)
+}
+
 fn in_function(image: &Image, f: &Range<u64>, bytes: &[u8], keep: &Keep<'_>) -> Vec<Call> {
     let mut code = Vec::new();
     decode(bytes, f.start, |ins| code.push(*ins));

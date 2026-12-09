@@ -13,6 +13,7 @@ pub mod annotate;
 pub mod annotate_c;
 pub mod blocks;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub mod callsite;
 pub mod capture;
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod capture_stream;

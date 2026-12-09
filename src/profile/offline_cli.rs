@@ -23,8 +23,19 @@ pub fn run(
     out: &mut dyn Write,
 ) -> Result<(), Box<dyn std::error::Error>> {
     match command {
-        ProfileCommand::Report { profile, top, by, json, folded, within, window, merge_windows, time } => {
+        ProfileCommand::Report { profile, top, by, json, folded, within, window, merge_windows, time, of } => {
             check_report(image, top, by)?;
+            let callsite = matches!(by, super::cli::GroupBy::Callsite);
+            if callsite == of.is_empty() {
+                return Err(if callsite {
+                    "--by callsite needs --of FUNCTION: the function whose callers to list".into()
+                } else {
+                    "--of goes with --by callsite".into()
+                });
+            }
+            if callsite && time.windows.is_some() {
+                return Err("--by callsite reports one span: give it with --time-from and --time-to".into());
+            }
             let within = within
                 .iter()
                 .map(|name| crate::graph::resolve(image, name).map(|range| range.start))
@@ -73,6 +84,12 @@ pub fn run(
             }
             if off_cpu {
                 return super::sched::render::snapshot(&analysis, image, top, json, out);
+            }
+            if callsite {
+                if heap || alloc {
+                    return Err("--by callsite reads CPU samples".into());
+                }
+                return super::callsite::write(&analysis, image, &of, top, json, out);
             }
             report::write(&analysis, image, top, by, json, out)
         }
