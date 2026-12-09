@@ -166,6 +166,9 @@
     <loc>https://xrefcode.com/docs/cli/live-sched</loc>
   </url>
   <url>
+    <loc>https://xrefcode.com/docs/cli/live-stat</loc>
+  </url>
+  <url>
     <loc>https://xrefcode.com/docs/cli/profile-report</loc>
   </url>
   <url>
@@ -173,6 +176,9 @@
   </url>
   <url>
     <loc>https://xrefcode.com/docs/cli/profile-diff</loc>
+  </url>
+  <url>
+    <loc>https://xrefcode.com/docs/cli/stat-diff</loc>
   </url>
   <url>
     <loc>https://xrefcode.com/docs/cli/profile-import</loc>

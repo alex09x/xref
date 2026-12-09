@@ -465,6 +465,10 @@ pub enum Command {
     ///
     /// Takes the two binaries as paths, OLD first, and needs no `--bin`.
     Changes(crate::changes::ChangesArgs),
+    /// Compare `live stat --json` runs: the change of each counter, and the spread of the runs on each side.
+    ///
+    /// Reads the JSON files only and needs no `--bin`.
+    Stat(crate::profile::stat::StatCommand),
     /// Every variant of the enum whose `Display` arm names a text: index, message template and placeholder count.
     Errors {
         /// Text (or part of it) one variant's message contains, or a `0x` address inside the `Display` function.
