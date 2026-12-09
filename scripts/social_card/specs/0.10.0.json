@@ -1,0 +1,8 @@
+{
+  "version": "0.10.0",
+  "new": ["Free Pascal classes", "PE32+ input"],
+  "headline": "Name the fields of a Free Pascal binary",
+  "subline": "Classes from their VMTs, names from DWARF and RTTI, masks read as -x and fabs, and PE32+ executables as input.",
+  "page": "classes",
+  "example": "Fields in pseudo-C"
+}
