@@ -82,6 +82,9 @@ pub struct Report {
     pub time_window: Option<super::time_range::TimeWindow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pt: Option<PtReport>,
+    /// The columns of the further events of a capture that sampled several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub events: Option<super::events::EventsReport>,
 }
 
 #[derive(Debug, Serialize)]
@@ -290,6 +293,7 @@ pub fn build(analysis: &Analysis, image: &crate::image::Image, top: usize) -> Re
         notes: analysis.notes.clone(),
         time_window: analysis.time_window.clone(),
         pt: pt_report(analysis, image, top),
+        events: super::events::report(analysis, image, top),
     })
 }
 
@@ -331,6 +335,20 @@ pub fn write(
             );
         }
         return super::alloc::render::snapshot(analysis, image, top, json, output);
+    }
+    if matches!(by, super::cli::GroupBy::Line) && !analysis.events.is_empty() {
+        let rows = super::events::lines(analysis, image, top)?;
+        if json {
+            serde_json::to_writer_pretty(
+                &mut *output,
+                &serde_json::json!({ "events": super::events::report(analysis, image, top), "lines": rows }),
+            )?;
+            writeln!(output)?;
+        } else if let Some(events) = super::events::report(analysis, image, top) {
+            super::events::write_summary(&events, output)?;
+            super::events::write_rows(&rows, output)?;
+        }
+        return Ok(());
     }
     if matches!(by, super::cli::GroupBy::Line) {
         let (mut lines, unresolved, truncated) = super::lines::collect(image, &analysis.aggregate)?;
@@ -398,7 +416,16 @@ pub fn write(
     {
         writeln!(output, "target mapping: {}", module.path)?;
     }
+    if let Some(events) = &report.events {
+        super::events::write_summary(events, output)?;
+    }
     match by {
+        super::cli::GroupBy::Function if report.events.is_some() => {
+            super::events::write_rows(report.events.as_ref().map_or(&[][..], |events| &events.functions), output)?;
+        }
+        super::cli::GroupBy::CallerPath if report.events.is_some() => {
+            super::events::write_rows(report.events.as_ref().map_or(&[][..], |events| &events.paths), output)?;
+        }
         super::cli::GroupBy::Function => {
             for row in &report.functions {
                 writeln!(

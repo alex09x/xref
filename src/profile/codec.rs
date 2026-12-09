@@ -19,6 +19,8 @@ const MAX_RECORD: usize = 1024 * 1024;
 pub(super) const MAX_STACK: usize = 64 * 1024;
 pub(super) const MAX_FRAMES: usize = 512;
 const MAX_PATH: usize = 4096;
+/// The most events one capture samples.
+pub(super) const MAX_EVENTS: usize = 4;
 
 pub(super) fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
@@ -38,7 +40,8 @@ pub(super) fn put_len(out: &mut Vec<u8>, length: usize) -> io::Result<()> {
 }
 fn validate_header(header: &Header) -> io::Result<()> {
     // Schema 4 is schema 3 written by a capture whose trigger was system-wide (no new fields).
-    if !matches!(header.schema_version, 1..=4)
+    // Schema 5 adds the records of a capture that samples several events.
+    if !matches!(header.schema_version, 1..=5)
         || header.image_sha256.len() != 64
         || !header.image_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
         || header
@@ -76,6 +79,7 @@ impl<W: Write> ProfileWriter<W> {
         Ok(Self { out, scratch: Vec::new(), samples: 0, lost: 0, schema_version: header.schema_version })
     }
 
+    #[allow(clippy::too_many_lines)] // One arm per record type, each with its bounds.
     pub fn write_record(&mut self, record: &Record) -> io::Result<()> {
         self.scratch.clear();
         match record {
@@ -141,6 +145,37 @@ impl<W: Write> ProfileWriter<W> {
                 put_u32(&mut self.scratch, *pid);
                 put_u32(&mut self.scratch, *tid);
             }
+            Record::Events(names) => {
+                if self.schema_version < 5 || !(2..=MAX_EVENTS).contains(&names.len()) {
+                    return Err(invalid("event lists require profile schema 5 and 2..=4 events"));
+                }
+                self.scratch.push(9);
+                self.scratch.push(u8::try_from(names.len()).map_err(|_| invalid("too many events"))?);
+                for name in names {
+                    if name.is_empty() || name.len() > 64 {
+                        return Err(invalid("invalid event name"));
+                    }
+                    put_len(&mut self.scratch, name.len())?;
+                    self.scratch.extend_from_slice(name.as_bytes());
+                }
+            }
+            Record::EventSample { event, sample } => {
+                if self.schema_version < 5 || *event == 0 || usize::from(*event) >= MAX_EVENTS {
+                    return Err(invalid("event samples require profile schema 5 and an event index 1..=3"));
+                }
+                encode_sample(&mut self.scratch, sample)?;
+                self.scratch[0] = 10;
+                self.scratch.insert(1, *event);
+            }
+            Record::EventTimes { event, enabled_ns, running_ns } => {
+                if self.schema_version < 5 || usize::from(*event) >= MAX_EVENTS || running_ns > enabled_ns {
+                    return Err(invalid("invalid profile event times"));
+                }
+                self.scratch.push(11);
+                self.scratch.push(*event);
+                put_u64(&mut self.scratch, *enabled_ns);
+                put_u64(&mut self.scratch, *running_ns);
+            }
             Record::End(_) => return Err(invalid("use finish to write the profile footer")),
         }
         if self.scratch.len() > MAX_RECORD {
@@ -200,6 +235,8 @@ pub struct ProfileReader<R> {
     scratch: Vec<u8>,
     samples: u64,
     lost: u64,
+    /// Samples of the events after the first.
+    event_samples: u64,
     ended: bool,
     /// The earliest and latest timestamps of the CPU samples read so far.
     pub sample_span: Option<(u64, u64)>,
@@ -221,7 +258,16 @@ impl<R: Read> ProfileReader<R> {
         input.read_exact(&mut bytes)?;
         let header = serde_json::from_slice(&bytes).map_err(|_| invalid("invalid profile header JSON"))?;
         validate_header(&header)?;
-        Ok(Self { input, header, scratch: Vec::new(), samples: 0, lost: 0, ended: false, sample_span: None })
+        Ok(Self {
+            input,
+            header,
+            scratch: Vec::new(),
+            samples: 0,
+            lost: 0,
+            event_samples: 0,
+            ended: false,
+            sample_span: None,
+        })
     }
 
     pub fn read_record(&mut self) -> io::Result<Option<Record>> {
@@ -259,6 +305,19 @@ impl<R: Read> ProfileReader<R> {
             }
             if self.scratch.first() == Some(&8) && self.header.schema_version < 3 {
                 return Err(invalid("profile windows require schema 3"));
+            }
+            if matches!(self.scratch.first(), Some(9..=11)) && self.header.schema_version < 5 {
+                return Err(invalid("profile event records require schema 5"));
+            }
+            if self.scratch.first() == Some(&10) {
+                // Samples of further events share the sample budget; the footer counts the first event.
+                if self.event_samples >= super::config::MAX_SAMPLES {
+                    return Err(invalid("profile sample budget exceeded"));
+                }
+                self.event_samples += 1;
+                if skip_samples {
+                    continue;
+                }
             }
             if matches!(self.scratch.first(), Some(1 | 7)) && self.samples >= super::config::MAX_SAMPLES {
                 return Err(invalid("profile sample budget exceeded"));

@@ -40,6 +40,9 @@ pub struct Row {
     pub inline: Vec<InlineFrame>,
     /// Arguments holding a constant when the call is made.
     pub args: Vec<Arg>,
+    /// The site's share of each further event's samples in the functions, when several were sampled.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<super::events::Cell>,
     /// Why the call is not shown: `no_caller_frame`, `caller_in_a_library`, `not_a_call`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<&'static str>,
@@ -106,16 +109,35 @@ fn call_at(image: &Image, address: u64) -> Result<(u64, std::ops::Range<u64>), &
     }
 }
 
+#[allow(clippy::too_many_lines)] // One pass selects the sites, ranks them and describes each.
 pub fn build(analysis: &Analysis, image: &Image, of: &[String], top: usize) -> Result<CallsiteReport, String> {
     let named = |key: FunctionKey| label(image, &analysis.modules, key);
     let mut leaves: std::collections::BTreeMap<FunctionKey, String> = std::collections::BTreeMap::new();
+    let mut matches = |key: FunctionKey| {
+        let leaf = leaves.entry(key).or_insert_with(|| named(key));
+        of.iter().any(|pattern| glob(pattern, bare(leaf)) || glob(pattern, leaf))
+    };
     let mut sites: Vec<(&Callsite, u64)> = Vec::new();
     for (site, &samples) in &analysis.aggregate.callsites {
-        let leaf = leaves.entry(site.leaf).or_insert_with(|| named(site.leaf));
-        if of.iter().any(|pattern| glob(pattern, bare(leaf)) || glob(pattern, leaf)) {
+        if matches(site.leaf) {
             sites.push((site, samples));
         }
     }
+    // The further events' samples in the same functions, for their columns.
+    let others: Vec<(&str, &super::aggregate::Aggregate, u64)> = analysis
+        .events
+        .iter()
+        .map(|event| {
+            let total = event
+                .aggregate
+                .callsites
+                .iter()
+                .filter(|(site, _)| matches(site.leaf))
+                .map(|(_, samples)| samples)
+                .sum();
+            (event.name.as_str(), &event.aggregate, total)
+        })
+        .collect();
     if sites.is_empty() {
         return Err(format!("no sampled function is named {}", of.join(" or ")));
     }
@@ -155,8 +177,21 @@ pub fn build(analysis: &Analysis, image: &Image, of: &[String], top: usize) -> R
                 }
                 Err(note) => (None, Vec::new(), Vec::new(), Some(note)),
             };
+            let events = others
+                .iter()
+                .map(|(name, aggregate, total)| {
+                    let samples = aggregate.callsites.get(site).copied().unwrap_or(0);
+                    super::events::Cell {
+                        event: (*name).to_owned(),
+                        samples,
+                        percent: percent(samples, *total),
+                        period: 0,
+                    }
+                })
+                .collect();
             Row {
                 function: leaves[&site.leaf].clone(),
+                events,
                 caller: site.caller.map(named),
                 call,
                 samples: *samples,
@@ -230,7 +265,11 @@ pub fn write(
         };
         let into = if several { format!(" -> {}", row.function) } else { String::new() };
         let note = row.note.map_or_else(String::new, |note| format!(" [{}]", note.replace('_', " ")));
-        writeln!(out, "{:>7.2}% {:>10} {site}{args}{into}{note}", row.percent_of_function, row.samples)?;
+        let events = row.events.iter().fold(String::new(), |mut text, cell| {
+            let _ = std::fmt::Write::write_fmt(&mut text, format_args!("  {} {:.2}%", cell.event, cell.percent));
+            text
+        });
+        writeln!(out, "{:>7.2}% {:>10} {site}{args}{into}{note}{events}", row.percent_of_function, row.samples)?;
         for frame in &row.inline {
             writeln!(out, "{:>19}{frame}", "")?;
         }

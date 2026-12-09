@@ -355,6 +355,37 @@ pub(super) fn drain<W: Write>(
                 _ => {}
             }
         }
+        // The further events' samplers record samples, and losses when their ring overflows.
+        for (index, sampler) in active.extra.iter_mut().enumerate() {
+            let event = u8::try_from(index + 1).map_err(|_| "too many events")?;
+            while let Some(record) = sampler.next_record() {
+                let bytes = record.to_contiguous();
+                match record.ty() {
+                    9 => match perf_decode::decode_sample(&bytes, sample_type, mask) {
+                        Ok(mut sample) if targets.contains(sample.pid) => {
+                            sample.cpu_mode = record.misc() & 7;
+                            stats.last_timestamp_ns = stats.last_timestamp_ns.max(sample.timestamp_ns);
+                            writer
+                                .write_record(&Record::EventSample { event, sample })
+                                .map_err(|error| error.to_string())?;
+                        }
+                        Ok(_) | Err(_) => stats.dropped = stats.dropped.saturating_add(1),
+                    },
+                    2 => {
+                        if let Ok(DecodedPerfRecord::Lost { lost, .. }) =
+                            decode_perf_record(record.ty(), record.misc(), &bytes, 0, 0)
+                        {
+                            stats.lost = stats.lost.saturating_add(lost);
+                            writer
+                                .write_record(&Record::Lost { timestamp_ns: 0, tid: active.tid, count: lost })
+                                .map_err(|error| error.to_string())?;
+                        }
+                    }
+                    5 => stats.partial_coverage = true,
+                    _ => {}
+                }
+            }
+        }
     }
     Ok(events)
 }
@@ -396,9 +427,9 @@ pub(super) fn run<W: Write>(
             if active != sampling_on {
                 for sampler in samplers.iter_mut() {
                     if active {
-                        sampler.sampler.enable().map_err(|error| error.to_string())?;
+                        sampler.set_sampling(true)?;
                     } else {
-                        sampler.sampler.disable().map_err(|error| error.to_string())?;
+                        sampler.set_sampling(false)?;
                     }
                 }
                 sampling_on = active;
@@ -580,13 +611,9 @@ pub(super) fn run<W: Write>(
                 match open_sampler(tid, config, trigger) {
                     Ok(mut sampler) => {
                         let enabled = if windows.is_some() {
-                            sampler.enable_trigger_only().and_then(|()| {
-                                if sampling_on {
-                                    sampler.sampler.enable().map_err(|error| error.to_string())
-                                } else {
-                                    Ok(())
-                                }
-                            })
+                            sampler
+                                .enable_trigger_only()
+                                .and_then(|()| if sampling_on { sampler.set_sampling(true) } else { Ok(()) })
                         } else {
                             sampler.enable()
                         };

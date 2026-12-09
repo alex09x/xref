@@ -22,6 +22,7 @@ pub mod codec;
 mod codec_sample;
 pub mod config;
 pub mod diff;
+pub mod events;
 #[cfg(any(test, all(target_os = "linux", target_arch = "x86_64")))]
 pub mod flight;
 #[cfg(target_os = "linux")]
@@ -75,6 +76,8 @@ pub mod resolve;
 pub mod sample_text;
 pub mod sched;
 pub mod stat;
+#[cfg(test)]
+mod tests_events;
 #[cfg(test)]
 mod tests_import_cut;
 #[cfg(all(test, target_os = "macos"))]
