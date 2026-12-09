@@ -30,7 +30,8 @@ the next function start, at most 64 KiB later; its typed range has
 
 The import directory names each IAT slot after its function, or
 `library#ordinal` for an import by ordinal. A `call [rip+slot]` through the
-IAT is shown as a call to that import.
+IAT is shown as a call to that import; [`calls`](cli/calls.md) has an example on the
+fixture.
 
 Base relocations of type `DIR64` say which data words hold pointers. An image
 linked at a fixed base keeps no relocations (Delphi links this way); its data is

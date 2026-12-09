@@ -142,6 +142,16 @@ xref: load 87.9µs, total 97.9µs
 ```
 <!-- /xref -->
 
+### A call through the import table of a PE image
+
+`app.exe` (`tests/fixtures/pe`, built for Windows x86-64) imports `scale_by` from `lib.dll`. `dispatch` calls a handler through a table of relocated pointers, then `scale_by` through its IAT slot, which the import directory names. See [PE32+ inputs](../pe.md).
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b app.exe calls 0x140001030
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - The first line is the function range; then every call and tail jump in code order: instruction address and target.
