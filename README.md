@@ -52,7 +52,7 @@ Traditional reverse-engineering suites assume one interactive analyst willing to
 - **Serde wire formats & error enums (`xref schema`, `xref errors`, `xref route`).** `schema` reads what serde's derive macros leave in a binary and prints the shape of each type: fields in declaration order, the ones a short input may leave out and the ones the serializer leaves out, enum variants with their indices and tagging, and what a newtype variant carries; `--diff` compares two builds. `errors` lists every variant of an error enum from one of its messages, with the message template of each, and pairs the rows of two builds. `route` goes from a variant's wire name to the enums holding it, the jump tables that dispatch over them and the handlers of its arm.
 - **Copies, execution & build-to-build changes (`xref twins`, `xref run`, `xref changes`).** `twins` lists the other monomorphized copies of a function in the same binary, scored by shared panic locations, strings, control flow and callees. `run` executes one function in an x86-64 interpreter on given registers, memory and stubbed imports and prints what it returns or why it stopped; the input binary itself is never executed. `changes` reads two builds and ranks what differs: serde shapes, error tables, functions whose constants or control flow changed, and functions found in one build only.
 - **ARM64 code (`xref refs`, `xref callers`, `xref asm`, `xref src`).** Starting with v0.9.0, aarch64 ELF and arm64 Mach-O binaries are decoded too: each `adrp` page is followed to the `add`, load or store that completes the address, calls through stubs and PLT entries are named by their imports, and the search, call-graph, listing and source-line commands give the answers they give on an x86-64 build of the same code. See [ARM64 code analysis](https://github.com/alex09x/xref/blob/main/docs/arm64.md).
-- **Free Pascal, debug names & Windows input (`xref classes`, `xref resources`).** Starting with v0.10.0, a binary that kept its DWARF but lost its symbol table takes its function names, ranges and source lines from the DWARF. In a Free Pascal binary, `classes` lists the classes from their VMTs with their fields, properties and virtual slots; `c` names a method's fields (`arg_0->Market->Price`), reads string constants as literals and, when the binary has no symbols at all, names methods from the RTTI; `resources` lists the forms and files in `fpc.resources`. PE32+ x86-64 executables and DLLs are read too. The pseudo-C reads sign and abs masks as `-x` and `fabs(x)`, a multiply by a magic number as `/` or `%`, and x87 code. See [names from DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) and [PE32+ inputs](https://github.com/alex09x/xref/blob/main/docs/pe.md).
+- **Free Pascal, debug names & Windows input (`xref classes`, `xref resources`).** Starting with v0.10.0, a binary that kept its DWARF but lost its symbol table takes its function names, ranges and source lines from the DWARF. In a Free Pascal binary, `classes` lists the classes from their VMTs with their fields, properties and virtual slots; `c` names a method's fields (`arg_0->Market->Price`), reads string constants as literals and, when the binary has no symbols at all, names methods from the RTTI; `resources` lists the forms and files in `fpc.resources`. PE32+ x86-64 executables and DLLs are read too. The pseudo-C reads sign and abs masks as `-x` and `fabs(x)`, a multiply by a magic number as `/` or `%`, and x87 code. Starting with v0.11.0, `c` also names the fields inside a record field (`arg_0->Content.Price`) and those of an object cast with `as`. See [names from DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) and [PE32+ inputs](https://github.com/alex09x/xref/blob/main/docs/pe.md).
 - **Structured output for agents (`xref query`, `xref mcp`).** Versioned JSON for one immutable image: `info` starts with a first-contact triage (language, toolchains, embedded dependencies, ready-to-run next queries), every answer carries a confidence tier (`observed`, `derived`, `inferred`) and a deterministic evidence ID, and binary contents are marked as untrusted data. `--compact` keeps MCP responses short.
 - **Live Linux process inspection (`xref live`).** Attaches the static view to a running x86-64 Linux process: finds values in its memory, resolves runtime pointers to static functions, counts calls and callers with bounded uprobes, names the instruction that writes a field with hardware watchpoints, records ordered per-thread call windows (`live trace`), bounded CPU profiles (`live profile`, which can also follow forked children and every process started with a given name), where a process waits (`live sched`: off-CPU time with the stacks it blocked in, context switches, wakeups and every system call with its latency), allocations by call site (`live alloc`: counts, bytes and bytes still live) and the call stacks that hold anonymous memory (`live heap`) — each result states its coverage and limits. On Apple Silicon macOS, `live profile` samples a process through the system's `sample` tool.
 - **Profiles & offline traces (`xref profile`, `xref symbolize`, `xref edges`).** Summarizes, annotates and compares `.xprof` recordings, names frames in shared libraries, the kernel and the vDSO, splits samples by thread, imports `perf.data` (including programs started by `perf record -- CMD` and bounded Intel PT decoding) and `perf script` text, and maps saved stacks and observed call edges onto the selected executable. `profile diff` pairs library and kernel functions by name, so a removed `memset` shows as gone.
@@ -69,7 +69,7 @@ Explore **114 verbatim recorded CLI runs** against stripped `xref` itself in the
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.10.0` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
+The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.11.0` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
 
 ### Homebrew (macOS Apple Silicon & Linux `x86_64`)
 
@@ -86,10 +86,10 @@ xref --version
 Prebuilt archives (`x86_64-unknown-linux-gnu`, requiring `glibc >= 2.34`, and `aarch64-apple-darwin`) bundle `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and `CITATION.cff`:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -102,7 +102,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.11.0 --locked
 ```
 
 ---
@@ -177,6 +177,8 @@ sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
 sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
 xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
+xref -b ./app profile report app.xprof --by line --of scan --exclude 'verify*' # one function's lines and inlined helpers, a pass left out
+xref -b ./app args memcpy                                # every call of an import with its constant arguments
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
@@ -193,6 +195,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `sched` records context switches and the `raw_syscalls` tracepoints: off-CPU time by the stack the thread blocked in (including the library call, such as `libc.so.6:poll`), voluntary and preempted switches, wakeups per second and per-call latency histograms. `alloc` puts uprobes on the allocator's `malloc`, `calloc`, `realloc` and `free` and unwinds each allocation; only the outermost allocator call of a thread counts. Both write `.xprof` recordings for `profile report` and `profile diff`.
 - `stat` counts events without sampling, with one perf counter per thread and event, as `perf stat` does: `--pid` counts every thread with the threads it creates, `--tid` a thread alone. Its JSON keeps the enabled and running time of each counter, and `xref stat diff` compares runs of two builds with the spread of each side, for an A/B gate.
 - `profile` with `--event` repeated samples up to four events in one session, each with its own sampler per thread, and the reports give one column per event with cache misses per thousand cycles and instructions per cycle. `profile report --by callsite --of FUNCTION` attributes a hot leaf such as `memcpy` to the calls that entered it, each with the inline chain at the call from DWARF and the constant arguments it was made with.
+- `profile report --of FUNCTION` reads the samples through one function, inline frames counted from DWARF: `--by line` gives its own lines with the generic instance inlined on each, `--by caller` the frame that called it (a library function such as `memcmp` too), and `--by caller-path --depth N` the chains above it. `--exclude PATTERN` leaves out a pass the measured path does not run and says how much it was. `profile diff --other` pairs two builds by symbol name, and `--windows-before`/`--windows-after` compare two runs over the log windows both cover, such as block heights. With several events, `--json` gives every row each event's counts. `live alloc` also traces mimalloc or jemalloc linked into a Rust program, by their own entry points.
 - On macOS (Apple Silicon), `live profile` runs `/usr/bin/sample` on the process and checks the binary's `LC_UUID`; an arm64 Mach-O is read for its symbols and function starts only, so `profile report` and `profile diff` work and `annotate` does not.
 - Results distinguish observation from inference: a zero count covers only the stated window and threads, a reported writer is a candidate with an explicit confidence, and dropped events or late-attached threads make counts a lower bound.
 
@@ -447,6 +450,7 @@ xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
 xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C (or assembly without --c)
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
+xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -491,7 +495,7 @@ Single-run CLI wall times reported by `xref 0.0.5` (`stderr`) on `AMD Ryzen 9 99
 
 - **Supported input:** `x86-64` ELF binaries/shared objects (`ET_EXEC`, `ET_DYN`). Starting with v0.2.0, xref also supports thin little-endian x86-64 Mach-O executables, dylibs and bundles with DWARF unwind metadata; see [Mach-O inputs](https://github.com/alex09x/xref/blob/main/docs/macho.md). Published v0.1.0 remains ELF-only. Starting with v0.7.0, a thin arm64 Mach-O is read for profiles (symbols and `LC_FUNCTION_STARTS`, for `live profile` on macOS, `profile report` and `profile diff`). Starting with v0.9.0, the code of little-endian aarch64 ELF and thin arm64 Mach-O binaries is decoded for `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`, `where`, `files`, `stats`, `deps` and `data`; see [ARM64 code analysis](https://github.com/alex09x/xref/blob/main/docs/arm64.md). Starting with v0.10.0, PE32+ x86-64 executables and DLLs are read, with functions from `.pdata`, imports, base relocations and exports; the analyses still read their code with the System V calling convention. See [PE32+ inputs](https://github.com/alex09x/xref/blob/main/docs/pe.md). 32-bit PE, fat/universal and x86-64 compact-unwind-only inputs are unsupported.
 - **Function boundary discovery:** Exact function spans come from `.eh_frame` unwind tables (emitted by default by `rustc`, `clang`, and `gcc` on `x86-64` even after `strip --strip-all`), with gap/call-target span fallback when unwind entries are absent. Binaries stripped of `.eh_frame` (`strip -R .eh_frame`) rely on heuristic span boundaries.
-- **Live analysis:** Linux x86-64, except `live profile`, which also runs on Apple Silicon macOS through `sample` (timer samples over whole seconds, frame-pointer stacks, counts per frame). One target executable per session; `--follow-children`, `--comm` and `--argv-match` add processes of that same executable only. Writers and callers inside shared libraries are reported as outside the target executable without a static function or written value. `probe`, `watch`, `trace`, `sched` and `alloc` require privileged perf or tracefs access and add traps to the observed process (`alloc` stops a thread twice per allocator call); `alloc` sees only an allocator that exports `malloc` and `free`. Whether `profile` runs unprivileged depends on the kernel `perf_event_paranoid` policy, ptrace access to the target and the selected events; its `--trigger-probe` mode needs system-wide perf access and writable tracefs.
+- **Live analysis:** Linux x86-64, except `live profile`, which also runs on Apple Silicon macOS through `sample` (timer samples over whole seconds, frame-pointer stacks, counts per frame). One target executable per session; `--follow-children`, `--comm` and `--argv-match` add processes of that same executable only. Writers and callers inside shared libraries are reported as outside the target executable without a static function or written value. `probe`, `watch`, `trace`, `sched` and `alloc` require privileged perf or tracefs access and add traps to the observed process (`alloc` stops a thread twice per allocator call); `alloc` sees an allocator that exports `malloc` and `free`, or mimalloc or jemalloc linked into the program, found by its symbols. Whether `profile` runs unprivileged depends on the kernel `perf_event_paranoid` policy, ptrace access to the target and the selected events; its `--trigger-probe` mode needs system-wide perf access and writable tracefs.
 - **Serialized field search:** writer ranking is a heuristic over instruction evidence, not proof that a function handles a given object. Whole-image scans are bounded (262,144 functions, 128 MiB of code, edge and 30-second budgets) and report in their coverage when a limit was hit.
 - **Error origins:** `origin` lists candidate sites, ranked by how much of the tag's value, width and layout matches, with the guards around them; it does not prove that a site runs. A passed tag is followed through at most `--arg-depth` calls and 64 functions; a record field moved by a 16- or 32-byte vector load is listed at that load and not followed further.
 - **Serde shapes, copies & execution:** `schema` recognizes only what serde's derive macros write (a hand-written `Deserialize` leaves none of it), prints wire names and no field types, and takes the function that writes every field name once as a key for the serializer. `route` ties a jump table to an enum by its tag encoding or by its number of arms, since nothing in a stripped binary names the enum a `match` is over. A `twins` score and a related row are heuristics, not proof of a copy. `run` executes one thread without system calls, x87, MMX, AVX or `fs`/`gs` accesses; a value the dynamic loader would write stops the run unless the case gives it.
@@ -517,10 +521,10 @@ cargo test --workspace --locked
 
 ## Citation
 
-For machine-readable software metadata, see [`CITATION.cff`](CITATION.cff). The entry below is the latest archived snapshot (`v0.9.0`); prior `v0.8.0` snapshot: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0` snapshot: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0` snapshot: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0` snapshot: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0` snapshot: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0` snapshot: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0` snapshot: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); `v0.1.0` snapshot: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+For machine-readable software metadata, see [`CITATION.cff`](CITATION.cff). The entry below is the latest archived snapshot (`v0.10.0`); prior `v0.9.0` snapshot: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` snapshot: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0` snapshot: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0` snapshot: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0` snapshot: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0` snapshot: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0` snapshot: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0` snapshot: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); `v0.1.0` snapshot: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_24888549,
+@software{panasenko_2026_24991871,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -529,13 +533,13 @@ For machine-readable software metadata, see [`CITATION.cff`](CITATION.cff). The 
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.9.0},
-  doi          = {10.5281/zenodo.24888549},
-  url          = {https://doi.org/10.5281/zenodo.24888549}
+  version      = {0.10.0},
+  doi          = {10.5281/zenodo.24991871},
+  url          = {https://doi.org/10.5281/zenodo.24991871}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.9.0). Zenodo. https://doi.org/10.5281/zenodo.24888549 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.10.0). Zenodo. https://doi.org/10.5281/zenodo.24991871 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 

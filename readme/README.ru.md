@@ -60,7 +60,7 @@
 - **Форматы serde и перечисления ошибок (`xref schema`, `xref errors`, `xref route`).** `schema` читает то, что derive-макросы serde оставляют в бинарном файле, и выводит форму каждого типа: поля в порядке объявления, поля, которые короткий ввод может опустить, и поля, которые сериализатор пропускает, варианты enum с индексами и способом тегирования, а также то, что несёт newtype-вариант; `--diff` сравнивает две сборки. `errors` по одному сообщению перечисляет все варианты enum ошибок с шаблоном сообщения каждого и сопоставляет строки двух сборок. `route` ведёт от имени варианта в протоколе к enum, которые его содержат, к таблицам переходов, диспетчеризующим по ним, и к обработчикам его ветви.
 - **Копии, исполнение и изменения между сборками (`xref twins`, `xref run`, `xref changes`).** `twins` перечисляет другие мономорфизированные копии функции в том же бинарном файле с оценкой по общим местам паники, строкам, графу управления и вызываемым функциям. `run` исполняет одну функцию в интерпретаторе x86-64 на заданных регистрах, памяти и заглушках импортов и выводит, что она вернула или почему остановилась; сам входной бинарный файл никогда не запускается. `changes` читает две сборки и ранжирует различия: формы serde, таблицы ошибок, функции, у которых изменились константы или граф управления, и функции, найденные только в одной сборке.
 - **Код ARM64 (`xref refs`, `xref callers`, `xref asm`, `xref src`).** Начиная с v0.9.0 декодируются и бинарники aarch64 ELF и arm64 Mach-O: каждая страница `adrp` прослеживается до `add`, загрузки или записи, которая достраивает адрес, вызовы через stubs и записи PLT называются по импортам, а команды поиска, графа вызовов, листинга и строк исходника дают те же ответы, что на x86-64 сборке того же кода. См. [анализ кода ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md).
-- **Free Pascal, имена из отладочной информации и вход Windows (`xref classes`, `xref resources`).** Начиная с v0.10.0 бинарник, сохранивший DWARF, но потерявший таблицу символов, получает имена функций, их границы и строки исходника из DWARF. В бинарнике Free Pascal `classes` перечисляет классы по их VMT с полями, свойствами и виртуальными слотами; `c` называет поля объекта метода (`arg_0->Market->Price`), читает строковые константы как литералы и, когда символов нет совсем, берёт имена методов из RTTI; `resources` перечисляет формы и файлы в `fpc.resources`. Читаются и исполняемые файлы и DLL PE32+ x86-64. Псевдо-C читает маски знака и модуля как `-x` и `fabs(x)`, умножение на магическое число как `/` или `%`, а также код x87. См. [имена из DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) и [входы PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md).
+- **Free Pascal, имена из отладочной информации и вход Windows (`xref classes`, `xref resources`).** Начиная с v0.10.0 бинарник, сохранивший DWARF, но потерявший таблицу символов, получает имена функций, их границы и строки исходника из DWARF. В бинарнике Free Pascal `classes` перечисляет классы по их VMT с полями, свойствами и виртуальными слотами; `c` называет поля объекта метода (`arg_0->Market->Price`), читает строковые константы как литералы и, когда символов нет совсем, берёт имена методов из RTTI; `resources` перечисляет формы и файлы в `fpc.resources`. Читаются и исполняемые файлы и DLL PE32+ x86-64. Псевдо-C читает маски знака и модуля как `-x` и `fabs(x)`, умножение на магическое число как `/` или `%`, а также код x87. См. Начиная с v0.11.0, `c` также называет поля внутри поля-записи (`arg_0->Content.Price`) и поля объекта, приведённого через `as`. [имена из DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) и [входы PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md).
 - **Структурированный вывод для агентов (`xref query`, `xref mcp`).** Версионированный JSON для одного неизменяемого образа: `info` начинает с первичного анализа (язык, инструменты сборки, встроенные зависимости, готовые следующие запросы), каждый ответ содержит уровень уверенности (`observed`, `derived`, `inferred`) и детерминированный ID доказательства, а содержимое бинарника помечается как недоверенные данные. `--compact` сокращает ответы MCP.
 - **Анализ запущенных процессов Linux (`xref live`).** Привязывает статический анализ к работающему процессу Linux x86-64: находит значения в его памяти, сопоставляет указатели времени выполнения со статическими функциями, подсчитывает вызовы и вызывающих с помощью ограниченных uprobes, называет инструкцию, которая пишет в поле, с помощью аппаратных точек наблюдения, записывает упорядоченные окна вызовов по потокам (`live trace`), ограниченные профили CPU (`live profile`, который также может следовать за порождёнными дочерними процессами и за каждым процессом, запущенным с заданным именем), показывает, где процесс ждёт (`live sched`: время вне CPU со стеками, в которых он заблокировался, переключения контекста, пробуждения и каждый системный вызов с его задержкой), выделения памяти по местам вызова (`live alloc`: число, байты и байты, всё ещё занятые к концу) и стеки вызовов, удерживающие анонимную память (`live heap`), — каждый результат указывает своё покрытие и ограничения. На macOS с Apple Silicon `live profile` снимает профиль процесса через системную утилиту `sample`.
 - **Профили и офлайн-трассы (`xref profile`, `xref symbolize`, `xref edges`).** Сводит, аннотирует и сравнивает записи `.xprof`, называет кадры в разделяемых библиотеках, ядре и vDSO, разбивает сэмплы по потокам, импортирует `perf.data` (включая программы, запущенные через `perf record -- CMD`, и ограниченное декодирование Intel PT) и текст `perf script`, а также сопоставляет сохранённые стеки и наблюдённые рёбра вызовов с выбранным исполняемым файлом. `profile diff` сопоставляет функции библиотек и ядра по имени, поэтому удалённый `memset` показан как исчезнувший.
@@ -78,7 +78,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-Скрипт сам выбирает способ: готовый бинарь для вашей платформы с проверкой опубликованного SHA-256 или `cargo install xref-code --locked`, если готового бинаря нет. `XREF_VERSION=v0.10.0` фиксирует релиз; `XREF_INSTALL_DIR` задаёт каталог (по умолчанию `/usr/local/bin`, если он доступен на запись, иначе `~/.local/bin`). При желании [прочитайте скрипт](https://xrefcode.com/install.sh) заранее.
+Скрипт сам выбирает способ: готовый бинарь для вашей платформы с проверкой опубликованного SHA-256 или `cargo install xref-code --locked`, если готового бинаря нет. `XREF_VERSION=v0.11.0` фиксирует релиз; `XREF_INSTALL_DIR` задаёт каталог (по умолчанию `/usr/local/bin`, если он доступен на запись, иначе `~/.local/bin`). При желании [прочитайте скрипт](https://xrefcode.com/install.sh) заранее.
 
 ### Homebrew (macOS Apple Silicon и Linux `x86_64`)
 
@@ -95,10 +95,10 @@ xref --version
 Готовые архивы (`x86_64-unknown-linux-gnu`, требующий `glibc >= 2.34`, и `aarch64-apple-darwin`) содержат `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE` и `CITATION.cff`:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -111,7 +111,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.11.0 --locked
 ```
 
 ---
@@ -188,6 +188,8 @@ sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
 sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
 xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
+xref -b ./app profile report app.xprof --by line --of scan --exclude 'verify*' # one function's lines and inlined helpers, a pass left out
+xref -b ./app args memcpy                                # every call of an import with its constant arguments
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
@@ -204,6 +206,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `sched` записывает переключения контекста и точки трассировки `raw_syscalls`: время вне CPU по стеку, в котором поток заблокировался (включая библиотечный вызов, например `libc.so.6:poll`), добровольные и вытесненные переключения, пробуждения в секунду и гистограммы задержек по вызовам. `alloc` ставит uprobes на `malloc`, `calloc`, `realloc` и `free` аллокатора и раскручивает стек каждого выделения; учитывается только внешний вызов аллокатора в потоке. Оба пишут записи `.xprof` для `profile report` и `profile diff`.
 - `stat` считает события без сэмплирования, одним счётчиком perf на поток и событие, как `perf stat`: `--pid` считает каждый поток вместе с потоками, которые он создаёт, `--tid` только сам поток. Его JSON хранит время включения и работы каждого счётчика, а `xref stat diff` сравнивает прогоны двух сборок с разбросом каждой стороны, для A/B-проверки.
 - `profile` с повторённым `--event` записывает до четырёх событий за одну сессию, у каждого свой сэмплер на поток, а отчёты дают по колонке на событие, промахи кэша на тысячу циклов и инструкции на цикл. `profile report --by callsite --of FUNCTION` раскладывает горячую leaf-функцию вроде `memcpy` по вызовам, которые в неё вошли: у каждого inline-цепочка из DWARF и константные аргументы вызова.
+- `profile report --of FUNCTION` читает сэмплы, прошедшие через одну функцию, с учётом inline-кадров из DWARF: `--by line` даёт её собственные строки с обобщённым экземпляром, встроенным на каждой, `--by caller` даёт вызвавший её кадр (в том числе для библиотечной функции вроде `memcmp`), а `--by caller-path --depth N` даёт цепочки над ней. `--exclude PATTERN` убирает проход, которого нет на измеряемом пути, и сообщает, сколько он занимал. `profile diff --other` сопоставляет две сборки по именам символов, а `--windows-before`/`--windows-after` сравнивают два прогона по окнам лога, которые есть у обоих, например по высотам блоков. При нескольких событиях `--json` даёт в каждой строке счётчики каждого события. `live alloc` также трассирует mimalloc или jemalloc, слинкованные в Rust-программу, по их собственным точкам входа.
 - На macOS (Apple Silicon) `live profile` запускает `/usr/bin/sample` для процесса и проверяет `LC_UUID` бинарного файла; из arm64 Mach-O читаются только символы и начала функций, поэтому `profile report` и `profile diff` работают, а `annotate` — нет.
 - Результаты чётко разделяют наблюдение и логический вывод: нулевое число событий охватывает только указанное окно и потоки, найденная инструкция записи является кандидатом с явным уровнем достоверности, а отброшенные события или поздно подключённые потоки делают счётчики нижней оценкой.
 
@@ -460,6 +463,7 @@ xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
 xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C (or assembly without --c)
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
+xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -507,7 +511,7 @@ flowchart LR
 
 - **Поддерживаемый вход:** исполняемые файлы и библиотеки `x86-64` ELF (`ET_EXEC`, `ET_DYN`). Начиная с v0.2.0 поддерживаются тонкие little-endian x86-64 Mach-O: executables, dylibs и bundles с DWARF unwind; см. [входы Mach-O](https://github.com/alex09x/xref/blob/main/docs/macho.md). Опубликованная v0.1.0 поддерживает только ELF. Начиная с v0.7.0 тонкий arm64 Mach-O читается для профилей (символы и `LC_FUNCTION_STARTS`, для `live profile` на macOS, `profile report` и `profile diff`). Начиная с v0.9.0 код little-endian aarch64 ELF и тонких arm64 Mach-O декодируется для `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`, `where`, `files`, `stats`, `deps` и `data`; см. [анализ кода ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md). Начиная с v0.10.0 читаются исполняемые файлы и DLL PE32+ x86-64: функции из `.pdata`, импорты, базовые релокации и экспорты; анализы по-прежнему читают их код по соглашению о вызовах System V. См. [входы PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md). 32-битный PE, fat/universal и x86-64 файлы только с compact unwind не поддерживаются.
 - **Определение границ функций:** точные границы функций извлекаются из таблиц раскрутки стека `.eh_frame` (генерируются по умолчанию компиляторами `rustc`, `clang` и `gcc` под `x86-64` даже при запуске `strip --strip-all`), с переходом на эвристический расчёт интервалов по промежуткам и адресам вызовов при их отсутствии. Для бинарников, из которых секция `.eh_frame` удалена принудительно (`strip -R .eh_frame`), границы определяются эвристически.
-- **Живой анализ:** только Linux x86-64, один целевой исполняемый файл на сессию. Инструкции записи и вызывающие функции внутри разделяемых библиотек помечаются как находящиеся вне целевого исполняемого файла, без статической функции и записанного значения. `probe`, `watch` и `trace` требуют привилегированного доступа к perf или tracefs и добавляют ловушки в наблюдаемый процесс. Может ли `profile` работать без привилегий, зависит от политики ядра `perf_event_paranoid`, ptrace-доступа к целевому процессу и выбранных событий; режиму `--trigger-probe` нужен системный доступ к perf и записываемый tracefs. Исключение — `live profile`, который также работает на macOS с Apple Silicon через `sample` (сэмплы по таймеру за целые секунды, стеки по указателям кадров, счётчики на кадр). `--follow-children`, `--comm` и `--argv-match` добавляют процессы только того же исполняемого файла. `sched` и `alloc` требуют привилегированного доступа к perf или tracefs; `alloc` останавливает поток дважды на каждый вызов аллокатора и видит только аллокатор, экспортирующий `malloc` и `free`.
+- **Живой анализ:** только Linux x86-64, один целевой исполняемый файл на сессию. Инструкции записи и вызывающие функции внутри разделяемых библиотек помечаются как находящиеся вне целевого исполняемого файла, без статической функции и записанного значения. `probe`, `watch` и `trace` требуют привилегированного доступа к perf или tracefs и добавляют ловушки в наблюдаемый процесс. Может ли `profile` работать без привилегий, зависит от политики ядра `perf_event_paranoid`, ptrace-доступа к целевому процессу и выбранных событий; режиму `--trigger-probe` нужен системный доступ к perf и записываемый tracefs. Исключение — `live profile`, который также работает на macOS с Apple Silicon через `sample` (сэмплы по таймеру за целые секунды, стеки по указателям кадров, счётчики на кадр). `--follow-children`, `--comm` и `--argv-match` добавляют процессы только того же исполняемого файла. `sched` и `alloc` требуют привилегированного доступа к perf или tracefs; `alloc` останавливает поток дважды на каждый вызов аллокатора и видит аллокатор, экспортирующий `malloc` и `free`, или mimalloc и jemalloc, слинкованные в программу, которые он находит по символам.
 - **Поиск сериализованных полей:** ранжирование записывающих функций — эвристика по свидетельствам инструкций, а не доказательство того, что функция работает с данным объектом. Сканирование всего образа ограничено (262 144 функции, 128 МиБ кода, бюджеты рёбер и 30 секунд) и сообщает в покрытии, если лимит был достигнут.
 - **Источники ошибок:** `origin` перечисляет кандидатов, ранжированных по совпадению значения, ширины и расположения тега, с условиями их выполнения; это не доказывает выполнение точки. Переданный тег отслеживается не более чем через `--arg-depth` вызовов и 64 функции; поле записи, перемещённое 16- или 32-байтовой векторной загрузкой, указывается в ней и далее не отслеживается.
 - **Формы serde, копии и исполнение:** `schema` распознаёт только то, что пишут derive-макросы serde (написанный вручную `Deserialize` ничего из этого не оставляет), выводит имена в протоколе без типов полей и считает сериализатором функцию, которая записывает каждое имя поля ровно один раз как ключ. `route` связывает таблицу переходов с enum по кодированию тега или по числу ветвей, поскольку в бинарном файле без символов ничто не называет enum, по которому идёт `match`. Оценка `twins` и строки related эвристические и не доказывают, что функция является копией. `run` исполняет один поток без системных вызовов, x87, MMX, AVX и обращений через `fs`/`gs`; значение, которое записал бы динамический загрузчик, останавливает выполнение, если его не задаёт сам случай.
@@ -535,10 +539,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## Цитирование
 
-Запись ниже представляет собой последний заархивированный снимок (`v0.9.0`); предыдущий снимок `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); снимок `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+Запись ниже представляет собой последний заархивированный снимок (`v0.10.0`); предыдущий снимок `v0.9.0`: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); снимок `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_24888549,
+@software{panasenko_2026_24991871,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -547,13 +551,13 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.9.0},
-  doi          = {10.5281/zenodo.24888549},
-  url          = {https://doi.org/10.5281/zenodo.24888549}
+  version      = {0.10.0},
+  doi          = {10.5281/zenodo.24991871},
+  url          = {https://doi.org/10.5281/zenodo.24991871}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.9.0). Zenodo. https://doi.org/10.5281/zenodo.24888549 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.10.0). Zenodo. https://doi.org/10.5281/zenodo.24991871 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 

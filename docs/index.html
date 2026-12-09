@@ -24,7 +24,7 @@
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.10.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.10.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.11.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.11.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.10.0</span>
+            <span class="brand-tag">xref v0.11.0</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -92,9 +92,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct Release Tarball (Linux x86-64 · glibc &gt;= 2.34)</strong> <span>macOS arm64 tarball also on Releases · verified SHA-256</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>
@@ -378,7 +378,7 @@ sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             <p>aarch64 ELF and arm64 Mach-O binaries answer the search, call-graph, listing and source-line commands: each <code>adrp</code> page is followed to the <code>add</code>, load or store that completes the address, and calls through stubs, PLT entries and loaded slots are named. Pseudo-C, slices, layouts, schema search and live inspection read x86-64 code only. <a href="https://github.com/alex09x/xref/blob/main/docs/arm64.md">ARM64 code</a>.</p></article>
           <article class="card"><div class="card-code">classes / resources / names from DWARF</div>
             <h3>Free Pascal Classes &amp; Debug Names</h3>
-            <p>A binary that kept its DWARF but lost its symbol table takes function names, ranges and source lines from the DWARF. In a Free Pascal binary, <code>classes</code> lists the classes from their VMTs with fields, properties and virtual slots, the pseudo-C names a method's fields (<code>arg_0-&gt;Market-&gt;Price</code>) and reads string constants as literals, and <code>resources</code> lists <code>fpc.resources</code>. Sign and abs masks read as <code>-x</code> and <code>fabs(x)</code>, a multiply by a magic number as <code>/</code> or <code>%</code>, and x87 code is lifted. <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md">Names from DWARF</a>.</p></article>
+            <p>A binary that kept its DWARF but lost its symbol table takes function names, ranges and source lines from the DWARF. In a Free Pascal binary, <code>classes</code> lists the classes from their VMTs with fields, properties and virtual slots, the pseudo-C names a method's fields (<code>arg_0-&gt;Market-&gt;Price</code>), the fields inside a record field (<code>arg_0-&gt;Content.Price</code>) and those of an object cast with <code>as</code>, and reads string constants as literals, and <code>resources</code> lists <code>fpc.resources</code>. Sign and abs masks read as <code>-x</code> and <code>fabs(x)</code>, a multiply by a magic number as <code>/</code> or <code>%</code>, and x87 code is lifted. <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md">Names from DWARF</a>.</p></article>
           <article class="card"><div class="card-code">Mach-O / --stack / --goto</div>
             <h3>More Inputs &amp; Expert Views</h3>
             <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian Mach-O</a>: x86-64 with DWARF FDEs, arm64 bounded by its function starts. <a href="https://github.com/alex09x/xref/blob/main/docs/pe.md">PE32+ x86-64 executables and DLLs</a>: functions from <code>.pdata</code>, imports, base relocations and exports, with code still read under the System V calling convention. Universal, 32-bit PE and x86-64 compact-unwind-only input remain unsupported. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
@@ -402,7 +402,7 @@ sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             <p>Off-CPU time by the stack each thread blocked in, down to the library call (<code>libc.so.6:poll</code>), voluntary and preempted context switches, wakeups per second, and every system call with its count and latency histogram. Writes an <code>.xprof</code> recording for <code>profile report</code> and <code>profile diff</code>. <a href="/docs/cli/live-sched">live sched</a>.</p></article>
           <article class="card"><div class="card-code">live alloc</div>
             <h3>Allocations by Call Site</h3>
-            <p>Uprobes on the allocator's <code>malloc</code>, <code>calloc</code>, <code>realloc</code> and <code>free</code> count allocations, bytes and the bytes still live at the end by call stack, with recordings for <code>profile diff</code>. Only the outermost allocator call of a thread counts. <a href="/docs/cli/live-alloc">live alloc</a>.</p></article>
+            <p>Uprobes on the allocator's <code>malloc</code>, <code>calloc</code>, <code>realloc</code> and <code>free</code> count allocations, bytes and the bytes still live at the end by call stack, with recordings for <code>profile diff</code>. mimalloc or jemalloc linked into a Rust program is found by its symbols and probed at its own entry points. Only the outermost allocator call of a thread counts. <a href="/docs/cli/live-alloc">live alloc</a>.</p></article>
           <article class="card"><div class="card-code">live heap</div>
             <h3>Anonymous Memory by Call Stack</h3>
             <p>Follow a process's memory syscalls through kernel tracepoints, unwind the user stack at each and report the stacks by the bytes they still hold, with snapshots for <code>profile diff</code>. No <code>malloc</code> hook; only memory mapped while xref observes is attributed. <a href="/docs/cli/live-heap">live heap</a>.</p></article>
@@ -411,7 +411,10 @@ sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             <p>One perf counter per thread and event, without sampling: instructions, cycles, cache and branch misses and page faults per thread, with the enabled and running time of each counter so multiplexing shows. <code>--tid</code> counts a thread without the threads it creates, and <code>stat diff</code> compares the runs of two builds with the spread of each side. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/live-stat.md">live stat</a> · <a href="https://github.com/alex09x/xref/blob/main/docs/cli/stat-diff.md">stat diff</a>.</p></article>
           <article class="card"><div class="card-code">live profile --event / --by callsite</div>
             <h3>Several Events &amp; Hot-Leaf Call Sites</h3>
-            <p>Sample cycles, cache misses and instructions in one session, each with its own sampler per thread, and read one column per event with misses per thousand cycles and instructions per cycle. <code>--by callsite --of '*memcpy*'</code> splits a hot leaf by the calls that entered it, each with its inline chain from DWARF and constant arguments such as the copy length. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md">profile report</a>.</p></article>
+            <p>Sample cycles, cache misses and instructions in one session, each with its own sampler per thread, and read one column per event with misses per thousand cycles and instructions per cycle. <code>--by callsite --of '*memcpy*'</code> splits a hot leaf by the calls that entered it, each with its inline chain from DWARF and constant arguments such as the copy length. <code>--json</code> gives every row each event's counts. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md">profile report</a>.</p></article>
+          <article class="card"><div class="card-code">profile report --of / --exclude / diff --windows-before</div>
+            <h3>One Function, a Pass Left Out, Two Runs Aligned</h3>
+            <p><code>--by line --of FUNCTION</code> gives a function's own lines with the generic instance inlined on each; <code>--by caller</code> and <code>--by caller-path</code> give the frames above it, a library function such as <code>memcmp</code> included. <code>--exclude</code> leaves out a pass the measured path does not run and says how much it was. <code>profile diff --other</code> pairs two builds by symbol name, and <code>--windows-before</code> / <code>--windows-after</code> compare two runs over the log windows both cover, such as block heights. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-diff.md">profile diff</a>.</p></article>
           <article class="card"><div class="card-code">profile / symbolize / edges</div>
             <h3>Offline Profiles &amp; Stacks</h3>
             <p>Summarize, annotate and diff <code>.xprof</code> recordings with frames named in shared libraries, the kernel and the vDSO, split samples by thread, import <code>perf.data</code> (programs started by <code>perf record -- CMD</code> included, with bounded Intel PT decoding) or <code>perf script</code> text, and map saved stacks and observed call edges onto the selected executable. <a href="https://github.com/alex09x/xref/blob/main/docs/trace-analysis.md">Offline traces</a>.</p></article>
@@ -470,30 +473,32 @@ xref -b ./app classes TShape --fields                                    # Free 
 xref -b ./app.exe calls 0x140001030                                      # PE32+ input: .pdata functions, IAT imports, relocations
 sudo xref -b ./app live heap --pid PID --duration 60s                   # Linux: call stacks holding the process's anonymous memory
 xref live stat --tid TID -e instructions,cycles --json --out a1.json      # Linux: exact counter totals of one thread, no sampling
-xref -b ./app profile report app.xprof --by callsite --of '*memcpy*'   # the calls into a hot leaf, with inline chains and lengths</pre>
+xref -b ./app profile report app.xprof --by callsite --of '*memcpy*'   # the calls into a hot leaf, with inline chains and lengths
+xref -b ./app profile report app.xprof --by line --of scan --exclude 'verify*' # a function's lines and inlined helpers, a pass left out
+xref -b ./app args memcpy --filter 'rdx == 144'                          # every call of an import, by name or GOT slot</pre>
       </section>
       <section class="section" id="citation">
         <div class="section-head">
           <h2>Citing XRef</h2>
           <span class="section-note">Archived on Zenodo · ORCID 0009-0003-3569-6490</span>
         </div>
-        <p class="cite-lead"><strong>XRef</strong> is authored by <a href="https://prod.codes/about/" rel="noopener">Alexander Panasenko</a>. Latest archived snapshot: <code>v0.9.0</code> (<a href="https://doi.org/10.5281/zenodo.24888549" rel="noopener">10.5281/zenodo.24888549</a>). Prior <code>v0.8.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24886466" rel="noopener">10.5281/zenodo.24886466</a>; <code>v0.7.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24578947" rel="noopener">10.5281/zenodo.24578947</a>; <code>v0.6.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24489736" rel="noopener">10.5281/zenodo.24489736</a>; <code>v0.5.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24076380" rel="noopener">10.5281/zenodo.24076380</a>; <code>v0.4.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23968336" rel="noopener">10.5281/zenodo.23968336</a>; <code>v0.3.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23932112" rel="noopener">10.5281/zenodo.23932112</a>; <code>v0.2.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23902824" rel="noopener">10.5281/zenodo.23902824</a>; <code>v0.1.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23878790" rel="noopener">10.5281/zenodo.23878790</a>.</p>
+        <p class="cite-lead"><strong>XRef</strong> is authored by <a href="https://prod.codes/about/" rel="noopener">Alexander Panasenko</a>. Latest archived snapshot: <code>v0.10.0</code> (<a href="https://doi.org/10.5281/zenodo.24991871" rel="noopener">10.5281/zenodo.24991871</a>). Prior <code>v0.9.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24888549" rel="noopener">10.5281/zenodo.24888549</a>; <code>v0.8.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24886466" rel="noopener">10.5281/zenodo.24886466</a>; <code>v0.7.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24578947" rel="noopener">10.5281/zenodo.24578947</a>; <code>v0.6.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24489736" rel="noopener">10.5281/zenodo.24489736</a>; <code>v0.5.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.24076380" rel="noopener">10.5281/zenodo.24076380</a>; <code>v0.4.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23968336" rel="noopener">10.5281/zenodo.23968336</a>; <code>v0.3.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23932112" rel="noopener">10.5281/zenodo.23932112</a>; <code>v0.2.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23902824" rel="noopener">10.5281/zenodo.23902824</a>; <code>v0.1.0</code> snapshot: <a href="https://doi.org/10.5281/zenodo.23878790" rel="noopener">10.5281/zenodo.23878790</a>.</p>
         <div class="cite-pills">
-          <a class="cite-pill" href="https://doi.org/10.5281/zenodo.24888549" rel="noopener"><span class="cite-pill-lbl">v0.9.0 DOI:</span> <span>10.5281/zenodo.24888549</span></a>
+          <a class="cite-pill" href="https://doi.org/10.5281/zenodo.24991871" rel="noopener"><span class="cite-pill-lbl">v0.10.0 DOI:</span> <span>10.5281/zenodo.24991871</span></a>
           <a class="cite-pill cite-pill-muted" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener"><span class="cite-pill-lbl">Concept DOI (all versions):</span> <span>10.5281/zenodo.23878789</span></a>
-          <a class="cite-pill cite-pill-muted" href="https://zenodo.org/records/24888549" rel="noopener"><span>Zenodo Record ↗</span></a>
+          <a class="cite-pill cite-pill-muted" href="https://zenodo.org/records/24991871" rel="noopener"><span>Zenodo Record ↗</span></a>
         </div>
-        <pre class="cli-box" role="region" tabindex="0" aria-label="BibTeX citation">@software{panasenko_2026_24888549,
+        <pre class="cli-box" role="region" tabindex="0" aria-label="BibTeX citation">@software{panasenko_2026_24991871,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP},
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.9.0},
-  doi          = {10.5281/zenodo.24888549},
-  url          = {https://doi.org/10.5281/zenodo.24888549}
+  version      = {0.10.0},
+  doi          = {10.5281/zenodo.24991871},
+  url          = {https://doi.org/10.5281/zenodo.24991871}
 }</pre>
-        <p class="cite-plain">Alexander Panasenko (2026). <em>XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP</em> (v0.9.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24888549" rel="noopener">https://doi.org/10.5281/zenodo.24888549</a> (concept DOI: <a href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">10.5281/zenodo.23878789</a>).</p>
+        <p class="cite-plain">Alexander Panasenko (2026). <em>XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP</em> (v0.10.0). Zenodo. <a href="https://doi.org/10.5281/zenodo.24991871" rel="noopener">https://doi.org/10.5281/zenodo.24991871</a> (concept DOI: <a href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">10.5281/zenodo.23878789</a>).</p>
       </section>
     </main>
     <footer class="footer">

@@ -62,7 +62,7 @@
 - **صيغ serde على السلك وتعدادات الأخطاء (`xref schema`، `xref errors`، `xref route`).** يقرأ `schema` ما تتركه وحدات الماكرو derive في serde داخل الملف الثنائي ويطبع شكل كل نوع: الحقول بترتيب التصريح، والحقول التي يجوز لمدخل قصير أن يحذفها والتي يتجاوزها المُسلسِل، ومتغيرات enum مع فهارسها وطريقة وسمها، وما يحمله متغير newtype؛ ويقارن `--diff` بين بنائين. ويسرد `errors` انطلاقًا من إحدى رسائل enum الأخطاء جميع متغيراته مع قالب رسالة كل منها، ويطابق بين صفوف بنائين. وينتقل `route` من اسم المتغير على السلك إلى أنواع enum التي تحتويه، وجداول القفز التي توزّع عليها، ومعالجات فرعه.
 - **النسخ والتنفيذ والتغييرات بين البناءات (`xref twins`، `xref run`، `xref changes`).** يسرد `twins` النسخ الأحادية الشكل الأخرى لدالة في الملف الثنائي نفسه، مع درجة تعتمد على ما تشترك فيه من مواقع panic والسلاسل النصية وتدفق التحكم والدوال المستدعاة. وينفّذ `run` دالة واحدة في مفسّر x86-64 بسجلات وذاكرة وبدائل للواردات محددة، ويطبع ما تعيده أو سبب توقفها؛ ولا يُنفَّذ الملف الثنائي المُدخل نفسه أبدًا. ويقرأ `changes` بناءين ويرتب الفروق: أشكال serde، وجداول الأخطاء، والدوال التي تغيرت ثوابتها أو تدفق التحكم فيها، والدوال الموجودة في بناء واحد فقط.
 - **شيفرة ARM64 (`xref refs`، `xref callers`، `xref asm`، `xref src`).** اعتبارًا من v0.9.0 تُفكّ أيضًا شيفرة ملفات aarch64 ELF وarm64 Mach-O: تُتتبّع كل صفحة `adrp` حتى تعليمة `add` أو التحميل أو التخزين التي تُكمل العنوان، وتُسمّى الاستدعاءات عبر stubs ومدخلات PLT بأسماء استيراداتها، وتعطي أوامر البحث ومخطط الاستدعاءات والسرد وأسطر المصدر الإجابات نفسها التي تعطيها على بناء x86-64 للشيفرة نفسها. راجع [تحليل شيفرة ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md).
-- **Free Pascal وأسماء التنقيح ومدخلات Windows (`xref classes`, `xref resources`).** بدءًا من v0.10.0، يأخذ الملف الثنائي الذي احتفظ بـ DWARF وفقد جدول الرموز أسماء دواله ونطاقاتها وأسطر المصدر من DWARF. في ملف Free Pascal الثنائي، يسرد `classes` الأصناف من جداول VMT الخاصة بها مع حقولها وخصائصها وخاناتها الافتراضية؛ ويسمّي `c` حقول كائن الدالة العضو (`arg_0->Market->Price`)، ويقرأ ثوابت السلاسل النصية كقيم حرفية، وعندما لا يحوي الملف أي رموز يأخذ أسماء الدوال العضو من RTTI؛ ويسرد `resources` النماذج والملفات في `fpc.resources`. وتُقرأ أيضًا الملفات التنفيذية ومكتبات DLL بصيغة PE32+ x86-64. وتقرأ الشيفرة الزائفة C أقنعة الإشارة والقيمة المطلقة على أنها `-x` و`fabs(x)`، والضرب في رقم سحري على أنه `/` أو `%`، وكذلك شيفرة x87. انظر [الأسماء من DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) و[مدخلات PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md).
+- **Free Pascal وأسماء التنقيح ومدخلات Windows (`xref classes`, `xref resources`).** بدءًا من v0.10.0، يأخذ الملف الثنائي الذي احتفظ بـ DWARF وفقد جدول الرموز أسماء دواله ونطاقاتها وأسطر المصدر من DWARF. في ملف Free Pascal الثنائي، يسرد `classes` الأصناف من جداول VMT الخاصة بها مع حقولها وخصائصها وخاناتها الافتراضية؛ ويسمّي `c` حقول كائن الدالة العضو (`arg_0->Market->Price`)، ويقرأ ثوابت السلاسل النصية كقيم حرفية، وعندما لا يحوي الملف أي رموز يأخذ أسماء الدوال العضو من RTTI؛ ويسرد `resources` النماذج والملفات في `fpc.resources`. وتُقرأ أيضًا الملفات التنفيذية ومكتبات DLL بصيغة PE32+ x86-64. وتقرأ الشيفرة الزائفة C أقنعة الإشارة والقيمة المطلقة على أنها `-x` و`fabs(x)`، والضرب في رقم سحري على أنه `/` أو `%`، وكذلك شيفرة x87. وابتداءً من v0.11.0 يسمّي `c` أيضًا الحقول داخل حقل من نوع record (`arg_0->Content.Price`) وحقول الكائن المحوَّل بـ `as`. انظر [الأسماء من DWARF](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) و[مدخلات PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md).
 - **مخرجات مهيكلة للوكلاء (`xref query`، `xref mcp`).** صيغة JSON ذات إصدارات لصورة واحدة غير قابلة للتغيير: يبدأ `info` بتقييم أولي (اللغة، وسلاسل الأدوات، والاعتماديات المضمنة، والاستعلامات التالية الجاهزة للتشغيل)، وتحمل كل إجابة مستوى ثقة (`observed`، `derived`، `inferred`) ومعرّف دليل حتميًا، ويُعلّم محتوى الملف الثنائي كبيانات غير موثوقة. يجعل `--compact` ردود MCP قصيرة.
 - **فحص عمليات لينكس قيد التشغيل (`xref live`).** يربط العرض الثابت بعملية Linux x86-64 قيد التشغيل: يعثر على القيم في ذاكرتها، ويحوّل مؤشرات وقت التشغيل إلى دوال ثابتة، ويعدّ الاستدعاءات والمستدعين باستخدام uprobes محدودة، ويحدد التعليمة التي تكتب حقلًا باستخدام نقاط المراقبة العتادية، ويسجّل نوافذ استدعاء مرتبة لكل خيط (`live trace`)، وملفات تعريف CPU محدودة (`live profile`، الذي يمكنه أيضًا تتبّع العمليات الفرعية المنشأة بـ fork وكل عملية تبدأ باسم معيّن)، وأماكن انتظار العملية (`live sched`: الوقت خارج المعالج مع المكدّسات التي توقفت فيها، وتبديلات السياق، ومرات الإيقاظ، وكل استدعاء نظام مع زمن استجابته)، وعمليات حجز الذاكرة حسب موضع الاستدعاء (`live alloc`: العدد والبايتات والبايتات التي ما زالت محجوزة في النهاية)، ومكدّسات الاستدعاء التي تحتفظ بالذاكرة المجهولة (`live heap`) — وتذكر كل نتيجة تغطيتها وحدودها. على macOS بمعالجات Apple Silicon، يأخذ `live profile` عيّنات من العملية عبر أداة النظام `sample`.
 - **ملفات التعريف والتتبعات دون اتصال (`xref profile`، `xref symbolize`، `xref edges`).** يلخّص تسجيلات `.xprof` ويعلّق عليها ويقارن بينها، ويسمّي الإطارات في المكتبات المشتركة والنواة وvDSO، ويقسّم العيّنات حسب الخيط، ويستورد `perf.data` (بما في ذلك البرامج التي بدأها `perf record -- CMD` وفك ترميز Intel PT المحدود) ونص `perf script`، ويربط المكدّسات المحفوظة وحواف الاستدعاء المرصودة بالملف التنفيذي المحدد. يقرن `profile diff` دوال المكتبات والنواة بالاسم، لذلك يظهر `memset` المحذوف على أنه اختفى.
@@ -84,7 +84,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 </div>
 
-يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.10.0` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
+يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.11.0` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
 
 ### عبر Homebrew (لأجهزة macOS مع معالجات Apple Silicon ولينكس `x86_64`)
 
@@ -107,10 +107,10 @@ xref --version
 <div dir="ltr">
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -127,7 +127,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.11.0 --locked
 ```
 
 </div>
@@ -222,6 +222,8 @@ sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
 sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
 xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
+xref -b ./app profile report app.xprof --by line --of scan --exclude 'verify*' # one function's lines and inlined helpers, a pass left out
+xref -b ./app args memcpy                                # every call of an import with its constant arguments
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
@@ -238,6 +240,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - يسجّل `sched` تبديلات السياق ونقاط التتبع `raw_syscalls`: الوقت خارج المعالج حسب المكدّس الذي توقف فيه الخيط (بما في ذلك استدعاء المكتبة، مثل `libc.so.6:poll`)، والتبديلات الطوعية والقسرية، ومرات الإيقاظ في الثانية، ومدرّجات زمن الاستجابة لكل استدعاء. ويضع `alloc` نقاط uprobe على `malloc` و`calloc` و`realloc` و`free` الخاصة بالمُخصِّص ويفك مكدّس كل حجز؛ ولا يُحتسب إلا الاستدعاء الخارجي للمُخصِّص في كل خيط. ويكتب كلاهما تسجيلات `.xprof` لـ `profile report` و`profile diff`.
 - يعدّ `stat` الأحداث دون أخذ عينات، بعدّاد perf واحد لكل خيط وحدث كما يفعل `perf stat`: يعدّ `--pid` كل خيط مع الخيوط التي ينشئها، ويعدّ `--tid` الخيط وحده. ويحفظ JSON الخاص به زمن التفعيل وزمن التشغيل لكل عدّاد، ويقارن `xref stat diff` تشغيلات نسختين مع تشتت كل جانب، لبوابة A/B.
 - يأخذ `profile` مع تكرار `--event` عيّنات حتى أربعة أحداث في جلسة واحدة، لكل حدث جامع عيّنات خاص به لكل خيط، وتعطي التقارير عمودًا لكل حدث مع إخفاقات الذاكرة المؤقتة لكل ألف دورة والتعليمات لكل دورة. ويوزّع `profile report --by callsite --of FUNCTION` دالة طرفية ساخنة مثل `memcpy` على الاستدعاءات التي دخلتها، ولكل استدعاء سلسلة الدوال المضمّنة عنده من DWARF والوسائط الثابتة التي استُدعي بها.
+- يقرأ `profile report --of FUNCTION` العيّنات المارّة بدالة واحدة، مع احتساب الإطارات المضمّنة من DWARF: يعطي `--by line` أسطرها هي مع النسخة العامة المضمّنة في كل سطر، ويعطي `--by caller` الإطار الذي استدعاها (ودالة مكتبة مثل `memcmp` أيضًا)، ويعطي `--by caller-path --depth N` السلاسل فوقها. ويستبعد `--exclude PATTERN` مرورًا لا ينفّذه المسار المقيس ويذكر حصّته. ويقرن `profile diff --other` دوال بنيتين بأسماء الرموز، ويقارن `--windows-before`/`--windows-after` تشغيلين على نوافذ السجل التي يغطيها كلاهما، مثل ارتفاعات الكتل. ومع عدة أحداث يعطي `--json` في كل صف عدّادات كل حدث. ويتتبّع `live alloc` أيضًا mimalloc أو jemalloc المربوطين في برنامج Rust عبر نقاط الدخول الخاصة بهما.
 - على macOS (Apple Silicon)، يشغّل `live profile` الأداة `/usr/bin/sample` على العملية ويتحقق من `LC_UUID` للملف الثنائي؛ ولا يُقرأ من Mach-O الخاص بـ arm64 إلا رموزه وبدايات دواله، لذلك يعمل `profile report` و`profile diff` ولا يعمل `annotate`.
 - تفصل النتائج بوضوح بين الملاحظة والاستنتاج: الإحصاء الصفري يغطي فقط النافذة الزمنية والخيوط المحددة، وتعليمة الكتابة المكتشفة هي مرشح بدرجة ثقة صريحة، وتجعل الأحداث المفقودة أو الخيوط المرتبطة متأخراً الإحصاءات حداً أدنى موثوقاً.
 
@@ -538,6 +541,7 @@ xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
 xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C (or assembly without --c)
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
+xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -591,7 +595,7 @@ flowchart LR
 
 - **المدخلات المدعومة:** ملفات ELF الثنائية والمكتبات المشتركة `x86-64` (`ET_EXEC` و `ET_DYN`). يدعم الإصدار v0.2.0 وما بعده أيضًا ملفات Mach-O التنفيذية وdylib وbundle من نوع thin little-endian x86-64 مع DWARF unwind؛ راجع [مدخلات Mach-O](https://github.com/alex09x/xref/blob/main/docs/macho.md). الإصدار المنشور v0.1.0 يدعم ELF فقط. اعتبارًا من v0.7.0، يُقرأ Mach-O رفيع لـ arm64 لملفات التعريف (الرموز و`LC_FUNCTION_STARTS`، من أجل `live profile` على macOS و`profile report` و`profile diff`). اعتبارًا من v0.9.0، تُفكّ شيفرة ملفات aarch64 ELF ذات ترتيب little-endian وملفات Mach-O الرفيعة لـ arm64 من أجل `func` و`sym` و`refs` و`callers` و`calls` و`asm` و`src` و`where` و`files` و`stats` و`deps` و`data`؛ راجع [تحليل شيفرة ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md). بدءًا من v0.10.0 تُقرأ ملفات PE32+ x86-64 التنفيذية ومكتبات DLL، مع الدوال من `.pdata` والاستيرادات وإعادة التوطين الأساسية والتصديرات؛ وما زالت التحليلات تقرأ شيفرتها باصطلاح استدعاء System V. انظر [مدخلات PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md). لا تُدعم PE ذات 32 بت أو fat/universal أو ملفات x86-64 التي تحتوي على compact unwind فقط.
 - **تحديد حدود الدوال:** تُستخرج نطاقات الدوال الدقيقة من جداول تتبع المكدس `.eh_frame` (المولدة افتراضيًا بواسطة `rustc` و `clang` و `gcc` على معماريات `x86-64` حتى بعد تنفيذ `strip --strip-all`)، مع الرجوع التلقائي إلى الفجوات وعناوين أهداف الاستدعاء عند غياب سجلات التتبع. وتعتمد الملفات الثنائية التي حُذفت منها سجلات `.eh_frame` تمامًا (`strip -R .eh_frame`) على حدود النطاقات الاستدلالية.
-- **التحليل المباشر:** يقتصر على Linux x86-64، وملف تنفيذي هدف واحد لكل جلسة. تُصنَّف تعليمات الكتابة والمستدعيات داخل المكتبات المشتركة على أنها خارج الملف التنفيذي الهدف، دون دالة استاتيكية أو قيمة مكتوبة. تتطلب `probe` و `watch` و `trace` وصولًا مميزًا إلى perf أو tracefs وتضيف مصائد (traps) إلى العملية المرصودة. أما إمكانية تشغيل `profile` دون صلاحيات مميزة فتعتمد على سياسة النواة `perf_event_paranoid` وصلاحية ptrace على العملية الهدف والأحداث المختارة؛ ويتطلب وضع `--trigger-probe` وصولًا إلى perf على مستوى النظام و tracefs قابلًا للكتابة. الاستثناء هو `live profile`، الذي يعمل أيضًا على macOS بمعالجات Apple Silicon عبر `sample` (عيّنات بمؤقّت على ثوانٍ كاملة، ومكدّسات عبر مؤشرات الإطارات، وعدّ لكل إطار). ولا يضيف `--follow-children` و`--comm` و`--argv-match` إلا عمليات من الملف التنفيذي نفسه. ويحتاج `sched` و`alloc` إلى وصول مميّز إلى perf أو tracefs؛ ويوقف `alloc` الخيط مرتين في كل استدعاء للمُخصِّص، ولا يرى إلا مُخصِّصًا يصدّر `malloc` و`free`.
+- **التحليل المباشر:** يقتصر على Linux x86-64، وملف تنفيذي هدف واحد لكل جلسة. تُصنَّف تعليمات الكتابة والمستدعيات داخل المكتبات المشتركة على أنها خارج الملف التنفيذي الهدف، دون دالة استاتيكية أو قيمة مكتوبة. تتطلب `probe` و `watch` و `trace` وصولًا مميزًا إلى perf أو tracefs وتضيف مصائد (traps) إلى العملية المرصودة. أما إمكانية تشغيل `profile` دون صلاحيات مميزة فتعتمد على سياسة النواة `perf_event_paranoid` وصلاحية ptrace على العملية الهدف والأحداث المختارة؛ ويتطلب وضع `--trigger-probe` وصولًا إلى perf على مستوى النظام و tracefs قابلًا للكتابة. الاستثناء هو `live profile`، الذي يعمل أيضًا على macOS بمعالجات Apple Silicon عبر `sample` (عيّنات بمؤقّت على ثوانٍ كاملة، ومكدّسات عبر مؤشرات الإطارات، وعدّ لكل إطار). ولا يضيف `--follow-children` و`--comm` و`--argv-match` إلا عمليات من الملف التنفيذي نفسه. ويحتاج `sched` و`alloc` إلى وصول مميّز إلى perf أو tracefs؛ ويوقف `alloc` الخيط مرتين في كل استدعاء للمُخصِّص، ويرى مُخصِّصًا يصدّر `malloc` و`free`، أو mimalloc أو jemalloc المربوطين في البرنامج، ويجدهما عبر رموزهما.
 - **البحث عن الحقول المُسلسلة:** ترتيب الدوال الكاتبة استدلال تقريبي مبني على أدلة التعليمات، وليس إثباتًا أن دالة ما تتعامل مع كائن معين. فحص الصورة الكاملة محدود (262,144 دالة، و128 MiB من الشيفرة، وميزانيات للحواف و30 ثانية)، ويُبلغ في التغطية عند بلوغ أي حد.
 - **مصادر الأخطاء:** يسرد `origin` المواضع المرشحة مرتبة حسب تطابق قيمة الوسم وعرضه وتخطيطه، مع شروطها الحارسة؛ ولا يثبت تنفيذ أي موضع. يتتبع الوسم الممرر عبر `--arg-depth` استدعاءً و64 دالة كحد أقصى؛ ويُدرج حقل السجل المنقول بتحميل متجه من 16 أو 32 بايت عند ذلك التحميل ولا يُتتبع بعده.
 - **أشكال serde والنسخ والتنفيذ:** لا يتعرف `schema` إلا على ما تكتبه وحدات الماكرو derive في serde (لا يترك `Deserialize` المكتوب يدويًا شيئًا من ذلك)، ويطبع الأسماء على السلك دون أنواع الحقول، ويعدّ المُسلسِلَ الدالةَ التي تكتب كل اسم حقل مرة واحدة بوصفه مفتاحًا. ويربط `route` جدول القفز بنوع enum عبر ترميز الوسم أو عدد الفروع، إذ لا شيء في ملف ثنائي مجرد من الرموز يسمّي نوع enum الذي يعمل عليه `match`. ودرجة `twins` والصفوف ذات الصلة تقديرية ولا تثبت أن الدالة نسخة. وينفّذ `run` خيطًا واحدًا دون استدعاءات نظام أو x87 أو MMX أو AVX أو وصول عبر `fs`/`gs`؛ وأي قيمة كان المحمّل الديناميكي سيكتبها توقف التشغيل ما لم تحددها الحالة.
@@ -623,10 +627,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## الاقتباس
 
-القيد أدناه يمثل أحدث لقطة مؤرشفة (`v0.9.0`)؛ اللقطة المؤرشفة السابقة للإصدار `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)؛ `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)؛ `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)؛ `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)؛ واللقطة `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+القيد أدناه يمثل أحدث لقطة مؤرشفة (`v0.10.0`)؛ اللقطة المؤرشفة السابقة للإصدار `v0.9.0`: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)؛ `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)؛ `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)؛ `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)؛ واللقطة `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_24888549,
+@software{panasenko_2026_24991871,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -635,15 +639,15 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.9.0},
-  doi          = {10.5281/zenodo.24888549},
-  url          = {https://doi.org/10.5281/zenodo.24888549}
+  version      = {0.10.0},
+  doi          = {10.5281/zenodo.24991871},
+  url          = {https://doi.org/10.5281/zenodo.24991871}
 }
 ```
 
 </div>
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.9.0). Zenodo. https://doi.org/10.5281/zenodo.24888549 ([معرّف DOI الجامع لجميع الإصدارات: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.10.0). Zenodo. https://doi.org/10.5281/zenodo.24991871 ([معرّف DOI الجامع لجميع الإصدارات: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 

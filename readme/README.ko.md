@@ -56,7 +56,7 @@
 - **serde 와이어 형식과 오류 enum (`xref schema`, `xref errors`, `xref route`).** `schema`는 serde의 derive 매크로가 바이너리에 남기는 정보를 읽어 각 타입의 형태를 출력합니다. 선언 순서대로의 필드, 짧은 입력이 생략할 수 있는 필드와 직렬화기가 생략하는 필드, 인덱스와 태깅 방식을 포함한 enum 변형, newtype 변형이 담는 타입입니다. `--diff`는 두 빌드를 비교합니다. `errors`는 오류 enum의 메시지 하나에서 시작해 모든 변형을 각각의 메시지 템플릿과 함께 나열하고 두 빌드의 행을 짝지어 줍니다. `route`는 변형의 와이어 이름에서 그 변형을 가진 enum, 그 enum을 분기하는 점프 테이블, 해당 arm의 핸들러까지 따라갑니다.
 - **복사본, 실행, 빌드 간 변경 (`xref twins`, `xref run`, `xref changes`).** `twins`는 같은 바이너리 안에서 한 함수의 다른 단형화 복사본을 공통된 패닉 위치, 문자열, 제어 흐름, 호출 대상으로 점수를 매겨 나열합니다. `run`은 주어진 레지스터, 메모리, 스텁 처리된 임포트로 한 함수를 x86-64 인터프리터에서 실행하고 반환값이나 멈춘 이유를 출력합니다. 입력 바이너리 자체는 절대 실행되지 않습니다. `changes`는 두 빌드를 읽고 달라진 점을 순위대로 보여 줍니다. 대상은 serde 형태, 오류 테이블, 상수나 제어 흐름이 바뀐 함수, 한쪽 빌드에만 있는 함수입니다.
 - **ARM64 코드 (`xref refs`, `xref callers`, `xref asm`, `xref src`).** v0.9.0부터 aarch64 ELF와 arm64 Mach-O 바이너리도 디코딩합니다. 각 `adrp` 페이지는 주소를 완성하는 `add`, 로드 또는 스토어까지 추적되고, stub과 PLT 항목을 거치는 호출은 해당 import 이름으로 표시되며, 검색, 호출 그래프, 목록, 소스 줄 명령은 같은 코드의 x86-64 빌드에서와 같은 답을 냅니다. [ARM64 코드 분석](https://github.com/alex09x/xref/blob/main/docs/arm64.md)을 참고하세요.
-- **Free Pascal, 디버그 이름, Windows 입력 (`xref classes`, `xref resources`).** v0.10.0부터 DWARF는 남았지만 심볼 테이블을 잃은 바이너리도 함수 이름, 함수 범위, 소스 줄을 DWARF에서 가져옵니다. Free Pascal 바이너리에서 `classes`는 VMT로부터 클래스를 필드, 프로퍼티, 가상 슬롯과 함께 나열합니다. `c`는 메서드 객체의 필드에 이름을 붙이고(`arg_0->Market->Price`), 문자열 상수를 리터럴로 읽으며, 심볼이 전혀 없을 때는 RTTI에서 메서드 이름을 가져옵니다. `resources`는 `fpc.resources`의 폼과 파일을 나열합니다. PE32+ x86-64 실행 파일과 DLL도 읽습니다. 의사 C는 부호 마스크와 절댓값 마스크를 `-x`와 `fabs(x)`로, 매직 넘버 곱셈을 `/` 또는 `%`로 읽고, x87 코드도 읽습니다. [DWARF에서 가져온 이름](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)과 [PE32+ 입력](https://github.com/alex09x/xref/blob/main/docs/pe.md)을 참고하세요.
+- **Free Pascal, 디버그 이름, Windows 입력 (`xref classes`, `xref resources`).** v0.10.0부터 DWARF는 남았지만 심볼 테이블을 잃은 바이너리도 함수 이름, 함수 범위, 소스 줄을 DWARF에서 가져옵니다. Free Pascal 바이너리에서 `classes`는 VMT로부터 클래스를 필드, 프로퍼티, 가상 슬롯과 함께 나열합니다. `c`는 메서드 객체의 필드에 이름을 붙이고(`arg_0->Market->Price`), 문자열 상수를 리터럴로 읽으며, 심볼이 전혀 없을 때는 RTTI에서 메서드 이름을 가져옵니다. `resources`는 `fpc.resources`의 폼과 파일을 나열합니다. PE32+ x86-64 실행 파일과 DLL도 읽습니다. 의사 C는 부호 마스크와 절댓값 마스크를 `-x`와 `fabs(x)`로, 매직 넘버 곱셈을 `/` 또는 `%`로 읽고, x87 코드도 읽습니다. v0.11.0부터 `c`는 레코드 필드 안의 필드(`arg_0->Content.Price`)와 `as`로 변환한 객체의 필드에도 이름을 붙입니다. [DWARF에서 가져온 이름](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)과 [PE32+ 입력](https://github.com/alex09x/xref/blob/main/docs/pe.md)을 참고하세요.
 - **에이전트용 구조화 출력 (`xref query`, `xref mcp`).** 하나의 불변 이미지에 대한 버전 지정 JSON입니다. `info`는 초기 진단(언어, 도구 체인, 내장 의존성, 바로 실행할 다음 질의)으로 시작하고, 각 답변에는 신뢰 등급(`observed`, `derived`, `inferred`)과 결정적인 근거 ID가 있으며 바이너리 내용은 신뢰할 수 없는 데이터로 표시됩니다. `--compact`는 MCP 응답을 짧게 유지합니다.
 - **실행 중인 Linux 프로세스 검사(`xref live`).** 정적 분석 결과를 실행 중인 x86-64 Linux 프로세스에 연결합니다. 메모리에서 값을 찾고, 런타임 포인터를 정적 함수로 해석하고, 제한된 uprobe로 호출과 호출자를 세고, 하드웨어 워치포인트로 필드를 쓰는 명령어를 찾아내며, 스레드별로 정렬된 호출 창(`live trace`), 제한된 CPU 프로파일(`live profile`, fork된 자식 프로세스와 지정한 이름으로 시작하는 모든 프로세스도 따라갈 수 있음), 프로세스가 기다리는 위치(`live sched`: 차단된 스택과 함께 off-CPU 시간, 컨텍스트 스위치, 깨우기, 각 시스템 호출과 그 지연 시간), 호출 위치별 메모리 할당(`live alloc`: 횟수, 바이트, 끝까지 살아 있는 바이트), 익명 메모리를 보유한 호출 스택(`live heap`)을 기록합니다. 모든 결과는 적용 범위와 한계를 명시합니다. Apple Silicon macOS에서는 `live profile`이 시스템의 `sample` 도구로 프로세스를 샘플링합니다.
 - **프로파일 및 오프라인 트레이스(`xref profile`, `xref symbolize`, `xref edges`).** `.xprof` 기록을 요약·주석·비교하고, 공유 라이브러리·커널·vDSO의 프레임에 이름을 붙이고, 샘플을 스레드별로 나누며, `perf.data`(`perf record -- CMD`로 시작한 프로그램과 제한된 Intel PT 디코딩 포함)와 `perf script` 텍스트를 가져오고, 저장된 스택과 관찰된 호출 간선을 선택한 실행 파일에 매핑합니다. `profile diff`는 라이브러리와 커널 함수를 이름으로 짝지으므로, 제거된 `memset`은 사라진 것으로 표시됩니다.
@@ -74,7 +74,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.10.0`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
+스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.11.0`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
 
 ### Homebrew (macOS Apple Silicon 및 Linux `x86_64`)
 
@@ -91,10 +91,10 @@ xref --version
 사전 빌드된 아카이브(`x86_64-unknown-linux-gnu`는 `glibc >= 2.34` 필요, 및 `aarch64-apple-darwin`)는 `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`를 함께 제공합니다:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.10.0/xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.10.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.11.0/xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.11.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -107,7 +107,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.10.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.11.0 --locked
 ```
 
 ---
@@ -184,6 +184,8 @@ sudo xref -b ./app live trace --pid PID --start 0x1f9f0 --stop-return 0x1f9f0 --
 sudo xref -b ./app live profile --pid PID --duration 10s --out app.xprof # bounded CPU sampling profile
 sudo xref -b ./app live profile --pid PID --event cycles --event cache-misses --duration 10s # a column per event, misses per 1k cycles
 xref -b ./app profile report app.xprof --by callsite --of '*memcpy*' # the calls into a hot leaf, inline chains, constant lengths
+xref -b ./app profile report app.xprof --by line --of scan --exclude 'verify*' # one function's lines and inlined helpers, a pass left out
+xref -b ./app args memcpy                                # every call of an import with its constant arguments
 sudo xref -b ./app live profile --comm app --follow-children --duration 12s # every instance started, and their forked children
 sudo xref -b ./app live sched --pid PID --duration 10s         # off-CPU time, switches, wakeups, syscall latency
 sudo xref -b ./app live alloc --pid PID --duration 10s         # malloc/free by call site: allocations, bytes, live bytes
@@ -200,6 +202,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `sched`는 컨텍스트 스위치와 `raw_syscalls` 트레이스포인트를 기록합니다. 스레드가 차단된 스택별 off-CPU 시간(`libc.so.6:poll` 같은 라이브러리 호출 포함), 자발적 스위치와 선점 스위치, 초당 깨우기 횟수, 호출별 지연 시간 히스토그램입니다. `alloc`은 할당자의 `malloc`, `calloc`, `realloc`, `free`에 uprobe를 걸고 할당마다 스택을 풀어 냅니다. 스레드의 가장 바깥쪽 할당자 호출만 셉니다. 둘 다 `profile report`와 `profile diff`용 `.xprof` 기록을 씁니다.
 - `stat`은 샘플링 없이 이벤트를 셉니다. `perf stat`처럼 스레드와 이벤트마다 perf 카운터 하나를 씁니다. `--pid`는 각 스레드를 그 스레드가 만드는 스레드와 함께 세고, `--tid`는 그 스레드만 셉니다. JSON에는 각 카운터의 활성 시간과 실행 시간이 남고, `xref stat diff`는 두 빌드의 실행을 각 쪽의 편차와 함께 비교하므로 A/B 게이트에 쓸 수 있습니다.
 - `profile`에 `--event`를 반복해 주면 한 세션에서 최대 네 개의 이벤트를 스레드마다 별도의 샘플러로 기록하고, 보고서는 이벤트마다 열을 두며 천 사이클당 캐시 미스와 사이클당 명령 수를 보여 줍니다. `profile report --by callsite --of FUNCTION`은 `memcpy` 같은 뜨거운 리프 함수를 그 안으로 들어온 호출별로 나누고, 각 호출에 DWARF의 인라인 체인과 상수 인자를 붙입니다.
+- `profile report --of FUNCTION`은 DWARF의 인라인 프레임까지 세어 한 함수를 지나는 샘플을 읽습니다. `--by line`은 그 함수 자신의 줄과 각 줄에 인라인된 제네릭 인스턴스를, `--by caller`는 그 함수를 호출한 프레임(`memcmp` 같은 라이브러리 함수도 포함)을, `--by caller-path --depth N`은 그 위의 체인을 보여 줍니다. `--exclude PATTERN`은 측정 대상 경로가 실행하지 않는 패스를 빼고 그 비율을 알려 줍니다. `profile diff --other`는 두 빌드의 함수를 심볼 이름으로 짝짓고, `--windows-before`/`--windows-after`는 블록 높이처럼 두 실행이 모두 지나간 로그 창을 기준으로 두 실행을 비교합니다. 이벤트가 여러 개이면 `--json`이 각 행에 이벤트마다의 카운트를 담습니다. `live alloc`은 Rust 프로그램에 링크된 mimalloc이나 jemalloc도 그 자체의 진입점으로 추적합니다.
 - macOS(Apple Silicon)에서 `live profile`은 프로세스에 `/usr/bin/sample`을 실행하고 바이너리의 `LC_UUID`를 확인합니다. arm64 Mach-O는 심볼과 함수 시작 주소만 읽으므로 `profile report`와 `profile diff`는 동작하지만 `annotate`는 동작하지 않습니다.
 - 분석 결과는 관찰된 사실과 추론을 명확히 구분합니다: 0 카운트는 명시된 시간 구간 및 스레드만을 대상으로 하며, 보고된 쓰기 명령어는 명시적 신뢰도를 가진 후보이며, 누락된 이벤트나 지연 연결된 스레드가 있는 경우 카운트는 하한값이 됩니다.
 
@@ -460,6 +463,7 @@ xref changes OLD_BIN NEW_BIN --top 10                # one ranked report of what
 xref -b BIN profile report app.xprof --by function --top 30 # summarize a recorded or imported profile
 xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C (or assembly without --c)
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
+xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -507,7 +511,7 @@ flowchart LR
 
 - **지원 입력:** `x86-64` ELF 바이너리와 공유 객체(`ET_EXEC`, `ET_DYN`). v0.2.0부터 DWARF unwind 정보가 있는 thin little-endian x86-64 Mach-O 실행 파일, dylib, bundle도 지원합니다. [Mach-O 입력](https://github.com/alex09x/xref/blob/main/docs/macho.md)을 참조하세요. 배포된 v0.1.0은 ELF만 지원합니다. v0.7.0부터 thin arm64 Mach-O는 프로파일 용도로 읽습니다(심볼과 `LC_FUNCTION_STARTS`, macOS의 `live profile`, `profile report`, `profile diff`용). v0.9.0부터 little-endian aarch64 ELF와 thin arm64 Mach-O 바이너리의 코드는 `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`, `where`, `files`, `stats`, `deps`, `data`를 위해 디코딩됩니다. [ARM64 코드 분석](https://github.com/alex09x/xref/blob/main/docs/arm64.md)을 참고하세요. v0.10.0부터 PE32+ x86-64 실행 파일과 DLL도 읽으며, 함수는 `.pdata`에서, 그리고 임포트, 베이스 재배치, 익스포트를 읽습니다. 분석은 여전히 System V 호출 규약으로 코드를 읽습니다. [PE32+ 입력](https://github.com/alex09x/xref/blob/main/docs/pe.md)을 참고하세요. 32비트 PE, fat/universal 및 compact unwind만 있는 x86-64 입력은 지원하지 않습니다.
 - **함수 경계 탐색:** 정확한 함수 범위는 `.eh_frame` 언와인드 테이블에서 가져옵니다(`x86-64`에서는 `strip --strip-all` 이후에도 `rustc`, `clang`, `gcc`가 기본적으로 생성함). 언와인드 항목이 없는 경우 갭/호출 대상 스팬 대체 기능이 작동합니다. `.eh_frame`까지 제거된 바이너리(`strip -R .eh_frame`)는 휴리스틱 스팬 경계에 의존합니다.
-- **라이브 분석:** Linux x86-64 전용이며 세션당 대상 실행 파일은 하나입니다. 공유 라이브러리 내부의 쓰기 명령어와 호출자는 정적 함수나 기록된 값 없이 대상 실행 파일 외부로 보고됩니다. `probe`, `watch`, `trace`는 perf 또는 tracefs에 대한 권한 있는 접근이 필요하며 관찰 대상 프로세스에 트랩을 추가합니다. `profile`을 권한 없이 실행할 수 있는지는 커널의 `perf_event_paranoid` 정책, 대상에 대한 ptrace 접근, 선택한 이벤트에 따라 달라집니다. `--trigger-probe` 모드에는 시스템 전체 perf 접근과 쓰기 가능한 tracefs가 필요합니다. 예외는 `live profile`로, `sample`을 통해 Apple Silicon macOS에서도 실행됩니다(초 단위 타이머 샘플, 프레임 포인터 스택, 프레임별 카운트). `--follow-children`, `--comm`, `--argv-match`는 같은 실행 파일의 프로세스만 추가합니다. `sched`와 `alloc`은 특권 perf 또는 tracefs 접근이 필요합니다. `alloc`은 할당자 호출마다 스레드를 두 번 멈추고, `malloc`과 `free`를 내보내는 할당자만 볼 수 있습니다.
+- **라이브 분석:** Linux x86-64 전용이며 세션당 대상 실행 파일은 하나입니다. 공유 라이브러리 내부의 쓰기 명령어와 호출자는 정적 함수나 기록된 값 없이 대상 실행 파일 외부로 보고됩니다. `probe`, `watch`, `trace`는 perf 또는 tracefs에 대한 권한 있는 접근이 필요하며 관찰 대상 프로세스에 트랩을 추가합니다. `profile`을 권한 없이 실행할 수 있는지는 커널의 `perf_event_paranoid` 정책, 대상에 대한 ptrace 접근, 선택한 이벤트에 따라 달라집니다. `--trigger-probe` 모드에는 시스템 전체 perf 접근과 쓰기 가능한 tracefs가 필요합니다. 예외는 `live profile`로, `sample`을 통해 Apple Silicon macOS에서도 실행됩니다(초 단위 타이머 샘플, 프레임 포인터 스택, 프레임별 카운트). `--follow-children`, `--comm`, `--argv-match`는 같은 실행 파일의 프로세스만 추가합니다. `sched`와 `alloc`은 특권 perf 또는 tracefs 접근이 필요합니다. `alloc`은 할당자 호출마다 스레드를 두 번 멈추고, `malloc`과 `free`를 내보내는 할당자, 또는 프로그램에 링크된 mimalloc이나 jemalloc을 심볼로 찾아 볼 수 있습니다.
 - **직렬화된 필드 검색:** 쓰기 함수 순위는 명령어 근거에 기반한 휴리스틱이며, 함수가 특정 객체를 다룬다는 증명이 아닙니다. 전체 이미지 스캔에는 한도가 있으며(함수 262,144개, 코드 128 MiB, 엣지 및 30초 예산), 한도에 도달하면 커버리지에 보고합니다.
 - **오류 기원:** `origin`은 태그 값, 너비, 레이아웃의 일치 정도에 따라 후보 지점과 가드 조건을 나열하며 실행을 증명하지는 않습니다. 전달된 태그는 최대 `--arg-depth` 호출과 64개 함수까지 추적합니다. 16바이트 또는 32바이트 벡터 로드로 이동한 레코드 필드는 해당 로드에 표시되며 더 추적하지 않습니다.
 - **serde 형태, 복사본, 실행:** `schema`는 serde의 derive 매크로가 쓰는 것만 인식하며(직접 작성한 `Deserialize`는 이런 흔적을 남기지 않습니다), 필드 타입 없이 와이어 이름을 출력하고, 각 필드 이름을 키로 정확히 한 번 쓰는 함수를 직렬화기로 간주합니다. `route`는 태그 인코딩이나 arm 수로 점프 테이블을 enum에 연결합니다. 심볼이 제거된 바이너리에는 `match`가 다루는 enum의 이름이 남아 있지 않기 때문입니다. `twins` 점수와 related 행은 휴리스틱이며 복사본이라는 증거가 아닙니다. `run`은 시스템 호출, x87, MMX, AVX, `fs`/`gs` 접근 없이 단일 스레드를 실행합니다. 동적 로더가 썼을 값은 케이스가 제공하지 않는 한 실행을 멈춥니다.
@@ -535,10 +539,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## 인용
 
-아래 항목은 가장 최근에 아카이빙된 스냅샷(`v0.9.0`)입니다. 이전 `v0.8.0` 스냅샷: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0` 스냅샷: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0` 스냅샷: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0` 스냅샷: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); `v0.1.0` 스냅샷: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+아래 항목은 가장 최근에 아카이빙된 스냅샷(`v0.10.0`)입니다. 이전 `v0.9.0` 스냅샷: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` 스냅샷: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0` 스냅샷: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0` 스냅샷: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0` 스냅샷: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); `v0.1.0` 스냅샷: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_24888549,
+@software{panasenko_2026_24991871,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -547,13 +551,13 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.9.0},
-  doi          = {10.5281/zenodo.24888549},
-  url          = {https://doi.org/10.5281/zenodo.24888549}
+  version      = {0.10.0},
+  doi          = {10.5281/zenodo.24991871},
+  url          = {https://doi.org/10.5281/zenodo.24991871}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.9.0). Zenodo. https://doi.org/10.5281/zenodo.24888549 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.10.0). Zenodo. https://doi.org/10.5281/zenodo.24991871 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 

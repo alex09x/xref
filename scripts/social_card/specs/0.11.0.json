@@ -1,0 +1,8 @@
+{
+  "version": "0.11.0",
+  "new": ["One function, line by line", "Two runs aligned"],
+  "headline": "Profile one function, line by line",
+  "subline": "Its lines with the helpers inlined there, its callers, a pass left out, two runs on the same work.",
+  "page": "profile-report",
+  "example": "One function's lines, callers and the chains above it"
+}
