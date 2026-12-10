@@ -81,8 +81,8 @@ tag or replace a published archive.
 The Homebrew tap's own CI owns formula testing. The website deploy remains the connected
 Cloudflare Workers build on `main`; this workflow verifies the public result.
 After public release verification, the release coordinator sends the archive
-packet to the EB-1A workspace for Zenodo publication under the existing release
-runbook. Zenodo is not a GitHub Actions job and no Zenodo credential is needed
+packet to the workspace that publishes the Zenodo archive, under the existing
+release runbook. Zenodo is not a GitHub Actions job and no Zenodo credential is needed
 in this repository. Downstream editorial pages retain their own review gates.
 An upstream successful job is not evidence that those separate gates completed.
 
