@@ -188,18 +188,18 @@ mod fixture_tests {
     use super::Pdb;
 
     /// The fixture's PDB: `Describe` (`MethodDef` row 14) starts with a hidden point (the `switch`),
-    /// then its first case is line 85.
+    /// then its first case is line 86.
     #[test]
     fn the_fixture_pdb_gives_lines_and_locals() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dotnet/Shapes.pdb");
-        let pdb = Pdb::load(&path, 15, None);
+        let pdb = Pdb::load(&path, 26, None);
         assert!(pdb.is_some(), "the PDB reads");
         let Some(pdb) = pdb else { return };
         let points = pdb.sequence_points(14);
         assert!(!points.is_empty(), "{points:?}");
         assert_eq!(pdb.line_at(14, 0), None, "{points:?}");
-        assert_eq!(pdb.line_at(14, 9), Some(("/src/Shapes.cs", 85)), "{points:?} {:?}", pdb.documents);
-        assert_eq!(pdb.first_line(14), Some(("/src/Shapes.cs", 85)));
+        assert_eq!(pdb.line_at(14, 9), Some(("/src/Shapes.cs", 86)), "{points:?} {:?}", pdb.documents);
+        assert_eq!(pdb.first_line(14), Some(("/src/Shapes.cs", 86)));
         assert_eq!(pdb.locals(14), [(0, "shape".to_owned())]);
     }
 }

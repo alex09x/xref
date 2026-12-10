@@ -40,7 +40,7 @@ plus its RVA), named `Namespace.Type::Method`. A type reads as C# names it:
 | `callers SPEC` | The `call`, `callvirt`, `newobj`, `ldftn`, `ldvirtftn` and `jmp` instructions that use a method, given by address, token or name; a method of another assembly is found by its name (`System.Console::WriteLine`). |
 | `calls ADDR` | The calls of a method in code order, with the address of each target the assembly defines. |
 | `asm ADDR` | The IL of a method: its declaration, maximum stack and locals, each instruction with its operand resolved (a method, field, type, string, argument or local by name, a branch target), source lines from a PDB, and the try blocks with their handlers. |
-| `c ADDR` | Pseudo-C#: the evaluation stack lifted into expressions and statements, locals typed from the locals signature, calls as `obj.Method(a)` or `Type.Method(a)`, property accessors and indexers as properties and `[]`, `try`, `catch`, `finally` and filter blocks around their code, and other control flow as labels and `goto`. |
+| `c ADDR` | Pseudo-C#: the evaluation stack lifted into expressions and statements, locals typed from the locals signature, calls as `obj.Method(a)` or `Type.Method(a)`, property accessors and indexers as properties and `[]`, `try`, `catch`, `finally` and filter blocks around their code. Starting with v0.13.1 the code is structured: `if`/`else`, `while`, `do`/`while`, `for`, `foreach` over an array or an enumerator, `switch` for the IL `switch`, and `goto` only for what does not structure. |
 | `resources` | The managed resources held in the file, with their sizes. |
 | `data` | Reads the image's bytes at an address, as on any other image. |
 
@@ -54,18 +54,52 @@ static string Describe(int which, double size)
 {
     Xref.Fixture.Shape shape;
     string V_1;
-    if (which == 0) goto IL_0009;
-    if (which == 1) goto IL_0012;
-    goto IL_0026;
-IL_0009:
-    shape = new Circle(size);
-    goto IL_0036;
-...
+    if (which != 0) {
+        if (which != 1) {
+            throw new ArgumentOutOfRangeException("which", "unknown shape");
+        }
+        shape = new Rect(size, (size * 2.0));
+    } else {
+        shape = new Circle(size);
+    }
+    try {
+        try {
+            V_1 = shape.ToString();
+        } catch (System.FormatException ex) {
+            V_1 = "format error";
+        }
     } finally {
         Shape.Count = (Shape.Count - 1);
     }
-IL_0056:
     return V_1;
+}
+```
+
+Starting with v0.13.1 the IL is split into basic blocks at branch targets and
+after every branch, `switch`, `leave`, `throw` and `ret`, and the blocks are
+structured by the same code that structures the x86 and arm64 pseudo-C. A try
+block and its handlers stay one statement, printed as before, and the code
+inside each of them is structured on its own. Then the C# shapes are read back:
+
+- a `while` whose index is set right before it and stepped at its end prints as
+  `for (i = 0; i < n; i++)`;
+- an index walking an array from 0 to its `Length`, read into a variable first
+  thing in the loop, prints as `foreach (x in array)`;
+- an enumerator taken with `GetEnumerator`, walked with `MoveNext` and
+  `Current` in a try block whose `finally` only disposes it, prints as
+  `foreach (x in source)`;
+- `switch` prints its cases, with the case after the table as `default:`.
+
+A value still on the evaluation stack where two paths join (a `?:`, a `??`)
+gets one temporary, `tN`, that each incoming path assigns; when that temporary is
+used once right after an `if`/`else` that sets it, it prints as `(c ? a : b)`.
+The cached delegate the compiler makes for a lambda prints as
+`cache ?? (cache = new Func<int, int>(...))`:
+
+```text
+static int Doubled(System.Collections.Generic.List<int> items)
+{
+    return Enumerable.Sum(Enumerable.Select<int, int>(items, <>c.<>9__11_0 ?? (<>c.<>9__11_0 = new Func<int, int>(<>c.<>9, &Xref.Fixture.Program.<>c::<Doubled>b__11_0))));
 }
 ```
 
@@ -87,8 +121,14 @@ decoded.
 
 ## Limits
 
-- Control flow in pseudo-C# stays as labels and `goto`; `if`, loops and `switch`
-  are not rebuilt from it.
+- Control flow that does not structure (a jump into a loop, a `leave` out of a
+  try block to a place other than where the try statement continues) stays as
+  an `IL_xxxx:` label and `goto`. A short return the structurer copies into
+  each branch is printed in each branch, as in the native pseudo-C.
+- `for` and `foreach` are read back from the shapes the C# compiler emits; a
+  loop written otherwise prints as `while` or `do`/`while`. `foreach` over a
+  string, a span or a multi-dimensional array prints as the loop the compiler
+  wrote for it.
 - Mixed-mode (C++/CLI) assemblies are read for their IL only.
 - Composite ReadyToRun images (several assemblies compiled into one file) and
   instantiations whose types come from another module name those types by module
