@@ -25,6 +25,8 @@ use object::read::pe::{ExportTarget, ImageNtHeaders, ImageOptionalHeader, Import
 use crate::image::{Image, Segment};
 use crate::image_format::{InputError, Kind, LoadSegment, Metadata};
 
+pub mod thunks;
+
 /// The longest a function without an unwind entry is taken to run.
 const MAX_SPAN: u64 = 0x1_0000;
 
@@ -290,6 +292,10 @@ fn add_leaf_functions(image: &mut Image) {
     for _ in 0..LEAF_ROUNDS {
         for function in &decode {
             candidates.extend(call_targets(image, function));
+            // Starting with v0.13.1 a jump through an IAT slot ends a 32-bit function (#374).
+            if image.metadata.i386 {
+                candidates.extend(thunks::starts_after(image, function));
+            }
         }
         let new: Vec<u64> = std::mem::take(&mut candidates)
             .into_iter()
@@ -306,6 +312,9 @@ fn add_leaf_functions(image: &mut Image) {
     }
     let starts: Vec<u64> = leaves.iter().copied().collect();
     let ranges = leaf_ranges(&image.functions, &leaves, &code, &starts);
+    if image.metadata.i386 {
+        thunks::name_thunks(image, &ranges);
+    }
     image.functions.extend(ranges);
     image.metadata.function_starts = starts;
     image.functions.sort_by_key(|range| (range.start, range.end));

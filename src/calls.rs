@@ -137,12 +137,17 @@ pub fn call_expr_abi(
     preset_regs: Option<&[Register]>,
 ) -> (Option<u64>, String, Option<&'static str>) {
     let active: Vec<Register> = ABI_ARGS.into_iter().filter(|r| state.regs.contains_key(r)).collect();
-    let rip_ptr =
-        instruction.is_ip_rel_memory_operand().then(|| img.slot(instruction.ip_rel_memory_address())).flatten();
+    // A slot the call reads its target from: RIP-relative, or absolute in 32-bit code.
+    let rip_ptr = (instruction.op0_kind() == OpKind::Memory)
+        .then(|| crate::scan::memory_address(instruction).and_then(|place| img.slot(place)))
+        .flatten();
     let target = branch_target(instruction).or(if let Some(Slot::Pointer(t)) = rip_ptr { Some(t) } else { None });
     let rt_kind = target.and_then(|t| runtime.get(t));
     let name = if let Some(t) = target {
         runtime.callee(img, t)
+    } else if let Some(Slot::Import(import)) = rip_ptr {
+        // `call dword ptr [IAT slot]` on a PE32 image names the import (#374).
+        import.to_owned()
     } else if instruction.op0_kind() == OpKind::Register {
         let r = instruction.op0_register().full_register();
         state.fn_saved.get(&r).cloned().unwrap_or_else(|| state.reg(r))
@@ -150,7 +155,10 @@ pub fn call_expr_abi(
         op_expr(img, locations, state, instruction, 0)
     };
     let i386 = crate::abi::current() == crate::abi::Abi::I386;
-    let callee = target.and_then(|t| img.function_at(t).filter(|f| f.start == t));
+    // An import thunk tells nothing of the import's arguments: its callee is unknown (#374).
+    let callee = target
+        .filter(|&t| !i386 || crate::pe::thunks::thunk_import(img, t).is_none())
+        .and_then(|t| img.function_at(t).filter(|f| f.start == t));
     // 32-bit x86 passes on the stack; only a fastcall or thiscall callee reads `ecx` and `edx`.
     let preset_regs = if i386 { None } else { preset_regs };
     let regs = preset_regs.map_or_else(

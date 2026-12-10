@@ -74,7 +74,12 @@ impl RuntimeFn {
     }
 }
 
+/// The import the stub at `target` jumps to: a PLT entry, or starting with v0.13.1 an import thunk
+/// of a PE32 image (`jmp dword ptr [IAT slot]`, #374).
 pub fn plt_import(image: &Image, target: u64) -> Option<&str> {
+    if image.metadata.i386 {
+        return crate::pe::thunks::thunk_import(image, target);
+    }
     let bytes = image.read(target, 16)?;
     let mut found = None;
     decode(bytes, target, |ins| {

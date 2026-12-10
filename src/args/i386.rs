@@ -20,7 +20,10 @@ use crate::image::Image;
 /// `snapshot` without the register values the callee of `call` does not read and, when `after` is
 /// the caller's `add esp, N`, without the stack slots past N / 4.
 pub fn trim(image: &Image, call: &Instruction, after: Option<&Instruction>, snapshot: &mut Vec<String>) {
-    let callee = crate::graph::call_target(image, call).and_then(|t| image.function_at(t).filter(|f| f.start == t));
+    // An import thunk tells nothing of the import's arguments: its callee is unknown (#374).
+    let callee = crate::graph::call_target(image, call)
+        .filter(|&t| crate::pe::thunks::thunk_import(image, t).is_none())
+        .and_then(|t| image.function_at(t).filter(|f| f.start == t));
     let sig = callee.as_ref().map(|f| crate::sig::fn_sig(image, f));
     let regs = sig.as_ref().map(|s| s.regs.clone()).unwrap_or_default();
     snapshot.retain(|item| {
