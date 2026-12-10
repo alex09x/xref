@@ -254,7 +254,7 @@
 <p>The chosen slice is read as a thin file: every address and file offset a command prints is the one <code>lipo -thin</code> would give for that slice. <code>stats</code> names the image as universal and lists every slice with its architecture, offset and size, marking the one it read:</p>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">universal Mach-O: 2 slices, read arm64
 slice x86_64  offset 0x1000  size 0x1100
-slice arm64  offset 0x4000  size 0xc8f0  (read)</pre></div>
+slice arm64  offset 0x4000  size 0xc9d0  (read)</pre></div>
 <p>On a thin input <code>--arch</code> must name the input's own architecture; any other value is an error that names it. <code>tests/fixtures/macho/fat.macho</code> is written by <code>fat.py</code> from <code>basic.macho</code> and <code>../arm64/same.arm64.macho</code>, without running either.</p>
 <h2 id="addresses-and-function-evidence">Addresses and function evidence</h2>
 <p>The JSON/MCP identity uses <code>format: "macho"</code>, architecture <code>x86_64</code>, and <code>rva_basis: "macho_text_segment_vmaddr"</code>. Base is <code>__TEXT.vmaddr</code>; zero-file-size <code>__PAGEZERO</code> cannot become RVA base zero. LC_MAIN offsets and supported LC_UNIXTHREAD x86-64 states are normalized to VAs. No ASLR slide is inferred.</p>

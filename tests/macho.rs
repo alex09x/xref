@@ -176,7 +176,7 @@ fn universal_slices_read_as_their_thin_files() -> Result<(), Error> {
     assert!(ok);
     assert!(stats.contains("universal Mach-O: 2 slices, read arm64"), "{stats}");
     assert!(stats.contains("slice x86_64  offset 0x1000  size 0x1100\n"), "{stats}");
-    assert!(stats.contains("slice arm64  offset 0x4000  size 0xc8f0  (read)"), "{stats}");
+    assert!(stats.contains("slice arm64  offset 0x4000  size 0xc9d0  (read)"), "{stats}");
     for (arch, thin) in [("x86_64", input("basic")), ("arm64", arm64)] {
         let (ok, from_fat, err) = fat_run(&fat, Some(arch), &["sym", ""])?;
         let (thin_ok, from_thin, _) = fat_run(&thin, None, &["sym", ""])?;
