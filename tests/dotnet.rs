@@ -82,12 +82,12 @@ fn asm_and_c_read_the_il() -> Result<(), Box<dyn Error>> {
     let asm = run(&["asm", &describe])?;
     assert!(asm.contains(".locals init (Xref.Fixture.Shape shape, string V_1)"), "the PDB names the local:\n{asm}");
     assert!(asm.contains("ldstr \"unknown shape\"") && asm.contains("newobj Xref.Fixture.Circle::.ctor (0x"), "{asm}");
-    assert!(asm.contains("// /src/Shapes.cs:85"), "{asm}");
+    assert!(asm.contains("// /src/Shapes.cs:86"), "{asm}");
     assert!(asm.contains("catch System.FormatException") && asm.contains("finally  IL_"), "{asm}");
     let c = run(&["c", &describe])?;
     for expected in [
         "static string Describe(int which, double size)",
-        "if (which == 0) goto IL_0009;",
+        "if (which != 0) {",
         "shape = new Circle(size);",
         "shape = new Rect(size, (size * 2.0));",
         "throw new ArgumentOutOfRangeException(\"which\", \"unknown shape\");",
@@ -99,10 +99,41 @@ fn asm_and_c_read_the_il() -> Result<(), Box<dyn Error>> {
     ] {
         assert!(c.contains(expected), "{expected}\n{c}");
     }
+    assert!(!c.contains("goto") && !c.contains("IL_"), "{c}");
     let first = run(&["c", &method("First")?])?;
     assert!(first.contains("return items[0];") && first.contains("default(T)"), "{first}");
     let func = run(&["func", &describe])?;
     assert!(func.contains("Xref.Fixture.Program::Describe  token 0x0600000e"), "{func}");
+    Ok(())
+}
+
+/// `c` of `name`, which must hold every line of `expected` and no `goto` or stack temporary.
+fn structured(name: &str, expected: &[&str]) -> Result<(), Box<dyn Error>> {
+    let c = run(&["c", &method(name)?])?;
+    for line in expected {
+        assert!(c.contains(line), "{name}: {line}\n{c}");
+    }
+    assert!(!c.contains("goto") && !c.contains("stack_") && !c.contains("IL_"), "{name}\n{c}");
+    Ok(())
+}
+
+#[test]
+fn c_structures_loops_branches_and_switches() -> Result<(), Box<dyn Error>> {
+    structured("Total", &["total = 0.0;", "foreach (shape in shapes) {", "total = (total + shape.Area());"])?;
+    structured("SumTo", &["for (i = 0; i < n; i++) {", "sum = (sum + i);", "return sum;"])?;
+    structured("Halve", &["while (n > 1) {", "n = (n / 2);", "return steps;"])?;
+    structured("Longest", &["foreach (word in words) {", "if (word.Length > best) {"])?;
+    structured("SumList", &["foreach (item in items) {", "sum = (sum + item);"])?;
+    structured(
+        "Grade",
+        &["if (score >= 90) {", "} else if (score >= 50) {", "grade = \"middle\";", "} else {", "grade = \"low\";"],
+    )?;
+    structured("Name", &["switch (day) {", "case 0:", "case 3:", "default:", "name = \"many\";"])?;
+    structured("Clamp", &["return ((value <= limit ? value : limit) + 1);"])?;
+    structured(
+        "Doubled",
+        &["Enumerable.Select<int, int>(items, <>c.<>9__11_0 ?? (<>c.<>9__11_0 = new Func<int, int>("],
+    )?;
     Ok(())
 }
 

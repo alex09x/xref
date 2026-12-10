@@ -9,20 +9,25 @@
 
 //! IL computes on an evaluation stack. Walking a method's instructions with a stack of
 //! expressions instead of values turns loads into operands, operators into expressions, and the
-//! instructions that store, call for effect, branch or return into statements. A value still on
-//! the stack at a branch or label (a conditional expression) is kept in a `stack_N` temporary.
-//! Control flow stays as labels and `goto`; try blocks print around their handlers.
+//! instructions that store, call for effect, branch or return into statements. Starting with
+//! v0.13.1 the statements form basic blocks that `crate::cfg` structures into `if`/`else`,
+//! loops and `switch` (see `flow`), and `idioms` reads `for` and `foreach` loops back. A value
+//! still on the stack where control flow joins is kept in one `tN` temporary assigned on each
+//! incoming edge. Try blocks print around their handlers, with the code inside each structured.
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 
-use super::assembly::{Assembly, MethodDef};
-use super::il::{Handler, Instruction, Operand};
+use super::assembly::Assembly;
+use super::il::{Instruction, Operand};
 use super::listing::{Names, declaration};
 use super::xrefs::instructions;
 use crate::commands::Res;
 use crate::image::Image;
 
+mod flow;
+mod idioms;
+mod loops;
 mod ops;
 
 /// The lifter's state for one method.
@@ -34,8 +39,13 @@ struct Lifter<'a> {
     stack: Vec<String>,
     out: Vec<String>,
     temps: usize,
-    /// The stack depth a label is entered with.
-    depth_at: HashMap<u32, usize>,
+    /// The stack a block is entered with: the values a single predecessor falls through with, or
+    /// the temporaries every incoming edge assigns.
+    entry: HashMap<u32, Vec<String>>,
+    /// The values each edge into a join hands over, by stack slot, from a first pass.
+    seen: HashMap<u32, Vec<BTreeSet<String>>>,
+    /// The join slots every edge fills with the same plain name, which need no temporary.
+    same: HashMap<u32, Vec<Option<String>>>,
 }
 
 /// `xref c ADDR` on an assembly: the method holding `va` as pseudo-C#.
@@ -57,7 +67,18 @@ pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Re
         writeln!(out, "    {ty} {};", names.local(slot))?;
     }
     let code = instructions(image, method);
-    let mut lines = lift(assembly, method, names, &code, &body.clauses);
+    let mut lifter = Lifter {
+        assembly,
+        current: method.token,
+        names,
+        stack: Vec::new(),
+        out: Vec::new(),
+        temps: 0,
+        entry: HashMap::new(),
+        seen: HashMap::new(),
+        same: HashMap::new(),
+    };
+    let mut lines = idioms::finish(lifter.lift_body(&code, &body.clauses));
     // A void method's closing `return;` says nothing.
     if lines.last().is_some_and(|line| line == "    return;") {
         lines.pop();
@@ -67,86 +88,6 @@ pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Re
     }
     writeln!(out, "}}")?;
     Ok(())
-}
-
-/// The statements of a method's code.
-fn lift(
-    assembly: &Assembly,
-    method: &MethodDef,
-    names: Names,
-    code: &[Instruction],
-    clauses: &[super::il::Clause],
-) -> Vec<String> {
-    let mut targets = BTreeSet::new();
-    for instruction in code {
-        match &instruction.operand {
-            Operand::Target(target) => {
-                targets.insert(*target);
-            }
-            Operand::Targets(list) => targets.extend(list.iter().copied()),
-            _ => {}
-        }
-    }
-    let mut lifter = Lifter {
-        assembly,
-        current: method.token,
-        names,
-        stack: Vec::new(),
-        out: Vec::new(),
-        temps: 0,
-        depth_at: HashMap::new(),
-    };
-    let mut indent = 1_usize;
-    let mut previous_falls = true;
-    for instruction in code {
-        let offset = instruction.offset;
-        // Close the handlers that end here and open the try blocks and handlers that start here.
-        for clause in clauses.iter().filter(|clause| clause.handler_range.end == offset) {
-            let _ = clause;
-            indent = indent.saturating_sub(1).max(1);
-            lifter.push_line(indent, "}");
-        }
-        for clause in clauses.iter().filter(|clause| clause.try_range.start == offset) {
-            let _ = clause;
-            lifter.push_line(indent, "try {");
-            indent += 1;
-        }
-        // A filter (`catch ... when`) runs before its handler, with the exception on the stack.
-        for _ in clauses.iter().filter(|clause| clause.handler == Handler::Filter(offset)) {
-            indent = indent.saturating_sub(1).max(1);
-            lifter.stack = vec!["ex".to_owned()];
-            lifter.push_line(indent, "} filter (object ex) {");
-            indent += 1;
-        }
-        for clause in clauses.iter().filter(|clause| clause.handler_range.start == offset) {
-            indent = indent.saturating_sub(1).max(1);
-            let head = match clause.handler {
-                Handler::Catch(token) => {
-                    lifter.stack = vec!["ex".to_owned()];
-                    format!("}} catch ({} ex) {{", assembly.type_name(token))
-                }
-                Handler::Filter(_) => {
-                    lifter.stack = vec!["ex".to_owned()];
-                    "} catch (object ex) { // when the filter above returns true".to_owned()
-                }
-                Handler::Finally => "} finally {".to_owned(),
-                Handler::Fault => "} fault {".to_owned(),
-            };
-            lifter.push_line(indent, &head);
-            indent += 1;
-        }
-        if targets.contains(&offset) {
-            // A value on the stack crosses into the label as `stack_N` temporaries.
-            if previous_falls {
-                lifter.spill(indent, offset);
-            }
-            let depth = lifter.depth_at.get(&offset).copied().unwrap_or(0);
-            lifter.stack = (0..depth).map(|slot| format!("stack_{slot}")).collect();
-            lifter.out.push(format!("IL_{offset:04x}:"));
-        }
-        previous_falls = lifter.step(indent, instruction);
-    }
-    lifter.out
 }
 
 impl Lifter<'_> {
@@ -164,21 +105,8 @@ impl Lifter<'_> {
         values
     }
 
-    /// Keep the values on the stack in `stack_N` before a jump to `target`.
-    fn spill(&mut self, indent: usize, target: u32) {
-        let values = std::mem::take(&mut self.stack);
-        for (slot, value) in values.iter().enumerate() {
-            if *value != format!("stack_{slot}") {
-                self.push_line(indent, &format!("stack_{slot} = {value};"));
-            }
-        }
-        self.depth_at.entry(target).or_insert(values.len());
-        self.stack = (0..values.len()).map(|slot| format!("stack_{slot}")).collect();
-    }
-
-    /// Lift one instruction; whether control can fall through to the next.
-    #[allow(clippy::too_many_lines)] // One arm per family of IL instructions.
-    fn step(&mut self, indent: usize, instruction: &Instruction) -> bool {
+    /// Lift one instruction that does not end a basic block (`flow` lifts those).
+    fn step(&mut self, indent: usize, instruction: &Instruction) {
         let name = instruction.name;
         let assembly = self.assembly;
         match (&instruction.operand, name) {
@@ -238,8 +166,7 @@ impl Lifter<'_> {
                     self.stack.push(value.clone());
                     self.stack.push(value);
                 } else {
-                    self.temps += 1;
-                    let temp = format!("t{}", self.temps);
+                    let temp = self.temp();
                     self.push_line(indent, &format!("var {temp} = {value};"));
                     self.stack.push(temp.clone());
                     self.stack.push(temp);
@@ -252,73 +179,16 @@ impl Lifter<'_> {
                     self.push_line(indent, &format!("{value};"));
                 }
             }
-            (_, "ret") => {
-                let returns = assembly.method_sig(self.current).is_some_and(|sig| sig.ret != "void");
-                if returns {
-                    let value = self.pop();
-                    self.push_line(indent, &format!("return {value};"));
-                } else {
-                    self.push_line(indent, "return;");
-                }
-                return false;
-            }
-            (_, "throw") => {
-                let value = self.pop();
-                self.push_line(indent, &format!("throw {value};"));
-                return false;
-            }
-            (_, "rethrow") => {
-                self.push_line(indent, "throw;");
-                return false;
-            }
-            (_, "endfilter") => {
-                let value = self.pop();
-                self.push_line(indent, &format!("return {value}; // the filter's answer"));
-                self.stack.clear();
-                return false;
-            }
-            (_, "endfinally") => {
-                self.stack.clear();
-                return false;
-            }
-            (Operand::Target(target), "leave" | "leave.s") => {
-                self.stack.clear();
-                self.push_line(indent, &format!("goto IL_{target:04x}; // leave"));
-                return false;
-            }
-            (Operand::Target(target), "br" | "br.s") => {
-                self.spill(indent, *target);
-                self.push_line(indent, &format!("goto IL_{target:04x};"));
-                self.stack.clear();
-                return false;
-            }
-            (Operand::Target(target), "brtrue" | "brtrue.s" | "brfalse" | "brfalse.s") => {
-                let value = self.pop();
-                let condition = self.truth(&value, name.starts_with("brtrue"));
-                self.spill(indent, *target);
-                self.push_line(indent, &format!("if ({}) goto IL_{target:04x};", strip_parens(&condition)));
-            }
-            (Operand::Target(target), _) if name.starts_with('b') => {
-                let [left, right]: [String; 2] = self.pop_n(2).try_into().unwrap_or_default();
-                let op = comparison(name);
-                self.spill(indent, *target);
-                self.push_line(indent, &format!("if ({left} {op} {right}) goto IL_{target:04x};"));
-            }
-            (Operand::Targets(targets), "switch") => {
-                let value = self.pop();
-                self.spill(indent, targets.first().copied().unwrap_or(0));
-                self.push_line(indent, &format!("switch ({value}) {{"));
-                for (case, target) in targets.iter().enumerate() {
-                    self.depth_at.entry(*target).or_insert(0);
-                    self.push_line(indent + 1, &format!("case {case}: goto IL_{target:04x};"));
-                }
-                self.push_line(indent, "}");
-            }
             (Operand::Token(token), _) => self.token(indent, instruction, *token),
             (Operand::None, _) => self.operator(indent, name),
             _ => self.push_line(indent, &format!("/* {name} */")),
         }
-        true
+    }
+
+    /// A fresh `tN` temporary.
+    fn temp(&mut self) -> String {
+        self.temps += 1;
+        format!("t{}", self.temps)
     }
 }
 
@@ -329,7 +199,9 @@ fn short_index(name: &str) -> usize {
 
 /// Whether an expression can be repeated without changing what it does.
 fn is_simple(value: &str) -> bool {
-    value.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '-')) || value.parse::<f64>().is_ok()
+    // `<>` stands in the names the compiler makes, such as a lambda's cache `<>c.<>9__0_0`.
+    value.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '-' | '<' | '>'))
+        || value.parse::<f64>().is_ok()
 }
 
 /// The C# integer types, which a branch on truth compares with 0.
@@ -376,15 +248,15 @@ fn strip_parens(value: &str) -> &str {
     value.strip_prefix('(').and_then(|v| v.strip_suffix(')')).filter(|inner| !inner.contains('(')).unwrap_or(value)
 }
 
-/// The operator of a two-operand branch.
-fn comparison(name: &str) -> &'static str {
+/// The operator of a two-operand branch, and the operator of its opposite.
+fn comparison(name: &str) -> (&'static str, &'static str) {
     match name.trim_end_matches(".s").trim_end_matches(".un") {
-        "beq" => "==",
-        "bne" => "!=",
-        "bge" => ">=",
-        "bgt" => ">",
-        "ble" => "<=",
-        "blt" => "<",
-        _ => "?",
+        "beq" => ("==", "!="),
+        "bne" => ("!=", "=="),
+        "bge" => (">=", "<"),
+        "bgt" => (">", "<="),
+        "ble" => ("<=", ">"),
+        "blt" => ("<", ">="),
+        _ => ("?", "!?"),
     }
 }

@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Xref.Fixture
 {
@@ -111,5 +112,96 @@ namespace Xref.Fixture
             var point = new Point { X = 1, Y = 2 };
             return (int)(Total(new IShape[] { new Circle(1), new Rect(2, 3) }) + point.Dot(point));
         }
+
+        public static int SumTo(int n)
+        {
+            int sum = 0;
+            for (int i = 0; i < n; i++)
+            {
+                sum += i;
+            }
+            return sum;
+        }
+
+        public static int Halve(int n)
+        {
+            int steps = 0;
+            while (n > 1)
+            {
+                n /= 2;
+                steps++;
+            }
+            return steps;
+        }
+
+        public static int Longest(string[] words)
+        {
+            int best = 0;
+            foreach (var word in words)
+            {
+                if (word.Length > best)
+                {
+                    best = word.Length;
+                }
+            }
+            return best;
+        }
+
+        public static int SumList(List<int> items)
+        {
+            int sum = 0;
+            foreach (var item in items)
+            {
+                sum += item;
+            }
+            return sum;
+        }
+
+        public static string Grade(int score)
+        {
+            string grade;
+            if (score >= 90)
+            {
+                grade = "high";
+            }
+            else if (score >= 50)
+            {
+                grade = "middle";
+            }
+            else
+            {
+                grade = "low";
+            }
+            grade = grade.Trim();
+            return grade.ToUpper();
+        }
+
+        public static string Name(int day)
+        {
+            string name;
+            switch (day)
+            {
+                case 0:
+                    name = "zero";
+                    break;
+                case 1:
+                    name = "one";
+                    break;
+                case 2:
+                    name = "two";
+                    break;
+                case 3:
+                    name = "three";
+                    break;
+                default:
+                    name = "many";
+                    break;
+            }
+            return name.ToLower();
+        }
+
+        public static int Clamp(int value, int limit) => (value > limit ? limit : value) + 1;
+
+        public static int Doubled(List<int> items) => items.Select(x => x * 2).Sum();
     }
 }
