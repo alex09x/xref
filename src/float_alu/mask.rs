@@ -10,7 +10,9 @@
 //! Compilers negate a double with `xorpd x, [sign mask]` and take its absolute value with
 //! `andpd x, [abs mask]` (`xorps`/`andps` and the f32 masks for a float, `vxorpd`/`vandpd` with
 //! VEX). The mask is a read-only constant, or a register loaded from one. Its low lane decides:
-//! `0x8000_0000_0000_0000` flips the sign, `0x7fff_ffff_ffff_ffff` clears it.
+//! `0x8000_0000_0000_0000` flips the sign, `0x7fff_ffff_ffff_ffff` clears it. Delphi negates with
+//! the integer `pxor x, [mask]` and keeps the mask in the code after the function: there the mask
+//! decides the type too, and all of its 16 bytes must read as one.
 
 use iced_x86::{Instruction, Mnemonic, OpKind};
 
@@ -25,13 +27,16 @@ enum Mask {
     Abs,
 }
 
-/// The operation and scalar type of a mask instruction.
-const fn kind(mnemonic: Mnemonic) -> Option<(bool, &'static str)> {
+/// The operation of a mask instruction (`xor` negates) and the scalar types it may work on: the
+/// integer forms say nothing of the type, so the mask decides.
+const fn kind(mnemonic: Mnemonic) -> Option<(bool, &'static [&'static str])> {
     match mnemonic {
-        Mnemonic::Xorpd | Mnemonic::Vxorpd => Some((true, F64)),
-        Mnemonic::Andpd | Mnemonic::Vandpd => Some((false, F64)),
-        Mnemonic::Xorps | Mnemonic::Vxorps => Some((true, F32)),
-        Mnemonic::Andps | Mnemonic::Vandps => Some((false, F32)),
+        Mnemonic::Xorpd | Mnemonic::Vxorpd => Some((true, &[F64])),
+        Mnemonic::Andpd | Mnemonic::Vandpd => Some((false, &[F64])),
+        Mnemonic::Xorps | Mnemonic::Vxorps => Some((true, &[F32])),
+        Mnemonic::Andps | Mnemonic::Vandps => Some((false, &[F32])),
+        Mnemonic::Pxor | Mnemonic::Vpxor => Some((true, &[F64, F32])),
+        Mnemonic::Pand | Mnemonic::Vpand => Some((false, &[F64, F32])),
         _ => None,
     }
 }
@@ -63,10 +68,34 @@ fn constant(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
             && segment.va.checked_add(segment.file_size).is_some_and(|e| end <= e)
     });
     let bytes = read_only_bytes(ctx.image, address, width)
-        .or_else(|| in_data.then(|| ctx.image.read(address, width)).flatten())?;
+        .or_else(|| in_data.then(|| ctx.image.read(address, width)).flatten());
+    let Some(bytes) = bytes else { return whole_mask(ctx, address, ty) };
     let mut lane = [0_u8; 8];
     lane[..width].copy_from_slice(bytes);
     Some(u64::from_le_bytes(lane))
+}
+
+/// The low lane of a 16-byte constant anywhere in the file, code included, when every lane of it
+/// is the same sign or abs mask or zero: Delphi keeps its masks in the code after a function, and
+/// no instructions read as such a pattern.
+fn whole_mask(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
+    let bytes = ctx.image.read(address, 16)?;
+    let width = if ty == F64 { 8 } else { 4 };
+    let lanes: Vec<u64> = bytes
+        .chunks(width)
+        .map(|chunk| {
+            let mut lane = [0_u8; 8];
+            lane[..width].copy_from_slice(chunk);
+            u64::from_le_bytes(lane)
+        })
+        .collect();
+    let low = *lanes.first()?;
+    let masks: &[u64] = if ty == F64 {
+        &[0x8000_0000_0000_0000, 0x7fff_ffff_ffff_ffff]
+    } else {
+        &[0x8000_0000, 0x7fff_ffff]
+    };
+    (masks.contains(&low) && lanes.iter().all(|&lane| lane == low || lane == 0)).then_some(low)
 }
 
 /// The instruction at `ip`.
@@ -97,7 +126,13 @@ fn operand_constant(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index
                     let load = instruction_at(ctx, u64::from_str_radix(text.strip_prefix("fp_")?, 16).ok()?)?;
                     let loads = matches!(
                         super::legacy(load.mnemonic()),
-                        Mnemonic::Movsd | Mnemonic::Movss | Mnemonic::Movapd | Mnemonic::Movaps | Mnemonic::Movq
+                        Mnemonic::Movsd
+                            | Mnemonic::Movss
+                            | Mnemonic::Movapd
+                            | Mnemonic::Movaps
+                            | Mnemonic::Movq
+                            | Mnemonic::Movdqa
+                            | Mnemonic::Movdqu
                     );
                     (loads && load.op0_register().full_register() == ins.op_register(index).full_register())
                         .then(|| rip_memory_address(&load))
@@ -112,7 +147,7 @@ fn operand_constant(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index
 
 /// Lifts `xorpd`/`andpd` (and the `ps` and VEX forms) with a sign or abs mask: `-x`, `fabs(x)`.
 pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut crate::cfg::Block) -> bool {
-    let Some((negate, ty)) = kind(ins.mnemonic()) else { return false };
+    let Some((negate, types)) = kind(ins.mnemonic()) else { return false };
     if ins.op0_kind() != OpKind::Register || !is_xmm_register(ins.op0_register()) {
         return false;
     }
@@ -127,12 +162,20 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut c
         return false;
     }
     // The mask is either source: `xorpd x, [mask]`, or `movsd m, [mask]; xorpd m, x`.
-    let found = [(right, left), (left, right)].into_iter().find_map(|(mask_index, value_index)| {
-        let bits = operand_constant(ctx, state, ins, mask_index, ty)?;
-        Some((mask(bits, ty, negate)?, value_index))
+    let found = types.iter().find_map(|&ty| {
+        [(right, left), (left, right)].into_iter().find_map(|(mask_index, value_index)| {
+            let bits = operand_constant(ctx, state, ins, mask_index, ty)?;
+            Some((mask(bits, ty, negate)?, value_index, ty))
+        })
     });
-    let Some((mask, value_index)) = found else { return false };
+    let Some((mask, value_index, ty)) = found else { return false };
     let value = ctx.op(state, ins, value_index);
+    // Integer vector code flips the top bit too (to compare unsigned with signed compares): the
+    // integer forms negate only a value pseudo-C holds as a float.
+    let integer = matches!(ins.mnemonic(), Mnemonic::Pxor | Mnemonic::Vpxor | Mnemonic::Pand | Mnemonic::Vpand);
+    if integer && !(value.starts_with("fp_") || value.trim_end_matches('f').parse::<f64>().is_ok()) {
+        return false;
+    }
     let expression = match (mask, ty) {
         (Mask::Negate, _) => format!("(-{value})"),
         (Mask::Abs, F64) => format!("fabs({value})"),

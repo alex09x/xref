@@ -52,6 +52,9 @@ fn sign_and_abs_masks_lift_to_negation_and_fabs() -> Result<(), Box<dyn Error>> 
             assert!(!text.contains(mask), "{function}: {text}");
         }
     }
+    // `pxor` with a sign mask kept in the function's own code negates the double it holds.
+    let text = c(dir.path(), symbols["negated_in_code"])?;
+    assert!(text.contains("(-*(f64 *)(arg_0))") && !text.contains("/* pxor"), "{text}");
     // A double field read by SSE arithmetic is a double, not a u64.
     let text = c(dir.path(), symbols["negated"])?;
     assert!(text.contains("*(f64 *)(arg_0 + 8)") && !text.contains("*(u64 *)(arg_0 + 8)"), "{text}");
