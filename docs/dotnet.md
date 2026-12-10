@@ -182,10 +182,38 @@ a static field, and then creates each field's delegate with
   and stores a constant (`ldsflda S; ldc K; stfld F`). So a key spelled
   `0x5A50 ^ Keys.Box.A` folds, and a decryptor reached through such a stub is
   evaluated with it: `"map loaded" /* decrypted */`.
-- Code virtualization is not followed: when the struct fields that keys are
-  read from are set by code the obfuscator turned into its own bytecode, run by
-  an interpreter method of the assembly, the keys do not fold and those
-  strings stay encrypted, while the calls themselves still name the decryptor.
+
+Starting with v0.13.1, xref also runs the runtime that some commercial
+obfuscators ship inside the assembly, when the simple forms above do not
+decrypt the strings. In such an assembly the decryptor's first call runs the
+obfuscator's own virtual machine over an encrypted resource, after an
+integrity check of the file, and the keys its calls are spelled with
+(`K ^ <Module>{GUID}.m_a.m_b`) are fields of an object a virtualized module
+initializer builds. Nothing of the assembly is loaded or executed outside
+xref: one evaluator, kept for the whole assembly, runs that code over xref's
+own values.
+
+- The pass starts when the assembly has `<Module>{GUID}` types with a static
+  constructor, or when a decryptor call with constant arguments does not
+  evaluate on its own. It runs those static constructors first; the integer
+  fields of the objects their static fields hold become keys, so a call's
+  arguments fold. Then it evaluates every decryptor call whose arguments fold,
+  in the same evaluator, so the decrypted table is built once.
+- The evaluator models what such a runtime uses: objects of the assembly's
+  types with virtual dispatch, structs copied by value, explicit-layout unions
+  kept as bytes, boxed numbers that keep their type, delegates, type
+  initializers run on first use, `List<T>` and its enumerator, reflection over
+  the assembly's own metadata (`Module.Resolve*`, `GetParameters`,
+  `FieldInfo.SetValue`, `MethodBase.Invoke`, `Activator.CreateInstance`), the
+  file itself through `Assembly.Location`, AES in CBC or ECB mode with PKCS #7
+  padding, SHA-1, and `Math`, `BitConverter`, `Array`, `Buffer`, `Encoding`
+  and string helpers. An RSA signature check passes: the file xref reads is the
+  one the signature was made for.
+- A run-time initializer has 400 million instructions, 64 million array
+  elements and string characters and 32 nested calls; each decryptor call has
+  the same step budget again. A call the models do not cover stops that
+  evaluation, and the call stays as it is.
+- `c` prints a decrypted call as its string, `"api/time" /* decrypted */`.
 
 `stats` says when an assembly looks obfuscated and why (few user strings for
 many methods, many delegate types or proxy stubs, delegate fields mapped from a
@@ -198,10 +226,23 @@ obfuscation: looks obfuscated: 0 user strings for 19 methods; 4 proxy stubs over
 deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields
 ```
 
-When a resource map or struct constants were found, one more line counts them:
+When a resource map or struct constants were found, one more line counts them,
+and another counts the keys the run-time pass read:
 
 ```
 deobfuscation: 5 delegate fields read from a resource map, 2 constant struct fields
+deobfuscation: 100 keys read from objects a module initializer built
+```
+
+The last line says what is left, by reason, with up to 20 of the sites:
+decryptor calls whose arguments do not fold or that the evaluator did not
+finish, and stub calls whose delegate field is not bound. A method counts as a
+decryptor here when at least 90% of its calls, and at least three, pass
+constants; calls of an ordinary method that takes and returns the same kinds
+are not counted.
+
+```
+deobfuscation: nothing left
 ```
 
 ## Limits
