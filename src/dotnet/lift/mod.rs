@@ -19,6 +19,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 
 use super::assembly::Assembly;
+use super::deobf::Analysis;
+use super::deobf::fold::ldc_text;
 use super::il::{Instruction, Operand};
 use super::listing::{Names, declaration};
 use super::xrefs::instructions;
@@ -28,11 +30,14 @@ use crate::image::Image;
 mod flow;
 mod idioms;
 mod loops;
+mod names;
 mod ops;
 
 /// The lifter's state for one method.
 struct Lifter<'a> {
     assembly: &'a Assembly,
+    /// What the assembly's obfuscation hides: constants, stubs and decryptors.
+    deobf: &'a Analysis<'a>,
     /// The token of the method being lifted.
     current: u32,
     names: Names,
@@ -67,8 +72,11 @@ pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Re
         writeln!(out, "    {ty} {};", names.local(slot))?;
     }
     let code = instructions(image, method);
+    // What the assembly's obfuscation hides, read once for the method (#371).
+    let deobf = Analysis::new(image, assembly);
     let mut lifter = Lifter {
         assembly,
+        deobf: &deobf,
         current: method.token,
         names,
         stack: Vec::new(),
@@ -157,7 +165,7 @@ impl Lifter<'_> {
                 let value = if name == "ldc.i4.m1" { -1 } else { i64::try_from(short_index(name)).unwrap_or(0) };
                 self.stack.push(value.to_string());
             }
-            (Operand::Int(value), _) if name.starts_with("ldc.") => self.stack.push(value.to_string()),
+            (Operand::Int(value), _) if name.starts_with("ldc.") => self.stack.push(ldc_text(name, *value)),
             (Operand::Float(value), _) => self.stack.push(format!("{value:?}")),
             (Operand::Token(token), "ldstr") => self.stack.push(assembly.token_text(*token)),
             (_, "dup") => {
