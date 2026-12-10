@@ -61,7 +61,7 @@
 - **32 位 x86 与通用二进制文件 (`xref c`, `xref args`, `--arch`).** 从 v0.13.0 起，可加载 PE32 和 ELF32 i386 映像：搜索、调用图和列表命令解码 32 位代码，`c` 和 `args` 读取 cdecl、stdcall、fastcall 和 thiscall 函数，通过 `ret N` 和函数最先读取的寄存器区分它们。通用（fat）Mach-O 每次读取一个由 `--arch` 选择的切片，仅有 compact unwind 的 x86-64 Mach-O 从函数起点取得函数范围。从 v0.13.1 起，PE32 导入 thunk 是独立函数，通过它的调用会输出导入项及其参数。 参见 [32 位 x86 输入](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [通用二进制文件](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **面向代理的结构化输出（`xref query`、`xref mcp`）。** 为一个不可变映像提供版本化 JSON：`info` 从初步诊断开始（语言、工具链、嵌入的依赖、可直接运行的后续查询），每个答案包含置信等级（`observed`、`derived`、`inferred`）和确定性的证据 ID，二进制内容标记为不可信数据。`--compact` 缩短 MCP 响应。
 - **运行中 Linux 进程检查（`xref live`）。** 将静态视图连接到正在运行的 x86-64 Linux 进程：在其内存中查找值，把运行时指针解析为静态函数，用有界 uprobe 统计调用次数和调用者，用硬件观察点指出写入某个字段的指令，并记录按线程排序的调用窗口（`live trace`）、有界 CPU 剖析（`live profile`，还可以跟随 fork 出的子进程以及以给定名称启动的每个进程）、进程在何处等待（`live sched`：带阻塞栈的 off-CPU 时间、上下文切换、唤醒以及每个系统调用及其延迟）、按调用点统计的内存分配（`live alloc`：次数、字节数以及结束时仍存活的字节数），以及持有匿名内存的调用栈（`live heap`）——每个结果都会说明其覆盖范围和限制。在 Apple Silicon macOS 上，`live profile` 通过系统的 `sample` 工具对进程采样。
-- **性能剖析与离线跟踪（`xref profile`、`xref symbolize`、`xref edges`）。** 汇总、标注并比较 `.xprof` 记录，为共享库、内核和 vDSO 中的帧命名，按线程拆分样本，导入 `perf.data`（包括由 `perf record -- CMD` 启动的程序和有界 Intel PT 解码）以及 `perf script` 文本，并把保存的调用栈和观测到的调用边映射到所选可执行文件。`profile diff` 按名称配对库函数和内核函数，因此被移除的 `memset` 会显示为消失。从 v0.13.1 起，`profile report --windows FILE --merge-windows` 将整个窗口日志读成一份报告（`--by-label` 为每个标签生成一份），栈展开通过对 FDE 二分查找各帧的规则，因此大型二进制不再导致报告缓慢。
+- **性能剖析与离线跟踪（`xref profile`、`xref symbolize`、`xref edges`）。** 汇总、标注并比较 `.xprof` 记录，为共享库、内核和 vDSO 中的帧命名，按线程拆分样本，导入 `perf.data`（包括由 `perf record -- CMD` 启动的程序和有界 Intel PT 解码）以及 `perf script` 文本，并把保存的调用栈和观测到的调用边映射到所选可执行文件。`profile diff` 按名称配对库函数和内核函数，因此被移除的 `memset` 会显示为消失。从 v0.13.1 起，`profile report --windows FILE --merge-windows` 将整个窗口日志读成一份报告（`--by-label` 为每个标签生成一份），栈展开通过对 FDE 二分查找各帧的规则，因此大型二进制不再导致报告缓慢。从 v0.13.2 起，多事件记录的行按主导事件排序，`profile report --sort EVENT` 让另一个已记录的事件成为主导：它的列排在最前，`--top` 保留该事件计数最多的行。
 
 欢迎在 **[xrefcode.com](https://xrefcode.com)** 上的纯静态浏览器工作台中探索针对 `xref` 自身剥离版本记录的 **114 个逐字命令行实录**。
 
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.13.1` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
+脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.13.2` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
 ### Homebrew（macOS Apple Silicon 与 Linux `x86_64`）
 
@@ -93,10 +93,10 @@ xref --version
 预构建归档包（`x86_64-unknown-linux-gnu`，需要 `glibc >= 2.34`，以及 `aarch64-apple-darwin`）打包了 `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE` 和 `CITATION.cff`：
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -109,7 +109,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.13.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.13.2 --locked
 ```
 
 ---
@@ -203,7 +203,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `profile --follow-children` 还会采样被采样进程 fork 出的进程（包括通过 `fork`、`setsid` 和第二次 `fork` 启动的守护进程）；`--comm NAME` 和 `--argv-match TEXT` 会加入同一可执行文件中以该名称或命令行启动的每个进程，每个进程使用自己的地址布局。
 - `sched` 记录上下文切换和 `raw_syscalls` 跟踪点：按线程阻塞时所在栈统计的 off-CPU 时间（包括库调用，例如 `libc.so.6:poll`）、自愿切换和抢占切换、每秒唤醒次数以及每个调用的延迟直方图。`alloc` 在分配器的 `malloc`、`calloc`、`realloc` 和 `free` 上设置 uprobe，并展开每次分配的栈；只计算线程最外层的分配器调用。两者都会写出供 `profile report` 和 `profile diff` 使用的 `.xprof` 记录。
 - `stat` 不采样地计数事件，像 `perf stat` 一样为每个线程和事件使用一个 perf 计数器：`--pid` 计数每个线程及其创建的线程，`--tid` 只计数该线程本身。其 JSON 保留每个计数器的启用时间和运行时间，`xref stat diff` 比较两个构建的多次运行并给出每一侧的离散度，可用于 A/B 门禁。
-- 重复给出 `--event` 的 `profile` 可在一次会话中采样最多四个事件，每个事件在每个线程上有自己的采样器，报告为每个事件给出一列，并给出每千周期缓存未命中数和每周期指令数。`profile report --by callsite --of FUNCTION` 把 `memcpy` 这类热点叶函数按进入它的调用拆开，每个调用附带 DWARF 中该处的内联链和调用时的常量参数。
+- 重复给出 `--event` 的 `profile` 可在一次会话中采样最多四个事件，每个事件在每个线程上有自己的采样器，报告为每个事件给出一列，并给出每千周期缓存未命中数和每周期指令数。`profile report --by callsite --of FUNCTION` 把 `memcpy` 这类热点叶函数按进入它的调用拆开，每个调用附带 DWARF 中该处的内联链和调用时的常量参数。行按最先记录的事件排序；`profile report --sort instructions` 按另一个事件排序，其列随之排在最前。
 - `profile report --of FUNCTION` 读取经过某个函数的样本，并计入 DWARF 中的内联帧：`--by line` 给出该函数自身的各行以及每行内联的泛型实例，`--by caller` 给出调用它的帧（`memcmp` 这类库函数同样适用），`--by caller-path --depth N` 给出其上方的调用链。`--exclude PATTERN` 排除被测路径不会执行的一轮处理，并给出它所占的比例。`profile diff --other` 按符号名配对两个构建的函数，`--windows-before`/`--windows-after` 则按两次运行都覆盖的日志窗口（例如区块高度）比较两次运行。有多个事件时，`--json` 在每一行给出每个事件的计数。`live alloc` 也能通过 mimalloc 或 jemalloc 自身的入口点，跟踪链接进 Rust 程序的这两种分配器。
 - 在 macOS（Apple Silicon）上，`live profile` 对进程运行 `/usr/bin/sample` 并检查二进制文件的 `LC_UUID`；arm64 Mach-O 只读取其符号和函数起始地址，因此 `profile report` 和 `profile diff` 可用，而 `annotate` 不可用。
 - 结果严格区分实测观测与推导：零次计数仅覆盖指定的时间窗口与线程，报告的写入点是带有显式置信度的候选指令，而丢弃的事件或晚附加的线程会使计数成为下界。
@@ -467,6 +467,7 @@ xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
 xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
+xref -b BIN profile report app.xprof --sort instructions # rows of a several-event recording ranked by another event
 xref -b BIN profile report app.xprof --windows slow.txt --merge-windows # every window of a log as one report
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -528,6 +529,8 @@ flowchart LR
 ## 开发与测试
 
 贡献指南见 [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md)。
+
+问题或错误结果请以 [GitHub issue](https://github.com/alex09x/xref/issues/new/choose) 报告。从 v0.13.2 起，`xref --version` 会打印这个地址以及 issue 需要的内容：版本行（`xref -V` 只打印这一行）、操作系统、带完整输出的确切命令、你原本期望的结果，以及能复现问题的二进制文件或步骤。私有二进制文件请描述，不要附上。
 
 运行测试时 `PATH` 中必须包含 `rustc`：端到端测试套件会将 `tests/fixtures/sample.rs` 编译为一个临时的 ELF 测试固件，并针对它验证各 CLI 子命令。
 

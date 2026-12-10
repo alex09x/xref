@@ -24,7 +24,7 @@
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.13.1","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.13.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.13.2","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.13.2","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.13.1</span>
+            <span class="brand-tag">xref v0.13.2</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -92,9 +92,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct Release Tarball (Linux x86-64 · glibc &gt;= 2.34)</strong> <span>macOS arm64 tarball also on Releases · verified SHA-256</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>
@@ -414,7 +414,7 @@ sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             <p>One perf counter per thread and event, without sampling: instructions, cycles, cache and branch misses and page faults per thread, with the enabled and running time of each counter so multiplexing shows. <code>--tid</code> counts a thread without the threads it creates, and <code>stat diff</code> compares the runs of two builds with the spread of each side. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/live-stat.md">live stat</a> · <a href="https://github.com/alex09x/xref/blob/main/docs/cli/stat-diff.md">stat diff</a>.</p></article>
           <article class="card"><div class="card-code">live profile --event / --by callsite</div>
             <h3>Several Events &amp; Hot-Leaf Call Sites</h3>
-            <p>Sample cycles, cache misses and instructions in one session, each with its own sampler per thread, and read one column per event with misses per thousand cycles and instructions per cycle. <code>--by callsite --of '*memcpy*'</code> splits a hot leaf by the calls that entered it, each with its inline chain from DWARF and constant arguments such as the copy length. <code>--json</code> gives every row each event's counts. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md">profile report</a>.</p></article>
+            <p>Sample cycles, cache misses and instructions in one session, each with its own sampler per thread, and read one column per event with misses per thousand cycles and instructions per cycle. <code>--by callsite --of '*memcpy*'</code> splits a hot leaf by the calls that entered it, each with its inline chain from DWARF and constant arguments such as the copy length. <code>--json</code> gives every row each event's counts. Starting with v0.13.2, the rows rank by the leading event, and <code>--sort instructions</code> makes another event lead, its column first. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md">profile report</a>.</p></article>
           <article class="card"><div class="card-code">profile report --of / --exclude / diff --windows-before</div>
             <h3>One Function, a Pass Left Out, Two Runs Aligned</h3>
             <p><code>--by line --of FUNCTION</code> gives a function's own lines with the generic instance inlined on each; <code>--by caller</code> and <code>--by caller-path</code> give the frames above it, a library function such as <code>memcmp</code> included. <code>--exclude</code> leaves out a pass the measured path does not run and says how much it was. <code>profile diff --other</code> pairs two builds by symbol name, and <code>--windows-before</code> / <code>--windows-after</code> compare two runs over the log windows both cover, such as block heights. Starting with v0.13.1, <code>profile report --windows FILE --merge-windows</code> reads a whole log of windows as one report, one per label with <code>--by-label</code>. <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-diff.md">profile diff</a>.</p></article>
@@ -514,6 +514,7 @@ xref -b ./app args memcpy --filter 'rdx == 144'                          # every
           <a href="https://xrefcode.com">xrefcode.com</a> ·
           <a href="https://crates.io/crates/xref-code">crates.io/crates/xref-code</a> ·
           <a href="https://github.com/alex09x/xref">github.com/alex09x/xref</a> ·
+          <a href="https://github.com/alex09x/xref/issues/new/choose">Report a problem</a> (<code>xref --version</code> says what to include) ·
           <a href="https://doi.org/10.5281/zenodo.23878789">DOI 10.5281/zenodo.23878789</a> ·
           <a href="mailto:alex@prod.codes">alex@prod.codes</a>
         </div>

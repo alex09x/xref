@@ -61,7 +61,7 @@
 - **32 ビット x86 とユニバーサルバイナリ (`xref c`, `xref args`, `--arch`).** v0.13.0 からは PE32 と ELF32 i386 イメージをロードします。検索、コールグラフ、リスティングのコマンドは 32 ビットコードをデコードし、`c` と `args` は cdecl、stdcall、fastcall、thiscall 関数を読み、`ret N` と関数が最初に読むレジスタによって区別します。ユニバーサル（fat）Mach-O は `--arch` で選んだスライスを一度に一つ読み、compact unwind のみを持つ x86-64 Mach-O は関数の開始位置から関数範囲を取得します。v0.13.1 から、PE32 のインポート thunk は独立した関数となり、それを介した呼び出しではインポートが引数とともに出力されます。 参照: [32 ビット x86 入力](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [ユニバーサルバイナリ](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **エージェント向け構造化出力（`xref query`、`xref mcp`）。** 一つの不変イメージに対するバージョン付き JSON です。`info` は初期診断（言語、ツールチェーン、埋め込み依存関係、実行可能な次のクエリ）から始まり、各回答は信頼度（`observed`、`derived`、`inferred`）と決定的な根拠 ID を持ち、バイナリ内容は信頼できないデータとしてマークされます。`--compact` は MCP 応答を短くします。
 - **実行中の Linux プロセス検査（`xref live`）。** 静的な解析結果を実行中の x86-64 Linux プロセスに結び付けます。メモリ内の値を探し、実行時ポインタを静的関数に解決し、上限付きの uprobe で呼び出しと呼び出し元を数え、ハードウェアウォッチポイントでフィールドに書き込む命令を特定し、スレッドごとに順序付けた呼び出しウィンドウ（`live trace`）、上限付きの CPU プロファイル（`live profile`。fork された子プロセスや、指定した名前で起動するすべてのプロセスも追跡できます）、プロセスが待機している箇所（`live sched`：ブロックしたスタック付きの off-CPU 時間、コンテキストスイッチ、ウェイクアップ、各システムコールとそのレイテンシ）、呼び出し箇所ごとのメモリ確保（`live alloc`：回数、バイト数、終了時点でまだ解放されていないバイト数）、匿名メモリを保持するコールスタック（`live heap`）を記録します。いずれの結果もカバー範囲と制限を明示します。Apple Silicon の macOS では、`live profile` はシステムの `sample` ツールでプロセスをサンプリングします。
-- **プロファイルとオフライントレース（`xref profile`、`xref symbolize`、`xref edges`）。** `.xprof` 記録を要約・注釈付け・比較し、共有ライブラリ、カーネル、vDSO 内のフレームに名前を付け、サンプルをスレッドごとに分け、`perf.data`（`perf record -- CMD` で起動したプログラムや上限付き Intel PT デコードを含む）と `perf script` テキストを取り込み、保存されたスタックと観測された呼び出しエッジを選択した実行ファイルに対応付けます。`profile diff` はライブラリとカーネルの関数を名前で対応付けるため、削除された `memset` は消えたものとして表示されます。v0.13.1 から、`profile report --windows FILE --merge-windows` はウィンドウのログ全体を一つのレポートとして読み（`--by-label` はラベルごとにレポートを作成します）、スタックの巻き戻しは FDE を二分探索して各フレームのルールを見つけるため、大きなバイナリでもレポートが遅くならなくなります。
+- **プロファイルとオフライントレース（`xref profile`、`xref symbolize`、`xref edges`）。** `.xprof` 記録を要約・注釈付け・比較し、共有ライブラリ、カーネル、vDSO 内のフレームに名前を付け、サンプルをスレッドごとに分け、`perf.data`（`perf record -- CMD` で起動したプログラムや上限付き Intel PT デコードを含む）と `perf script` テキストを取り込み、保存されたスタックと観測された呼び出しエッジを選択した実行ファイルに対応付けます。`profile diff` はライブラリとカーネルの関数を名前で対応付けるため、削除された `memset` は消えたものとして表示されます。v0.13.1 から、`profile report --windows FILE --merge-windows` はウィンドウのログ全体を一つのレポートとして読み（`--by-label` はラベルごとにレポートを作成します）、スタックの巻き戻しは FDE を二分探索して各フレームのルールを見つけるため、大きなバイナリでもレポートが遅くならなくなります。v0.13.2 から、複数イベントの記録の行は先頭のイベントで順位付けされ、`profile report --sort EVENT` は記録された別のイベントを先頭にします。その列が最初に来て、`--top` はそのイベントのサンプルが最も多い行を残します。
 
 静的ブラウザワークベンチ **[xrefcode.com](https://xrefcode.com)** にて、stripped された `xref` 自体に対して記録された **114 回の逐字的な CLI 実行ログ** を体験してください。
 
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.13.1` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
+スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.13.2` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
 ### Homebrew（macOS Apple Silicon & Linux `x86_64`）
 
@@ -93,10 +93,10 @@ xref --version
 ビルド済みアーカイブ（`x86_64-unknown-linux-gnu` は `glibc >= 2.34` が必要、および `aarch64-apple-darwin`）には `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE`、`CITATION.cff` がバンドルされています：
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -109,7 +109,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.13.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.13.2 --locked
 ```
 
 ---
@@ -203,7 +203,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `profile --follow-children` は、サンプリング中のプロセスが fork したプロセスもサンプリングします（`fork`、`setsid`、2 回目の `fork` で起動したデーモンを含む）。`--comm NAME` と `--argv-match TEXT` は、同じ実行ファイルでその名前またはコマンドラインで起動するすべてのプロセスを追加し、各プロセスは独自のアドレスレイアウトを持ちます。
 - `sched` はコンテキストスイッチと `raw_syscalls` トレースポイントを記録します。スレッドがブロックしたスタックごとの off-CPU 時間（`libc.so.6:poll` などのライブラリ呼び出しを含む）、自発的スイッチとプリエンプション、毎秒のウェイクアップ数、呼び出しごとのレイテンシヒストグラムです。`alloc` はアロケータの `malloc`、`calloc`、`realloc`、`free` に uprobe を置き、確保ごとにスタックを巻き戻します。数えるのはスレッドの最も外側のアロケータ呼び出しだけです。どちらも `profile report` と `profile diff` 用の `.xprof` 記録を書き出します。
 - `stat` はサンプリングせずにイベントを数えます。`perf stat` と同じく、スレッドとイベントごとに perf カウンターを 1 つ使います。`--pid` は各スレッドをそれが作るスレッドとともに数え、`--tid` はそのスレッドだけを数えます。JSON には各カウンターの有効時間と実行時間が入り、`xref stat diff` は 2 つのビルドの実行を各側のばらつきとともに比較するので、A/B ゲートに使えます。
-- `profile` に `--event` を繰り返して渡すと、1 回のセッションで最大 4 つのイベントをスレッドごとの専用サンプラーで記録し、レポートはイベントごとの列に加えて 1000 サイクルあたりのキャッシュミスとサイクルあたりの命令数を示します。`profile report --by callsite --of FUNCTION` は `memcpy` のようなホットなリーフ関数を、そこに入った呼び出しごとに分け、各呼び出しに DWARF のインラインチェーンと定数引数を付けます。
+- `profile` に `--event` を繰り返して渡すと、1 回のセッションで最大 4 つのイベントをスレッドごとの専用サンプラーで記録し、レポートはイベントごとの列に加えて 1000 サイクルあたりのキャッシュミスとサイクルあたりの命令数を示します。`profile report --by callsite --of FUNCTION` は `memcpy` のようなホットなリーフ関数を、そこに入った呼び出しごとに分け、各呼び出しに DWARF のインラインチェーンと定数引数を付けます。行は最初に記録されたイベントで順位付けされ、`profile report --sort instructions` は別のイベントで順位付けし、その列が最初に来ます。
 - `profile report --of FUNCTION` は、DWARF のインラインフレームも数えて、ある関数を通るサンプルを読みます。`--by line` はその関数自身の行と各行にインライン化されたジェネリックなインスタンスを、`--by caller` はそれを呼んだフレーム（`memcmp` のようなライブラリ関数も可）を、`--by caller-path --depth N` はその上のチェーンを示します。`--exclude PATTERN` は計測対象の経路が実行しないパスを除外し、その割合を示します。`profile diff --other` は 2 つのビルドの関数をシンボル名で対応付け、`--windows-before`/`--windows-after` はブロック高のように両方の実行がカバーするログのウィンドウで 2 つの実行を比較します。複数のイベントがあるとき、`--json` は各行に各イベントのカウントを出します。`live alloc` は Rust プログラムにリンクされた mimalloc や jemalloc も、それ自身のエントリポイントで追跡します。
 - macOS（Apple Silicon）では、`live profile` はプロセスに対して `/usr/bin/sample` を実行し、バイナリの `LC_UUID` を確認します。arm64 Mach-O はシンボルと関数の開始位置だけを読むため、`profile report` と `profile diff` は使えますが `annotate` は使えません。
 - 結果は観測事実と推論を厳密に区別します。0 回のカウントは指定されたウィンドウおよびスレッドのみを対象とし、報告された書き込み箇所は明示的な信頼度を持つ候補であり、破棄されたイベントや後からアタッチされたスレッドがある場合、カウントは下限値となります。
@@ -467,6 +467,7 @@ xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
 xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
+xref -b BIN profile report app.xprof --sort instructions # rows of a several-event recording ranked by another event
 xref -b BIN profile report app.xprof --windows slow.txt --merge-windows # every window of a log as one report
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -528,6 +529,8 @@ flowchart LR
 ## 開発とテスト
 
 貢献方法は [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) を参照してください。
+
+問題や誤った結果は [GitHub issue](https://github.com/alex09x/xref/issues/new/choose) で報告してください。v0.13.2 から、`xref --version` はこのアドレスと issue に必要なものを表示します。バージョン行（`xref -V` はこれだけを表示します）、オペレーティングシステム、完全な出力付きの正確なコマンド、代わりに期待していた結果、そして問題を再現するバイナリまたは手順です。非公開のバイナリは添付せず、説明してください。
 
 テストを実行する際は `PATH` 上に `rustc` が必要です。エンドツーエンドのテストスイートは `tests/fixtures/sample.rs` を一時的な ELF フィクスチャとしてコンパイルし、それに対して各 CLI サブコマンドを検証します。
 

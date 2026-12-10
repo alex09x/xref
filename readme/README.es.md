@@ -65,7 +65,7 @@ Las suites tradicionales de ingeniería inversa asumen la presencia de un analis
 - **x86 de 32 bits y binarios universales (`xref c`, `xref args`, `--arch`).** Desde v0.13.0 se cargan imágenes PE32 y ELF32 i386: los comandos de búsqueda, grafo de llamadas y listado decodifican código de 32 bits, y `c` y `args` leen funciones cdecl, stdcall, fastcall y thiscall, distinguiéndolas por `ret N` y por los registros que la función lee primero. Un Mach-O universal (fat) se lee una sección a la vez, elegida con `--arch`, y un Mach-O x86-64 con solo compact unwind obtiene los rangos de funciones de sus inicios. Desde v0.13.1, un thunk de importación PE32 es una función independiente y una llamada a través de él muestra la importación con sus argumentos. Consulta [entrada x86 de 32 bits](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [binarios universales](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **Salida estructurada para agentes (`xref query`, `xref mcp`).** JSON versionado para una imagen inmutable: `info` comienza con un diagnóstico inicial (lenguaje, herramientas, dependencias incrustadas y consultas siguientes listas para ejecutar), cada respuesta incluye un nivel de confianza (`observed`, `derived`, `inferred`) y un ID de evidencia determinista, y el contenido binario se marca como datos no fiables. `--compact` acorta las respuestas MCP.
 - **Inspección de procesos Linux en ejecución (`xref live`).** Conecta la vista estática con un proceso Linux x86-64 en ejecución: encuentra valores en su memoria, resuelve punteros de tiempo de ejecución a funciones estáticas, cuenta llamadas y llamadores con uprobes acotadas, nombra la instrucción que escribe un campo mediante watchpoints de hardware y registra ventanas de llamadas ordenadas por hilo (`live trace`), perfiles de CPU acotados (`live profile`, que también puede seguir a los hijos creados con fork y a cada proceso iniciado con un nombre dado), dónde espera un proceso (`live sched`: tiempo fuera de CPU con las pilas en las que se bloqueó, cambios de contexto, despertares y cada llamada al sistema con su latencia), asignaciones por punto de llamada (`live alloc`: cantidad, bytes y bytes aún vivos al final) y las pilas de llamadas que retienen memoria anónima (`live heap`); cada resultado indica su cobertura y sus límites. En macOS con Apple Silicon, `live profile` muestrea un proceso mediante la herramienta `sample` del sistema.
-- **Perfiles y trazas sin conexión (`xref profile`, `xref symbolize`, `xref edges`).** Resume, anota y compara grabaciones `.xprof`, nombra marcos en bibliotecas compartidas, el kernel y el vDSO, divide las muestras por hilo, importa `perf.data` (incluidos programas iniciados con `perf record -- CMD` y la decodificación acotada de Intel PT) y texto de `perf script`, y asigna pilas guardadas y aristas de llamada observadas al ejecutable seleccionado. `profile diff` empareja funciones de bibliotecas y del kernel por nombre, de modo que un `memset` eliminado aparece como desaparecido. Desde v0.13.1, `profile report --windows FILE --merge-windows` lee todo un registro de ventanas como un informe (`--by-label` genera uno por etiqueta), y el desenrollado encuentra las reglas de cada marco mediante búsqueda binaria en los FDE, por lo que un binario grande ya no ralentiza el informe.
+- **Perfiles y trazas sin conexión (`xref profile`, `xref symbolize`, `xref edges`).** Resume, anota y compara grabaciones `.xprof`, nombra marcos en bibliotecas compartidas, el kernel y el vDSO, divide las muestras por hilo, importa `perf.data` (incluidos programas iniciados con `perf record -- CMD` y la decodificación acotada de Intel PT) y texto de `perf script`, y asigna pilas guardadas y aristas de llamada observadas al ejecutable seleccionado. `profile diff` empareja funciones de bibliotecas y del kernel por nombre, de modo que un `memset` eliminado aparece como desaparecido. Desde v0.13.1, `profile report --windows FILE --merge-windows` lee todo un registro de ventanas como un informe (`--by-label` genera uno por etiqueta), y el desenrollado encuentra las reglas de cada marco mediante búsqueda binaria en los FDE, por lo que un binario grande ya no ralentiza el informe. Desde v0.13.2, las filas de una grabación de varios eventos se ordenan por el evento principal, y `profile report --sort EVENT` hace principal a otro evento grabado: su columna va primero y `--top` conserva las filas que ese evento más cuenta.
 
 Explore **114 ejecuciones CLI grabadas textualmente** contra el propio `xref` sin símbolos en el banco de pruebas web estático en **[xrefcode.com](https://xrefcode.com)**.
 
@@ -80,7 +80,7 @@ Explore **114 ejecuciones CLI grabadas textualmente** contra el propio `xref` si
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-El script elige el método por sí mismo: el binario publicado para tu plataforma, verificado con su SHA-256 publicado, o `cargo install xref-code --locked` cuando no hay binario precompilado adecuado. `XREF_VERSION=v0.13.1` fija una versión; `XREF_INSTALL_DIR` elige el directorio (por defecto `/usr/local/bin` si se puede escribir, si no `~/.local/bin`). Si lo prefieres, [lee el script](https://xrefcode.com/install.sh) antes.
+El script elige el método por sí mismo: el binario publicado para tu plataforma, verificado con su SHA-256 publicado, o `cargo install xref-code --locked` cuando no hay binario precompilado adecuado. `XREF_VERSION=v0.13.2` fija una versión; `XREF_INSTALL_DIR` elige el directorio (por defecto `/usr/local/bin` si se puede escribir, si no `~/.local/bin`). Si lo prefieres, [lee el script](https://xrefcode.com/install.sh) antes.
 
 ### Homebrew (macOS Apple Silicon y Linux `x86_64`)
 
@@ -97,10 +97,10 @@ xref --version
 Los archivos comprimidos precompilados (`x86_64-unknown-linux-gnu`, requiriendo `glibc >= 2.34`, y `aarch64-apple-darwin`) incluyen `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE` y `CITATION.cff`:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -113,7 +113,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.13.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.13.2 --locked
 ```
 
 ---
@@ -207,7 +207,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `profile --follow-children` también muestrea los procesos que crea con fork un proceso muestreado (incluido un demonio iniciado con `fork`, `setsid` y un segundo `fork`); `--comm NAME` y `--argv-match TEXT` añaden cada proceso del mismo ejecutable que se inicia con ese nombre o línea de comandos, cada uno con su propia disposición de direcciones.
 - `sched` registra los cambios de contexto y los tracepoints `raw_syscalls`: tiempo fuera de CPU por la pila en la que se bloqueó el hilo (incluida la llamada de biblioteca, como `libc.so.6:poll`), cambios voluntarios y por expropiación, despertares por segundo e histogramas de latencia por llamada. `alloc` coloca uprobes en `malloc`, `calloc`, `realloc` y `free` del asignador y desenrolla la pila de cada asignación; solo cuenta la llamada más externa al asignador de cada hilo. Ambos escriben grabaciones `.xprof` para `profile report` y `profile diff`.
 - `stat` cuenta eventos sin muestreo, con un contador perf por hilo y evento, como `perf stat`: `--pid` cuenta cada hilo con los hilos que crea y `--tid` solo ese hilo. Su JSON guarda el tiempo habilitado y el tiempo en ejecución de cada contador, y `xref stat diff` compara ejecuciones de dos builds con la dispersión de cada lado, para una puerta A/B.
-- `profile` con `--event` repetido muestrea hasta cuatro eventos en una sesión, cada uno con su propio muestreador por hilo, y los informes dan una columna por evento con fallos de caché por mil ciclos e instrucciones por ciclo. `profile report --by callsite --of FUNCTION` atribuye una función hoja caliente como `memcpy` a las llamadas que entraron en ella, cada una con la cadena inline en la llamada según DWARF y los argumentos constantes con que se hizo.
+- `profile` con `--event` repetido muestrea hasta cuatro eventos en una sesión, cada uno con su propio muestreador por hilo, y los informes dan una columna por evento con fallos de caché por mil ciclos e instrucciones por ciclo. `profile report --by callsite --of FUNCTION` atribuye una función hoja caliente como `memcpy` a las llamadas que entraron en ella, cada una con la cadena inline en la llamada según DWARF y los argumentos constantes con que se hizo. Las filas se ordenan por el primer evento grabado; `profile report --sort instructions` las ordena por otro, cuya columna pasa a ir primero.
 - `profile report --of FUNCTION` lee las muestras que pasan por una función, contando los marcos inline de DWARF: `--by line` da sus propias líneas con la instancia genérica insertada en cada una, `--by caller` el marco que la llamó (también para una función de biblioteca como `memcmp`) y `--by caller-path --depth N` las cadenas por encima. `--exclude PATTERN` deja fuera una pasada que el camino medido no ejecuta e indica cuánto suponía. `profile diff --other` empareja dos compilaciones por nombre de símbolo, y `--windows-before`/`--windows-after` comparan dos ejecuciones sobre las ventanas del log que ambas cubren, como alturas de bloque. Con varios eventos, `--json` da en cada fila los recuentos de cada evento. `live alloc` también traza mimalloc o jemalloc enlazados en un programa Rust, por sus propios puntos de entrada.
 - En macOS (Apple Silicon), `live profile` ejecuta `/usr/bin/sample` sobre el proceso y comprueba el `LC_UUID` del binario; de un Mach-O arm64 solo se leen sus símbolos y los inicios de funciones, por lo que `profile report` y `profile diff` funcionan y `annotate` no.
 - Los resultados distinguen la observación directa de la inferencia: un conteo cero solo abarca la ventana y los hilos indicados, un escritor reportado es un candidato con confianza explícita, y los eventos descartados o los hilos acoplados tardíamente hacen que los conteos representen un límite inferior.
@@ -467,6 +467,7 @@ xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
 xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
+xref -b BIN profile report app.xprof --sort instructions # rows of a several-event recording ranked by another event
 xref -b BIN profile report app.xprof --windows slow.txt --merge-windows # every window of a log as one report
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -528,6 +529,8 @@ Tiempos transcurridos reales de ejecución en CLI en una sola pasada reportados 
 ## Desarrollo y pruebas
 
 Consulte [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) para contribuir.
+
+Informe de un problema o de un resultado incorrecto en un [issue de GitHub](https://github.com/alex09x/xref/issues/new/choose). Desde v0.13.2, `xref --version` imprime esa dirección y lo que necesita un issue: la línea de versión (`xref -V` la imprime sola), el sistema operativo, el comando exacto con su salida completa, lo que esperaba en su lugar y un binario o los pasos que reproducen el problema. Describa un binario privado en lugar de adjuntarlo.
 
 `rustc` debe estar disponible en el `PATH` al ejecutar las pruebas: la suite de pruebas de extremo a extremo compila `tests/fixtures/sample.rs` en un archivo binario ELF temporal y verifica los subcomandos de la CLI con él.
 

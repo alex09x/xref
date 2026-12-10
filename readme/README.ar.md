@@ -67,7 +67,7 @@
 - **معمارية x86 ذات 32 بت والملفات الثنائية الشاملة (`xref c`, `xref args`, `--arch`).** ابتداءً من v0.13.0 تُحمّل صور PE32 وELF32 i386: تفك أوامر البحث ومخطط الاستدعاءات والسرد شيفرة 32 بت، ويقرأ `c` و`args` دوال cdecl وstdcall وfastcall وthiscall ويميزان بينها حسب `ret N` والسجلات التي تقرؤها الدالة أولًا. يُقرأ ملف Mach-O شامل (fat) بشريحة واحدة في كل مرة، تُختار بواسطة `--arch`، ويأخذ ملف Mach-O بمعمارية x86-64 الذي يحوي compact unwind فقط نطاقات دواله من بدايات الدوال. ابتداءً من v0.13.1، تكون وصلة الاستيراد thunk في PE32 دالة مستقلة، ويطبع الاستدعاء عبرها الاستيراد مع معاملاته. راجع [مدخلات x86 ذات 32 بت](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [الملفات الثنائية الشاملة](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **مخرجات مهيكلة للوكلاء (`xref query`، `xref mcp`).** صيغة JSON ذات إصدارات لصورة واحدة غير قابلة للتغيير: يبدأ `info` بتقييم أولي (اللغة، وسلاسل الأدوات، والاعتماديات المضمنة، والاستعلامات التالية الجاهزة للتشغيل)، وتحمل كل إجابة مستوى ثقة (`observed`، `derived`، `inferred`) ومعرّف دليل حتميًا، ويُعلّم محتوى الملف الثنائي كبيانات غير موثوقة. يجعل `--compact` ردود MCP قصيرة.
 - **فحص عمليات لينكس قيد التشغيل (`xref live`).** يربط العرض الثابت بعملية Linux x86-64 قيد التشغيل: يعثر على القيم في ذاكرتها، ويحوّل مؤشرات وقت التشغيل إلى دوال ثابتة، ويعدّ الاستدعاءات والمستدعين باستخدام uprobes محدودة، ويحدد التعليمة التي تكتب حقلًا باستخدام نقاط المراقبة العتادية، ويسجّل نوافذ استدعاء مرتبة لكل خيط (`live trace`)، وملفات تعريف CPU محدودة (`live profile`، الذي يمكنه أيضًا تتبّع العمليات الفرعية المنشأة بـ fork وكل عملية تبدأ باسم معيّن)، وأماكن انتظار العملية (`live sched`: الوقت خارج المعالج مع المكدّسات التي توقفت فيها، وتبديلات السياق، ومرات الإيقاظ، وكل استدعاء نظام مع زمن استجابته)، وعمليات حجز الذاكرة حسب موضع الاستدعاء (`live alloc`: العدد والبايتات والبايتات التي ما زالت محجوزة في النهاية)، ومكدّسات الاستدعاء التي تحتفظ بالذاكرة المجهولة (`live heap`) — وتذكر كل نتيجة تغطيتها وحدودها. على macOS بمعالجات Apple Silicon، يأخذ `live profile` عيّنات من العملية عبر أداة النظام `sample`.
-- **ملفات التعريف والتتبعات دون اتصال (`xref profile`، `xref symbolize`، `xref edges`).** يلخّص تسجيلات `.xprof` ويعلّق عليها ويقارن بينها، ويسمّي الإطارات في المكتبات المشتركة والنواة وvDSO، ويقسّم العيّنات حسب الخيط، ويستورد `perf.data` (بما في ذلك البرامج التي بدأها `perf record -- CMD` وفك ترميز Intel PT المحدود) ونص `perf script`، ويربط المكدّسات المحفوظة وحواف الاستدعاء المرصودة بالملف التنفيذي المحدد. يقرن `profile diff` دوال المكتبات والنواة بالاسم، لذلك يظهر `memset` المحذوف على أنه اختفى. ابتداءً من v0.13.1، يقرأ `profile report --windows FILE --merge-windows` سجل النوافذ كله كتقرير واحد (يعطي `--by-label` تقريرًا لكل تسمية)، ويجد فك المكدّس قواعد كل إطار بالبحث الثنائي في FDEs، فلا يعود الملف الثنائي الكبير يبطئ التقرير.
+- **ملفات التعريف والتتبعات دون اتصال (`xref profile`، `xref symbolize`، `xref edges`).** يلخّص تسجيلات `.xprof` ويعلّق عليها ويقارن بينها، ويسمّي الإطارات في المكتبات المشتركة والنواة وvDSO، ويقسّم العيّنات حسب الخيط، ويستورد `perf.data` (بما في ذلك البرامج التي بدأها `perf record -- CMD` وفك ترميز Intel PT المحدود) ونص `perf script`، ويربط المكدّسات المحفوظة وحواف الاستدعاء المرصودة بالملف التنفيذي المحدد. يقرن `profile diff` دوال المكتبات والنواة بالاسم، لذلك يظهر `memset` المحذوف على أنه اختفى. ابتداءً من v0.13.1، يقرأ `profile report --windows FILE --merge-windows` سجل النوافذ كله كتقرير واحد (يعطي `--by-label` تقريرًا لكل تسمية)، ويجد فك المكدّس قواعد كل إطار بالبحث الثنائي في FDEs، فلا يعود الملف الثنائي الكبير يبطئ التقرير. ابتداءً من v0.13.2، تُرتَّب صفوف تسجيل عدة أحداث حسب الحدث القائد، ويجعل `profile report --sort EVENT` حدثًا مسجّلًا آخر هو القائد: يأتي عموده أولًا ويُبقي `--top` الصفوف التي يعدّها ذلك الحدث أكثر.
 
 استكشف **114 تشغيلًا مسجلاً بالكامل دون تعديل** لأوامر CLI على ملف `xref` المجرد نفسه في بيئة العمل الثابتة للمتصفح عبر **[xrefcode.com](https://xrefcode.com)**.
 
@@ -86,7 +86,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 </div>
 
-يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.13.1` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
+يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.13.2` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
 
 ### عبر Homebrew (لأجهزة macOS مع معالجات Apple Silicon ولينكس `x86_64`)
 
@@ -109,10 +109,10 @@ xref --version
 <div dir="ltr">
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -129,7 +129,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.13.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.13.2 --locked
 ```
 
 </div>
@@ -241,7 +241,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - يأخذ `profile --follow-children` أيضًا عيّنات من العمليات التي تنشئها العملية المرصودة بـ fork (بما في ذلك خدمة خلفية تبدأ بـ `fork` ثم `setsid` ثم `fork` ثانٍ)؛ ويضيف `--comm NAME` و`--argv-match TEXT` كل عملية من الملف التنفيذي نفسه تبدأ بهذا الاسم أو سطر الأوامر، ولكل منها تخطيط عناوينها الخاص.
 - يسجّل `sched` تبديلات السياق ونقاط التتبع `raw_syscalls`: الوقت خارج المعالج حسب المكدّس الذي توقف فيه الخيط (بما في ذلك استدعاء المكتبة، مثل `libc.so.6:poll`)، والتبديلات الطوعية والقسرية، ومرات الإيقاظ في الثانية، ومدرّجات زمن الاستجابة لكل استدعاء. ويضع `alloc` نقاط uprobe على `malloc` و`calloc` و`realloc` و`free` الخاصة بالمُخصِّص ويفك مكدّس كل حجز؛ ولا يُحتسب إلا الاستدعاء الخارجي للمُخصِّص في كل خيط. ويكتب كلاهما تسجيلات `.xprof` لـ `profile report` و`profile diff`.
 - يعدّ `stat` الأحداث دون أخذ عينات، بعدّاد perf واحد لكل خيط وحدث كما يفعل `perf stat`: يعدّ `--pid` كل خيط مع الخيوط التي ينشئها، ويعدّ `--tid` الخيط وحده. ويحفظ JSON الخاص به زمن التفعيل وزمن التشغيل لكل عدّاد، ويقارن `xref stat diff` تشغيلات نسختين مع تشتت كل جانب، لبوابة A/B.
-- يأخذ `profile` مع تكرار `--event` عيّنات حتى أربعة أحداث في جلسة واحدة، لكل حدث جامع عيّنات خاص به لكل خيط، وتعطي التقارير عمودًا لكل حدث مع إخفاقات الذاكرة المؤقتة لكل ألف دورة والتعليمات لكل دورة. ويوزّع `profile report --by callsite --of FUNCTION` دالة طرفية ساخنة مثل `memcpy` على الاستدعاءات التي دخلتها، ولكل استدعاء سلسلة الدوال المضمّنة عنده من DWARF والوسائط الثابتة التي استُدعي بها.
+- يأخذ `profile` مع تكرار `--event` عيّنات حتى أربعة أحداث في جلسة واحدة، لكل حدث جامع عيّنات خاص به لكل خيط، وتعطي التقارير عمودًا لكل حدث مع إخفاقات الذاكرة المؤقتة لكل ألف دورة والتعليمات لكل دورة. ويوزّع `profile report --by callsite --of FUNCTION` دالة طرفية ساخنة مثل `memcpy` على الاستدعاءات التي دخلتها، ولكل استدعاء سلسلة الدوال المضمّنة عنده من DWARF والوسائط الثابتة التي استُدعي بها. تُرتَّب الصفوف حسب أول حدث مسجّل؛ ويرتّبها `profile report --sort instructions` حسب حدث آخر يأتي عموده عندئذ أولًا.
 - يقرأ `profile report --of FUNCTION` العيّنات المارّة بدالة واحدة، مع احتساب الإطارات المضمّنة من DWARF: يعطي `--by line` أسطرها هي مع النسخة العامة المضمّنة في كل سطر، ويعطي `--by caller` الإطار الذي استدعاها (ودالة مكتبة مثل `memcmp` أيضًا)، ويعطي `--by caller-path --depth N` السلاسل فوقها. ويستبعد `--exclude PATTERN` مرورًا لا ينفّذه المسار المقيس ويذكر حصّته. ويقرن `profile diff --other` دوال بنيتين بأسماء الرموز، ويقارن `--windows-before`/`--windows-after` تشغيلين على نوافذ السجل التي يغطيها كلاهما، مثل ارتفاعات الكتل. ومع عدة أحداث يعطي `--json` في كل صف عدّادات كل حدث. ويتتبّع `live alloc` أيضًا mimalloc أو jemalloc المربوطين في برنامج Rust عبر نقاط الدخول الخاصة بهما.
 - على macOS (Apple Silicon)، يشغّل `live profile` الأداة `/usr/bin/sample` على العملية ويتحقق من `LC_UUID` للملف الثنائي؛ ولا يُقرأ من Mach-O الخاص بـ arm64 إلا رموزه وبدايات دواله، لذلك يعمل `profile report` و`profile diff` ولا يعمل `annotate`.
 - تفصل النتائج بوضوح بين الملاحظة والاستنتاج: الإحصاء الصفري يغطي فقط النافذة الزمنية والخيوط المحددة، وتعليمة الكتابة المكتشفة هي مرشح بدرجة ثقة صريحة، وتجعل الأحداث المفقودة أو الخيوط المرتبطة متأخراً الإحصاءات حداً أدنى موثوقاً.
@@ -545,6 +545,7 @@ xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
 xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
+xref -b BIN profile report app.xprof --sort instructions # rows of a several-event recording ranked by another event
 xref -b BIN profile report app.xprof --windows slow.txt --merge-windows # every window of a log as one report
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -612,6 +613,8 @@ flowchart LR
 ## التطوير والاختبار
 
 راجع [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md) للاطلاع على إرشادات المساهمة.
+
+أبلغ عن مشكلة أو نتيجة خاطئة في [مسألة على GitHub](https://github.com/alex09x/xref/issues/new/choose). ابتداءً من v0.13.2، يطبع `xref --version` هذا العنوان وما تحتاجه المسألة: سطر الإصدار (يطبعه `xref -V` وحده)، ونظام التشغيل، والأمر الدقيق مع مخرجاته كاملة، وما كنت تتوقعه بدلًا من ذلك، وملفًا ثنائيًا أو الخطوات التي تعيد إنتاج المشكلة. صِف الملف الثنائي الخاص بدلًا من إرفاقه.
 
 يجب أن يكون `rustc` متاحًا في متغير البيئة `PATH` عند تشغيل الاختبارات: تقوم حزمة الاختبارات الشاملة (end-to-end) بترجمة `tests/fixtures/sample.rs` إلى ملف ELF تجريبي مؤقت وتتحقق من صحة أوامر CLI الفرعية عليه.
 

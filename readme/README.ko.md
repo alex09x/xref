@@ -61,7 +61,7 @@
 - **32비트 x86과 유니버설 바이너리 (`xref c`, `xref args`, `--arch`).** v0.13.0부터 PE32와 ELF32 i386 이미지를 로드합니다. 검색, 호출 그래프, 목록 명령은 32비트 코드를 디코딩하고, `c`와 `args`는 cdecl, stdcall, fastcall, thiscall 함수를 읽으며 `ret N`과 함수가 먼저 읽는 레지스터로 구분합니다. 유니버설(fat) Mach-O는 `--arch`로 선택한 슬라이스를 한 번에 하나씩 읽고, compact unwind만 있는 x86-64 Mach-O는 함수 시작점에서 함수 범위를 가져옵니다. v0.13.1부터 PE32 임포트 thunk는 독립적인 함수이며, 이를 통한 호출은 인자와 함께 임포트를 출력합니다. 참고: [32비트 x86 입력](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [유니버설 바이너리](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **에이전트용 구조화 출력 (`xref query`, `xref mcp`).** 하나의 불변 이미지에 대한 버전 지정 JSON입니다. `info`는 초기 진단(언어, 도구 체인, 내장 의존성, 바로 실행할 다음 질의)으로 시작하고, 각 답변에는 신뢰 등급(`observed`, `derived`, `inferred`)과 결정적인 근거 ID가 있으며 바이너리 내용은 신뢰할 수 없는 데이터로 표시됩니다. `--compact`는 MCP 응답을 짧게 유지합니다.
 - **실행 중인 Linux 프로세스 검사(`xref live`).** 정적 분석 결과를 실행 중인 x86-64 Linux 프로세스에 연결합니다. 메모리에서 값을 찾고, 런타임 포인터를 정적 함수로 해석하고, 제한된 uprobe로 호출과 호출자를 세고, 하드웨어 워치포인트로 필드를 쓰는 명령어를 찾아내며, 스레드별로 정렬된 호출 창(`live trace`), 제한된 CPU 프로파일(`live profile`, fork된 자식 프로세스와 지정한 이름으로 시작하는 모든 프로세스도 따라갈 수 있음), 프로세스가 기다리는 위치(`live sched`: 차단된 스택과 함께 off-CPU 시간, 컨텍스트 스위치, 깨우기, 각 시스템 호출과 그 지연 시간), 호출 위치별 메모리 할당(`live alloc`: 횟수, 바이트, 끝까지 살아 있는 바이트), 익명 메모리를 보유한 호출 스택(`live heap`)을 기록합니다. 모든 결과는 적용 범위와 한계를 명시합니다. Apple Silicon macOS에서는 `live profile`이 시스템의 `sample` 도구로 프로세스를 샘플링합니다.
-- **프로파일 및 오프라인 트레이스(`xref profile`, `xref symbolize`, `xref edges`).** `.xprof` 기록을 요약·주석·비교하고, 공유 라이브러리·커널·vDSO의 프레임에 이름을 붙이고, 샘플을 스레드별로 나누며, `perf.data`(`perf record -- CMD`로 시작한 프로그램과 제한된 Intel PT 디코딩 포함)와 `perf script` 텍스트를 가져오고, 저장된 스택과 관찰된 호출 간선을 선택한 실행 파일에 매핑합니다. `profile diff`는 라이브러리와 커널 함수를 이름으로 짝지으므로, 제거된 `memset`은 사라진 것으로 표시됩니다. v0.13.1부터 `profile report --windows FILE --merge-windows`는 전체 윈도 로그를 하나의 보고서로 읽고(`--by-label`은 레이블마다 보고서를 만듭니다), 스택 언와인딩은 FDE를 이진 검색하여 각 프레임의 규칙을 찾으므로 큰 바이너리도 보고서를 느리게 만들지 않습니다.
+- **프로파일 및 오프라인 트레이스(`xref profile`, `xref symbolize`, `xref edges`).** `.xprof` 기록을 요약·주석·비교하고, 공유 라이브러리·커널·vDSO의 프레임에 이름을 붙이고, 샘플을 스레드별로 나누며, `perf.data`(`perf record -- CMD`로 시작한 프로그램과 제한된 Intel PT 디코딩 포함)와 `perf script` 텍스트를 가져오고, 저장된 스택과 관찰된 호출 간선을 선택한 실행 파일에 매핑합니다. `profile diff`는 라이브러리와 커널 함수를 이름으로 짝지으므로, 제거된 `memset`은 사라진 것으로 표시됩니다. v0.13.1부터 `profile report --windows FILE --merge-windows`는 전체 윈도 로그를 하나의 보고서로 읽고(`--by-label`은 레이블마다 보고서를 만듭니다), 스택 언와인딩은 FDE를 이진 검색하여 각 프레임의 규칙을 찾으므로 큰 바이너리도 보고서를 느리게 만들지 않습니다. v0.13.2부터 여러 이벤트를 기록한 결과의 행은 선두 이벤트 기준으로 정렬되며, `profile report --sort EVENT`는 기록된 다른 이벤트를 선두로 만듭니다. 그 열이 맨 앞에 오고 `--top`은 그 이벤트가 가장 많이 센 행을 남깁니다.
 
 정적 브라우저 워크벤치인 **[xrefcode.com](https://xrefcode.com)**에서 스트립된 `xref` 자체를 대상으로 기록된 **원문 그대로 기록한 114개의 CLI 실행 결과**를 직접 살펴보십시오.
 
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.13.1`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
+스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.13.2`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
 
 ### Homebrew (macOS Apple Silicon 및 Linux `x86_64`)
 
@@ -93,10 +93,10 @@ xref --version
 사전 빌드된 아카이브(`x86_64-unknown-linux-gnu`는 `glibc >= 2.34` 필요, 및 `aarch64-apple-darwin`)는 `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`를 함께 제공합니다:
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.1/xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.13.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.2/xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.13.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -109,7 +109,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.13.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.13.2 --locked
 ```
 
 ---
@@ -203,7 +203,7 @@ xref -b ./app mcp --allow-live-pid PID                   # opt-in xref_live MCP 
 - `profile --follow-children`은 샘플링 중인 프로세스가 fork한 프로세스도 샘플링합니다(`fork`, `setsid`, 두 번째 `fork`로 시작한 데몬 포함). `--comm NAME`과 `--argv-match TEXT`는 그 이름이나 명령줄로 시작하는 같은 실행 파일의 모든 프로세스를 추가하며, 각 프로세스는 자체 주소 배치를 가집니다.
 - `sched`는 컨텍스트 스위치와 `raw_syscalls` 트레이스포인트를 기록합니다. 스레드가 차단된 스택별 off-CPU 시간(`libc.so.6:poll` 같은 라이브러리 호출 포함), 자발적 스위치와 선점 스위치, 초당 깨우기 횟수, 호출별 지연 시간 히스토그램입니다. `alloc`은 할당자의 `malloc`, `calloc`, `realloc`, `free`에 uprobe를 걸고 할당마다 스택을 풀어 냅니다. 스레드의 가장 바깥쪽 할당자 호출만 셉니다. 둘 다 `profile report`와 `profile diff`용 `.xprof` 기록을 씁니다.
 - `stat`은 샘플링 없이 이벤트를 셉니다. `perf stat`처럼 스레드와 이벤트마다 perf 카운터 하나를 씁니다. `--pid`는 각 스레드를 그 스레드가 만드는 스레드와 함께 세고, `--tid`는 그 스레드만 셉니다. JSON에는 각 카운터의 활성 시간과 실행 시간이 남고, `xref stat diff`는 두 빌드의 실행을 각 쪽의 편차와 함께 비교하므로 A/B 게이트에 쓸 수 있습니다.
-- `profile`에 `--event`를 반복해 주면 한 세션에서 최대 네 개의 이벤트를 스레드마다 별도의 샘플러로 기록하고, 보고서는 이벤트마다 열을 두며 천 사이클당 캐시 미스와 사이클당 명령 수를 보여 줍니다. `profile report --by callsite --of FUNCTION`은 `memcpy` 같은 뜨거운 리프 함수를 그 안으로 들어온 호출별로 나누고, 각 호출에 DWARF의 인라인 체인과 상수 인자를 붙입니다.
+- `profile`에 `--event`를 반복해 주면 한 세션에서 최대 네 개의 이벤트를 스레드마다 별도의 샘플러로 기록하고, 보고서는 이벤트마다 열을 두며 천 사이클당 캐시 미스와 사이클당 명령 수를 보여 줍니다. `profile report --by callsite --of FUNCTION`은 `memcpy` 같은 뜨거운 리프 함수를 그 안으로 들어온 호출별로 나누고, 각 호출에 DWARF의 인라인 체인과 상수 인자를 붙입니다. 행은 처음 기록된 이벤트 기준으로 정렬되며, `profile report --sort instructions`는 다른 이벤트 기준으로 정렬하고 그 열이 맨 앞에 옵니다.
 - `profile report --of FUNCTION`은 DWARF의 인라인 프레임까지 세어 한 함수를 지나는 샘플을 읽습니다. `--by line`은 그 함수 자신의 줄과 각 줄에 인라인된 제네릭 인스턴스를, `--by caller`는 그 함수를 호출한 프레임(`memcmp` 같은 라이브러리 함수도 포함)을, `--by caller-path --depth N`은 그 위의 체인을 보여 줍니다. `--exclude PATTERN`은 측정 대상 경로가 실행하지 않는 패스를 빼고 그 비율을 알려 줍니다. `profile diff --other`는 두 빌드의 함수를 심볼 이름으로 짝짓고, `--windows-before`/`--windows-after`는 블록 높이처럼 두 실행이 모두 지나간 로그 창을 기준으로 두 실행을 비교합니다. 이벤트가 여러 개이면 `--json`이 각 행에 이벤트마다의 카운트를 담습니다. `live alloc`은 Rust 프로그램에 링크된 mimalloc이나 jemalloc도 그 자체의 진입점으로 추적합니다.
 - macOS(Apple Silicon)에서 `live profile`은 프로세스에 `/usr/bin/sample`을 실행하고 바이너리의 `LC_UUID`를 확인합니다. arm64 Mach-O는 심볼과 함수 시작 주소만 읽으므로 `profile report`와 `profile diff`는 동작하지만 `annotate`는 동작하지 않습니다.
 - 분석 결과는 관찰된 사실과 추론을 명확히 구분합니다: 0 카운트는 명시된 시간 구간 및 스레드만을 대상으로 하며, 보고된 쓰기 명령어는 명시적 신뢰도를 가진 후보이며, 누락된 이벤트나 지연 연결된 스레드가 있는 경우 카운트는 하한값이 됩니다.
@@ -467,6 +467,7 @@ xref -b BIN profile annotate app.xprof 0x1234 --c    # sample shares on pseudo-C
 xref -b BIN profile diff before.xprof after.xprof    # compare two profiles normalized by their sample counts
 xref -b OLD profile diff a.xprof b.xprof --other NEW # two builds, paired by symbol name (--windows-before/--windows-after: the same log blocks)
 xref -b BIN profile report app.xprof --by thread     # each thread with its hottest functions
+xref -b BIN profile report app.xprof --sort instructions # rows of a several-event recording ranked by another event
 xref -b BIN profile report app.xprof --windows slow.txt --merge-windows # every window of a log as one report
 xref -b BIN profile import perf.data --out app.xprof --pid PID # native perf.data / perf script import (bounded Intel PT)
 xref -b BIN live heap --pid PID --interval 30s --out heap/ # anonymous memory by call stack; snapshots for profile diff
@@ -528,6 +529,8 @@ flowchart LR
 ## 개발 및 테스트
 
 기여 방법은 [CONTRIBUTING](https://github.com/alex09x/xref/blob/main/CONTRIBUTING.md)을 참조하세요.
+
+문제나 잘못된 결과는 [GitHub issue](https://github.com/alex09x/xref/issues/new/choose)로 보고해 주세요. v0.13.2부터 `xref --version`은 이 주소와 issue에 필요한 내용을 출력합니다. 버전 줄(`xref -V`는 이 줄만 출력합니다), 운영체제, 전체 출력이 포함된 정확한 명령, 대신 기대했던 결과, 그리고 문제를 재현하는 바이너리나 단계입니다. 비공개 바이너리는 첨부하지 말고 설명해 주세요.
 
 테스트를 실행할 때 `PATH`에 `rustc`가 있어야 합니다. 엔드투엔드 테스트 스위트는 `tests/fixtures/sample.rs`를 임시 ELF 픽스처로 컴파일하고 이에 대해 CLI 하위 명령어를 검증합니다.
 
