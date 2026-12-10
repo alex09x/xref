@@ -1,0 +1,11 @@
+{
+  "version": "0.13.5",
+  "new": [
+    "yield return from IL",
+    "one-pass .NET sweep"
+  ],
+  "headline": "A .NET state machine reads as yield return",
+  "subline": "Clean assemblies keep their names, constants read as bools and enums, Delphi gets its RTL virtual names.",
+  "page": "c",
+  "example": "A .NET iterator"
+}
