@@ -327,3 +327,16 @@ a struct field. `map.bin` holds tokens of the assembly itself, so the script
 compiles twice over the same source; between the two builds the helper
 `RuntimeMapTokens.cs` reads the first dll with `System.Reflection.Metadata` and
 writes the encrypted resource.
+
+`RuntimeVm.dll` is built from `RuntimeVm.cs` by `build_runtime_vm.sh`, also
+written by hand, as a small stand-in for a commercial obfuscator's runtime.
+Python writes two resources in the clear: `vm.bin`, the bytecode that fills the
+keys, and `strings.bin`, length-prefixed UTF-16 entries. openssl encrypts both
+with AES-128-CBC under the fixed key and IV the source decrypts them with. The
+key holder's static constructor hashes the assembly's own file with SHA-1, then
+runs a small virtual machine over the decrypted bytecode: abstract instructions
+in a `List`, boxed values on its stack, an explicit-layout union, and a store
+through `Type.GetField` and `FieldInfo.SetValue`. After compiling with the .NET 7
+SDK (7.0.317), the script renames the key holder type to `<Module>{GUID}` by
+overwriting its name, of the same length, in the `#Strings` heap. Every step is
+deterministic, and the tests read the file and never run it.
