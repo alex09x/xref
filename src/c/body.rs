@@ -97,10 +97,12 @@ fn format_local_decls(ssa: &SsaCfg, tf: &TypeFacts, body_lines: &mut [String]) -
         let ty = tf.local_types.slot_ty.get(&sl.offset).copied().unwrap_or("unk64");
         let sep = if ty.ends_with('*') { "" } else { " " };
         let note = if sl.addr_taken { ", addr-taken" } else { "" };
+        // `esp` in 32-bit x86 code.
+        let sp = crate::expr::reg_name(iced_x86::Register::RSP);
         let sp_lbl = if sl.offset >= 0 {
-            format!("[rsp+{:#x}]", sl.offset)
+            format!("[{sp}+{:#x}]", sl.offset)
         } else {
-            format!("[rsp-{:#x}]", sl.offset.unsigned_abs())
+            format!("[{sp}-{:#x}]", sl.offset.unsigned_abs())
         };
         decls.push(format!("  {ty}{sep}{sname}; /* {sp_lbl}{note} */"));
     }
