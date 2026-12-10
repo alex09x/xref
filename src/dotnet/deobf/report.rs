@@ -54,7 +54,6 @@ pub fn reasons(analysis: &Analysis) -> Vec<String> {
         ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| guid_like(&f.name)).count()
     });
     let stubs = analysis.stubs.len() + analysis.dynamic.len();
-    let decrypted = analysis.decrypted();
     let mut reasons = Vec::new();
     if methods >= 16 && strings * 4 < methods {
         reasons.push(format!("{strings} user strings for {methods} methods"));
@@ -71,17 +70,17 @@ pub fn reasons(analysis: &Analysis) -> Vec<String> {
     if guid_fields > 0 {
         reasons.push(format!("<Module> has {guid_fields} GUID-named fields"));
     }
-    if decrypted.len() >= 3 {
-        reasons.push(format!("{} calls decrypt to strings", decrypted.len()));
-    }
     reasons
 }
 
 /// The `stats` lines on obfuscation.
 pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
-    let reasons = reasons(analysis);
+    let mut reasons = reasons(analysis);
     let stubs = analysis.stubs.len() + analysis.dynamic.len();
     let decrypted = analysis.decrypted();
+    if decrypted.len() >= 3 {
+        reasons.push(format!("{} calls decrypt to strings", decrypted.len()));
+    }
     let generated = analysis.assembly.renamed.len();
     if reasons.is_empty() {
         writeln!(out, "obfuscation: no signs")?;
@@ -106,11 +105,11 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
                 analysis.fields.len()
             )?;
         }
-        if analysis.runtime_keys > 0 {
+        if analysis.runtime_keys() > 0 {
             writeln!(
                 out,
                 "deobfuscation: {} keys read from objects a module initializer built",
-                analysis.runtime_keys
+                analysis.runtime_keys()
             )?;
         }
         write_left(analysis, out)?;
@@ -124,7 +123,7 @@ const LEFT_SHOWN: usize = 20;
 /// What the passes left, by reason, with the first sites: decryptor calls whose arguments do not
 /// fold or that the evaluator could not run, and stub calls whose delegate is not bound.
 fn write_left(analysis: &Analysis, out: &mut dyn Write) -> Res {
-    let calls = analysis.decryptor_calls(&analysis.fields);
+    let calls = analysis.decryptor_calls(analysis.known_fields());
     // A method counts as a decryptor when nearly all of its calls pass constants: one that takes
     // and returns the same kinds but is called with variable arguments is an ordinary method.
     let mut totals: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::new();

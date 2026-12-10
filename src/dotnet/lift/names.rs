@@ -31,7 +31,7 @@ impl Lifter<'_> {
     /// field loaded last and that struct field holds one.
     pub(super) fn struct_constant(&self, object: &str, field: u32) -> Option<String> {
         let (owner, text) = self.last_static.as_ref()?;
-        (text == object).then(|| self.deobf.fields.get(&(*owner, field)).map(|value| value.text()))?
+        (text == object).then(|| self.deobf.known_fields().get(&(*owner, field)).map(|value| value.text()))?
     }
 
     /// The method a call of `token` at the current offset reaches, and the note for the stub it

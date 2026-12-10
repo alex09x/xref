@@ -193,9 +193,10 @@ initializer builds. Nothing of the assembly is loaded or executed outside
 xref: one evaluator, kept for the whole assembly, runs that code over xref's
 own values.
 
-- The pass starts when the assembly has `<Module>{GUID}` types with a static
-  constructor, or when a decryptor call with constant arguments does not
-  evaluate on its own. It runs those static constructors first; the integer
+- The pass runs once, when a command first needs a string or a key (`c`,
+  `refs`, `stats`; not `sym` or `func`), and only when the assembly has
+  `<Module>{GUID}` types with a static constructor or a decryptor call with
+  constant arguments does not evaluate on its own. It runs those static constructors first; the integer
   fields of the objects their static fields hold become keys, so a call's
   arguments fold. Then it evaluates every decryptor call whose arguments fold,
   in the same evaluator, so the decrypted table is built once.

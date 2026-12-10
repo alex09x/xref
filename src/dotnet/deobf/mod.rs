@@ -88,14 +88,14 @@ pub struct Analysis<'a> {
     pub fields: HashMap<(u32, u32), Const>,
     /// How many delegate fields a run-time initializer maps from a resource.
     pub mapped: usize,
-    /// How many key fields the run-time pass read from objects module initializers built.
-    pub runtime_keys: usize,
     /// The stubs taking the delegate they invoke as their last argument.
     dynamic: HashSet<u32>,
     /// The delegate field each call of such a stub passes, by caller row and call offset.
     sites: HashMap<(u32, u32), u32>,
     cache: RefCell<Decryptions>,
     decrypted: OnceCell<Vec<Decrypted>>,
+    /// What the run-time pass found, run on first use.
+    runtime: OnceCell<session::Runtime>,
 }
 
 /// The texts decryptor calls returned, by method and arguments; `None` where the evaluation stopped.
@@ -132,11 +132,11 @@ impl<'a> Analysis<'a> {
             stubs: HashMap::new(),
             fields: HashMap::new(),
             mapped: 0,
-            runtime_keys: 0,
             dynamic: HashSet::new(),
             sites: HashMap::new(),
             cache: RefCell::new(HashMap::new()),
             decrypted: OnceCell::new(),
+            runtime: OnceCell::new(),
         };
         analysis.read_constructors();
         analysis.fields = structs::struct_constants(&analysis);
@@ -148,7 +148,6 @@ impl<'a> Analysis<'a> {
         }
         analysis.read_stubs();
         analysis.read_delegate_stubs();
-        analysis.run_time();
         analysis
     }
 
@@ -274,8 +273,17 @@ impl<'a> Analysis<'a> {
             && sig.params.iter().all(|param| integers.contains(&param.as_str()))
     }
 
-    /// The text the decryptor `token` returns for `args`, when the evaluator gets there.
+    /// The text the decryptor `token` returns for `args`: what the run-time pass decrypted, or what
+    /// the bounded evaluator gets to on its own.
     pub fn decrypt(&self, token: u32, args: &[Const]) -> Option<String> {
+        if let Some(text) = self.runtime().texts.get(&(token, args.to_vec())) {
+            return text.clone();
+        }
+        self.decrypt_bounded(token, args)
+    }
+
+    /// The text the decryptor `token` returns for `args` from the bounded evaluator alone.
+    fn decrypt_bounded(&self, token: u32, args: &[Const]) -> Option<String> {
         if !self.decryptor(token) {
             return None;
         }
@@ -292,7 +300,7 @@ impl<'a> Analysis<'a> {
     pub fn decrypted(&self) -> &[Decrypted] {
         self.decrypted.get_or_init(|| {
             let mut found = Vec::new();
-            for call in self.decryptor_calls(&self.fields) {
+            for call in self.decryptor_calls(self.known_fields()) {
                 let Some(args) = call.args else { continue };
                 if let Some(text) = self.decrypt(call.callee, &args) {
                     found.push(Decrypted { method: call.method, offset: call.offset, callee: call.callee, args, text });

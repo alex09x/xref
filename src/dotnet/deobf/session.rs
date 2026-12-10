@@ -23,6 +23,14 @@ use super::fold::Const;
 use super::walk::{Known, Sym, walk};
 use crate::dotnet::il::Operand;
 
+/// What the run-time pass found: how many keys, the struct and object fields known to hold a
+/// constant (the struct constants and the keys), and the texts of the decryptor calls it ran.
+pub struct Runtime {
+    pub keys: usize,
+    pub fields: HashMap<(u32, u32), Const>,
+    pub texts: HashMap<(u32, Vec<Const>), Option<String>>,
+}
+
 /// A decryptor call: the calling method's row, the call's offset, the decryptor and, when they
 /// fold, its arguments.
 pub struct Call {
@@ -84,19 +92,35 @@ impl Analysis<'_> {
         found
     }
 
-    /// Run the module initializers and the decryptors in one evaluator when the bounded one cannot:
-    /// the keys go into `fields`, the texts into the decryption cache.
-    pub(super) fn run_time(&mut self) {
+    /// What the run-time pass found, running it on first use.
+    pub(super) fn runtime(&self) -> &Runtime {
+        self.runtime.get_or_init(|| self.run_time())
+    }
+
+    /// The struct and object fields known to hold a constant: the struct constants and the keys
+    /// module initializers left.
+    pub fn known_fields(&self) -> &HashMap<(u32, u32), Const> {
+        &self.runtime().fields
+    }
+
+    /// How many keys the run-time pass read from objects module initializers built.
+    pub fn runtime_keys(&self) -> usize {
+        self.runtime().keys
+    }
+
+    /// Run the module initializers and the decryptors in one evaluator when the bounded one cannot.
+    fn run_time(&self) -> Runtime {
         let modules = self.module_types();
         let calls = self.decryptor_calls(&self.fields);
         // Without module initializers, the pass is needed only when a decryptor call that folds
         // does not evaluate on its own.
-        let stuck =
-            calls.iter().any(|call| call.args.as_ref().is_some_and(|args| self.decrypt(call.callee, args).is_none()));
+        let stuck = calls
+            .iter()
+            .any(|call| call.args.as_ref().is_some_and(|args| self.decrypt_bounded(call.callee, args).is_none()));
         if modules.is_empty() && !stuck {
-            return;
+            return Runtime { keys: 0, fields: self.fields.clone(), texts: HashMap::new() };
         }
-        let (keys, texts) = {
+        let (keys, fields, texts) = {
             let mut machine = Machine::runtime(self);
             for &row in &modules {
                 machine.run_initializer(row);
@@ -112,10 +136,8 @@ impl Analysis<'_> {
                     slot.insert(text);
                 }
             }
-            (keys, texts)
+            (keys, fields, texts)
         };
-        self.runtime_keys = keys.len();
-        self.fields.extend(keys);
-        self.cache.get_mut().extend(texts);
+        Runtime { keys: keys.len(), fields, texts }
     }
 }

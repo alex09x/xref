@@ -343,14 +343,22 @@ impl Machine<'_, '_> {
             return ty
                 .fields
                 .clone()
-                .find(|&field| assembly.fields.get(field as usize - 1).is_some_and(|def| def.name == name))
+                .find(|&field| {
+                    assembly.fields.get(field as usize - 1).is_some_and(|def| {
+                        // A generated name replaced the one the reference still spells (#387).
+                        def.name == name || assembly.obfuscated_name(def.token) == Some(name)
+                    })
+                })
                 .map_or(token, |field| (u32::try_from(FIELD).unwrap_or(4) << 24) | field);
         }
         let count = assembly.method_sig(token).map(|sig| sig.params.len());
         ty.methods
             .clone()
             .filter_map(|method| assembly.methods.get(method as usize - 1))
-            .find(|def| def.name == name && assembly.method_sig(def.token).map(|sig| sig.params.len()) == count)
+            .find(|def| {
+                (def.name == name || assembly.obfuscated_name(def.token) == Some(name))
+                    && assembly.method_sig(def.token).map(|sig| sig.params.len()) == count
+            })
             .map_or(token, |def| def.token)
     }
 }
