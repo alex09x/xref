@@ -11,9 +11,11 @@
 //! expressions instead of values turns loads into operands, operators into expressions, and the
 //! instructions that store, call for effect, branch or return into statements. Starting with
 //! v0.13.1 the statements form basic blocks that `crate::cfg` structures into `if`/`else`,
-//! loops and `switch` (see `flow`), and `idioms` reads `for` and `foreach` loops back. A value
-//! still on the stack where control flow joins is kept in one `tN` temporary assigned on each
-//! incoming edge. Try blocks print around their handlers, with the code inside each structured.
+//! loops and `switch` (see `flow`), and `idioms` reads `for` and `foreach` loops back. Starting
+//! with v0.13.3 the `MoveNext` of an iterator's state machine reads as the iterator, with
+//! `yield return` (see `iterator`). A value still on the stack where control flow joins is kept
+//! in one `tN` temporary assigned on each incoming edge. Try blocks print around their handlers,
+//! with the code inside each structured.
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
@@ -33,6 +35,7 @@ use crate::image::Image;
 
 mod flow;
 mod idioms;
+mod iterator;
 mod loops;
 mod names;
 mod ops;
@@ -61,7 +64,12 @@ struct Lifter<'a> {
     /// The last static field loaded (or its address), with the text pushed for it, so that a
     /// struct field read from it may fold to its constant.
     last_static: Option<(u32, String)>,
+    /// What the fields of an iterator's state machine read from `this` read as, by token.
+    fields: HashMap<u32, String>,
 }
+
+/// One method of `c --out`: where it starts, its text and how long it took, or why it failed.
+type Rendered = Result<(u64, Vec<u8>, Duration), String>;
 
 /// `xref c ADDR...` on an assembly: each method holding an address as pseudo-C#, with what the
 /// obfuscation hides read once for all of them (#371). With `dir`, each method goes to
@@ -73,7 +81,7 @@ pub fn methods(image: &Image, assembly: &Assembly, addrs: &[u64], dir: Option<&P
     };
     // The run-time pass runs once, before the methods that read its keys and texts.
     deobf.decrypted();
-    let rendered: Vec<Result<(u64, Vec<u8>, Duration), String>> = addrs
+    let rendered: Vec<Rendered> = addrs
         .par_iter()
         .map(|&va| {
             let started = Instant::now();
@@ -109,12 +117,20 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
     if let Some(line) = super::generated::header(assembly, method, &code) {
         writeln!(out, " *   {line}")?;
     }
+    let taken: Vec<String> = names.args.iter().chain(&names.locals).cloned().collect();
+    let machine = iterator::rewrite(assembly, method, &code, &body.clauses, &taken);
+    if let Some(machine) = &machine {
+        writeln!(out, " *   iterator: the state machine of {}, read back as yield return", machine.name)?;
+    }
     writeln!(out, " */")?;
     writeln!(out, "{}", declaration(assembly, method, &names))?;
     writeln!(out, "{{")?;
     for (slot, ty) in names.local_types.iter().enumerate() {
-        writeln!(out, "    {ty} {};", names.local(slot))?;
+        if !machine.as_ref().is_some_and(|machine| machine.hidden.contains(&slot)) {
+            writeln!(out, "    {ty} {};", names.local(slot))?;
+        }
     }
+    let (code, fields) = machine.map_or_else(|| (code, HashMap::new()), |machine| (machine.code, machine.fields));
     let mut lifter = Lifter {
         assembly,
         deobf,
@@ -128,10 +144,11 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
         same: HashMap::new(),
         offset: 0,
         last_static: None,
+        fields,
     };
     let mut lines = idioms::finish(lifter.lift_body(&code, &body.clauses));
-    // A void method's closing `return;` says nothing.
-    if lines.last().is_some_and(|line| line == "    return;") {
+    // A void method's closing `return;` says nothing, nor does an iterator's closing `yield break;`.
+    if lines.last().is_some_and(|line| line == "    return;" || line == "    yield break;") {
         lines.pop();
     }
     for line in lines {
@@ -162,6 +179,7 @@ impl Lifter<'_> {
         let assembly = self.assembly;
         match (&instruction.operand, name) {
             (_, "nop" | "break" | "volatile." | "tail." | "readonly." | "unaligned." | "no." | "constrained.") => {}
+            (_, iterator::YIELD_RETURN) => self.yield_return(indent),
             (Operand::None, _) if name.starts_with("ldarg.") => {
                 let index = short_index(name);
                 self.stack.push(self.names.arg(index));
@@ -229,6 +247,9 @@ impl Lifter<'_> {
                 if !is_simple(&value) {
                     self.push_line(indent, &format!("{value};"));
                 }
+            }
+            (Operand::Token(token), _) if self.fields.contains_key(token) => {
+                self.iterator_field(indent, instruction, *token);
             }
             (Operand::Token(token), _) => self.token(indent, instruction, *token),
             (Operand::None, _) => self.operator(indent, name),

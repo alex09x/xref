@@ -103,6 +103,17 @@ static int Doubled(System.Collections.Generic.List<int> items)
 }
 ```
 
+Starting with v0.13.3 an iterator reads as `yield return`. The C# compiler turns
+a method with `yield return` into a nested class `<Name>d__N` whose `MoveNext`
+dispatches on `<>1__state`. `c` of that `MoveNext` drops the dispatch, prints
+each `<>2__current = x; <>1__state = k; return true;` as `yield return x;`
+followed by the code that state resumes at, and prints `return false` as
+`yield break;` (the last one, at the end of the body, is left out).
+`<>4__this` reads as `this`, a parameter's copy as the parameter and a hoisted
+local `<i>5__2` as `i`. An iterator whose state machine has another shape, such
+as the try/fault and the state -3 a `foreach` or `using` inside it adds, prints
+as before.
+
 ## ReadyToRun
 
 A ReadyToRun image carries native code beside the IL. xref reads its `RTR`
@@ -340,3 +351,8 @@ through `Type.GetField` and `FieldInfo.SetValue`. After compiling with the .NET 
 SDK (7.0.317), the script renames the key holder type to `<Module>{GUID}` by
 overwriting its name, of the same length, in the `#Strings` heap. Every step is
 deterministic, and the tests read the file and never run it.
+
+`Iterators.dll` is built from `Iterators.cs` by `build_iterators.sh` with the
+.NET 7 SDK, with source paths mapped to `/src` and no PDB: one iterator per
+shape the `yield return` rewrite reads, and one with a `foreach` it leaves as
+it is.
