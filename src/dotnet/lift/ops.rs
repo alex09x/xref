@@ -51,6 +51,10 @@ impl Lifter<'_> {
             }
             "stfld" => {
                 let value = self.pop();
+                let value = match self.field_type_of(token) {
+                    Some(ty) => self.typed(&ty, value),
+                    None => value,
+                };
                 let object = self.pop();
                 let field = member(assembly.token_text(token));
                 self.push_line(indent, &format!("{}.{field} = {value};", receiver(&object)));
@@ -66,6 +70,10 @@ impl Lifter<'_> {
                 match name {
                     "stsfld" => {
                         let value = self.pop();
+                        let value = match self.field_type_of(token) {
+                            Some(ty) => self.typed(&ty, value),
+                            None => value,
+                        };
                         self.push_line(indent, &format!("{text} = {value};"));
                     }
                     "ldsflda" => self.stack.push(format!("ref {text}")),
@@ -151,13 +159,19 @@ impl Lifter<'_> {
         if delegate_last {
             arg_list.pop();
         }
-        let args = arg_list.join(", ");
         let decryptor = if delegate_last { shown } else { token };
         if let Some(text) = self.decrypted(name, decryptor, &arg_list) {
             // The call reads as the string it returns; the note says it is not a literal in the IL.
             self.stack.push(format!("{text:?} /* decrypted */"));
             return;
         }
+        // A constant passed to a `bool` or enum parameter reads as one (#400).
+        let arg_list: Vec<String> =
+            arg_list.into_iter().enumerate().map(|(at, arg)| match sig.params.get(at) {
+                Some(ty) => self.typed(ty, arg),
+                None => arg,
+            }).collect();
+        let args = arg_list.join(", ");
         let notes: Vec<String> = via.into_iter().collect();
         let full = assembly.method_name(shown);
         let (owner, method) = full.rsplit_once("::").unwrap_or(("", &full));
@@ -199,6 +213,11 @@ impl Lifter<'_> {
             (Some(object), _) => format!("{}.{method}({args})", receiver(object)),
             (None, _) if method.starts_with("get_") && sig.params.is_empty() => {
                 format!("{owner_short}.{}", &method[4..])
+            }
+            // A static property of any type, the library's included: `Console.ForegroundColor = v`.
+            (None, _) if method.starts_with("set_") && sig.params.len() == 1 && sig.ret == "void" => {
+                self.push_line(indent, &format!("{owner_short}.{} = {args};", &method[4..]));
+                return;
             }
             (None, _) => format!("{owner_short}.{method}({args})"),
         };

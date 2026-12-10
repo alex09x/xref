@@ -310,8 +310,13 @@ impl Lifter<'_> {
         let next = code.get(index + 1).map(|next| next.offset);
         let term = match (&instruction.operand, name) {
             (_, "ret") => {
-                let returns = self.assembly.method_sig(self.current).is_some_and(|sig| sig.ret != "void");
-                let text = if returns { format!("return {};", self.pop()) } else { "return;".to_owned() };
+                let text = match self.return_type() {
+                    Some(ty) if ty != "void" => {
+                        let value = self.pop();
+                        format!("return {};", self.typed(&ty, value))
+                    }
+                    _ => "return;".to_owned(),
+                };
                 Term::Return(text)
             }
             (_, "throw") => Term::Return(format!("throw {};", self.pop())),

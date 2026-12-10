@@ -78,3 +78,16 @@ fn an_obfuscator_sign_renames_unless_the_pdb_gives_the_real_names() -> Result<()
     assert!(stats.contains(", 0 generated names"), "{stats}");
     Ok(())
 }
+
+#[test]
+fn constants_read_as_bools_enum_members_and_library_properties() -> Result<(), Box<dyn Error>> {
+    let plain = fixture("Plain.dll");
+    // A static property of a library type, set to a library enum's member; a bool field.
+    let main = c_of(&plain, "Program::Main")?;
+    assert!(main.contains("Console.ForegroundColor = ConsoleColor.Green;"), "{main}");
+    assert!(main.contains("Logger.CanWriteToConsole = true;"), "{main}");
+    // A member of the assembly's own enum passed to a parameter of that type.
+    let ctor = c_of(&plain, "Bot::.ctor")?;
+    assert!(ctor.contains("Send(Command.Stop)"), "{ctor}");
+    Ok(())
+}

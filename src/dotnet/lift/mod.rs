@@ -33,6 +33,7 @@ use crate::image::Image;
 
 mod flow;
 mod idioms;
+mod literals;
 mod loops;
 mod names;
 mod ops;
@@ -172,7 +173,9 @@ impl Lifter<'_> {
             }
             (Operand::None, _) if name.starts_with("stloc.") => {
                 let value = self.pop();
-                let target = self.names.local(short_index(name));
+                let slot = short_index(name);
+                let value = self.local_typed(slot, value);
+                let target = self.names.local(slot);
                 self.push_line(indent, &format!("{target} = {value};"));
             }
             (Operand::Var(index), "ldarg.s" | "ldarg") => self.stack.push(self.names.arg(usize::from(*index))),
@@ -181,6 +184,10 @@ impl Lifter<'_> {
             }
             (Operand::Var(index), "starg.s" | "starg") => {
                 let value = self.pop();
+                let value = match self.arg_type(usize::from(*index)) {
+                    Some(ty) => self.typed(&ty, value),
+                    None => value,
+                };
                 let target = self.names.arg(usize::from(*index));
                 self.push_line(indent, &format!("{target} = {value};"));
             }
@@ -190,6 +197,7 @@ impl Lifter<'_> {
             }
             (Operand::Var(index), "stloc.s" | "stloc") => {
                 let value = self.pop();
+                let value = self.local_typed(usize::from(*index), value);
                 let target = self.names.local(usize::from(*index));
                 self.push_line(indent, &format!("{target} = {value};"));
             }

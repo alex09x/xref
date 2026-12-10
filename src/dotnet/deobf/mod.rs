@@ -104,6 +104,8 @@ pub struct Analysis<'a> {
     decrypted: OnceLock<Vec<Decrypted>>,
     /// What the run-time pass found, run on first use.
     runtime: OnceLock<session::Runtime>,
+    /// The assembly's own enum types with their members, read on first use (#400).
+    enums: OnceLock<HashMap<String, crate::dotnet::enums::Members>>,
 }
 
 /// The texts decryptor calls returned, by method and arguments; `None` where the evaluation stopped.
@@ -148,6 +150,7 @@ impl<'a> Analysis<'a> {
             cache: Mutex::new(HashMap::new()),
             decrypted: OnceLock::new(),
             runtime: OnceLock::new(),
+            enums: OnceLock::new(),
         };
         analysis.read_constructors();
         analysis.fields = structs::struct_constants(&analysis);
@@ -179,6 +182,13 @@ impl<'a> Analysis<'a> {
     /// user strings, many delegate types and methods that only call another occur in clean code.
     pub const fn obfuscated(&self) -> bool {
         self.strong
+    }
+
+    /// The members of the enum type `name` (a full name): one the assembly defines, or a common
+    /// library enum.
+    pub fn enum_members(&self, name: &str) -> Option<crate::dotnet::enums::Members> {
+        let own = self.enums.get_or_init(|| crate::dotnet::enums::own(self.assembly));
+        own.get(name).cloned().or_else(|| crate::dotnet::enums::library(name))
     }
 
     /// Whether few user strings serve many methods, as when an obfuscator encrypts them.
