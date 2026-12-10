@@ -1,7 +1,7 @@
-<!-- translation-source: 89c50943f3175b823773ff1a38652f971ba1da6f -->
+<!-- translation-source: 8060621bce051edda57289e25e80bff0611951c8 -->
 
 > [!NOTE]
-> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 89c5094](https://github.com/alex09x/xref/blob/89c50943f3175b823773ff1a38652f971ba1da6f/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
+> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 8060621](https://github.com/alex09x/xref/blob/8060621bce051edda57289e25e80bff0611951c8/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div dir="rtl">
 
