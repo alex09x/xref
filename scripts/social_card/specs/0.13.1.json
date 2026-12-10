@@ -1,0 +1,8 @@
+{
+  "version": "0.13.1",
+  "new": ["structured C#", ".NET deobfuscation"],
+  "headline": "Structured C# from .NET, typed arm64 pseudo-C",
+  "subline": "if/else, loops and switch from IL, proxies and encrypted strings undone, Delphi helpers named, fast DWARF profiles.",
+  "page": "c",
+  "example": "A .NET method"
+}

@@ -380,8 +380,9 @@ xref: load 378.2µs, total 720.8µs
 In a .NET assembly `c` lifts a method's IL into pseudo-C#, and a portable PDB
 next to the assembly gives its source line. `Describe(int which, double size)`
 in `Shapes.dll` (`tests/fixtures/dotnet/Shapes.cs`) builds a shape, formats it
-inside `try`, `catch` and `finally`, and throws for an unknown kind; control
-flow stays as labels and `goto`. See [.NET assemblies](../dotnet.md).
+inside `try`, `catch` and `finally`, and throws for an unknown kind. Starting
+with v0.13.1 its branches read as `if` and `else` instead of labels and
+`goto`. See [.NET assemblies](../dotnet.md).
 
 <!-- xref:run max=40 -->
 ```console
@@ -470,7 +471,7 @@ pops its two arguments with `ret 8`, and the header names the convention. See
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b app.i386.elf c 0x401370
+$ xref -b app.i386.elf c 0x4013e0
 ```
 
 ```c output
