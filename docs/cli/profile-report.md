@@ -379,6 +379,31 @@ xref: load 68.4µs, total 121.6ms
 ```
 <!-- /xref -->
 
+### Several events
+
+`events` (`tests/fixtures/events.c`) alternates `walk_list`, which follows a
+random cycle through 256 MiB and misses the caches at nearly every step, with
+`mix_numbers`, which multiplies in registers. A recording of cycles, cache
+misses and instructions ranks its rows by cycles, the first event recorded:
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b events profile report events.xprof --top 4
+```
+<!-- /xref -->
+
+### Ranked by another event
+
+`--sort instructions` makes instructions lead: their column comes first and
+the rows rank by them, so the function that executes the most instructions
+comes first.
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b events profile report events.xprof --sort instructions --top 4
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - The first line: samples, lost and dropped samples, and `partial=true` when

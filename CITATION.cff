@@ -1,9 +1,11 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using these metadata."
-title: "XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP"
+title: "XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP"
 abstract: >-
-  Ultra blazing fast x86-64 ELF and supported thin Mach-O cross-references, layout recovery,
-  backward slicing and typed pseudo-C in safe Rust. Versioned JSON queries and
+  Ultra blazing fast cross-references, layout recovery, backward slicing and
+  typed pseudo-C in safe Rust for ELF, Mach-O and PE binaries (x86-64, arm64,
+  i386), with .NET assemblies read as structured pseudo-C# and Unity IL2CPP
+  games named from their metadata. Versioned JSON queries and
   a local stdio MCP interface expose bounded investigations, call-site
   alternatives and field-origin evidence. Function ranges use DWARF FDEs;
   incomplete control flow, metadata and search limits remain explicit.
@@ -16,6 +18,8 @@ abstract: >-
   provenance. Structural queries name the key a field is serialized under,
   constants by value, call order with its guards, reachability through
   dyn-trait calls and the call stacks that hold a live process's heap.
+  Sampling profiles of several hardware events are reported and compared
+  per function, line, block and call site.
 type: software
 authors:
   - family-names: Panasenko

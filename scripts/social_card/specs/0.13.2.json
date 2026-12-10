@@ -1,0 +1,11 @@
+{
+  "version": "0.13.2",
+  "new": [
+    "profile report --sort",
+    "report link in --version"
+  ],
+  "headline": "Rank profiles of several events by any event",
+  "subline": "Rows follow the leading event; --sort moves another event's column first. --version says where to report a problem.",
+  "page": "profile-report",
+  "example": "Ranked by another event"
+}
