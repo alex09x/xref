@@ -169,10 +169,19 @@ fn function_ranges(file: &object::File<'_>, require_eh_frame: bool) -> Result<Un
 
 impl Image {
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
-        let data = std::fs::read(path)?;
-        let mut image = Self::parse(data)?;
+        let (data, universal) = crate::macho::fat::thin(std::fs::read(path)?)?;
+        let mut image = Self::with_slice(Self::parse(data)?, universal)?;
         // A .NET assembly's portable PDB sits next to it (#343).
         crate::dotnet::attach_pdb(&mut image, path);
+        Ok(image)
+    }
+
+    /// Records the universal binary the image was read from, or checks `--arch` on a thin one.
+    fn with_slice(mut image: Self, universal: Option<crate::macho::fat::Universal>) -> Result<Self, Box<dyn Error>> {
+        match universal {
+            Some(universal) => image.metadata.universal = Some(universal),
+            None => crate::macho::fat::check_thin(image.metadata.arm64)?,
+        }
         Ok(image)
     }
 
@@ -186,26 +195,20 @@ impl Image {
 
     /// The image for profile commands: an arm64 Mach-O too, read for attribution only.
     pub fn load_for_profile(path: &Path) -> Result<Self, Box<dyn Error>> {
-        let data = std::fs::read(path)?;
-        if crate::macho::arm64::is_arm64(&data) {
-            return crate::macho::arm64::profile_image(data);
-        }
-        // A universal (fat) Mach-O holds several slices; the profiled one must be given alone.
-        if matches!(data.get(..4), Some([0xca, 0xfe, 0xba, 0xbe | 0xbf])) {
-            return Err(format!(
-                "{} is a universal binary: give the slice the process runs, e.g. `lipo -thin arm64 {} -output app.arm64`",
-                path.display(),
-                path.display()
-            )
-            .into());
-        }
-        Self::parse(data)
+        let (data, universal) = crate::macho::fat::thin(std::fs::read(path)?)?;
+        let image = if crate::macho::arm64::is_arm64(&data) {
+            crate::macho::arm64::profile_image(data)?
+        } else {
+            Self::parse(data)?
+        };
+        Self::with_slice(image, universal)
     }
 
     /// The image without requiring `.eh_frame`, for commands that read only segments and sections
     /// (`deps`, `data`): a static Go binary has no unwind tables, and then no function ranges.
     pub fn load_without_functions(path: &Path) -> Result<Self, Box<dyn Error>> {
-        Self::parse_inner(std::fs::read(path)?, false)
+        let (data, universal) = crate::macho::fat::thin(std::fs::read(path)?)?;
+        Self::with_slice(Self::parse_inner(data, false)?, universal)
     }
 
     fn parse_inner(data: Vec<u8>, require_eh_frame: bool) -> Result<Self, Box<dyn Error>> {
