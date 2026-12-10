@@ -74,8 +74,9 @@ pub enum Command {
         /// Substring of the raw (mangled) symbol name.
         pattern: String,
     },
-    /// Free Pascal classes: each VMT with its class name, instance size, parent and unit, and the
-    /// published properties and virtual methods when asked.
+    /// Classes: each Free Pascal or Delphi VMT with its class name, instance size, parent and unit,
+    /// the types of a .NET assembly or of a Unity IL2CPP game's metadata, and their fields,
+    /// properties and methods when asked.
     Classes {
         /// Substring of the class name; all classes when omitted.
         pattern: Option<String>,
