@@ -11,12 +11,16 @@
 //! instructions a decryptor uses: integer arithmetic, locals, arguments, branches, arrays, static
 //! fields a static constructor sets and calls to other static methods of the assembly. It stops
 //! (and the call stays as it is) at anything else, after a million steps, or once its arrays and
-//! strings pass four million elements.
+//! strings pass four million elements. Starting with v0.13.1 it also runs a run-time initializer
+//! that builds a delegate map: objects of the assembly's own types with instance fields and
+//! methods, static fields that start zeroed, and the streams, readers and dictionaries of
+//! `objects`, until the initializer stores its dictionary into a static field.
 
 use std::collections::{HashMap, HashSet};
 
 use super::Analysis;
 use super::fold::{self, Const};
+use super::objects::Stream;
 use super::runtime::{Array, Elem, Value};
 use super::walk::{ldc, short_value};
 use crate::dotnet::il::Operand;
@@ -38,6 +42,15 @@ pub struct Machine<'a, 'b> {
     statics: HashMap<u32, Value>,
     /// The static constructors already run.
     ran: HashSet<u32>,
+    /// The instance fields of the objects of the assembly's own types.
+    objects: Vec<HashMap<u32, Value>>,
+    pub(super) streams: Vec<Stream>,
+    pub(super) dictionaries: Vec<Vec<(i32, i32)>>,
+    /// Whether this runs a run-time initializer: it makes objects of the assembly's types, calls
+    /// their instance methods, and reads and stores any static field, which starts zeroed.
+    free: bool,
+    /// The dictionary the initializer stored into a static field, where the run stopped.
+    captured: Option<usize>,
 }
 
 impl<'a, 'b> Machine<'a, 'b> {
@@ -50,7 +63,31 @@ impl<'a, 'b> Machine<'a, 'b> {
             arrays: Vec::new(),
             statics: HashMap::new(),
             ran: HashSet::new(),
+            objects: Vec::new(),
+            streams: Vec::new(),
+            dictionaries: Vec::new(),
+            free: false,
+            captured: None,
         }
+    }
+
+    /// Run the initializer `token` with the type handle `handle` until it stores a
+    /// `Dictionary<int, int>` into a static field; that dictionary's entries.
+    pub fn initializer_map(mut self, token: u32, handle: u32) -> Option<Vec<(i32, i32)>> {
+        self.free = true;
+        // The run never returns normally: it stops at the store or at what it does not model.
+        let _ = self.invoke(token, vec![Value::Handle(handle)]);
+        self.dictionaries.get(self.captured?).cloned()
+    }
+
+    /// The value a field of `token` starts with: zero or null by its type.
+    fn zero(&self, token: u32) -> Option<Value> {
+        if table_of(token) != FIELD {
+            return None;
+        }
+        let assembly = self.analysis.assembly;
+        let field = assembly.fields.get(row_of(token).checked_sub(1)? as usize)?;
+        Some(Elem::of(&assembly.field_type(field)).zero())
     }
 
     /// The string the static method `token` returns for `args`.
@@ -86,12 +123,47 @@ impl<'a, 'b> Machine<'a, 'b> {
         if let Some(value) = self.statics.get(&field) {
             return Some(value.clone());
         }
-        let home = self.analysis.home(field)?;
-        if self.ran.insert(home) {
-            // A static constructor that stops part-way still leaves the fields it stored.
-            let _ = self.invoke((0x06 << 24) | home, Vec::new());
+        if let Some(home) = self.analysis.home(field) {
+            if self.ran.insert(home) {
+                // A static constructor that stops part-way still leaves the fields it stored.
+                let _ = self.invoke((0x06 << 24) | home, Vec::new());
+            }
+            if let Some(value) = self.statics.get(&field) {
+                return Some(value.clone());
+            }
         }
-        self.statics.get(&field).cloned()
+        if self.free { self.zero(field) } else { None }
+    }
+
+    /// A call, `callvirt` or `newobj` of `token` with `args` (the receiver first): a library
+    /// call, a method of the assembly, or `None` where the evaluation stops.
+    fn call(&mut self, name: &str, token: u32, args: Vec<Value>, constructor: bool) -> Option<Value> {
+        let assembly = self.analysis.assembly;
+        let sig = assembly.method_sig(token)?;
+        if let Some(result) = self.library(&assembly.method_name(token), &args) {
+            return Some(result);
+        }
+        let own = assembly.method(token).filter(|method| method.body.is_some());
+        if self.free && name == "newobj" && own.is_some() {
+            self.allocate(1)?;
+            self.objects.push(HashMap::new());
+            let object = Value::Object(self.objects.len() - 1);
+            let mut with_this = vec![object.clone()];
+            with_this.extend(args);
+            self.invoke(token, with_this)?;
+            return Some(object);
+        }
+        if constructor && name == "newobj" {
+            // An object a static constructor makes that no decryptor reads.
+            return Some(Value::Opaque);
+        }
+        if self.free && sig.has_this && name != "newobj" && own.is_some() {
+            return self.invoke(token, args);
+        }
+        if !sig.has_this && name == "call" && own.is_some_and(|m| m.name != ".cctor") {
+            return self.invoke(token, args);
+        }
+        None
     }
 
     #[allow(clippy::too_many_lines)] // One arm per family of IL instructions.
@@ -219,26 +291,43 @@ impl<'a, 'b> Machine<'a, 'b> {
                     let value = stack.pop()?;
                     self.statics.insert(token, value);
                 }
-                "ldtoken" if table_of(token) == FIELD => stack.push(Value::Handle(token)),
+                "stsfld" if self.free => {
+                    let value = stack.pop()?;
+                    if let Value::Dictionary(index) = value {
+                        // The map is complete: stop before the reflection that uses it.
+                        self.captured = Some(index);
+                        return None;
+                    }
+                    self.statics.insert(token, value);
+                }
+                "ldfld" if self.free => {
+                    let Value::Object(object) = stack.pop()? else { return None };
+                    let value = match self.objects.get(object)?.get(&token) {
+                        Some(value) => value.clone(),
+                        None => self.zero(token)?,
+                    };
+                    stack.push(value);
+                }
+                "stfld" if self.free => {
+                    let value = stack.pop()?;
+                    let Value::Object(object) = stack.pop()? else { return None };
+                    self.objects.get_mut(object)?.insert(token, value);
+                }
+                "ldloca" | "ldloca.s" if self.free => stack.push(Value::Local(var?)),
+                "ldtoken" => stack.push(Value::Handle(token)),
                 "ldftn" if constructor => stack.push(Value::Opaque),
                 "call" | "callvirt" | "newobj" => {
                     let sig = assembly.method_sig(token)?;
                     let this = usize::from(sig.has_this && name != "newobj");
                     let call_args = stack.split_off(stack.len().checked_sub(sig.params.len() + this)?);
-                    let full = assembly.method_name(token);
-                    let result = if let Some(result) = self.library(&full, &call_args) {
-                        result
-                    } else if constructor && name == "newobj" {
-                        // An object a static constructor makes that no decryptor reads.
-                        Value::Opaque
-                    } else if !sig.has_this
-                        && name == "call"
-                        && assembly.method(token).is_some_and(|m| m.name != ".cctor")
+                    if assembly.method_name(token).ends_with("::TryGetValue")
+                        && let Some((found, local, value)) = self.try_get_value(&call_args)
                     {
-                        self.invoke(token, call_args)?
-                    } else {
-                        return None;
-                    };
+                        *locals.get_mut(local)? = value;
+                        stack.push(found);
+                        continue;
+                    }
+                    let result = self.call(name, token, call_args, constructor)?;
                     if sig.ret != "void" || name == "newobj" {
                         stack.push(result);
                     }

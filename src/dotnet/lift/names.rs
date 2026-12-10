@@ -27,9 +27,17 @@ impl Lifter<'_> {
         self.deobf.constants.get(&field).map(|value| value.text())
     }
 
-    /// The method a call of `token` reaches, and the note for the stub it goes through.
+    /// The constant the field `field` of `object` holds, when `object` is the text of the static
+    /// field loaded last and that struct field holds one.
+    pub(super) fn struct_constant(&self, object: &str, field: u32) -> Option<String> {
+        let (owner, text) = self.last_static.as_ref()?;
+        (text == object).then(|| self.deobf.fields.get(&(*owner, field)).map(|value| value.text()))?
+    }
+
+    /// The method a call of `token` at the current offset reaches, and the note for the stub it
+    /// goes through.
     pub(super) fn call_target(&self, token: u32) -> (u32, Option<String>) {
-        match self.deobf.forward(token) {
+        match self.deobf.forward_at(token, crate::dotnet::tables::row_of(self.current), self.offset) {
             Some((target, stub)) => (target, Some(via(self.deobf, stub))),
             None => (token, None),
         }

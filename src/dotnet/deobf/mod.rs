@@ -13,15 +13,22 @@
 //! decryptor with a number. The analysis here reads the whole assembly once: the static fields
 //! holding one constant, the delegate fields and the stubs. A small IL evaluator inside xref (never
 //! the CLR: nothing is loaded or run outside xref) evaluates a decryptor call with constant
-//! arguments under a step and an allocation budget.
+//! arguments under a step and an allocation budget. Starting with v0.13.1 the same evaluator
+//! recovers a delegate map that a run-time initializer decrypts from a manifest resource
+//! (`loader`), stubs that take their delegate as the last argument resolve per call site
+//! (`proxy`), and fields of a struct a static constructor fills read as constants (`structs`).
 
 // Metadata rows and indexes are at most 24 bits: the casts below keep them.
 #![allow(clippy::cast_possible_truncation)]
 
 mod eval;
 pub mod fold;
+mod loader;
+mod objects;
+mod proxy;
 pub mod report;
 mod runtime;
+mod structs;
 mod walk;
 
 use std::cell::{OnceCell, RefCell};
@@ -30,7 +37,7 @@ use std::collections::{HashMap, HashSet};
 use rayon::prelude::*;
 
 use fold::Const;
-use walk::{Sym, walk};
+use walk::{Known, Sym, walk};
 
 use super::assembly::{Assembly, MethodDef};
 use super::il::{Instruction, Operand};
@@ -66,6 +73,14 @@ pub struct Analysis<'a> {
     /// counts only when the target is a method of this assembly, so a wrapper of a library call
     /// is not one.
     pub stubs: HashMap<u32, u32>,
+    /// The struct fields of static fields holding one constant: (static field, field) to it.
+    pub fields: HashMap<(u32, u32), Const>,
+    /// How many delegate fields a run-time initializer maps from a resource.
+    pub mapped: usize,
+    /// The stubs taking the delegate they invoke as their last argument.
+    dynamic: HashSet<u32>,
+    /// The delegate field each call of such a stub passes, by caller row and call offset.
+    sites: HashMap<(u32, u32), u32>,
     cache: RefCell<Decryptions>,
     decrypted: OnceCell<Vec<Decrypted>>,
 }
@@ -102,11 +117,23 @@ impl<'a> Analysis<'a> {
             constants: HashMap::new(),
             delegates: HashMap::new(),
             stubs: HashMap::new(),
+            fields: HashMap::new(),
+            mapped: 0,
+            dynamic: HashSet::new(),
+            sites: HashMap::new(),
             cache: RefCell::new(HashMap::new()),
             decrypted: OnceCell::new(),
         };
         analysis.read_constructors();
+        analysis.fields = structs::struct_constants(&analysis);
+        // The delegate map a run-time initializer builds, once per assembly.
+        let map = loader::runtime_map(&analysis);
+        analysis.mapped = map.len();
+        for (field, method) in map {
+            analysis.delegates.entry(field).or_insert(method);
+        }
         analysis.read_stubs();
+        analysis.read_delegate_stubs();
         analysis
     }
 
@@ -134,11 +161,12 @@ impl<'a> Analysis<'a> {
 
     /// The constants and delegates the static constructors store once.
     fn read_constructors(&mut self) {
-        let empty = HashMap::new();
+        let (empty, no_fields) = (HashMap::new(), HashMap::new());
+        let known = Known { constants: &empty, fields: &no_fields };
         for method in self.assembly.methods.iter().filter(|method| method.name == ".cctor") {
             let row = row_of(method.token);
             let mut found = Vec::new();
-            walk(self.assembly, self.code(row), &empty, |instruction, stack| {
+            walk(self.assembly, self.code(row), &known, |instruction, stack| {
                 if let ("stsfld", Operand::Token(field)) = (instruction.name, &instruction.operand) {
                     found.push((*field, stack.last().copied().unwrap_or(Sym::Unknown)));
                 }
@@ -154,7 +182,7 @@ impl<'a> Analysis<'a> {
                     Sym::Method(target) => {
                         self.delegates.insert(field, target);
                     }
-                    Sym::Unknown => {}
+                    Sym::Unknown | Sym::Static(_) => {}
                 }
             }
         }
@@ -249,13 +277,20 @@ impl<'a> Analysis<'a> {
     pub fn decrypted(&self) -> &[Decrypted] {
         self.decrypted.get_or_init(|| {
             let mut found = Vec::new();
+            let known = Known { constants: &self.constants, fields: &self.fields };
             for (index, code) in self.code.iter().enumerate() {
+                let row = index as u32 + 1;
                 let mut calls = Vec::new();
-                walk(self.assembly, code, &self.constants, |instruction, stack| {
-                    if let ("call", Operand::Token(token)) = (instruction.name, &instruction.operand)
-                        && self.decryptor(*token)
-                    {
+                walk(self.assembly, code, &known, |instruction, stack| {
+                    let ("call", Operand::Token(token)) = (instruction.name, &instruction.operand) else { return };
+                    if self.decryptor(*token) {
                         calls.push((instruction.offset, *token, stack.to_vec()));
+                    } else if self.dynamic.contains(token)
+                        && let Some((target, _)) = self.forward_at(*token, row, instruction.offset)
+                        && self.decryptor(target)
+                    {
+                        // A decryptor reached through a stub: its arguments are all but the delegate.
+                        calls.push((instruction.offset, target, stack[..stack.len().saturating_sub(1)].to_vec()));
                     }
                 });
                 for (offset, callee, stack) in calls {

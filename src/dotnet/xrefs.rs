@@ -151,17 +151,28 @@ pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Wri
     let tokens = resolve(image, assembly, spec)?;
     // The calls of stubs that reach the methods count as theirs, marked with the stub.
     let deobf = Analysis::new(image, assembly);
-    let stubs = report::stubs_to(&deobf, &tokens);
-    let found = sites(image, assembly, |instruction| {
+    let mut stubs = report::stubs_to(&deobf, &tokens);
+    // A stub taking its delegate last reaches the methods only at some of its calls.
+    let delegate_stubs = report::delegate_stubs_to(&deobf, &tokens);
+    stubs.extend(&delegate_stubs);
+    let found: Vec<Site> = sites(image, assembly, |instruction| {
         is_call(instruction)
             && matches!(instruction.operand, Operand::Token(token)
                 if tokens.contains(&token) || (instruction.code == 0x28 && stubs.contains(&token)))
-    });
+    })
+    .into_iter()
+    .filter(|site| match site.instruction.operand {
+        Operand::Token(token) if delegate_stubs.contains(&token) && !tokens.contains(&token) => deobf
+            .forward_at(token, site.method, site.instruction.offset)
+            .is_some_and(|(target, _)| tokens.contains(&target)),
+        _ => true,
+    })
+    .collect();
     for site in &found {
         let method = &assembly.methods[site.method as usize - 1];
         let start = method.body.as_ref().map_or(0, |(va, _)| *va);
         let Operand::Token(token) = site.instruction.operand else { continue };
-        let target = match deobf.forward(token) {
+        let target = match deobf.forward_at(token, site.method, site.instruction.offset) {
             Some((target, stub)) if !tokens.contains(&token) => {
                 format!("{} {}", assembly.method_name(target), report::via(&deobf, stub))
             }
@@ -187,7 +198,7 @@ pub fn calls(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -
     let mut count = 0;
     for instruction in instructions(image, method).iter().filter(|instruction| is_call(instruction)) {
         let Operand::Token(token) = instruction.operand else { continue };
-        let target = match deobf.forward(token) {
+        let target = match deobf.forward_at(token, row_of(method.token), instruction.offset) {
             _ if instruction.code == 0x29 => format!("(signature {token:#010x})"),
             Some((target, stub)) if instruction.code == 0x28 => {
                 format!("{} {}", target_text(assembly, target), report::via(&deobf, stub))
