@@ -154,6 +154,13 @@ pub(super) fn match_reports(
                 candidate.features = super::features::details(q, signature);
             }
         }
+        if scored.first().is_some_and(|first| first.info.contains(super::NEIGHBOURS_ONLY)) {
+            warnings.push(
+                "the first candidate shares no locations, strings, immediates or displacements with the query: \
+                 its place rests on neighbours alone"
+                    .to_owned(),
+            );
+        }
         let selected = if ambiguous { None } else { scored.first().cloned() };
         reports.push(MatchReport {
             query,

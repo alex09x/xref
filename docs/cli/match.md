@@ -99,8 +99,9 @@ xref: load 667.1µs, total 15.3ms
 
 - For each queried function: the best counterparts in the other build with their score and its parts (`locs` shared source locations, `strs` strings, `imms` immediates, `disps` displacements, `nbrs` call-graph neighbours, `size`, `callees`).
 - `same-code:+1000` marks a candidate whose instruction stream equals the query's once addresses are set aside (RIP-relative data, callees outside the function, and values inside a segment of the image unless a segment starts below 0x1000, as the first one of an ELF position-independent executable does at 0; jumps inside the function count by their offset). It is checked before the structural evidence, so an unchanged leaf with no strings, panic locations or rare immediates still finds its copy. The full +1000 needs the code to occur once in each build; when several functions share it (copies, generic instances, tiny wrappers) each gets `same-code:+50` and the structural evidence decides. Functions under 4 instructions are not compared this way.
+- `neighbours-only` marks a candidate that shares no locations, strings, immediates or displacements with the query. Starting with v0.13.0, when such a candidate is more than four times larger or smaller than the query, its score shrinks with the size ratio, so it ranks below a candidate with direct evidence.
 - `structural score margin` and `runner-up ratio` say how far the best candidate is ahead; the indented lines list evidence present on only one side.
-- `warning:` lines state that scores are heuristics and when the candidate list was capped.
+- `warning:` lines state that scores are heuristics, when the candidate list was capped, and when the first candidate rests on neighbours alone.
 
 ## Limits
 

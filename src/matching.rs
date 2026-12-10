@@ -233,12 +233,18 @@ pub fn score_pair(q: &FnSig, c: &FnSig, freqs: &Freqs) -> (u64, String) {
         return (0, String::new());
     };
     let c_sz = (c.range.end - c.range.start).max(1);
-    let info = format!(
+    let mut info = format!(
         "locs:{loc_pts} strs:{str_pts} imms:{imm_pts} disps:{disp_pts} nbrs:{nbr_pts} size:{c_sz:#x} callees:{}",
         c.callees.len()
     );
+    if loc_pts + str_pts + imm_pts + disp_pts == 0 {
+        info.push_str(NEIGHBOURS_ONLY);
+    }
     (total, info)
 }
+
+/// Marks a candidate that shares only neighbours with the query (#341).
+pub const NEIGHBOURS_ONLY: &str = " neighbours-only";
 
 /// The score and the points for the locations, strings, immediates, displacements and
 /// neighbours the two share; `None` when they share none of them.
@@ -306,7 +312,13 @@ fn points(q: &FnSig, c: &FnSig, freqs: &Freqs) -> Option<(u64, [u64; 5])> {
     let c_sz = (c.range.end - c.range.start).max(1);
     let sz_pts = 15 * q_sz.min(c_sz) / q_sz.max(c_sz);
     let cal_pts = 10u64.saturating_sub(q.callees.len().abs_diff(c.callees.len()) as u64 * 3);
-    Some((base + sz_pts + cal_pts, [loc_pts, str_pts, imm_pts, disp_pts, nbr_pts]))
+    let mut total = base + sz_pts + cal_pts;
+    // Neighbours alone say little about a function four times smaller or larger than the query:
+    // its score shrinks with the size ratio, below a candidate with direct evidence (#341).
+    if base == nbr_pts && q_sz.max(c_sz) > 4 * q_sz.min(c_sz) {
+        total = (total * 4 * q_sz.min(c_sz) / q_sz.max(c_sz)).max(1);
+    }
+    Some((total, [loc_pts, str_pts, imm_pts, disp_pts, nbr_pts]))
 }
 
 #[allow(dead_code)] // Compatibility accessor; current commands consume the richer report.
@@ -377,5 +389,34 @@ mod tests {
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("0x1020..0x1034  score ") && text.contains("0x1120..0x1140  score "));
         assert!(text.contains("locs:50 strs:50 imms:95") && text.contains("locs:80") && text.contains("locs:24"));
+    }
+
+    /// #341: a candidate that shares only callers with a large query and is a fraction of its size
+    /// ranks below one that shares a string, and says it rests on neighbours alone.
+    #[test]
+    fn neighbours_alone_do_not_lift_a_far_smaller_candidate() {
+        use super::{FnSig, Freqs, NEIGHBOURS_ONLY, score_pair};
+        let sig = |range: std::ops::Range<u64>, strings: Vec<u64>| FnSig {
+            range,
+            locs: Vec::new(),
+            loc_order: 0,
+            layout: 0,
+            strings,
+            imms: Vec::new(),
+            disps: Vec::new(),
+            callees: Vec::new(),
+            caller_files: vec!["src/app.rs".to_owned()],
+            callee_files: Vec::new(),
+            callee_imms64: Vec::new(),
+            code_hash: 0,
+        };
+        let query = sig(0x1000..0x9000, vec![7]);
+        let tiny = sig(0x1000..0x1030, Vec::new());
+        let similar = sig(0x2000..0x9800, vec![7]);
+        let freqs = Freqs::from_sigs(&[query.clone(), tiny.clone(), similar.clone()]);
+        let (tiny_score, tiny_info) = score_pair(&query, &tiny, &freqs);
+        let (similar_score, similar_info) = score_pair(&query, &similar, &freqs);
+        assert!(tiny_score > 0 && tiny_score < similar_score, "{tiny_score} vs {similar_score}");
+        assert!(tiny_info.ends_with(NEIGHBOURS_ONLY) && !similar_info.contains(NEIGHBOURS_ONLY), "{tiny_info}");
     }
 }
