@@ -138,7 +138,9 @@ fn c_reads_cdecl_stack_parameters_and_the_arguments_of_each_call() -> Result<(),
         // run calls dispatch(sink, 41), weigh(sink, 7) and blend(sink, 2, 9), pushed or stored at [esp].
         let (run_fn, line) = call_site(fixture, &dispatch)?;
         assert!(line.contains("stack1=0x29"), "{line}");
-        c_names(fixture, &run_fn, &["convention: cdecl", "dispatch(", ", 41)", ", 7)", ", 2, 9)"])?;
+        let c = c_names(fixture, &run_fn, &["convention: cdecl", "dispatch(", ", 41)", ", 7)", ", 2, 9)"])?;
+        // Stack slots are named by `esp` in 32-bit code.
+        assert!(!c.contains("[rsp"), "{c}");
     }
     Ok(())
 }
