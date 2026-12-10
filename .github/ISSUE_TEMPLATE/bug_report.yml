@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: xref version
-      description: Output of xref --version
+      description: Output of xref -V (the first line of xref --version)
     validations:
       required: true
   - type: input

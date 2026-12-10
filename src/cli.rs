@@ -13,11 +13,22 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+/// `xref --version`: the version, then where to report a problem and what the issue needs. `-V`
+/// prints the version line alone, for scripts.
+const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    "\nReport a problem or a wrong result as an issue: https://github.com/alex09x/xref/issues/new/choose",
+    "\nGive the version line above, the operating system, the exact command with its full output,",
+    "\nwhat you expected instead, and a binary or the steps that reproduce it (describe a private",
+    "\nbinary instead of attaching it)."
+);
+
 #[derive(Parser)]
 #[command(
     name = "xref",
     version,
-    about = "Ultra blazing fast cross-references and pseudo-C for ELF, Mach-O and PE binaries and .NET assemblies"
+    long_version = LONG_VERSION,
+    about ="Ultra blazing fast cross-references and pseudo-C for ELF, Mach-O and PE binaries and .NET assemblies"
 )]
 pub struct Cli {
     /// The ELF, Mach-O or PE binary or .NET assembly (optional for `xref live`, not read by `xref changes`, which
@@ -705,5 +716,16 @@ mod tests {
         assert_eq!(hex_address("0x439041"), Some(0x43_9041));
         assert_eq!(hex_address("some text"), None);
         assert_eq!(hex_address("404"), None);
+    }
+
+    #[test]
+    fn version_says_where_to_report_a_problem_and_v_stays_one_line() {
+        use clap::CommandFactory;
+        let short = super::Cli::command().render_version();
+        assert_eq!(short.trim_end(), concat!("xref ", env!("CARGO_PKG_VERSION")));
+        let long = super::Cli::command().render_long_version();
+        assert_eq!(long.lines().next(), Some(short.trim_end()), "{long}");
+        assert!(long.contains("https://github.com/alex09x/xref/issues/new/choose"), "{long}");
+        assert!(long.contains("the exact command with its full output"), "{long}");
     }
 }

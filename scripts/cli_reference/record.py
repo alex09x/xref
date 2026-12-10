@@ -207,7 +207,7 @@ def commands(text):
 def provenance(xref, inputs, note, text):
     """Name only the input binaries the commands in `text` pass with `-b` or `--other`, or as the
     two paths of `changes`. `text` is what `commands` returns for the page."""
-    version = subprocess.run([str(xref), "--version"], capture_output=True, text=True).stdout.strip()
+    version = subprocess.run([str(xref), "-V"], capture_output=True, text=True).stdout.strip()
     named = set(re.findall(r"^\$ (?:sudo )?xref .*?(?:-b|--other) (\S+)", text, re.M))
     named |= set(re.findall(r"^\$ (?:sudo )?xref .*--other (\S+)", text, re.M))
     # `changes` takes its two builds as paths and no `-b`. Examples run in the inputs directory, so

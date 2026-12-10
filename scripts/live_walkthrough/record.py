@@ -170,7 +170,7 @@ def prepare(repo, commit):
     subprocess.run(rustc, cwd=WORK, check=True)
     return {
         "xref_commit": commit,
-        "xref_version": tool_version([os.path.join(WORK, "xref"), "--version"]),
+        "xref_version": tool_version([os.path.join(WORK, "xref"), "-V"]),
         "xref_sha256": sha256(os.path.join(WORK, "xref")),
         "rustc": tool_version(["rustc", "--version"]),
         "fixture_build": "rustc --edition=2021 -O -C strip=symbols -o vault-daemon tests/fixtures/live_daemon_app.rs",

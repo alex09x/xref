@@ -234,7 +234,7 @@ jobs:
           set -euo pipefail
           cargo install xref-code --version "${RELEASE_TAG#v}" --locked \
             --root "$RUNNER_TEMP/xref-install" --target-dir "$RUNNER_TEMP/xref-install-target"
-          actual="$("$RUNNER_TEMP/xref-install/bin/xref" --version)"
+          actual="$("$RUNNER_TEMP/xref-install/bin/xref" -V)"
           test "$actual" = "xref ${RELEASE_TAG#v}"
 
   homebrew:
