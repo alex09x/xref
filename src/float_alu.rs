@@ -166,15 +166,22 @@ pub fn is_xmm_register(register: Register) -> bool {
     register.is_xmm()
 }
 
+/// The `len` bytes at `address` when they are constant data: in a read-only segment, or in a
+/// read-only code segment outside every function (Delphi keeps its constants in `.text`).
 pub fn read_only_bytes(image: &Image, address: u64, len: usize) -> Option<&[u8]> {
     let end = address.checked_add(u64::try_from(len).ok()?)?;
     let in_readonly = image.metadata.load_segments.iter().any(|segment| {
         !segment.writable
-            && !segment.executable
             && address >= segment.va
             && segment.va.checked_add(segment.file_size).is_some_and(|file_end| end <= file_end)
+            && (!segment.executable || !in_function(image, address, end))
     });
     in_readonly.then(|| image.read(address, len)).flatten()
+}
+
+/// Whether `address..end` overlaps a known function.
+fn in_function(image: &Image, address: u64, end: u64) -> bool {
+    image.functions.iter().any(|function| function.start < end && address < function.end)
 }
 
 fn read_only_data(image: &Image, address: u64) -> Option<u64> {

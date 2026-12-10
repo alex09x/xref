@@ -16,6 +16,8 @@ mod access;
 pub mod c_names;
 pub mod cli;
 pub mod delphi;
+pub mod delphi_rtl;
+mod delphi_vmt;
 mod flow;
 pub mod names;
 pub mod pe_resources;
@@ -340,13 +342,20 @@ fn vmt_at(image: &Image, va: u64) -> Option<Class> {
     })
 }
 
+/// The VMT offset of virtual slot 0 (`+0x60` in Free Pascal, `+0` in Delphi), and the names of
+/// the slots every class has from `TObject` (Delphi keeps those at negative offsets).
+pub fn slot_layout(image: &Image) -> (u64, &'static [&'static str]) {
+    if image.metadata.pascal == Pascal::Delphi { (0, &[]) } else { (METHOD_START, &cli::TOBJECT_SLOTS) }
+}
+
 /// The most methods a virtual slot note names; the rest are counted.
 const SHOWN_TARGETS: usize = 4;
 
 /// What a call through the VMT at `offset` reaches: `virtual slot 13 (+0xc8): TShape.Area,
 /// TCircle.Area`, the methods of every class with that slot (the object's class is not known).
 pub fn slot_note(image: &Image, classes: &Classes, offset: u64) -> Option<String> {
-    let slot = offset.checked_sub(METHOD_START).filter(|at| at % 8 == 0)? / 8;
+    let (start, standard_names) = slot_layout(image);
+    let slot = offset.checked_sub(start).filter(|at| at % 8 == 0)? / 8;
     let mut targets: Vec<u64> =
         classes.iter().filter_map(|class| class.methods.get(usize::try_from(slot).ok()?).copied()).collect();
     targets.sort_unstable();
@@ -354,8 +363,7 @@ pub fn slot_note(image: &Image, classes: &Classes, offset: u64) -> Option<String
     if targets.is_empty() {
         return None;
     }
-    let standard =
-        cli::TOBJECT_SLOTS.get(usize::try_from(slot).ok()?).map_or_else(String::new, |name| format!(", {name}"));
+    let standard = standard_names.get(usize::try_from(slot).ok()?).map_or_else(String::new, |name| format!(", {name}"));
     let mut shown: Vec<String> = targets
         .iter()
         .take(SHOWN_TARGETS)

@@ -83,6 +83,37 @@ Delphi or C++Builder for Win64:
 - [`resources`](cli/resources.md) lists the resource directory, and names the
   form class of each `TPF0` form.
 
+Starting with v0.13.1:
+
+- The helpers of the System unit, which have neither a symbol nor a VMT
+  entry, are named by what their code does, a shape that does not depend on
+  the compiler version. `TObject.InheritsFrom` walks the parent chain
+  (`[vmt-0x78]`) comparing with the class reference, `@IsClass` does the same
+  from an object, and `@AsClass` calls one of them and raises when it fails.
+  `@GetMem` and `@FreeMem` call the memory manager through two neighbouring
+  slots of one record. `@UStrClr` clears a string variable and decrements the
+  reference count at `[p-8]` before it calls `@FreeMem`; `@UStrArrayClr`
+  does so in a loop; `@UStrLAsg` and `@UStrAsg` take a reference to the
+  source and drop the old value. `@DynArrayClear` decrements the count at
+  `[p-0x10]`, `@IntfClear` clears the variable and calls `Release`,
+  `@AfterConstruction` and `@ClassCreate` call the VMT entries at `-0x50`
+  and `-0x30`. A name is given only when exactly one function of the image
+  has that shape. These names are inferred, not read from the image: they
+  read `System.@AsClass` in `c`, the `@` marks them, the header of such a
+  function says "Delphi System helper, inferred from its code", and
+  [`stats`](cli/stats.md) counts them.
+- The result of `@AsClass(obj, TClass)`, the code of `obj as TClass`, is an
+  object of the class whose VMT the call passes, so `c` names its fields, as
+  it does for Free Pascal's `fpc_do_as`.
+- `c` reads an `f64` or `f32` loaded from a constant as its value (`30.0`).
+  A constant is in a read-only section, or in `.text`, where Delphi keeps
+  them, at an address no function covers. This holds in every x86-64 image;
+  an integer load stays a load.
+- `classes` counts the virtual methods of a class, the slots from VMT offset
+  0 up to the first one that holds no code address or to the next class's
+  VMT, and lists them with `--methods`. The published properties come from
+  the class's type information, and `--properties` lists them.
+
 ## Fixture provenance
 
 `tests/fixtures/pe/` holds `app.exe` and `lib.dll`, built from `app.c` and

@@ -42,7 +42,9 @@ pub fn c_ident_at(image: &Image, start: u64) -> Option<String> {
     if image.metadata.il2cpp.is_some() || image.metadata.dotnet.is_some() {
         return managed_ident(raw);
     }
-    c_ident(raw, image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0)
+    let qualified =
+        image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0 || image.metadata.rtl_names > 0;
+    c_ident(raw, qualified)
 }
 
 /// A method name from managed metadata, when it reads as one name in pseudo-C: no spaces outside
@@ -73,9 +75,10 @@ pub fn c_ident(raw: &str, qualified: bool) -> Option<String> {
 }
 
 /// An identifier: letters, digits and `_`, not starting with a digit. Free Pascal names its
-/// program body `$main`, so a DWARF name may start with `$`.
+/// program body `$main`, so a DWARF name may start with `$`; a Delphi System helper inferred from
+/// its code reads `System.@AsClass`, the `@` marking the name as inferred.
 fn word(part: &str, dollar: bool) -> bool {
-    let body = if dollar { part.strip_prefix('$').unwrap_or(part) } else { part };
+    let body = if dollar { part.strip_prefix('$').or_else(|| part.strip_prefix('@')).unwrap_or(part) } else { part };
     body.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && body.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }

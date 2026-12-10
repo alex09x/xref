@@ -100,8 +100,25 @@ fn image_with_load_segment(value: f64, writable: bool, executable: bool) -> Imag
 fn reads_only_file_backed_nonwritable_nonexecutable_double_constants() {
     assert_eq!(read_only_data(&image_with_load_segment(1000.0, false, false), 0x4000), Some(1000.0f64.to_bits()));
     assert_eq!(read_only_data(&image_with_load_segment(1000.0, true, false), 0x4000), None);
-    assert_eq!(read_only_data(&image_with_load_segment(1000.0, false, true), 0x4000), None);
+    // Code holds a constant where no function covers it, as Delphi keeps constants in `.text`.
+    assert_eq!(read_only_data(&image_with_load_segment(30.0, false, true), 0x4000), Some(30.0f64.to_bits()));
+    let mut in_code = image_with_load_segment(30.0, false, true);
+    in_code.functions = std::iter::once(0x3ff0..0x4004).collect();
+    assert_eq!(read_only_data(&in_code, 0x4000), None);
+    assert_eq!(read_only_data(&image_with_load_segment(1000.0, true, true), 0x4000), None);
     assert_eq!(read_only_data(&image_with_load_segment(1000.0, false, false), 0x4001), None);
+}
+
+#[test]
+fn a_double_load_from_constant_code_reads_as_a_literal_and_an_integer_load_does_not() {
+    // movsd xmm0, [rip+0x2ff8] at 0x1000 reads 0x4000.
+    let decode = |bytes: &[u8]| iced_x86::Decoder::with_ip(64, bytes, 0x1000, iced_x86::DecoderOptions::NONE).decode();
+    let movsd = decode(&[0xf2, 0x0f, 0x10, 0x05, 0xf8, 0x2f, 0, 0]);
+    let image = image_with_load_segment(30.0, false, true);
+    assert_eq!(operand(&image, &movsd, 1, "*(u64 *)0x4000".to_owned()), "30.0");
+    // cvtsi2sd xmm0, qword [rip+...] reads an integer: it stays a load.
+    let cvt = decode(&[0xf2, 0x48, 0x0f, 0x2a, 0x05, 0xf7, 0x2f, 0, 0]);
+    assert_eq!(operand(&image, &cvt, 1, "*(u64 *)0x4000".to_owned()), "*(u64 *)0x4000");
 }
 
 #[test]

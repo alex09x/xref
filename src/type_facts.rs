@@ -80,6 +80,8 @@ fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, Str
                 "IL2CPP metadata"
             } else if image.metadata.dotnet.is_some() {
                 "ReadyToRun metadata"
+            } else if image.metadata.rtl_names > 0 && crate::pascal::delphi_rtl::is_inferred(sym) {
+                "Delphi System helper, inferred from its code"
             } else if image.metadata.rtti_names > 0 && !image.metadata.exports.contains(&start) {
                 if image.metadata.pascal == crate::image_format::Pascal::Delphi {
                     "Delphi RTTI"

@@ -87,12 +87,13 @@ pub fn run(image: &Image, pattern: Option<&str>, show: Show, out: &mut dyn Write
             }
         }
         if methods {
+            let (start, standard_names) = super::slot_layout(image);
             for (slot, &target) in class.methods.iter().enumerate() {
-                let standard = TOBJECT_SLOTS.get(slot).map_or_else(String::new, |name| format!("  ({name})"));
+                let standard = standard_names.get(slot).map_or_else(String::new, |name| format!("  ({name})"));
                 writeln!(
                     out,
                     "  slot {slot} +{:#x}  {target:#x}{}{standard}",
-                    super::METHOD_START + slot as u64 * 8,
+                    start + slot as u64 * 8,
                     crate::names::suffix(image, target)
                 )?;
             }

@@ -67,6 +67,14 @@ pub fn scan(image: &Image) -> Classes {
             class.parent = Some(parent);
         }
     }
+    // Virtual slots run from offset 0 up to the data of the next class's VMT.
+    let vmts: Vec<u64> = by_vmt.keys().copied().collect();
+    for (index, vmt) in vmts.iter().enumerate() {
+        let limit = vmts.get(index + 1).map_or(u64::MAX, |next| next.saturating_sub(SELF_PTR));
+        if let Some(class) = by_vmt.get_mut(vmt) {
+            class.methods = super::delphi_vmt::virtual_methods(image, *vmt, limit);
+        }
+    }
     let class_of: HashMap<u64, u64> =
         by_vmt.values().filter(|class| class.type_info != 0).map(|class| (class.type_info, class.vmt)).collect();
     for class in by_vmt.values_mut() {
@@ -86,16 +94,23 @@ fn vmt_at(image: &Image, vmt: u64) -> Option<Class> {
         return None;
     }
     let type_info = image.read_u64(vmt - TYPE_INFO)?;
-    let unit = if type_info == 0 {
-        None
+    let (unit, properties) = if type_info == 0 {
+        (None, Vec::new())
     } else {
         if image.read(type_info, 1)?.first() != Some(&TK_CLASS)
             || symbol_name(image, type_info + 1).as_deref() != Some(name.as_str())
         {
             return None;
         }
-        // `TTypeData` of a class: ClassType, ParentInfo, PropCount, then the unit's name.
-        dotted_string(image, type_info + 2 + name.len() as u64 + 18)
+        // `TTypeData` of a class: ClassType, ParentInfo, PropCount, the unit's name, then the
+        // class's own published properties.
+        let unit_at = type_info + 2 + name.len() as u64 + 18;
+        let unit = dotted_string(image, unit_at);
+        let properties = unit
+            .as_ref()
+            .map(|unit| super::delphi_vmt::properties(image, unit_at + 1 + unit.len() as u64))
+            .unwrap_or_default();
+        (unit, properties)
     };
     let fields = image
         .read_u64(vmt - FIELD_TABLE)
@@ -114,7 +129,7 @@ fn vmt_at(image: &Image, vmt: u64) -> Option<Class> {
         parent: None,
         unit,
         type_info,
-        properties: Vec::new(),
+        properties,
         fields,
         methods: Vec::new(),
         published,
@@ -216,7 +231,7 @@ fn dotted_string(image: &Image, at: u64) -> Option<String> {
     (len > 0 && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')).then(|| text.to_owned())
 }
 
-fn read_u16(image: &Image, at: u64) -> Option<u16> {
+pub(super) fn read_u16(image: &Image, at: u64) -> Option<u16> {
     Some(u16::from_le_bytes(image.read(at, 2)?.try_into().ok()?))
 }
 
@@ -250,6 +265,15 @@ mod tests {
         // RTTI: tkClass, the name, ClassType, ParentInfo, PropCount, then the unit.
         put(&mut data, 0x1200, b"\x07\x0fTList<TThing>.T");
         put(&mut data, 0x1200 + 2 + 15 + 18, b"\x0bThings.Unit");
+        // One published property, `Name`, read from the field at 8 and written by a method.
+        put(&mut data, 0x122f, &1_u16.to_le_bytes());
+        put(&mut data, 0x1231, &0x12f0_u64.to_le_bytes());
+        put(&mut data, 0x1239, &(0xff00_0000_0000_0008_u64).to_le_bytes());
+        put(&mut data, 0x1241, &0x1410_u64.to_le_bytes());
+        put(&mut data, 0x125f, b"\x04Name");
+        // Two virtual methods from VMT offset 0; the slot after them holds no code.
+        put(&mut data, vmt, &0x1400_u64.to_le_bytes());
+        put(&mut data, vmt + 8, &0x1410_u64.to_le_bytes());
         // Fields: one legacy (offset 8, `FName`), then one extended (`FOwner` at 0x10, typed as
         // the class itself through the variable at 0x12f0), with two bytes of attribute data.
         put(&mut data, 0x1280, &1_u16.to_le_bytes());
@@ -281,5 +305,8 @@ mod tests {
         let fields: Vec<_> = class.fields.iter().map(|f| (f.name.as_str(), f.offset, f.class)).collect();
         assert_eq!(fields, [("FName", 8, None), ("FOwner", 0x10, Some(vmt))]);
         assert_eq!(class.published, [("Draw".to_owned(), 0x1400), ("Paint".to_owned(), 0x1410)]);
+        assert_eq!(class.methods, [0x1400, 0x1410]);
+        let props: Vec<_> = class.properties.iter().map(|p| (p.name.as_str(), p.read, p.write, p.type_info)).collect();
+        assert_eq!(props, [("Name", Some(8), None, Some(0x1200))]);
     }
 }

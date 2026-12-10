@@ -291,13 +291,19 @@ fn record_address(classes: &Classes, record: &Record, offset: u64, depth: usize)
     Some((format!("{}.{path}", field.name), value))
 }
 
-/// `fpc_do_as(VMT, x)`, the code of `x as TClass`: an object of the class at VMT.
+/// `fpc_do_as(VMT, x)` (Free Pascal) or `System.@AsClass(x, VMT)` (Delphi), the code of
+/// `x as TClass`: an object of the class at VMT.
 fn as_cast(value: &str, classes: &Classes) -> Option<u64> {
     let (callee, args) = value.strip_suffix(')')?.split_once('(')?;
-    if !callee.trim_start_matches('$').eq_ignore_ascii_case("fpc_do_as") {
+    let callee = callee.trim_start_matches('$');
+    let class_arg = if callee.eq_ignore_ascii_case("fpc_do_as") {
+        0
+    } else if callee.ends_with("@AsClass") {
+        1
+    } else {
         return None;
-    }
-    let vmt = super::c_names::parse_offset(args.split(',').next()?.trim())?;
+    };
+    let vmt = super::c_names::parse_offset(args.split(',').nth(class_arg)?.trim())?;
     classes.at(vmt).map(|class| class.vmt)
 }
 

@@ -218,6 +218,12 @@ fn record_fields_and_as_casts_read_by_name() {
         typed::name_fields(cast, &classes, None),
         "  void *v_1 = fpc_do_as(0x100, arg_0);\n  f64 a = v_1->FPrice;\n"
     );
+    // Delphi passes the object first and the class second.
+    let delphi = "  void *v_2 = System.@AsClass(arg_0, 0x100);\n  f64 a = *(f64 *)(v_2 + 16);\n";
+    assert_eq!(
+        typed::name_fields(delphi, &classes, None),
+        "  void *v_2 = System.@AsClass(arg_0, 0x100);\n  f64 a = v_2->FPrice;\n"
+    );
 }
 
 #[test]
