@@ -51,6 +51,79 @@ pub fn report(
     Ok(())
 }
 
+/// `profile report --windows --merge-windows`: the windows of `source` (a file, and the log
+/// pattern its lines are read by) read as one analysis, or with `by_label` one per label (#368).
+pub fn merged(
+    image: &Image,
+    path: &Path,
+    within: &BTreeSet<u64>,
+    source: (&Path, Option<&str>),
+    by_label: bool,
+    options: &super::focus::SampleOptions,
+) -> std::result::Result<Vec<Analysis>, String> {
+    let (windows, pattern) = source;
+    // Without `{label}` a log line's window is named by its line number: one report per line.
+    if by_label
+        && let Some(pattern) = pattern
+        && !super::windows_file::has_label(pattern)?
+    {
+        return Err("--by-label needs a {label} in --log-pattern (a phase, a step)".into());
+    }
+    // A block that took no time has an empty window: it is left out, not an error.
+    let ranges = super::windows_file::read_up_to(windows, pattern, super::timeline::MAX_MERGED_WINDOWS, true)?;
+    let mut input = BufReader::new(File::open(path).map_err(|error| format!("{}: {error}", path.display()))?);
+    let analyses = analyze::analyze_merged(&mut input, image, within, &ranges, by_label, options)?;
+    if analyses.iter().all(|analysis| analysis.aggregate.samples == 0 && analysis.ignored_samples == 0) {
+        let plural = if ranges.len() == 1 { "" } else { "s" };
+        return Err(format!("no samples in the {} window{plural} of {}", ranges.len(), windows.display()));
+    }
+    Ok(analyses)
+}
+
+/// One report per label of windows read as one, each by `render`: in text after a heading with the
+/// label, in JSON as `{"labels": [{"label", "report"}]}`. A label whose windows kept no samples says
+/// so and has no report.
+pub fn per_label(
+    analyses: &[Analysis],
+    json: bool,
+    out: &mut dyn Write,
+    mut render: impl FnMut(&Analysis, &mut dyn Write) -> Result,
+) -> Result {
+    let count = analyses.len();
+    let mut values = Vec::with_capacity(count);
+    for (index, analysis) in analyses.iter().enumerate() {
+        let label = analysis.time_window.as_ref().and_then(|window| window.label.clone()).unwrap_or_default();
+        let empty = analysis.aggregate.samples == 0;
+        if json {
+            let report = if empty {
+                serde_json::Value::Null
+            } else {
+                let mut buffer = Vec::new();
+                render(analysis, &mut buffer)?;
+                serde_json::from_slice(&buffer)?
+            };
+            values.push(serde_json::json!({ "label": label, "time_window": analysis.time_window, "report": report }));
+            continue;
+        }
+        if index > 0 {
+            writeln!(out)?;
+        }
+        writeln!(out, "--- label {label} ({} of {count}) ---", index + 1)?;
+        if empty {
+            if let Some(window) = &analysis.time_window {
+                window.write(out)?;
+            }
+            writeln!(out, "no samples in these windows")?;
+            continue;
+        }
+        render(analysis, out)?;
+    }
+    if json {
+        write_json(&serde_json::json!({ "labels": values }), out)?;
+    }
+    Ok(())
+}
+
 /// The recordings `profile diff` compares by time.
 pub struct Sides<'a> {
     pub before: &'a Path,

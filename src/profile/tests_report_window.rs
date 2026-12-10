@@ -29,6 +29,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, from: Option<u64>
             within: Vec::new(),
             window: None,
             merge_windows: false,
+            by_label: false,
             of: Vec::new(),
             exclude: Vec::new(),
             share: super::cli::Share::Remaining,
@@ -125,6 +126,7 @@ fn counts_losses_in_the_window_and_those_without_a_time_apart() -> Result {
                 within: Vec::new(),
                 window: None,
                 merge_windows: false,
+                by_label: false,
                 of: Vec::new(),
                 exclude: Vec::new(),
                 share: super::cli::Share::Remaining,
@@ -193,13 +195,19 @@ fn time_window_parses_and_conflicts_with_trigger_windows() -> Result {
         &["--from", "1", "--window", "1"][..],
         &["--to", "1", "--merge-windows"],
         &["--time-from", "1", "--window", "1"],
-        &["--windows", "w.txt", "--merge-windows"],
+        &["--windows", "w.txt", "--by-label"],
         &["--time-from", "1", "--from", "2"],
         &["--windows", "w.txt", "--time-to", "2"],
     ] {
         let arguments = ["xref", "report", "run.xprof"].iter().chain(conflicting);
         assert!(Offline::try_parse_from(arguments).is_err(), "{conflicting:?}");
     }
+    // The windows of a file read as one, and one report per label (#368).
+    let merged = ["xref", "report", "run.xprof", "--windows", "w.txt", "--merge-windows", "--by-label"];
+    assert!(matches!(
+        Offline::try_parse_from(merged)?.command,
+        ProfileCommand::Report { merge_windows: true, by_label: true, .. }
+    ));
     // A log pattern reads the log --windows names (or, in diff, --windows-before and --windows-after).
     let pattern = super::cli::TimeArgs { log_pattern: Some("a={start} b={end}".into()), ..Default::default() };
     assert!(pattern.ranges().is_err_and(|error| error.contains("--log-pattern")));

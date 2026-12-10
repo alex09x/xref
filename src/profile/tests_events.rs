@@ -50,6 +50,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, by: GroupBy, json
         within: Vec::new(),
         window: None,
         merge_windows: false,
+        by_label: false,
         of: Vec::new(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,

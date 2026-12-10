@@ -84,6 +84,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, by: GroupBy, of: 
         within: Vec::new(),
         window: None,
         merge_windows: false,
+        by_label: false,
         of: of.iter().map(|name| (*name).to_owned()).collect(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,

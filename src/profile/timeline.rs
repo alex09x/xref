@@ -11,16 +11,22 @@
 //! outside every window. The windows' times cut the run into buckets; a sample finds its bucket
 //! by binary search, so a report of many windows reads the recording once.
 
-use super::time_range::{Clock, Rest, TimeRange, TimeWindow};
+use super::time_range::{Clock, Merged, Rest, TimeRange, TimeWindow};
 
 /// Windows reported from one recording at most.
 pub const MAX_WINDOWS: usize = 1000;
+
+/// Windows read as one report at most (`--merge-windows`): a slow-block log of a long run lists
+/// thousands; they share their parts, so only the reported parts count against `MAX_WINDOWS`.
+pub const MAX_MERGED_WINDOWS: usize = 1 << 20;
 
 struct Span {
     begin: u64,
     end: u64,
     clock: Clock,
     label: Option<String>,
+    /// The part that keeps the span's samples: its own, or the one its windows are merged into.
+    part: usize,
 }
 
 pub struct Timeline {
@@ -36,6 +42,8 @@ pub struct Timeline {
     first: u64,
     last: u64,
     lost_untimed: u64,
+    /// With windows read as one: the label of each part (none when all are merged into one).
+    merged: Option<Vec<Option<String>>>,
 }
 
 impl Timeline {
@@ -51,21 +59,58 @@ impl Timeline {
         if ranges.len() > MAX_WINDOWS {
             return Err(format!("{} windows given; at most {MAX_WINDOWS} are reported at once", ranges.len()));
         }
-        let spans = ranges
-            .iter()
-            .map(|range| {
-                let (begin, end) = range.resolve(first, last)?;
-                Ok(Span { begin, end, clock: range.clock, label: range.label.clone() })
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+        let spans = resolve(ranges, (first, last), |index, _| Ok(index))?;
+        Ok(Self::over(spans, rest, (first, last), None))
+    }
+
+    /// The windows `ranges` read as one part, or with `by_label` as one part per label (in the
+    /// order the labels first come), over a recording whose samples span `span` (#368).
+    pub fn merged(ranges: &[TimeRange], by_label: bool, span: Option<(u64, u64)>) -> Result<Self, String> {
+        let (first, last) = span.ok_or("the recording has no CPU samples to select by time")?;
+        if last == 0 {
+            return Err(
+                "the samples of this recording carry no timestamps; selecting samples by time needs them".into()
+            );
+        }
+        if ranges.len() > MAX_MERGED_WINDOWS {
+            return Err(format!("{} windows given; at most {MAX_MERGED_WINDOWS} are merged", ranges.len()));
+        }
+        let mut labels: Vec<Option<String>> = Vec::new();
+        let mut index_of: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let spans = resolve(ranges, (first, last), |_, range| {
+            if !by_label {
+                return Ok(0);
+            }
+            let name = range
+                .label
+                .as_deref()
+                .ok_or("a window has no label to merge by: list FROM TO LABEL, or put {label} in --log-pattern")?;
+            Ok(*index_of.entry(name.to_owned()).or_insert_with(|| {
+                labels.push(Some(name.to_owned()));
+                labels.len() - 1
+            }))
+        })?;
+        if !by_label {
+            labels.push(None);
+        }
+        if labels.len() > MAX_WINDOWS {
+            return Err(format!("{} labels given; at most {MAX_WINDOWS} are reported at once", labels.len()));
+        }
+        Ok(Self::over(spans, false, (first, last), Some(labels)))
+    }
+
+    /// The timeline of `spans` over the samples from `first` to `last`.
+    fn over(spans: Vec<Span>, rest: bool, (first, last): (u64, u64), merged: Option<Vec<Option<String>>>) -> Self {
         let mut edges: Vec<u64> = spans.iter().flat_map(|span| [span.begin, span.end]).collect();
         edges.sort_unstable();
         edges.dedup();
-        let mut covers = vec![Vec::new(); edges.len() + 1];
-        for (part, span) in spans.iter().enumerate() {
+        let mut covers: Vec<Vec<usize>> = vec![Vec::new(); edges.len() + 1];
+        for span in &spans {
             let (from, to) = buckets(&edges, span);
             for bucket in covers.iter_mut().take(to + 1).skip(from) {
-                bucket.push(part);
+                if !bucket.contains(&span.part) {
+                    bucket.push(span.part);
+                }
             }
         }
         if rest {
@@ -73,12 +118,12 @@ impl Timeline {
                 bucket.push(spans.len());
             }
         }
-        Ok(Self { counts: vec![0; covers.len()], spans, edges, covers, rest, first, last, lost_untimed: 0 })
+        Self { counts: vec![0; covers.len()], spans, edges, covers, rest, first, last, lost_untimed: 0, merged }
     }
 
-    /// The windows, then the rest of the run when asked for.
+    /// The windows (or the parts they are merged into), then the rest of the run when asked for.
     pub fn parts(&self) -> usize {
-        self.spans.len() + usize::from(self.rest)
+        self.merged.as_ref().map_or(self.spans.len(), Vec::len) + usize::from(self.rest)
     }
 
     fn bucket(&self, timestamp: u64) -> usize {
@@ -113,6 +158,9 @@ impl Timeline {
         let since = |ns: u64| (i128::from(ns) - i128::from(self.first)) as f64 / 1e9;
         let recording_seconds = since(self.last);
         let sum = |range: std::ops::Range<usize>| self.counts.get(range).map_or(0, |counts| counts.iter().sum());
+        if let Some(labels) = &self.merged {
+            return self.merged_window(part, labels.get(part).cloned().flatten(), lost);
+        }
         let Some(span) = self.spans.get(part) else {
             let samples_in_windows = self
                 .covers
@@ -134,6 +182,7 @@ impl Timeline {
                 lost,
                 lost_untimed: self.lost_untimed,
                 rest: Some(Rest { windows: self.spans.len(), samples_in_windows, import_spans: None }),
+                merged: None,
                 clock: Clock::Recording,
             };
         };
@@ -153,9 +202,86 @@ impl Timeline {
             lost,
             lost_untimed: self.lost_untimed,
             rest: None,
+            merged: None,
             clock: span.clock,
         }
     }
+
+    /// What the windows merged into `part` kept: from the first one's start to the last one's end,
+    /// the seconds of the run they cover and the samples outside them.
+    #[allow(clippy::cast_precision_loss)] // Seconds are for display; the selection used exact nanoseconds.
+    fn merged_window(&self, part: usize, label: Option<String>, lost: u64) -> TimeWindow {
+        let since = |ns: u64| (i128::from(ns) - i128::from(self.first)) as f64 / 1e9;
+        let end_of_run = self.last.saturating_add(1);
+        let members: Vec<&Span> = self.spans.iter().filter(|span| span.part == part).collect();
+        // The members clipped to the samples, merged where they overlap.
+        let mut inside: Vec<(u64, u64)> = members
+            .iter()
+            .map(|span| (span.begin.max(self.first), span.end.min(end_of_run)))
+            .filter(|(begin, end)| begin < end)
+            .collect();
+        let windows_inside = inside.len();
+        inside.sort_unstable();
+        let mut covered = 0u64;
+        let mut open: Option<(u64, u64)> = None;
+        for (begin, end) in inside {
+            match &mut open {
+                Some(current) if begin <= current.1 => current.1 = current.1.max(end),
+                _ => {
+                    covered += open.map_or(0, |(begin, end)| end - begin);
+                    open = Some((begin, end));
+                }
+            }
+        }
+        covered += open.map_or(0, |(begin, end)| end - begin);
+        let begin = members.iter().map(|span| span.begin).min().unwrap_or(self.first).max(self.first);
+        let end = members.iter().map(|span| span.end).max().unwrap_or(self.last).min(self.last);
+        let kept: u64 = self
+            .covers
+            .iter()
+            .zip(&self.counts)
+            .filter(|(covers, _)| covers.contains(&part))
+            .map(|(_, count)| count)
+            .sum();
+        TimeWindow {
+            label,
+            from_seconds: since(begin),
+            to_seconds: since(end),
+            from_clock_ns: begin,
+            to_clock_ns: end,
+            recording_seconds: since(self.last),
+            samples_clock_ns: (self.first, self.last),
+            samples_before: 0,
+            samples_after: 0,
+            lost,
+            lost_untimed: self.lost_untimed,
+            rest: None,
+            merged: Some(Merged {
+                windows: members.len(),
+                windows_inside,
+                seconds: covered as f64 / 1e9,
+                samples_outside: self.counts.iter().sum::<u64>() - kept,
+            }),
+            clock: Clock::Recording,
+        }
+    }
+}
+
+/// The spans of `ranges` over the samples from `first` to `last`, each kept by the part `part_of`
+/// gives (from its index and range).
+fn resolve(
+    ranges: &[TimeRange],
+    (first, last): (u64, u64),
+    mut part_of: impl FnMut(usize, &TimeRange) -> Result<usize, String>,
+) -> Result<Vec<Span>, String> {
+    ranges
+        .iter()
+        .enumerate()
+        .map(|(index, range)| {
+            let (begin, end) = range.resolve(first, last)?;
+            Ok(Span { begin, end, clock: range.clock, label: range.label.clone(), part: part_of(index, range)? })
+        })
+        .collect()
 }
 
 /// The first and last bucket of a span: from the one starting at its begin to the one ending at

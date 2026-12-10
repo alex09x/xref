@@ -151,7 +151,6 @@ impl Part {
 /// Analyze each time range of `ranges`, then with `rest` the samples outside all of them, in
 /// one pass; without either, the whole recording or the trigger windows `trigger` selects
 /// (a window number, and whether windows are required). A range may keep no samples.
-#[allow(clippy::too_many_lines)] // Both event streams share one bounded analysis pass.
 pub fn analyze_parts<R: Read + Seek>(
     input: &mut R,
     image: &Image,
@@ -161,8 +160,45 @@ pub fn analyze_parts<R: Read + Seek>(
     rest: bool,
     options: &super::focus::SampleOptions,
 ) -> Result<Vec<Analysis>, String> {
+    analyze_by(input, image, within, trigger, Select::Parts { ranges, rest }, options)
+}
+
+/// Analyze the windows `ranges` read as one, or with `by_label` one analysis per label, in one
+/// pass (`profile report --windows --merge-windows`, #368).
+pub fn analyze_merged<R: Read + Seek>(
+    input: &mut R,
+    image: &Image,
+    within: &BTreeSet<u64>,
+    ranges: &[TimeRange],
+    by_label: bool,
+    options: &super::focus::SampleOptions,
+) -> Result<Vec<Analysis>, String> {
+    analyze_by(input, image, within, (None, false), Select::Merged { ranges, by_label }, options)
+}
+
+/// How a pass splits the samples by time.
+#[derive(Clone, Copy)]
+enum Select<'a> {
+    /// Each window apart, and with `rest` the samples outside all of them.
+    Parts { ranges: &'a [TimeRange], rest: bool },
+    /// The windows as one, or one per label.
+    Merged { ranges: &'a [TimeRange], by_label: bool },
+}
+
+#[allow(clippy::too_many_lines)] // Both event streams share one bounded analysis pass.
+fn analyze_by<R: Read + Seek>(
+    input: &mut R,
+    image: &Image,
+    within: &BTreeSet<u64>,
+    trigger: (Option<usize>, bool),
+    select: Select<'_>,
+    options: &super::focus::SampleOptions,
+) -> Result<Vec<Analysis>, String> {
     let (selected, require_windows) = trigger;
-    let by_time = !ranges.is_empty() || rest;
+    let by_time = match select {
+        Select::Parts { ranges, rest } => !ranges.is_empty() || rest,
+        Select::Merged { .. } => true,
+    };
     input.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
     let (header, footer, mappings, maps_truncated, mut windows, sample_span, (event_names, times)) =
         read_metadata(input)?;
@@ -187,7 +223,12 @@ pub fn analyze_parts<R: Read + Seek>(
         return Err("this recording keeps trigger windows: select one with --window instead of by time".into());
     }
     let window_index = super::windowing::WindowIndex::new(&windows, selected)?;
-    let mut timeline = by_time.then(|| Timeline::new(ranges, rest, sample_span)).transpose()?;
+    let mut timeline = by_time
+        .then(|| match select {
+            Select::Parts { ranges, rest } => Timeline::new(ranges, rest, sample_span),
+            Select::Merged { ranges, by_label } => Timeline::merged(ranges, by_label, sample_span),
+        })
+        .transpose()?;
     let hash = crate::trace_analysis::index::hex_bytes(&Sha256::digest(&image.data));
     if hash != header.image_sha256 {
         return Err(format!(
