@@ -17,6 +17,7 @@ use std::fmt::Write as _;
 /// The lines of `lift_body` as C#.
 pub(super) fn finish(lines: Vec<String>) -> Vec<String> {
     let mut lines: Vec<String> = cases(lines).iter().map(|line| reindent(&labels(line))).collect();
+    copies(&mut lines);
     coalesce(&mut lines);
     ternaries(&mut lines);
     else_ifs(&mut lines);
@@ -130,6 +131,57 @@ pub(super) fn assignment(line: &str) -> Option<(&str, &str)> {
 pub(super) fn closing(lines: &[String], open: usize) -> Option<usize> {
     let indent = pad(&lines[open]);
     (open + 1..lines.len()).find(|&at| pad(&lines[at]) <= indent).filter(|&at| lines[at].trim_start().starts_with('}'))
+}
+
+/// The name and value of a `name = value;` or `var name = value;` line.
+fn assigned(line: &str) -> Option<(&str, &str, bool)> {
+    let text = line.trim();
+    let declared = text.starts_with("var ");
+    assignment(text.strip_prefix("var ").unwrap_or(text)).map(|(name, value)| (name, value, declared))
+}
+
+/// `line` with every stand-alone `from` as `to`.
+fn replace_word(line: &str, from: &str, to: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut last = 0;
+    for (at, _) in line.match_indices(from) {
+        let whole = !line[..at].chars().next_back().is_some_and(is_word)
+            && !line[at + from.len()..].chars().next().is_some_and(is_word);
+        if whole && at >= last {
+            out.push_str(&line[last..at]);
+            out.push_str(to);
+            last = at + from.len();
+        }
+    }
+    out.push_str(&line[last..]);
+    out
+}
+
+/// A temporary that only ever takes a copy of another temporary assigned once (`t2 = t1;` on
+/// every edge into a join, a value left under the joined ones on the stack) is that temporary:
+/// its copies go and its uses read the other.
+fn copies(lines: &mut Vec<String>) {
+    loop {
+        let mut names: Vec<&str> = lines.iter().filter_map(|line| assigned(line)).map(|(name, ..)| name).collect();
+        names.sort_unstable();
+        names.dedup();
+        let found = names.into_iter().filter(|name| is_temp(name)).find_map(|temp| {
+            let values: Vec<(&str, bool)> = (lines.iter().filter_map(|line| assigned(line)))
+                .filter(|(name, ..)| *name == temp)
+                .map(|(_, value, declared)| (value, declared))
+                .collect();
+            let (source, _) = *values.first()?;
+            let copies_only = values.iter().all(|&(value, declared)| value == source && !declared);
+            let once = lines.iter().filter_map(|line| assigned(line)).filter(|(name, ..)| *name == source).count() == 1;
+            (copies_only && is_temp(source) && source != temp && once).then(|| (temp.to_owned(), source.to_owned()))
+        });
+        let Some((temp, source)) = found else { return };
+        let copy = format!("{temp} = {source};");
+        lines.retain(|line| line.trim() != copy);
+        for line in lines.iter_mut() {
+            *line = replace_word(line, &temp, &source);
+        }
+    }
 }
 
 /// `t = cache; if (cache == null) { var u = new F(...); cache = u; t = u; } use(t)` as
@@ -251,5 +303,40 @@ fn else_ifs(lines: &mut Vec<String>) {
             continue;
         }
         at += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::finish;
+
+    #[test]
+    fn a_dictionary_built_with_cached_lambdas_reads_as_one_value() {
+        // The dictionary stays on the stack under each cached delegate: every join copies it.
+        let lines: Vec<String> = [
+            "var t1 = new Dictionary<int, Func<int>>();",
+            "t2 = t1;",
+            "t3 = t1;",
+            "t4 = C.cache0;",
+            "if (!C.cache0) {",
+            "  var t5 = new Func<int>(C.instance, &C::Make0);",
+            "  C.cache0 = t5;",
+            "  t2 = t1;",
+            "  t3 = t1;",
+            "  t4 = t5;",
+            "}",
+            "t3.Add(39, t4);",
+            "t2.Add(58, 1);",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        assert_eq!(
+            finish(lines),
+            [
+                "var t1 = new Dictionary<int, Func<int>>();",
+                "t1.Add(39, C.cache0 ?? (C.cache0 = new Func<int>(C.instance, &C::Make0)));",
+                "t1.Add(58, 1);",
+            ]
+        );
     }
 }
