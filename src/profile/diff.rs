@@ -124,7 +124,13 @@ fn own_name(image: &Image, address: u64) -> Option<String> {
         Err(_) if symbol.starts_with("_Z") || symbol.starts_with('?') => return None,
         Err(_) => symbol.clone(),
     };
-    Some(last_segment(&text).to_owned())
+    Some(without_suffix(last_segment(&text)).to_owned())
+}
+
+/// A name without the suffix the compiler gives a local copy of a function (`f.15569`,
+/// `f.llvm.4211`, `f.cold`, `f.isra.0`): copies of one function in two builds keep one name.
+pub(super) fn without_suffix(name: &str) -> &str {
+    name.split_once('.').map_or(name, |(base, _)| base)
 }
 
 /// The last `::` segment of a demangled path outside generic arguments.

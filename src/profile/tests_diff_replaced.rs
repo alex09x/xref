@@ -169,7 +169,11 @@ fn a_code_match_does_not_pair_two_functions_their_symbols_name_differently() -> 
 
 #[test]
 fn the_own_name_is_the_last_path_segment_outside_generic_arguments() {
-    use super::diff::last_segment;
+    use super::diff::{last_segment, without_suffix};
+    assert_eq!(without_suffix(last_segment("<app::Executor>::book_for_asset.15569")), "book_for_asset");
+    assert_eq!(without_suffix("lookup.llvm.4211"), "lookup");
+    assert_eq!(without_suffix("parse.cold"), "parse");
+    assert_eq!(without_suffix("{closure#0}"), "{closure#0}");
     assert_eq!(last_segment("<app::store::Table as core::clone::Clone>::clone"), "clone");
     assert_eq!(last_segment("<app::store::Table>::remove_rows"), "remove_rows");
     assert_eq!(last_segment("<fn() -> u8 as a::Trait>::call"), "call");

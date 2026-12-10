@@ -214,7 +214,9 @@ xref: load 79.7µs, total 299.1ms
 - Starting with v0.13.1, two functions whose symbols give them different names
   are never paired by their code, whatever the score: the name is the function's
   own, the last path segment outside generic arguments (`clone` in
-  `<Table as Clone>::clone`, `remove_rows` in `<Table>::remove_rows`). Large
+  `<Table as Clone>::clone`, `remove_rows` in `<Table>::remove_rows`), without
+  the suffix a compiler gives a local copy (`lookup.15569`, `lookup.llvm.4211`
+  and `lookup.cold` are all `lookup`). Large
   functions share library code, constants and callees, and such a pair would
   read as a rename. A function moved to another module keeps its name and is
   still paired by code; stripped functions are paired by code as before.
