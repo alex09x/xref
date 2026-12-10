@@ -5,22 +5,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>xref resources — XRef docs</title>
-    <meta name="description" content="List the resources a Free Pascal binary keeps in its fpc.resources section: each one&#x27;s address, type, name, size and what its bytes start with." />
+    <meta name="description" content="List the resources a Free Pascal binary keeps in its fpc.resources section, or a PE image in its resource directory (.rsrc): each one&#x27;s address, type, name, size and what its bytes start with." />
     <link rel="canonical" href="https://xrefcode.com/docs/cli/resources" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
     <meta property="og:title" content="xref resources — XRef docs" />
-    <meta property="og:description" content="List the resources a Free Pascal binary keeps in its fpc.resources section: each one&#x27;s address, type, name, size and what its bytes start with." />
+    <meta property="og:description" content="List the resources a Free Pascal binary keeps in its fpc.resources section, or a PE image in its resource directory (.rsrc): each one&#x27;s address, type, name, size and what its bytes start with." />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://xrefcode.com/docs/cli/resources" />
     <meta property="og:image" content="https://xrefcode.com/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="xref resources — XRef docs" />
-    <meta name="twitter:description" content="List the resources a Free Pascal binary keeps in its fpc.resources section: each one&#x27;s address, type, name, size and what its bytes start with." />
+    <meta name="twitter:description" content="List the resources a Free Pascal binary keeps in its fpc.resources section, or a PE image in its resource directory (.rsrc): each one&#x27;s address, type, name, size and what its bytes start with." />
     <meta name="twitter:image" content="https://xrefcode.com/og.png" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref resources","name":"xref resources","description":"List the resources a Free Pascal binary keeps in its fpc.resources section: each one's address, type, name, size and what its bytes start with.","url":"https://xrefcode.com/docs/cli/resources","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref resources","name":"xref resources","description":"List the resources a Free Pascal binary keeps in its fpc.resources section, or a PE image in its resource directory (.rsrc): each one's address, type, name, size and what its bytes start with.","url":"https://xrefcode.com/docs/cli/resources","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap" rel="stylesheet" />
@@ -241,8 +241,8 @@
             <li class="toc-l2"><a href="#limits">Limits</a></li>
           </ol>
         </details>
-<p>List the resources a Free Pascal binary keeps in its <code>fpc.resources</code> section: each one's address, type, name, size and what its bytes start with.</p>
-<p>Free Pascal stores the resources of an ELF as a tree: types, then names, then languages, each language entry pointing at the bytes. Numbered types carry their Windows names (<code>10 (RCDATA)</code>, <code>24 (MANIFEST)</code>). The start of the bytes says what a resource is: a form saved by Lazarus or Delphi (<code>TPF0</code>, with its class name), a PNG, JPEG, GIF or bitmap image, XML, a zip or gzip archive, text, or else its first bytes in hex. The bytes themselves can be read with <a href="/docs/cli/data"><code>data</code></a> at the address shown.</p>
+<p>List the resources a Free Pascal binary keeps in its <code>fpc.resources</code> section, or a PE image in its resource directory (<code>.rsrc</code>): each one's address, type, name, size and what its bytes start with.</p>
+<p>Free Pascal stores the resources of an ELF as a tree: types, then names, then languages, each language entry pointing at the bytes. A PE image keeps the same three levels in its resource directory, and starting with v0.13.0 <code>resources</code> reads it, so the forms of a Delphi or FireMonkey program (<code>RCDATA</code> entries named after the form class) are listed as well. Numbered types carry their Windows names (<code>10 (RCDATA)</code>, <code>24 (MANIFEST)</code>). The start of the bytes says what a resource is: a form saved by Lazarus or Delphi (<code>TPF0</code>, with its class name), a PNG, JPEG, GIF or bitmap image, XML, a zip or gzip archive, text, or else its first bytes in hex. The bytes themselves can be read with <a href="/docs/cli/data"><code>data</code></a> at the address shown.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref resources [PATTERN]</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>

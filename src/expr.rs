@@ -69,17 +69,8 @@ pub const UNARY_OPS: &[(Mnemonic, &str, &str)] = &[
     (Mnemonic::Popcnt, "__builtin_popcountll(", ")"),
 ];
 
-const SCRATCH: [Register; 9] = [
-    Register::RAX,
-    Register::RCX,
-    Register::RDX,
-    Register::RSI,
-    Register::RDI,
-    Register::R8,
-    Register::R9,
-    Register::R10,
-    Register::R11,
-];
+/// The registers a call changes in the convention this run reads code with.
+use crate::abi::VOLATILE as SCRATCH;
 
 const MEM_TYPES: &[(MemorySize, &str)] = &[
     (MemorySize::UInt8, "u8"),

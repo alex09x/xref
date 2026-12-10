@@ -37,6 +37,10 @@ pub fn fmt_rip(image: &Image, locs: &[Location], addr: u64) -> String {
         Some(Slot::Pointer(t)) => t,
         _ => addr,
     };
+    if let Some(note) = crate::pascal::address_note(image, target) {
+        // A Pascal class or a type's RTTI (#342).
+        return format!("{target:#x} ({note})");
+    }
     image.preview(target).map_or_else(|| format!("{target:#x}"), |text| format!("{target:#x} ({text:?})"))
 }
 

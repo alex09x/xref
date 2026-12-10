@@ -13,6 +13,7 @@
 //! (`Ref` is 32 bits); FPC 3.2 takes 24 (padding, then a 64-bit `Ref`).
 
 use crate::image::Image;
+use crate::image_format::Pascal;
 
 /// The longest constant read, in elements.
 const MAX_LENGTH: u64 = 1 << 16;
@@ -23,13 +24,18 @@ const LAYOUTS: [(u64, u64, usize); 2] = [(16, 4, 4), (24, 8, 8)];
 /// The Free Pascal string constant whose text starts at `va`, as a C literal (`u"..."` for a
 /// `UnicodeString`); none for anything else.
 pub fn literal(image: &Image, va: u64) -> Option<String> {
-    if !image.metadata.free_pascal {
+    if image.metadata.pascal == Pascal::Delphi {
+        // Delphi (#337): the same fields, but `Ref` and the length are 32 bits each, right before
+        // the text.
+        return read(image, va, (12, 4, 4), 4);
+    }
+    if image.metadata.pascal != Pascal::Fpc {
         return None;
     }
-    LAYOUTS.into_iter().find_map(|layout| read(image, va, layout))
+    LAYOUTS.into_iter().find_map(|layout| read(image, va, layout, 8))
 }
 
-fn read(image: &Image, va: u64, (size, ref_at, ref_width): (u64, u64, usize)) -> Option<String> {
+fn read(image: &Image, va: u64, (size, ref_at, ref_width): (u64, u64, usize), length_width: usize) -> Option<String> {
     let header = va.checked_sub(size)?;
     let element = u16::from_le_bytes(image.read(header + 2, 2)?.try_into().ok()?);
     let reference = image.read(header + ref_at, ref_width)?;
@@ -37,7 +43,9 @@ fn read(image: &Image, va: u64, (size, ref_at, ref_width): (u64, u64, usize)) ->
     if !matches!(element, 1 | 2) || reference.iter().any(|&b| b != 0xff) {
         return None;
     }
-    let length = u64::from_le_bytes(image.read(va - 8, 8)?.try_into().ok()?);
+    let mut length = [0_u8; 8];
+    length[..length_width].copy_from_slice(image.read(va - length_width as u64, length_width)?);
+    let length = u64::from_le_bytes(length);
     if length == 0 || length > MAX_LENGTH {
         return None;
     }
@@ -60,11 +68,12 @@ fn read(image: &Image, va: u64, (size, ref_at, ref_width): (u64, u64, usize)) ->
 mod tests {
     use super::literal;
     use crate::image::{Image, Segment};
+    use crate::image_format::Pascal;
 
     fn image(data: Vec<u8>) -> Image {
         let mut image =
             Image { segments: vec![Segment { va: 0x1000, offset: 0, size: data.len() }], data, ..Image::default() };
-        image.metadata.free_pascal = true;
+        image.metadata.pascal = Pascal::Fpc;
         image
     }
 
@@ -92,5 +101,21 @@ mod tests {
         let mut other = image.data;
         other[0x14] = 0;
         assert_eq!(literal(&self::image(other), 0x1020), None);
+    }
+
+    /// Delphi (#337): padding, code page 1200, element 2, a 32-bit `Ref` of -1 and a 32-bit length
+    /// right before the UTF-16 text.
+    #[test]
+    fn a_delphi_unicode_constant() {
+        let mut data = vec![0_u8; 4];
+        data.extend_from_slice(&1200_u16.to_le_bytes());
+        data.extend_from_slice(&2_u16.to_le_bytes());
+        data.extend_from_slice(&(-1_i32).to_le_bytes());
+        data.extend_from_slice(&5_u32.to_le_bytes());
+        data.extend_from_slice(&[b'l', 0, b'i', 0, b'm', 0, b'i', 0, b't', 0, 0, 0]);
+        let mut image = image(data);
+        image.metadata.pascal = Pascal::Delphi;
+        assert_eq!(literal(&image, 0x1010).as_deref(), Some("u\"limit\""));
+        assert_eq!(literal(&image, 0x1012), None);
     }
 }

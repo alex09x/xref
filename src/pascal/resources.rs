@@ -9,7 +9,8 @@
 
 //! Free Pascal keeps resources of an ELF in `fpc.resources`: a header (root node, count), then a
 //! tree of 24-byte nodes (name or id, named and id child counts, children), three levels deep:
-//! type, name, language. A language node holds the size and a pointer to the bytes.
+//! type, name, language. A language node holds the size and a pointer to the bytes. A PE image
+//! keeps them in its resource directory (`pe_resources`).
 
 use std::io::Write;
 
@@ -119,12 +120,17 @@ fn content(image: &Image, resource: &Resource) -> String {
 
 /// `xref resources`: every resource whose name contains `pattern`.
 pub fn run(image: &Image, pattern: Option<&str>, out: &mut dyn Write) -> Res {
-    let file = object::File::parse(image.data.as_slice())?;
-    let Some(section) = file.section_by_name("fpc.resources") else {
-        writeln!(out, "no fpc.resources section: no Free Pascal resources")?;
-        return Ok(());
+    let resources = if let Some((base, root)) = super::pe_resources::tree(&image.data) {
+        // A PE image: the resource directory (#339).
+        super::pe_resources::walk(image, base, root)
+    } else {
+        let file = object::File::parse(image.data.as_slice())?;
+        let Some(section) = file.section_by_name("fpc.resources") else {
+            writeln!(out, "no fpc.resources section or PE resource directory: no resources")?;
+            return Ok(());
+        };
+        walk(image, section.address())
     };
-    let resources = walk(image, section.address());
     let mut shown = 0_usize;
     let mut bytes = 0_u64;
     for resource in resources.iter().filter(|resource| pattern.is_none_or(|p| resource.name.contains(p))) {

@@ -64,6 +64,15 @@ pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
         image.pointers = crate::abs_pointers::scan(&image.data, &image.metadata.load_segments, &image.functions);
         image.metadata.scanned_pointers = image.pointers.len();
     }
+    // A Delphi image names its methods in its classes' method tables (#336).
+    if image.metadata.pascal == crate::image_format::Pascal::Delphi {
+        let taken: std::collections::HashSet<u64> = image.symbols.iter().map(|(at, _)| *at).collect();
+        let names: Vec<(u64, String)> =
+            crate::pascal::names::rtti_names(&image).into_iter().filter(|(at, _)| !taken.contains(at)).collect();
+        image.metadata.rtti_names = names.len();
+        image.symbols.extend(names);
+        image.symbols.sort_unstable();
+    }
     Ok(image)
 }
 
@@ -154,8 +163,11 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
     }
     symbols.sort_unstable();
     let entry = file.nt_headers().optional_header().address_of_entry_point();
+    // Delphi and C++Builder keep their delay-load import data in `.didata`.
+    let delphi = sections.iter().any(|section| section.name.starts_with(b".didata"));
     let metadata = Metadata {
         kind: Kind::Pe,
+        pascal: if delphi { crate::image_format::Pascal::Delphi } else { crate::image_format::Pascal::None },
         base,
         entry: (entry != 0).then(|| base + u64::from(entry)),
         code_ranges,

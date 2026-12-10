@@ -43,8 +43,11 @@ pub const GPRS: [Register; 15] = [
     Register::R15,
 ];
 
-pub const SCRATCH_MASK: u16 =
-    (1 << 0) | (1 << 1) | (1 << 2) | (1 << 5) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9) | (1 << 10);
+/// The registers a call changes, as `GPRS` bits, in the convention this run reads code with:
+/// `rsi` and `rdi` survive a call in Windows x64 code (#301).
+pub fn scratch_mask() -> u16 {
+    crate::abi::VOLATILE.iter().filter_map(|&register| gpr_idx(register)).fold(0, |mask, index| mask | (1 << index))
+}
 
 pub fn gpr_idx(reg: Register) -> Option<usize> {
     let full = reg.full_register();
@@ -134,7 +137,8 @@ fn classify_rw(factory: &mut InstructionInfoFactory, ins: &Instruction, in_pro: 
         && *in_pro
         && ins.op0_kind() == OpKind::Register
         && (CALLEE_SAVED.contains(&dst) || dst == Register::RAX);
-    let is_sp_adj = m == Mnemonic::Pop || (matches!(m, Mnemonic::Add | Mnemonic::Sub) && dst == Register::RSP);
+    let is_sp_adj =
+        m == Mnemonic::Pop || (matches!(m, Mnemonic::Add | Mnemonic::Sub | Mnemonic::Lea) && dst == Register::RSP);
     if IGNORED.contains(&m)
         || (m == Mnemonic::Mov && dst == Register::RBP && ins.op1_register().full_register() == Register::RSP)
         || is_pro_push
@@ -219,6 +223,8 @@ impl SsaGraph {
             }
             insns.push(*ins);
         });
+        // A frame pointer set from rsp after the allocation reads as rsp (#338).
+        crate::frame_alias::canonical(&mut insns);
         let starts: Vec<u64> = leaders.into_iter().collect();
         let b_cnt = starts.len();
         let mut block_of = vec![0usize; insns.len()];
@@ -317,7 +323,7 @@ impl SsaGraph {
                             let rdx_used = !is_nr && call_reads_rdx(image, function, ins.next_ip());
                             let ret_writes = if is_nr { 0 } else { 1u16 | if rdx_used { 1u16 << 2 } else { 0 } };
                             (self.rws[i].writes, self.rws[i].clobbers, self.rws[i].write_bytes) =
-                                (ret_writes, SCRATCH_MASK, 8);
+                                (ret_writes, scratch_mask(), 8);
                             self.call_rdx_used[i] = rdx_used;
                             (active_abi, killed_abi) = (0, 0x3f);
                         }

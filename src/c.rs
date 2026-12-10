@@ -217,7 +217,11 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let mut blocks: Vec<Block> = Vec::new();
     let mut cur = Block { start: shown.start, stmts: Vec::new(), term: Term::Fall };
     let mut prev_ip = None;
-    decode(code, f.start, |instruction| {
+    let mut decoded = Vec::new();
+    decode(code, f.start, |instruction| decoded.push(*instruction));
+    // A frame pointer set from rsp after the allocation reads as rsp (#338).
+    crate::frame_alias::canonical(&mut decoded);
+    for instruction in &decoded {
         let ip = instruction.ip();
         if leaders.contains(&ip) {
             let keep_fall = !targets.contains(&ip) && matches!(cur.term, Term::Cond { .. });
@@ -288,7 +292,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
             }
         }
         prev_ip = Some(ip);
-    });
+    }
     flush_block_end(&ctx, &mut state, prev_ip, &mut cur.stmts);
     blocks.push(cur);
     let blocks = if let Some(target) = only_paths_to {

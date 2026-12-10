@@ -146,3 +146,25 @@ fn the_closest_arm_across_tables_wins() {
         .is_err()
     );
 }
+
+/// #340: `refs` finds text kept in UTF-16 (a Free Pascal or Delphi `UnicodeString` constant) and the
+/// code that loads it.
+#[test]
+fn refs_finds_a_utf16_literal_and_its_users() {
+    let mut data = vec![0xc3_u8; 0x200];
+    // 0x1000: lea rax, [rip+0xf9] (0x1100)
+    data[..7].copy_from_slice(&[0x48, 0x8d, 0x05, 0xf9, 0x00, 0x00, 0x00]);
+    let wide: Vec<u8> = "grid".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    data[0x100..0x100 + wide.len()].copy_from_slice(&wide);
+    let image = Image {
+        data,
+        segments: vec![Segment { va: 0x1000, offset: 0, size: 0x200 }],
+        functions: std::iter::once(0x1000..0x1008).collect(),
+        ..Image::default()
+    };
+    let mut out = Vec::new();
+    assert!(run(&image, Command::Refs { targets: vec!["grid".to_owned()], back: 0, inline: false }, &mut out).is_ok());
+    let text = String::from_utf8_lossy(&out);
+    assert!(text.contains("text 0x1100  \"grid\" (UTF-16)"), "{text}");
+    assert!(text.contains("0x1000  in 0x1000") && text.ends_with("1 hits\n"), "{text}");
+}

@@ -187,6 +187,8 @@ impl StackFrame {
             }
             insns.push(*ins);
         });
+        // A frame pointer set from rsp after the allocation reads as rsp (#338).
+        crate::frame_alias::canonical(&mut insns);
         if insns.is_empty() {
             return Self::default();
         }

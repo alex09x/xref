@@ -360,3 +360,19 @@ fn a_typed_pointer_rtti_names_its_target() {
     assert_eq!(super::rtti::pointer_target(&image, 0x1040), Some(0x1000));
     assert_eq!(super::rtti::pointer_target(&image, 0x1000), None);
 }
+
+/// #342: a dynamic array's RTTI reads as `TypeInfo(TBytes)` in the pseudo-C, a VMT as its class,
+/// and an address that is neither stays a number.
+#[test]
+fn rtti_addresses_read_as_type_info() {
+    use crate::image::{Image, Segment};
+    let mut data = vec![0_u8; 0x40];
+    data[..8].copy_from_slice(b"\x15\x06TBytes");
+    data[0x10..0x18].copy_from_slice(b"\x01\x06TBytes");
+    let mut image = Image { data, segments: vec![Segment { va: 0x1000, offset: 0, size: 0x40 }], ..Image::default() };
+    image.metadata.pascal = crate::image_format::Pascal::Fpc;
+    assert_eq!(super::rtti::type_info_name(&image, 0x1000).as_deref(), Some("TBytes"));
+    // An integer's RTTI is not what code passes to the runtime; unaligned is no RTTI.
+    assert_eq!(super::rtti::type_info_name(&image, 0x1010), None);
+    assert_eq!(super::rtti::type_info_name(&image, 0x1001), None);
+}

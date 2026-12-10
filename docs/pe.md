@@ -60,6 +60,26 @@ their position among the integer ones, and `xmm6` to `xmm15` count as changed
 by a call although the convention preserves them. Calls, references,
 pointers, strings, imports and the assembly do not depend on the convention.
 
+## Delphi and C++Builder images
+
+Starting with v0.13.0, an image with a `.didata` section is read as built by
+Delphi or C++Builder for Win64:
+
+- [`classes`](cli/classes.md) lists its classes from their VMTs, whose
+  entries sit at negative offsets from the class pointer, with the fields and
+  methods their RTTI names. When the image has no symbols, the methods named
+  there become function names (`TClass.Method`), and [`stats`](cli/stats.md)
+  counts them.
+- `c` reads a `UnicodeString` or `AnsiString` constant (a 12-byte header with
+  a reference count of -1 and a 32-bit length before the text) as a literal,
+  `u"limit"`, and [`refs`](cli/refs.md) finds such text in UTF-16.
+- A prologue that allocates the frame before it sets the frame pointer
+  (`push rbp; push rdi; sub rsp, 0x898; mov rbp, rsp`) has its `[rbp+N]`
+  locals read as the `rsp`-based slots they are, so `c` names them as it names
+  any other local.
+- [`resources`](cli/resources.md) lists the resource directory, and names the
+  form class of each `TPF0` form.
+
 ## Fixture provenance
 
 `tests/fixtures/pe/` holds `app.exe` and `lib.dll`, built from `app.c` and

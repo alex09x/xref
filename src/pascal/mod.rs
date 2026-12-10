@@ -15,8 +15,10 @@
 mod access;
 pub mod c_names;
 pub mod cli;
+pub mod delphi;
 mod flow;
 pub mod names;
+pub mod pe_resources;
 pub mod resources;
 mod rtti;
 pub mod strings;
@@ -25,6 +27,7 @@ mod typed;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::image::Image;
+use crate::image_format::Pascal;
 
 /// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
 const PARENT: u64 = 0x10;
@@ -267,13 +270,31 @@ fn records(
     (records, pointers)
 }
 
-/// The classes of `image`, scanned once; none unless it was built by Free Pascal.
+/// The classes of `image`, scanned once; none unless it was built by Free Pascal or Delphi.
 pub fn classes(image: &Image) -> Option<&Classes> {
-    if !image.metadata.free_pascal || image.metadata.arm64 {
+    if image.metadata.pascal == Pascal::None || image.metadata.arm64 {
         return None;
     }
-    let classes = image.metadata.pascal_classes.get_or_init(|| Classes::scan(image));
+    let classes = image.metadata.pascal_classes.get_or_init(|| {
+        if image.metadata.pascal == Pascal::Delphi { delphi::scan(image) } else { Classes::scan(image) }
+    });
     (!classes.is_empty()).then_some(classes)
+}
+
+/// What a Pascal address is: the class whose VMT it is, or `TypeInfo(Name)` for a type's RTTI
+/// of a kind code passes to the runtime (#342).
+pub fn address_note(image: &Image, va: u64) -> Option<String> {
+    if image.metadata.pascal == Pascal::None || image.metadata.arm64 {
+        return None;
+    }
+    if let Some(class) = classes(image).and_then(|classes| classes.at(va)) {
+        return Some(class.name.clone());
+    }
+    // Delphi keeps RTTI in `.text`: a function's first bytes are no type's.
+    if image.function_at(va).is_some_and(|function| function.start == va) {
+        return None;
+    }
+    rtti::type_info_name(image, va).map(|name| format!("TypeInfo({name})"))
 }
 
 /// The class whose VMT is at `va`, when everything a VMT holds agrees.
