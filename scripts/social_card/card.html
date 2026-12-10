@@ -31,7 +31,8 @@
          font: 500 13px var(--mono); color: var(--muted); }
   .dot { width: 11px; height: 11px; border-radius: 50%; background: #2a2f39; }
   .bar span:last-child { margin-left: auto; }
-  pre { padding: 16px 18px; font: 400 14.5px/1.55 var(--mono); white-space: pre; overflow: hidden; flex: 1; }
+  /* The `font` shorthand resets ligatures: a recorded `!=` must not render as one glyph. */
+  pre { padding: 16px 18px; font: 400 14.5px/1.55 var(--mono); font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; white-space: pre; overflow: hidden; flex: 1; }
   .cmd { color: #fff; } .cmd .p { color: var(--ok); } .cmd .f { color: var(--blue); }
   .out { color: #d4d8e1; }
   .cut { color: var(--muted); }

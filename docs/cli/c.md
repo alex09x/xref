@@ -125,7 +125,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.6ms, total 28.8ms
+xref: load 3.8ms, total 35.5ms
 ```
 <!-- /xref -->
 
@@ -180,7 +180,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.6ms, total 28.0ms
+xref: load 2.7ms, total 29.7ms
 ```
 <!-- /xref -->
 
@@ -228,7 +228,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.7ms, total 23.8ms
+xref: load 2.8ms, total 24.4ms
 ```
 <!-- /xref -->
 
@@ -290,7 +290,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.6ms, total 27.5ms
+xref: load 2.7ms, total 38.0ms
 ```
 <!-- /xref -->
 
@@ -308,12 +308,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  24.4ms
-out/0x183750.c  2058 bytes  40.3ms
+out/0x1835f0.c  2210 bytes  30.2ms
+out/0x183750.c  2058 bytes  52.0ms
 ```
 
 ```stderr
-xref: load 2.4ms, total 44.5ms
+xref: load 2.7ms, total 56.2ms
 ```
 <!-- /xref -->
 
@@ -371,7 +371,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 378.2µs, total 720.8µs
+xref: load 278.6µs, total 646.8µs
 ```
 <!-- /xref -->
 
@@ -392,42 +392,35 @@ $ xref -b Shapes.dll c 0x40218c
 ```c output
 /*
  * Xref.Fixture.Program::Describe  0x40218c  token 0x0600000e
- *   source: /src/Shapes.cs:85 (portable PDB)
+ *   source: /src/Shapes.cs:86 (portable PDB)
  */
 static string Describe(int which, double size)
 {
     Xref.Fixture.Shape shape;
     string V_1;
-    if (which == 0) goto IL_0009;
-    if (which == 1) goto IL_0012;
-    goto IL_0026;
-IL_0009:
-    shape = new Circle(size);
-    goto IL_0036;
-IL_0012:
-    shape = new Rect(size, (size * 2.0));
-    goto IL_0036;
-IL_0026:
-    throw new ArgumentOutOfRangeException("which", "unknown shape");
-IL_0036:
+    if (which != 0) {
+        if (which != 1) {
+            throw new ArgumentOutOfRangeException("which", "unknown shape");
+        }
+        shape = new Rect(size, (size * 2.0));
+    } else {
+        shape = new Circle(size);
+    }
     try {
         try {
             V_1 = shape.ToString();
-            goto IL_0056; // leave
         } catch (System.FormatException ex) {
             V_1 = "format error";
-            goto IL_0056; // leave
         }
     } finally {
         Shape.Count = (Shape.Count - 1);
     }
-IL_0056:
     return V_1;
 }
 ```
 
 ```stderr
-xref: load 272.2µs, total 342.2µs
+xref: load 229.0µs, total 427.1µs
 ```
 <!-- /xref -->
 
@@ -446,10 +439,10 @@ $ xref -b same.aarch64.elf c 0x10a4c
 ```c output
 /*
  * same_checked — 0x10a4c..0x10a7c (48 bytes; arm64, AAPCS64)
- *   params: arg_0 (x0)
- *   return: x0
+ *   params: arg_0 (w0): u32
+ *   return: u64 (x0)
  */
-u64 same_checked(u64 arg_0) {
+u64 same_checked(u32 arg_0) {
   if (arg_0 <= 0x64) {
     return arg_0 << 1;
   }
@@ -458,7 +451,7 @@ u64 same_checked(u64 arg_0) {
 ```
 
 ```stderr
-xref: load 171.8µs, total 263.9µs
+xref: load 225.3µs, total 326.6µs
 ```
 <!-- /xref -->
 
@@ -476,7 +469,7 @@ $ xref -b app.i386.elf c 0x4013e0
 
 ```c output
 /*
- * weigh — 0x401370..0x401385 (21 bytes, 1 direct caller; ELF symbol)
+ * weigh — 0x4013e0..0x4013f5 (21 bytes, 1 direct caller; ELF symbol)
  *   convention: stdcall (the callee pops 8 bytes)
  *   params:
  *     arg_0 (stack +0x0): unk32 — caller stack argument
@@ -485,13 +478,13 @@ $ xref -b app.i386.elf c 0x4013e0
  */
 u32 weigh(unk32 arg_0, unk32 arg_1) {
   usize v_1 = arg_0;
-  *(u32 *)(0x40241c) = v_1;
+  *(u32 *)(0x40250c) = v_1;
   return (v_1 * 5 + arg_1);
 }
 ```
 
 ```stderr
-xref: load 45.3µs, total 630.3µs
+xref: load 56.4µs, total 557.7µs
 ```
 <!-- /xref -->
 
@@ -513,5 +506,5 @@ xref: load 45.3µs, total 630.3µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

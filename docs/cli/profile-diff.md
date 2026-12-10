@@ -41,7 +41,7 @@ xref profile diff [OPTIONS] <BEFORE> [AFTER]
 | `--to <TO>` | Keep the samples before this time, in seconds from the first sample. |  |
 | `--time-from <TIME_FROM>` | Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
 | `--time-to <TIME_TO>` | Keep the samples before this time on the recording's clock. |  |
-| `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window. |  |
+| `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window (in `profile report`, one for all with --merge-windows). |  |
 | `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as `slow step name={label} end={end} took_ms={duration_ms}`; in `profile diff`, of the --windows-before and --windows-after logs too. |  |
 | `--before-from <BEFORE_FROM>` | Compare with the samples of BEFORE from this time on its clock, instead of all of them (or the rest of the one recording). |  |
 | `--before-to <BEFORE_TO>` | Compare with the samples of BEFORE before this time on its clock. |  |
@@ -64,15 +64,15 @@ $ xref -b rg profile diff rg.xprof rg-2.xprof --top 6
 ```text output
 sample-share delta (self samples); libraries and the kernel paired by name; cross-build target pairs are heuristic
  +51.59%  0.00% -> 51.59%   - -> [kernel]:unknown [only_after]
- -23.79%  23.79% -> 0.00%   [kernel]:entry_SYSCALL_64 -> - [only_before]
-  -4.84%  4.84% -> 0.00%    [kernel]:__fsnotify_parent -> - [only_before]
-  -4.75%  4.83% -> 0.07%    target:fn_de140 [same_image]
-  -3.19%  3.19% -> 0.00%    [kernel]:arch_exit_to_user_mode_prepare.isra.0 -> - [only_before]
-  -2.80%  2.80% -> 0.00%    [kernel]:vfs_write -> - [only_before]
+ -12.89%  12.89% -> 0.00%   [kernel]:entry_SYSCALL_64 -> - [only_before]
+ -10.36%  10.44% -> 0.07%   target:fn_de140 [same_image]
+  -5.00%  5.00% -> 0.00%    target:fn_138ef0 [same_image]
+  -4.42%  4.62% -> 0.20%    target:fn_4307b0 [same_image]
+  -4.09%  4.09% -> 0.00%    target:fn_fb4b0 [same_image]
 ```
 
 ```stderr
-xref: load 2.9ms, total 184.6ms
+xref: load 3.1ms, total 183.4ms
 ```
 <!-- /xref -->
 
@@ -118,14 +118,14 @@ $ xref -b many profile diff many.xprof many-slower.xprof --other many-slower --t
 
 ```text output
 sample-share delta (self samples); libraries and the kernel paired by name; the two builds' functions are paired by unique symbol name
-  +5.55%  0.76% -> 6.31%    target:work_17 [by_name]
-  -0.52%  1.61% -> 1.09%    target:work_61 [by_name]
-  -0.47%  1.79% -> 1.31%    target:work_86 [by_name]
-  -0.39%  1.54% -> 1.15%    target:work_74 [by_name]
+  +5.70%  0.55% -> 6.26%    target:work_17 [by_name]
+  -0.51%  1.64% -> 1.13%    target:work_86 [by_name]
+  -0.41%  1.35% -> 0.94%    target:work_51 [by_name]
+  -0.39%  1.58% -> 1.19%    target:work_74 [by_name]
 ```
 
 ```stderr
-xref: load 268.3µs, total 341.7ms
+xref: load 116.2µs, total 257.1ms
 ```
 <!-- /xref -->
 
@@ -147,14 +147,14 @@ $ xref -b blocks profile diff blocks.xprof blocks-faster.xprof --other blocks-fa
 
 ```text output
 sample-share delta (self samples); libraries and the kernel paired by name; the two builds' functions are paired by unique symbol name
- +18.38%  24.24% -> 42.62%  target:late_work [by_name]
- -16.98%  66.53% -> 49.54%  target:common_work [by_name]
-  -1.42%  9.09% -> 7.68%    target:early_work [by_name]
-  +0.03%  0.04% -> 0.06%    [kernel]:asm_sysvec_apic_timer_interrupt [by_name]
+ +17.60%  21.48% -> 39.08%  target:late_work [by_name]
+ -16.60%  66.25% -> 49.66%  target:common_work [by_name]
+  -0.91%  12.05% -> 11.14%  target:early_work [by_name]
+  -0.05%  0.09% -> 0.04%    [kernel]:asm_sysvec_apic_timer_interrupt [by_name]
 ```
 
 ```stderr
-xref: load 717.0µs, total 317.2ms
+xref: load 87.2µs, total 244.7ms
 ```
 <!-- /xref -->
 
@@ -174,18 +174,18 @@ $ xref -b blocks profile diff blocks.xprof blocks-faster.xprof --other blocks-fa
 ```
 
 ```text output
-matched windows: 99 labels inside both recordings
-before: 99 of 125 windows (104 inside the recording), 1.9 s of 2.0 s, 7428 of 7929 samples (93.7%)
-after: 99 of 187 windows (155 inside the recording), 1.3 s of 2.0 s, 4998 of 7882 samples (63.4%)
+matched windows: 104 labels inside both recordings
+before: 104 of 118 windows (108 inside the recording), 1.9 s of 2.0 s, 7629 of 7992 samples (95.5%)
+after: 104 of 183 windows (164 inside the recording), 1.3 s of 2.0 s, 5066 of 8009 samples (63.3%)
 sample-share delta (self samples); libraries and the kernel paired by name; the two builds' functions are paired by unique symbol name
- -16.95%  66.51% -> 49.56%  target:common_work [by_name]
- +12.98%  25.71% -> 38.70%  target:late_work [by_name]
-  +3.98%  7.70% -> 11.68%   target:early_work [by_name]
-  -0.03%  0.03% -> 0.00%    [kernel]:read_tsc -> - [only_before]
+ -16.54%  66.25% -> 49.70%  target:common_work [by_name]
+ +10.50%  22.51% -> 33.00%  target:late_work [by_name]
+  +6.10%  11.08% -> 17.17%  target:early_work [by_name]
+  -0.03%  0.09% -> 0.06%    [kernel]:asm_sysvec_apic_timer_interrupt [by_name]
 ```
 
 ```stderr
-xref: load 79.7µs, total 299.1ms
+xref: load 60.0µs, total 270.5ms
 ```
 <!-- /xref -->
 
@@ -243,5 +243,5 @@ xref: load 79.7µs, total 299.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `blocks` = tests/fixtures/blocks.c built with `cc -O2 -g`; `blocks-faster` = the same source built with `cc -O2 -g -DFASTER`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `blocks` = tests/fixtures/blocks.c built with `cc -O2 -g`; `blocks-faster` = the same source built with `cc -O2 -g -DFASTER`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

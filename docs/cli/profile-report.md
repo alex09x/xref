@@ -60,16 +60,16 @@ $ xref -b rg profile report rg.xprof --top 8
 ```
 
 ```text output
-8000 samples, 0 lost, 0 dropped; partial=true
+7904 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  23.79% self   23.79% total       1903 [kernel]:entry_SYSCALL_64
-  20.14% self   28.54% total       1611 target:fn_430060
-  11.41% self   11.88% total        913 target:fn_10b0c0
-   5.84% self   47.96% total        467 target:unknown
-   4.84% self    4.84% total        387 [kernel]:__fsnotify_parent
-   4.83% self   36.01% total        386 target:fn_de140
-   3.19% self    3.19% total        255 [kernel]:arch_exit_to_user_mode_prepare.isra.0
-   2.81% self    2.81% total        225 target:fn_4752a0
+  20.82% self   30.55% total       1646 target:fn_430060
+  12.89% self   12.89% total       1019 [kernel]:entry_SYSCALL_64
+  10.44% self   46.72% total        825 target:fn_de140
+   9.44% self   12.34% total        746 target:fn_10b0c0
+   5.00% self   36.27% total        395 target:fn_138ef0
+   4.62% self    4.62% total        365 target:fn_4307b0
+   4.09% self   50.81% total        323 target:fn_fb4b0
+   3.49% self    3.49% total        276 [kernel]:__fdget_pos
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
@@ -78,7 +78,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.7ms, total 166.8ms
+xref: load 2.3ms, total 136.8ms
 ```
 <!-- /xref -->
 
@@ -90,14 +90,14 @@ $ xref -b rg profile report rg.xprof --top 6 --by instruction
 ```
 
 ```text output
-8000 samples, 0 lost, 0 dropped; partial=true
+7904 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  19.95%       1596 0x43009e
-  11.25%        900 0x10b1fa
-   3.95%        316 0x469f32
-   1.85%        148 0x4752a1
-   1.65%        132 0x138ef1
-   1.57%        126 0xe2eae
+  20.32%       1606 0x43009e
+   8.76%        692 0x10b1fa
+   3.64%        288 0x138ef1
+   2.80%        221 0xe2eae
+   1.75%        138 0x4307b1
+   1.66%        131 0xe3042
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
@@ -106,7 +106,7 @@ warning: cfi_unwind_stopped_return_address_unavailable
 *Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 2.5ms, total 146.4ms
+xref: load 2.7ms, total 149.4ms
 ```
 <!-- /xref -->
 
@@ -251,17 +251,17 @@ $ xref -b callsite profile report callsite.xprof --by callsite --of '*memcpy*'
 ```
 
 ```text output
-callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms: 4923 samples, 87.69% of 5614, from 2 call sites
-  52.10%       2565 0x12ef in target:pump (rdx=144)
-                   copy_header at /srv/xref-docs/callsite.c:16
-                   pump at /srv/xref-docs/callsite.c:25
-  47.90%       2358 0x1304 in target:pump (rdx=256)
+callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms: 18412 samples, 87.22% of 21109, from 2 call sites
+  52.23%       9616 0x1304 in target:pump (rdx=256)
                    copy_record at /srv/xref-docs/callsite.c:20
                    pump at /srv/xref-docs/callsite.c:26
+  47.77%       8796 0x12ef in target:pump (rdx=144)
+                   copy_header at /srv/xref-docs/callsite.c:16
+                   pump at /srv/xref-docs/callsite.c:25
 ```
 
 ```stderr
-xref: load 77.8µs, total 168.1ms
+xref: load 84.0µs, total 235.3ms
 ```
 <!-- /xref -->
 
@@ -290,13 +290,13 @@ $ xref -b focus profile report focus.xprof --by line --of scan
 ```
 
 ```text output
-3015 samples through the --of function (37.81% of 7974), by its lines (with the frame each called)
-  75.49%       2276  /srv/xref-docs/focus.c:29  target:scan  -> target:lookup_large
-  24.51%        739  /srv/xref-docs/focus.c:28  target:scan  -> target:lookup_small
+2969 samples through the --of function (37.16% of 7990), by its lines (with the frame each called)
+  77.13%       2290  /srv/xref-docs/focus.c:29  target:scan  -> target:lookup_large
+  22.87%        679  /srv/xref-docs/focus.c:28  target:scan  -> target:lookup_small
 ```
 
 ```stderr
-xref: load 656.9µs, total 203.1ms
+xref: load 74.8µs, total 152.9ms
 ```
 <!-- /xref -->
 
@@ -309,13 +309,13 @@ $ xref -b focus profile report focus.xprof --by caller --of '*memcmp*'
 ```
 
 ```text output
-413 samples through the --of function (5.18% of 7974), by the frame that called it
-  51.57%        213  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe <- target:compare_left
-  48.43%        200  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe <- target:compare_right
+418 samples through the --of function (5.23% of 7990), by the frame that called it
+  55.74%        233  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe <- target:compare_right
+  44.26%        185  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe <- target:compare_left
 ```
 
 ```stderr
-xref: load 73.7µs, total 152.9ms
+xref: load 79.7µs, total 155.9ms
 ```
 <!-- /xref -->
 
@@ -330,13 +330,13 @@ $ xref -b focus profile report focus.xprof --by caller-path --of hash_block --de
 ```
 
 ```text output
-3035 samples through the --of function (38.06% of 7974), by the frames above it
-  50.31%       1527  target:hash_block <- target:path_two <- target:main
-  49.69%       1508  target:hash_block <- target:path_one <- target:main
+3051 samples through the --of function (38.19% of 7990), by the frames above it
+  52.25%       1594  target:hash_block <- target:path_one <- target:main
+  47.75%       1457  target:hash_block <- target:path_two <- target:main
 ```
 
 ```stderr
-xref: load 69.6µs, total 190.7ms
+xref: load 87.2µs, total 126.4ms
 ```
 <!-- /xref -->
 
@@ -361,20 +361,20 @@ $ xref -b focus profile report focus.xprof --exclude 'verify*' --top 4
 ```
 
 ```text output
-6465 samples, 0 lost, 0 dropped; partial=true
-excluded: 1509 samples (18.92% of 7974 read); shares are of 6465 samples
+6441 samples, 0 lost, 0 dropped; partial=true
+excluded: 1549 samples (19.39% of 7990 read); shares are of 6441 samples
 target mapping: /srv/xref-docs/focus
-  46.85% self   46.95% total       3029 target:hash_block
-  46.62% self   46.64% total       3014 target:scan
-   6.39% self    6.39% total        413 /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe
-   0.03% self    0.03% total          2 [kernel]:read_tsc
+  47.32% self   47.37% total       3048 target:hash_block
+  45.97% self   46.10% total       2961 target:scan
+   6.49% self    6.49% total        418 /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe
+   0.06% self    0.06% total          4 [kernel]:asm_sysvec_apic_timer_interrupt
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_return_address_unavailable
 warning: module_file_snapshot_not_proof_of_live_memory_bytes
 ```
 
 ```stderr
-xref: load 62.6µs, total 170.7ms
+xref: load 68.4µs, total 121.6ms
 ```
 <!-- /xref -->
 
@@ -432,5 +432,5 @@ xref: load 62.6µs, total 170.7ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
