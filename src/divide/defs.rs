@@ -52,7 +52,7 @@ impl<'a> Defs<'a> {
         }
         // Blocks closed between the definition and the use, walking up.
         let mut closed = 0_usize;
-        for line in self.lines.get(..at)?.iter().rev() {
+        for (index, line) in self.lines.get(..at)?.iter().enumerate().rev() {
             let line = line.trim();
             let (ends_block, starts_block) = (line.starts_with('}'), line.ends_with('{'));
             if ends_block && starts_block {
@@ -73,7 +73,9 @@ impl<'a> Defs<'a> {
             if name != var {
                 continue;
             }
-            let step = idiom(rhs) || self.multiplies_back(at, rhs);
+            // The quotient a multiply back reads is defined above this definition: the search
+            // moves up each time, so `v = v * 7` cannot loop (#357).
+            let step = idiom(rhs) || self.multiplies_back(index, rhs);
             return (closed == 0 && step).then(|| (ty.map(str::to_owned), rhs.to_owned()));
         }
         None
@@ -124,5 +126,15 @@ mod tests {
         assert_eq!(defs.reaching(11, "v_2"), None);
         // The dividend's own computation is not an idiom step.
         assert_eq!(defs.reaching(13, "v_3"), None);
+    }
+
+    /// #357: a variable multiplied by a constant into itself, read later, ends the search
+    /// instead of looking up its own definition again and again.
+    #[test]
+    fn a_self_multiply_does_not_recurse() {
+        let defs = Defs::new("  v_1 = (v_1 * 7);\n  w = v_1;\n");
+        assert_eq!(defs.reaching(1, "v_1"), None);
+        let defs = Defs::new("  q = (x / 3);\n  q = (q * 3);\n  r = q;\n");
+        assert_eq!(defs.reaching(2, "q"), Some((None, "(q * 3)".to_owned())));
     }
 }

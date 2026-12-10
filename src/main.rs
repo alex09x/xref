@@ -145,7 +145,25 @@ fn finish(run: impl FnOnce(&mut BufWriter<io::StdoutLock<'static>>) -> commands:
     }
 }
 
+/// The stack the command runs on. The analyses recurse over control flow and expressions, and a
+/// large function needs more than the 8 MiB a main thread gets (#357); the stack is reserved, not
+/// committed, so an ordinary function costs nothing more.
+const COMMAND_STACK: usize = 512 << 20;
+/// The stack of each of rayon's worker threads, which decompile functions in parallel.
+const WORKER_STACK: usize = 64 << 20;
+
 fn main() -> ExitCode {
+    // Only fails when a global pool already exists, which then keeps its stacks.
+    let _ = rayon::ThreadPoolBuilder::new().stack_size(WORKER_STACK).build_global();
+    // Without a thread, the command runs here; a panic was already reported by the panic hook.
+    std::thread::Builder::new()
+        .name("xref".to_owned())
+        .stack_size(COMMAND_STACK)
+        .spawn(run)
+        .map_or_else(|_| run(), |command| command.join().unwrap_or(ExitCode::FAILURE))
+}
+
+fn run() -> ExitCode {
     let cli = Cli::parse();
     macho::fat::set_arch(cli.arch.clone());
     if let cli::Command::Live(cmd) = &cli.command {
