@@ -61,16 +61,16 @@ $ xref -b rg profile report rg.xprof --top 8
 ```
 
 ```text output
-7904 samples, 0 lost, 0 dropped; partial=true
+7159 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.82% self   30.55% total       1646 target:fn_430060
-  12.89% self   12.89% total       1019 [kernel]:entry_SYSCALL_64
-  10.44% self   46.72% total        825 target:fn_de140
-   9.44% self   12.34% total        746 target:fn_10b0c0
-   5.00% self   36.27% total        395 target:fn_138ef0
-   4.62% self    4.62% total        365 target:fn_4307b0
-   4.09% self   50.81% total        323 target:fn_fb4b0
-   3.49% self    3.49% total        276 [kernel]:__fdget_pos
+  22.55% self   22.55% total       1614 [kernel]:entry_SYSCALL_64
+  19.47% self   28.44% total       1394 target:fn_430060
+  11.16% self   12.08% total        799 target:fn_10b0c0
+   6.15% self   47.39% total        440 target:unknown
+   4.39% self   35.56% total        314 target:fn_de140
+   4.27% self    4.27% total        306 [kernel]:__fsnotify_parent
+   3.35% self    3.35% total        240 [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   2.98% self    2.99% total        213 target:fn_4752a0
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
@@ -79,7 +79,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.3ms, total 136.8ms
+xref: load 2.8ms, total 154.2ms
 ```
 <!-- /xref -->
 
@@ -91,14 +91,14 @@ $ xref -b rg profile report rg.xprof --top 6 --by instruction
 ```
 
 ```text output
-7904 samples, 0 lost, 0 dropped; partial=true
+7159 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.32%       1606 0x43009e
-   8.76%        692 0x10b1fa
-   3.64%        288 0x138ef1
-   2.80%        221 0xe2eae
-   1.75%        138 0x4307b1
-   1.66%        131 0xe3042
+  19.05%       1364 0x43009e
+  10.70%        766 0x10b1fa
+   3.93%        281 0x469f32
+   1.42%        102 0x138ef1
+   1.40%        100 0x4752a1
+   1.22%         87 0x4302c1
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
@@ -107,7 +107,7 @@ warning: cfi_unwind_stopped_return_address_unavailable
 *Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 2.7ms, total 149.4ms
+xref: load 2.7ms, total 157.3ms
 ```
 <!-- /xref -->
 
@@ -262,7 +262,7 @@ callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms:
 ```
 
 ```stderr
-xref: load 84.0µs, total 235.3ms
+xref: load 77.2µs, total 170.6ms
 ```
 <!-- /xref -->
 
@@ -297,7 +297,7 @@ $ xref -b focus profile report focus.xprof --by line --of scan
 ```
 
 ```stderr
-xref: load 74.8µs, total 152.9ms
+xref: load 71.3µs, total 169.6ms
 ```
 <!-- /xref -->
 
@@ -316,7 +316,7 @@ $ xref -b focus profile report focus.xprof --by caller --of '*memcmp*'
 ```
 
 ```stderr
-xref: load 79.7µs, total 155.9ms
+xref: load 69.1µs, total 163.8ms
 ```
 <!-- /xref -->
 
@@ -337,7 +337,7 @@ $ xref -b focus profile report focus.xprof --by caller-path --of hash_block --de
 ```
 
 ```stderr
-xref: load 87.2µs, total 126.4ms
+xref: load 71.1µs, total 147.5ms
 ```
 <!-- /xref -->
 
@@ -375,7 +375,7 @@ warning: module_file_snapshot_not_proof_of_live_memory_bytes
 ```
 
 ```stderr
-xref: load 68.4µs, total 121.6ms
+xref: load 69.0µs, total 152.6ms
 ```
 <!-- /xref -->
 
@@ -390,6 +390,26 @@ misses and instructions ranks its rows by cycles, the first event recorded:
 ```console
 $ xref -b events profile report events.xprof --top 4
 ```
+
+```text output
+7976 samples, 0 lost, 0 dropped; partial=true
+target mapping: /srv/xref-docs/events
+event cycles: 7976 samples, 10259632024 counted, enabled 1.992 s (leads)
+event cache-misses: 4993 samples, 11905354 counted, enabled 1.992 s
+event instructions: 3444 samples, 4826364216 counted, enabled 1.992 s
+columns: self share of cycles, cache-misses, instructions, then ratios of the counted events; rows ranked by cycles
+  60.91%   99.86%    2.99%      1.90 cache-miss/kcyc    0.01 IPC  target:walk_list
+  38.88%    0.02%   96.98%      0.00 cache-miss/kcyc    1.20 IPC  target:mix_numbers
+   0.06%    0.00%    0.00%      0.00 cache-miss/kcyc    0.00 IPC  [kernel]:asm_sysvec_irq_work
+   0.06%    0.00%    0.00%      0.00 cache-miss/kcyc    0.00 IPC  [kernel]:irq_work_run_list
+warning: capture_coverage_is_incomplete
+warning: cfi_unwind_stopped_return_address_unavailable
+```
+*Output cut here: lines 1–12 of 13 shown.*
+
+```stderr
+xref: load 73.5µs, total 149.9ms
+```
 <!-- /xref -->
 
 ### Ranked by another event
@@ -401,6 +421,53 @@ comes first.
 <!-- xref:run max=12 -->
 ```console
 $ xref -b events profile report events.xprof --sort instructions --top 4
+```
+
+```text output
+3444 samples, 0 lost, 0 dropped; partial=true
+target mapping: /srv/xref-docs/events
+event instructions: 3444 samples, 4826364216 counted, enabled 1.992 s (leads)
+event cycles: 7976 samples, 10259632024 counted, enabled 1.992 s
+event cache-misses: 4993 samples, 11905354 counted, enabled 1.992 s
+columns: self share of instructions, cycles, cache-misses, then ratios of the counted events; rows ranked by instructions
+  96.98%   38.88%    0.02%      0.00 cache-miss/kcyc    1.20 IPC  target:mix_numbers
+   2.99%   60.91%   99.86%      1.90 cache-miss/kcyc    0.01 IPC  target:walk_list
+   0.03%    0.03%    0.12%      4.87 cache-miss/kcyc    0.59 IPC  [kernel]:asm_sysvec_apic_timer_interrupt
+   0.00%    0.06%    0.00%      0.00 cache-miss/kcyc    0.00 IPC  [kernel]:asm_sysvec_irq_work
+warning: capture_coverage_is_incomplete
+warning: cfi_unwind_stopped_return_address_unavailable
+```
+*Output cut here: lines 1–12 of 13 shown.*
+
+```stderr
+xref: load 78.6µs, total 156.9ms
+```
+<!-- /xref -->
+
+### Source lines ranked by another event
+
+`--by line` gives each line one share per event and ranks the lines the same
+way. Line 30 is the loop of `mix_numbers`, which executes nearly all the
+instructions; line 23 is the loop of `walk_list`, which takes most of the
+cycles and nearly all the cache misses:
+
+<!-- xref:run max=12 -->
+```console
+$ xref -b events profile report events.xprof --by line --sort instructions --top 4
+```
+
+```text output
+event instructions: 3444 samples, 4826364216 counted, enabled 1.992 s (leads)
+event cycles: 7976 samples, 10259632024 counted, enabled 1.992 s
+event cache-misses: 4993 samples, 11905354 counted, enabled 1.992 s
+columns: self share of instructions, cycles, cache-misses, then ratios of the counted events; rows ranked by instructions
+  96.98%   38.87%    0.02%  /srv/xref-docs/events.c:30
+   2.99%   60.91%   99.86%  /srv/xref-docs/events.c:23
+   0.00%    0.01%    0.00%  /srv/xref-docs/events.c:31
+```
+
+```stderr
+xref: load 77.7µs, total 154.3ms
 ```
 <!-- /xref -->
 
@@ -465,5 +532,5 @@ $ xref -b events profile report events.xprof --sort instructions --top 4
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`; `events` = tests/fixtures/events.c built with `cc -O2 -g`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

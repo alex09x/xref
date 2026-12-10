@@ -64,15 +64,15 @@ $ xref -b rg profile diff rg.xprof rg-2.xprof --top 6
 ```text output
 sample-share delta (self samples); libraries and the kernel paired by name; cross-build target pairs are heuristic
  +51.59%  0.00% -> 51.59%   - -> [kernel]:unknown [only_after]
- -12.89%  12.89% -> 0.00%   [kernel]:entry_SYSCALL_64 -> - [only_before]
- -10.36%  10.44% -> 0.07%   target:fn_de140 [same_image]
-  -5.00%  5.00% -> 0.00%    target:fn_138ef0 [same_image]
-  -4.42%  4.62% -> 0.20%    target:fn_4307b0 [same_image]
-  -4.09%  4.09% -> 0.00%    target:fn_fb4b0 [same_image]
+ -22.55%  22.55% -> 0.00%   [kernel]:entry_SYSCALL_64 -> - [only_before]
+  -4.31%  4.39% -> 0.07%    target:fn_de140 [same_image]
+  -4.27%  4.27% -> 0.00%    [kernel]:__fsnotify_parent -> - [only_before]
+  -3.35%  3.35% -> 0.00%    [kernel]:arch_exit_to_user_mode_prepare.isra.0 -> - [only_before]
+  -2.68%  2.68% -> 0.00%    [kernel]:vfs_write -> - [only_before]
 ```
 
 ```stderr
-xref: load 3.1ms, total 183.4ms
+xref: load 2.8ms, total 179.1ms
 ```
 <!-- /xref -->
 
@@ -125,7 +125,7 @@ sample-share delta (self samples); libraries and the kernel paired by name; the 
 ```
 
 ```stderr
-xref: load 116.2µs, total 257.1ms
+xref: load 237.0µs, total 334.9ms
 ```
 <!-- /xref -->
 
@@ -154,7 +154,7 @@ sample-share delta (self samples); libraries and the kernel paired by name; the 
 ```
 
 ```stderr
-xref: load 87.2µs, total 244.7ms
+xref: load 218.0µs, total 338.3ms
 ```
 <!-- /xref -->
 
@@ -185,7 +185,7 @@ sample-share delta (self samples); libraries and the kernel paired by name; the 
 ```
 
 ```stderr
-xref: load 60.0µs, total 270.5ms
+xref: load 74.3µs, total 318.1ms
 ```
 <!-- /xref -->
 
@@ -243,5 +243,5 @@ xref: load 60.0µs, total 270.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `blocks` = tests/fixtures/blocks.c built with `cc -O2 -g`; `blocks-faster` = the same source built with `cc -O2 -g -DFASTER`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `many` = tests/fixtures/many_functions.c built with `cc -O2 -g`; `blocks` = tests/fixtures/blocks.c built with `cc -O2 -g`; `blocks-faster` = the same source built with `cc -O2 -g -DFASTER`; `many-slower` = the same source built with `cc -O2 -g -DSLOWER=17`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

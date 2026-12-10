@@ -7,5 +7,6 @@
   "headline": "Rank profiles of several events by any event",
   "subline": "Rows follow the leading event; --sort moves another event's column first. --version says where to report a problem.",
   "page": "profile-report",
-  "example": "Ranked by another event"
+  "example": "Source lines ranked by another event",
+  "keep": "^\\$|^event |^columns|%  "
 }

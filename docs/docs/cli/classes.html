@@ -269,7 +269,7 @@
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> shapes.x86_64.elf classes Shape <span class="tok-flag">--properties</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">0x426560  TShape  size 0x18  parent TObject  unit shapes  2 properties  14 virtual methods
   Scale  read field 0x8  write field 0x8
   Limit  read field 0x10  write field 0x10
-1 class</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 620.4µs, total 663.6µs</pre></div></div>
+1 class</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 709.0µs, total 775.6µs</pre></div></div>
 <p><code>TShape</code> publishes <code>Scale</code> and <code>Limit</code>, both read and written through fields: <code>FScale</code> at <code>+0x8</code> and <code>FLimit</code> at <code>+0x10</code>.</p>
 <h3 id="fields-in-pseudo-c">Fields in pseudo-C</h3>
 <p><code>TShape.Signed</code> returns <code>-Value * FScale</code> when <code>Value &gt; FLimit</code>, else <code>Abs(Value) * FScale</code>:</p>
@@ -296,7 +296,7 @@
   zmm1 = (fabs(arg_f0) * arg_0-&gt;Scale);
   <span class="tok-type">f64</span> fp_4010da = zmm1;
   <span class="tok-kw">return</span> fp_4010da;
-}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 274.7µs, total 1.4ms</pre></div></div>
+}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 330.9µs, total 1.6ms</pre></div></div>
 <p>The object is <code>arg_0</code>, and its fields read as the properties that use them.</p>
 <h3 id="virtual-methods-by-slot">Virtual methods by slot</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> shapes.x86_64.elf classes TCircle <span class="tok-flag">--methods</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">0x426648  TCircle  size 0x20  parent TShape  unit shapes  1 property  14 virtual methods
@@ -314,18 +314,18 @@
   slot 11 +0xb8  0x413b60  (GetHashCode)
   slot 12 +0xc0  0x413b70  (ToString)
   slot 13 +0xc8  0x4010e0 TCircle.Area
-1 class</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 265.5µs, total 311.8µs</pre></div></div>
+1 class</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 276.6µs, total 324.4µs</pre></div></div>
 <p>Slots 0 to 12 are the virtual methods every class has from <code>TObject</code>; slot 13 is <code>Area</code>, which <code>TCircle</code> overrides.</p>
 <h3 id="a-virtual-call">A virtual call</h3>
 <p><code>Total</code> sums <code>Shapes[I].Area</code> over an array of <code>TShape</code>:</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> shapes.x86_64.elf calls <span class="tok-num">0x401120</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x401120..0x401198 Total
 0x40116d  call indirect: call qword ptr [rax+0xc8] -&gt; virtual slot 13 (+0xc8): TShape.Area, TCircle.Area, 0x413ee0
-1 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 246.9µs, total 1.0ms</pre></div></div>
+1 calls</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 277.3µs, total 1.1ms</pre></div></div>
 <p>The object's class is not known at the call, so every method in slot 13 is a candidate, the runtime's own included.</p>
 <h2 id="limits">Limits</h2>
 <ul><li>Classes are found in data by the shape of a VMT and checked against the class RTTI: a class without RTTI is not listed.</li><li>Without extended RTTI, only the published fields and the fields published properties read or write through a field are named; the others keep their offsets. A field of an object whose class is not known (a parameter other than <code>arg_0</code>, a temporary assigned objects of several classes) keeps its offset too.</li><li>A method's object is read from its name, so a method without a name from DWARF or <code>.symtab</code> gets no field names. A class method (<code>class function</code>) gets its class in <code>arg_0</code>, not an object, and its name does not say so: its reads of <code>arg_0</code> may be named as fields.</li><li>Delphi binaries are read only as Win64 images with a <code>.didata</code> section. The <code>TObject</code> methods a Delphi VMT keeps at negative offsets are not listed as slots.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>shapes.x86_64.elf</code> = tests/fixtures/pascal/shapes.x86_64.elf, <code>shapes.pas</code> built with Free Pascal 3.2.2 and copied without <code>.symtab</code>. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>shapes.x86_64.elf</code> = tests/fixtures/pascal/shapes.x86_64.elf, <code>shapes.pas</code> built with Free Pascal 3.2.2 and copied without <code>.symtab</code>. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/classes.md" rel="noopener">docs/cli/classes.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

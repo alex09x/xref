@@ -104,7 +104,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 620.4µs, total 663.6µs
+xref: load 709.0µs, total 775.6µs
 ```
 <!-- /xref -->
 
@@ -149,7 +149,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 274.7µs, total 1.4ms
+xref: load 330.9µs, total 1.6ms
 ```
 <!-- /xref -->
 
@@ -182,7 +182,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 265.5µs, total 311.8µs
+xref: load 276.6µs, total 324.4µs
 ```
 <!-- /xref -->
 
@@ -205,7 +205,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 246.9µs, total 1.0ms
+xref: load 277.3µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -232,5 +232,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

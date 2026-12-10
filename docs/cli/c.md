@@ -125,7 +125,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.8ms, total 35.5ms
+xref: load 4.0ms, total 29.9ms
 ```
 <!-- /xref -->
 
@@ -180,7 +180,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.7ms, total 29.7ms
+xref: load 4.0ms, total 30.9ms
 ```
 <!-- /xref -->
 
@@ -228,7 +228,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.8ms, total 24.4ms
+xref: load 3.1ms, total 26.7ms
 ```
 <!-- /xref -->
 
@@ -290,7 +290,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.7ms, total 38.0ms
+xref: load 3.1ms, total 29.0ms
 ```
 <!-- /xref -->
 
@@ -308,12 +308,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  30.2ms
-out/0x183750.c  2058 bytes  52.0ms
+out/0x1835f0.c  2210 bytes  26.0ms
+out/0x183750.c  2058 bytes  40.8ms
 ```
 
 ```stderr
-xref: load 2.7ms, total 56.2ms
+xref: load 5.6ms, total 49.5ms
 ```
 <!-- /xref -->
 
@@ -371,7 +371,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 278.6µs, total 646.8µs
+xref: load 608.0µs, total 988.1µs
 ```
 <!-- /xref -->
 
@@ -420,7 +420,7 @@ static string Describe(int which, double size)
 ```
 
 ```stderr
-xref: load 229.0µs, total 427.1µs
+xref: load 435.6µs, total 652.3µs
 ```
 <!-- /xref -->
 
@@ -451,7 +451,7 @@ u64 same_checked(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 225.3µs, total 326.6µs
+xref: load 184.3µs, total 288.6µs
 ```
 <!-- /xref -->
 
@@ -484,7 +484,7 @@ u32 weigh(unk32 arg_0, unk32 arg_1) {
 ```
 
 ```stderr
-xref: load 56.4µs, total 557.7µs
+xref: load 392.3µs, total 968.2µs
 ```
 <!-- /xref -->
 
@@ -506,5 +506,5 @@ xref: load 56.4µs, total 557.7µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.1 (the remapped Linux x86-64 release build of 32f7c05, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
