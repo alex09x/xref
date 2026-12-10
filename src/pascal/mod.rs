@@ -164,6 +164,13 @@ impl Classes {
         self.all.is_empty()
     }
 
+    /// Classes another runtime describes (Unity IL2CPP), keyed by their `vmt`.
+    pub fn from_classes(classes: Vec<Class>) -> Self {
+        let all: BTreeMap<u64, Class> = classes.into_iter().map(|class| (class.vmt, class)).collect();
+        let by_name = all.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
+        Self { all, by_name, ..Self::default() }
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Class> {
         self.all.values()
     }
@@ -272,6 +279,11 @@ fn records(
 
 /// The classes of `image`, scanned once; none unless it was built by Free Pascal or Delphi.
 pub fn classes(image: &Image) -> Option<&Classes> {
+    // A Unity IL2CPP game's types, from its metadata (#350).
+    if let Some(il2cpp) = crate::il2cpp::il2cpp(image) {
+        let classes = il2cpp.classes();
+        return (!classes.is_empty()).then_some(classes);
+    }
     if image.metadata.pascal == Pascal::None || image.metadata.arm64 {
         return None;
     }
@@ -358,7 +370,8 @@ pub fn slot_note(image: &Image, classes: &Classes, offset: u64) -> Option<String
 /// The class a method belongs to, from its qualified name (`TShape.Area`). A routine nested in a
 /// method (`TShape.Area.Inner`) is not one: its first argument is the frame of the method.
 pub fn method_class<'a>(classes: &'a Classes, name: &str) -> Option<&'a Class> {
-    let (class, _) = name.rsplit_once('.')?;
+    // `Namespace.Type::Method` (IL2CPP) or `TClass.Method` (Pascal).
+    let (class, _) = name.rsplit_once("::").or_else(|| name.rsplit_once('.'))?;
     classes.named(class)
 }
 

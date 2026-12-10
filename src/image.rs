@@ -167,12 +167,24 @@ fn function_ranges(file: &object::File<'_>, require_eh_frame: bool) -> Result<Un
     }
 }
 
+/// A Mach-O built with compact unwind only (as Unity's `GameAssembly` is) is bounded by its
+/// `LC_FUNCTION_STARTS`, each function ending where the next begins.
+fn bound_by_function_starts(functions: &mut Vec<Range<u64>>, metadata: &mut crate::image_format::Metadata) {
+    if functions.is_empty() && metadata.kind == crate::image_format::Kind::MachO && !metadata.function_starts.is_empty()
+    {
+        *functions = crate::macho::arm64::ranges_from_starts(&metadata.function_starts, &metadata.code_ranges);
+        metadata.warn("function_ends_at_next_function_start");
+    }
+}
+
 impl Image {
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
         let (data, universal) = crate::macho::fat::thin(std::fs::read(path)?)?;
         let mut image = Self::with_slice(Self::parse(data)?, universal)?;
         // A .NET assembly's portable PDB sits next to it (#343).
         crate::dotnet::attach_pdb(&mut image, path);
+        // A Unity IL2CPP game names its methods in global-metadata.dat (#350).
+        crate::il2cpp::attach(&mut image, path);
         Ok(image)
     }
 
@@ -201,7 +213,9 @@ impl Image {
         } else {
             Self::parse(data)?
         };
-        Self::with_slice(image, universal)
+        let mut image = Self::with_slice(image, universal)?;
+        crate::il2cpp::attach(&mut image, path);
+        Ok(image)
     }
 
     /// The image without requiring `.eh_frame`, for commands that read only segments and sections
@@ -298,6 +312,7 @@ impl Image {
                 Err(_) => metadata.warn("debug_info_malformed_ignored"),
             }
         }
+        bound_by_function_starts(&mut functions, &mut metadata);
         if require_eh_frame && functions.is_empty() && unwind_warning == Some("missing_eh_frame") {
             return Err("no .eh_frame section".into());
         }
@@ -463,5 +478,20 @@ mod tests {
         let code = [0x1000..0x2000, 0x8000..0x8010];
         assert_eq!(super::add_subprogram_ranges(&mut functions, &subprograms, &code), [0x1040]);
         assert_eq!(functions, [0x1000..0x1040, 0x1040..0x1080, 0x1080..0x10c0]);
+    }
+
+    /// A Mach-O with compact unwind only is bounded by its function starts (#350).
+    #[test]
+    fn a_compact_unwind_mach_o_is_bounded_by_function_starts() {
+        let mut metadata = crate::image_format::Metadata {
+            kind: crate::image_format::Kind::MachO,
+            function_starts: vec![0x1000, 0x1010],
+            code_ranges: vec![0x1000..0x1020, 0x3000..0x3010],
+            ..crate::image_format::Metadata::default()
+        };
+        let mut functions = Vec::new();
+        super::bound_by_function_starts(&mut functions, &mut metadata);
+        assert_eq!(functions, [0x1000..0x1010, 0x1010..0x1020]);
+        assert!(metadata.warnings.contains(&"function_ends_at_next_function_start"));
     }
 }

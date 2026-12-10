@@ -56,6 +56,7 @@ mod frame_alias;
 mod get_or_compute;
 mod goto_elim;
 mod graph;
+mod il2cpp;
 mod image;
 mod image_format;
 mod inline;
