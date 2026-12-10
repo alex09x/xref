@@ -26,6 +26,7 @@ xref table [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--stride <STRIDE>` | Bytes per record (a multiple of 8). | `32` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--count <COUNT>` | Records to dump. | `1` |
 <!-- /xref -->
 
@@ -49,7 +50,7 @@ record 0 at 0x1da3e0
 ```
 
 ```stderr
-xref: load 612.5µs, total 626.5µs
+xref: load 649.1µs, total 666.8µs
 ```
 <!-- /xref -->
 
@@ -75,7 +76,7 @@ function 0xfc8e0..0xfca08
 ```
 
 ```stderr
-xref: load 639.9µs, total 1.3ms
+xref: load 664.8µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -97,5 +98,5 @@ xref: load 639.9µs, total 1.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

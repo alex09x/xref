@@ -34,6 +34,7 @@ references follow like the others. On a .NET assembly (v0.13.0), text is looked 
 | Option | Description | Default |
 | --- | --- | --- |
 | `--back <BACK>` | Also accept references this many bytes before a text (rustc format pieces start with a length byte). | `1` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--inline` | Search for strings built inline from immediate stores (`movabs` / `mov [mem], imm`). |  |
 <!-- /xref -->
 
@@ -62,7 +63,7 @@ text 0x492c1a  "searches_with_match"
 ```
 
 ```stderr
-xref: load 2.5ms, total 6.7ms
+xref: load 3.5ms, total 8.8ms
 ```
 <!-- /xref -->
 
@@ -96,7 +97,7 @@ text 0x492c48  "matched_lines"
 ```
 
 ```stderr
-xref: load 3.3ms, total 11.2ms
+xref: load 2.6ms, total 10.6ms
 ```
 <!-- /xref -->
 
@@ -128,7 +129,7 @@ $ xref -b xref.stripped refs 0x162bb0
 ```
 
 ```stderr
-xref: load 615.1µs, total 2.2ms
+xref: load 660.5µs, total 1.8ms
 ```
 <!-- /xref -->
 
@@ -151,7 +152,7 @@ $ xref -b xref.stripped refs --inline "while ("
 ```
 
 ```stderr
-xref: load 546.8µs, total 2.0ms
+xref: load 580.2µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -186,7 +187,7 @@ text 0x150e7  "goto L_"
 *Output cut here: lines 1–16 of 27 shown.*
 
 ```stderr
-xref: load 574.7µs, total 3.3ms
+xref: load 725.5µs, total 3.6ms
 ```
 <!-- /xref -->
 
@@ -236,7 +237,7 @@ text 0x1464c  "overflow("
 *Output cut here: lines 1–14 of 15 shown.*
 
 ```stderr
-xref: load 600.9µs, total 4.5ms
+xref: load 614.4µs, total 3.4ms
 ```
 <!-- /xref -->
 
@@ -272,5 +273,5 @@ note are direct references, the others were found through their template.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

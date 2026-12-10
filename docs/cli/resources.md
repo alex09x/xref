@@ -19,7 +19,7 @@ text, or else its first bytes in hex. The bytes themselves can be read with
 
 <!-- xref:usage resources -->
 ```text
-xref resources [PATTERN]
+xref resources [OPTIONS] [PATTERN]
 ```
 <!-- /xref -->
 
@@ -31,6 +31,12 @@ xref resources [PATTERN]
 | Option | Description | Default |
 | --- | --- | --- |
 | `[PATTERN]` | Substring of the resource name; all resources when omitted. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Output

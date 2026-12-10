@@ -27,6 +27,7 @@ xref card [OPTIONS] <FN>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--json` | Emit the function card as JSON. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -72,7 +73,7 @@ exits:
 ```
 
 ```stderr
-xref: load 2.5ms, total 11.9ms
+xref: load 2.8ms, total 7.4ms
 ```
 <!-- /xref -->
 
@@ -131,7 +132,7 @@ $ xref -b rg card 0x1835f0 --json
 *Output cut here: lines 1–30 of 177 shown.*
 
 ```stderr
-xref: load 2.4ms, total 7.4ms
+xref: load 2.4ms, total 6.7ms
 ```
 <!-- /xref -->
 
@@ -146,5 +147,5 @@ xref: load 2.4ms, total 7.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

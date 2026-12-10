@@ -75,6 +75,7 @@ xref classes [OPTIONS] [PATTERN]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--properties` | List each class's published properties and the fields they read and write. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--methods` | List each class's virtual methods by VMT slot. |  |
 | `--fields` | List the fields its RTTI names: published fields, and every field with extended RTTI. |  |
 <!-- /xref -->
@@ -96,7 +97,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 823.3µs, total 873.9µs
+xref: load 800.1µs, total 852.3µs
 ```
 <!-- /xref -->
 
@@ -141,7 +142,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 708.9µs, total 1.9ms
+xref: load 250.0µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -174,7 +175,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 738.1µs, total 798.2µs
+xref: load 245.0µs, total 292.9µs
 ```
 <!-- /xref -->
 
@@ -197,7 +198,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 643.0µs, total 1.4ms
+xref: load 267.7µs, total 1.0ms
 ```
 <!-- /xref -->
 
@@ -222,5 +223,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

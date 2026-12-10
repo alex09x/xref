@@ -23,6 +23,7 @@ xref deps [OPTIONS]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--filter <FILTER>` | Case-insensitive substring filter on package or module name. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--json` | Emit structured JSON output instead of human-readable text. |  |
 <!-- /xref -->
 
@@ -56,7 +57,7 @@ ecosystem rust (.dep-v0)  root uv 0.13.7  total 567
 *Output cut here: lines 1–12 of 571 shown.*
 
 ```stderr
-xref: load 17.8ms, total 61.7ms
+xref: load 21.1ms, total 49.5ms
 ```
 <!-- /xref -->
 
@@ -102,7 +103,7 @@ $ xref -b uv deps --filter tokio --json
 *Output cut here: lines 1–30 of 81 shown.*
 
 ```stderr
-xref: load 13.4ms, total 52.0ms
+xref: load 14.0ms, total 43.2ms
 ```
 <!-- /xref -->
 
@@ -133,7 +134,7 @@ ecosystem go (go1.27.3)  main github.com/cli/cli/v2 v2.103.3  modules 160
 *Output cut here: lines 1–12 of 163 shown.*
 
 ```stderr
-xref: load 12.1ms, total 22.5ms
+xref: load 18.9ms, total 28.8ms
 ```
 <!-- /xref -->
 
@@ -154,7 +155,7 @@ no embedded dependency manifest (.dep-v0 or .go.buildinfo)
 ```
 
 ```stderr
-xref: load 2.8ms, total 8.4ms
+xref: load 3.0ms, total 8.5ms
 ```
 <!-- /xref -->
 
@@ -187,5 +188,5 @@ xref: load 2.8ms, total 8.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable); `gh` = GitHub CLI 2.103.3 (official linux_amd64 release, a static Go binary). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable); `gh` = GitHub CLI 2.103.3 (official linux_amd64 release, a static Go binary). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

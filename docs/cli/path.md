@@ -27,6 +27,7 @@ xref path [OPTIONS] <FROM> [TO]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--to-any <TO_ANY>...` | Instead of TO: which of these functions or code addresses (comma-separated or repeated; an address inside a function stands for it) are reachable within --depth, each with its shortest chain. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--depth <DEPTH>` | Maximum call-chain depth (hops). | `8` |
 | `--with-observed <WITH_OBSERVED>` | Explicit observed-edge store tied to this binary; sample counts are not call counts. |  |
 | `--via-vtables` | Also follow `dyn` calls (`call [reg+off]`) to every vtable method stored at that offset: candidate edges, marked `?`. |  |
@@ -58,7 +59,7 @@ $ xref -b xref.stripped path 0xc7fc0 0x160bb0
 ```
 
 ```stderr
-xref: load 789.9µs, total 4.1ms
+xref: load 734.4µs, total 3.8ms
 ```
 <!-- /xref -->
 
@@ -78,7 +79,7 @@ $ xref -b rg path 0x1918d0 --to-any 0x1949ee,0x196325 --depth 3
 ```
 
 ```stderr
-xref: load 2.8ms, total 11.9ms
+xref: load 2.8ms, total 11.3ms
 ```
 <!-- /xref -->
 
@@ -99,7 +100,7 @@ $ xref -b callsite path main memcpy
 ```
 
 ```stderr
-xref: load 56.8µs, total 1.0ms
+xref: load 69.2µs, total 484.6µs
 ```
 <!-- /xref -->
 
@@ -142,7 +143,7 @@ via vtables: 1459 vtable methods at 17 slot offsets, 411 dyn call sites `call [r
 ```
 
 ```stderr
-xref: load 2.9ms, total 15.8ms
+xref: load 2.6ms, total 14.6ms
 ```
 <!-- /xref -->
 
@@ -160,5 +161,5 @@ it to find where to look, then confirm the type that reaches the call (`c`, `ori
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

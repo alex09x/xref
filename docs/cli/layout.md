@@ -24,6 +24,7 @@ xref layout [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--reg <REG>` | Parameter or general-purpose register holding the struct pointer. | `rdi` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--callees` | Follow direct/slot calls one hop where the struct pointer is forwarded. |  |
 <!-- /xref -->
 
@@ -48,7 +49,7 @@ other pointer args: rsi (3 fields)  (use --reg <REG>)
 ```
 
 ```stderr
-xref: load 572.7µs, total 5.0ms
+xref: load 666.1µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -69,7 +70,7 @@ other pointer args: rsi (3 fields)  (use --reg <REG>)
 ```
 
 ```stderr
-xref: load 517.5µs, total 1.5ms
+xref: load 601.6µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -90,7 +91,7 @@ other pointer args: rdi (3 fields)  (use --reg <REG>)
 ```
 
 ```stderr
-xref: load 571.9µs, total 1.6ms
+xref: load 704.2µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -111,7 +112,7 @@ layout of rdi in 0x9a8a0..0x9a97a:
 ```
 
 ```stderr
-xref: load 556.3µs, total 1.5ms
+xref: load 688.6µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -130,5 +131,5 @@ xref: load 556.3µs, total 1.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

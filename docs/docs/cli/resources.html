@@ -250,10 +250,12 @@
 <p>List the resources a Free Pascal binary keeps in its <code>fpc.resources</code> section, or a PE image in its resource directory (<code>.rsrc</code>): each one's address, type, name, size and what its bytes start with.</p>
 <p>Free Pascal stores the resources of an ELF as a tree: types, then names, then languages, each language entry pointing at the bytes. A PE image keeps the same three levels in its resource directory, and starting with v0.13.0 <code>resources</code> reads it, so the forms of a Delphi or FireMonkey program (<code>RCDATA</code> entries named after the form class) are listed as well. Numbered types carry their Windows names (<code>10 (RCDATA)</code>, <code>24 (MANIFEST)</code>). The start of the bytes says what a resource is: a form saved by Lazarus or Delphi (<code>TPF0</code>, with its class name), a PNG, JPEG, GIF or bitmap image, XML, a zip or gzip archive, text, or else its first bytes in hex. The bytes themselves can be read with <a href="/docs/cli/data"><code>data</code></a> at the address shown.</p>
 <h2 id="usage">Usage</h2>
-<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref resources [PATTERN]</pre></div>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref resources [OPTIONS] [PATTERN]</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>[PATTERN]</code></div><div class="opt-text">Substring of the resource name; all resources when omitted.</div></div></div>
+<p><strong>Options</strong></p>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div></div>
 <h2 id="output">Output</h2>
 <p>One line per resource, then a total. The line below shows the format; its values are made up, since the repository has no Free Pascal fixture with resources:</p>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">0x2d9d4a8  type 10 (RCDATA)  TMAINFORM  18342 bytes  form (TPF0) TMainForm

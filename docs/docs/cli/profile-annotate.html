@@ -256,35 +256,24 @@
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>&lt;PROFILE&gt;</code></div><div class="opt-text">The <code>.xprof</code> recording.</div></div><div class="opt-card"><div class="opt-flag"><code>&lt;FUNCTION&gt;</code></div><div class="opt-text">Function address or symbol name.</div></div></div>
 <p><strong>Options</strong></p>
-<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--c</code></div><div class="opt-text">Annotate pseudo-C lines instead of assembly.</div></div><div class="opt-card"><div class="opt-flag"><code>--json</code></div><div class="opt-text">Print the annotation as JSON.</div></div><div class="opt-card"><div class="opt-flag"><code>--min-samples &lt;MIN_SAMPLES&gt;</code></div><div class="opt-text">Omit rows with fewer samples than this threshold.</div><div class="opt-meta">default <code>0</code></div></div><div class="opt-card"><div class="opt-flag"><code>--percent &lt;PERCENT&gt;</code></div><div class="opt-text">Which shares to print: of the function, of the whole profile, or both [possible values: both, function, profile].</div><div class="opt-meta">default <code>both</code></div></div></div>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--c</code></div><div class="opt-text">Annotate pseudo-C lines instead of assembly.</div></div><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div><div class="opt-card"><div class="opt-flag"><code>--json</code></div><div class="opt-text">Print the annotation as JSON.</div></div><div class="opt-card"><div class="opt-flag"><code>--min-samples &lt;MIN_SAMPLES&gt;</code></div><div class="opt-text">Omit rows with fewer samples than this threshold.</div><div class="opt-meta">default <code>0</code></div></div><div class="opt-card"><div class="opt-flag"><code>--percent &lt;PERCENT&gt;</code></div><div class="opt-text">Which shares to print: of the function, of the whole profile, or both [possible values: both, function, profile].</div><div class="opt-meta">default <code>both</code></div></div></div>
 <h2 id="examples">Examples</h2>
 <p>The profile is ripgrep filtering an endless input stream, recorded with <a href="/docs/cli/live-profile"><code>live profile</code></a>.</p>
 <h3 id="hot-instructions-of-one-function">Hot instructions of one function</h3>
 <p>Only rows with at least one sample:</p>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile annotate rg.xprof <span class="tok-num">0x10b0c0</span> <span class="tok-flag">--min-samples</span> 1</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">   0.14% function    0.01% profile        1 0x10b0c5  push r12
-   0.14% function    0.01% profile        1 0x10b0c8  sub rsp, 0x70
-   0.14% function    0.01% profile        1 0x10b0d7  mov rax, [rax+0xa8]
-   0.14% function    0.01% profile        1 0x10b0de  test r8, r8
-   0.14% function    0.01% profile        1 0x10b11c  dec r8d
-   0.14% function    0.01% profile        1 0x10b11f  cmp r8d, 2
-   0.56% function    0.05% profile        4 0x10b129  je short 0x10b13d
-   0.70% function    0.06% profile        5 0x10b144  test byte ptr fs:[rax], 1
-   0.56% function    0.05% profile        4 0x10b148  je 0x10b213
-   0.28% function    0.03% profile        2 0x10b191  mov rax, [rsi+0x18]
-   0.42% function    0.04% profile        3 0x10b1bb  mov rsi, [rsp+8]
-   0.14% function    0.01% profile        1 0x10b1c0  mov rdi, [rsp+0x10]
-   0.28% function    0.03% profile        2 0x10b1cf  cmp rsi, 2
-   0.42% function    0.04% profile        3 0x10b1d3  je 0x10b29b
-   0.28% function    0.03% profile        2 0x10b1dd  jmp short 0x10b1f5
-   0.14% function    0.01% profile        1 0x10b1f5  mov rax, [rsp+0x38]
-  92.74% function    8.47% profile      664 0x10b1fa  mov [rbx+0x10], rax
-   0.14% function    0.01% profile        1 0x10b1fe  movups xmm0, [rsp+0x28]
-   0.70% function    0.06% profile        5 0x10b203  movups [rbx], xmm0
-   0.42% function    0.04% profile        3 0x10b206  add rsp, 0x70</pre></div><div class="sess-note"><em>Output cut here: lines 1–20 of 23 shown.</em></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.6ms, total 153.4ms</pre></div></div>
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile annotate rg.xprof <span class="tok-num">0x10b0c0</span> <span class="tok-flag">--min-samples</span> 1</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">   0.11% function    0.01% profile        1 0x10b0d3  mov rax, [rsi+0x20]
+   0.11% function    0.01% profile        1 0x10b0de  test r8, r8
+   0.22% function    0.03% profile        2 0x10b1d3  je 0x10b29b
+  98.58% function   11.25% profile      900 0x10b1fa  mov [rbx+0x10], rax
+   0.33% function    0.04% profile        3 0x10b203  movups [rbx], xmm0
+   0.11% function    0.01% profile        1 0x10b206  add rsp, 0x70
+   0.22% function    0.03% profile        2 0x10b20a  pop rbx
+   0.11% function    0.01% profile        1 0x10b20f  pop r15
+   0.22% function    0.03% profile        2 0x10b212  ret</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 3.3ms, total 176.1ms</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>Each row: the share of the function's samples, the share of the whole profile, the sample count, the address and the instruction. Samples land on the instruction the CPU reported, which is often the one after a slow load (skid).</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-annotate.md" rel="noopener">docs/cli/profile-annotate.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

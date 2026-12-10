@@ -20,6 +20,7 @@ xref dump [OPTIONS] --out <OUT>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--out <OUT>` | Output directory for grouped `.c` module files. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--src <SRC>` | Optional substring filter on source path or symbol name (e.g. `src/loops.rs`). |  |
 | `--fields` | Rewrite raw pointer offsets as inferred `->f_<off>` field hints. |  |
 | `--goto` | Keep residual labels and gotos in every dumped function. |  |
@@ -39,11 +40,11 @@ $ xref -b xref.stripped dump --out out-loops --src src/loops.rs
 ```
 
 ```text output
-dumped 4 functions into 1 files (12708 bytes) in out-loops (10.3ms)
+dumped 4 functions into 1 files (12708 bytes) in out-loops (9.5ms)
 ```
 
 ```stderr
-xref: load 738.9µs, total 11.1ms
+xref: load 642.7µs, total 10.1ms
 ```
 <!-- /xref -->
 
@@ -59,5 +60,5 @@ xref: load 738.9µs, total 11.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

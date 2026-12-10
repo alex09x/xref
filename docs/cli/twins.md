@@ -26,6 +26,7 @@ xref twins [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--top <TOP>` | Maximum number of twins listed, and of related rows. | `20` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--min-score <MIN_SCORE>` | Minimum twin score (0 to 1). | `0.7` |
 | `--json` | Emit the report as JSON. |  |
 <!-- /xref -->
@@ -57,7 +58,7 @@ related:
 ```
 
 ```stderr
-xref: load 2.7ms, total 41.3ms
+xref: load 3.0ms, total 58.3ms
 ```
 <!-- /xref -->
 
@@ -160,5 +161,5 @@ On the fixture the instantiations of `summarize` score 0.93 to 0.99 against each
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

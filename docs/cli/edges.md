@@ -22,6 +22,7 @@ xref edges import [OPTIONS] --out <OUT>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--input <INPUT>` | Saved addresses, perf script, or root-first folded stacks; '-' reads stdin. | `-` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--format <FORMAT>` | [possible values: addresses, perf, folded]. | `addresses` |
 | `--base <BASE>` | Runtime address of the lowest image virtual address (not an arbitrary text mapping). |  |
 | `--maps <MAPS>` | Saved /proc/PID/maps from the sampled process, not the current process. |  |
@@ -58,7 +59,7 @@ warning: unknown_frames_preserved_edges_never_bridge_them
 ```
 
 ```stderr
-xref: load 2.8ms, total 46.8ms
+xref: load 2.6ms, total 45.1ms
 ```
 <!-- /xref -->
 
@@ -75,5 +76,5 @@ evidence](../trace-analysis.md).
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

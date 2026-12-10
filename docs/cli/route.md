@@ -26,6 +26,7 @@ xref route [OPTIONS] <NAME>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--top <TOP>` | Maximum number of dispatch tables listed per enum. | `10` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--depth <DEPTH>` | Calls from the arm listed below it: 1 lists the handlers, up to 4 their callees too. | `1` |
 | `--json` | Emit the report as JSON (`schema_version` 1). |  |
 <!-- /xref -->
@@ -62,7 +63,7 @@ enum {info|strings|refs|…}  14 variants  "slice" index 13
 ```
 
 ```stderr
-xref: load 3.9ms, total 521.8ms
+xref: load 5.3ms, total 558.2ms
 ```
 <!-- /xref -->
 
@@ -102,7 +103,7 @@ enum {info|strings|refs|…}  14 variants  "refs" index 2
 ```
 
 ```stderr
-xref: load 4.1ms, total 394.8ms
+xref: load 3.1ms, total 385.5ms
 ```
 <!-- /xref -->
 
@@ -228,5 +229,5 @@ Whatever ties it, a table is `low` when fewer than half of the variants have a h
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

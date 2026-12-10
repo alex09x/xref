@@ -22,6 +22,7 @@ xref live profile [OPTIONS]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID; with --comm or --argv-match it may be left out to wait for the first match. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--follow-children` | Also sample every process a sampled process forks (fork without exec), as it starts [alias: --follow-fork]. |  |
 | `--comm <COMM>` | Also sample processes of the same executable with this name (`/proc/PID/comm`) as they start. |  |
 | `--argv-match <ARGV_MATCH>` | Also sample processes of the same executable whose command line contains this text. |  |
@@ -56,30 +57,30 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live profile --pid 1222957 --duration 2s --out rg.xprof
+$ xref -b rg live profile --pid 1707266 --duration 2s --out rg.xprof
 ```
 
 ```text output
-capture: 2000 ms, observer thread CPU: 15 ms (excludes target and interrupt-context overhead)
-7841 samples, 0 lost, 0 dropped; partial=true
+capture: 2001 ms, observer thread CPU: 21 ms (excludes target and interrupt-context overhead)
+8000 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.75% self   29.92% total       1627 target:fn_430060
-  12.42% self   12.42% total        974 [kernel]:entry_SYSCALL_64
-  11.53% self   46.79% total        904 target:fn_de140
-   9.13% self   12.08% total        716 target:fn_10b0c0
-   4.72% self   51.51% total        370 target:fn_fb4b0
-   4.62% self   35.21% total        362 target:fn_138ef0
-   4.17% self    4.17% total        327 target:fn_4307b0
-   3.14% self    3.14% total        246 [kernel]:__fdget_pos
-   2.36% self   30.72% total        185 target:unknown
-   2.23% self    2.23% total        175 [kernel]:__fsnotify_parent
-   2.16% self    2.16% total        169 target:fn_408bf0
-   2.10% self    2.10% total        165 target:fn_4752a0
-   2.04% self    2.04% total        160 [kernel]:do_syscall_64
-   1.96% self   67.90% total        154 target:fn_fc020
-   1.95% self    5.00% total        153 target:fn_4302b0
-   1.54% self    1.54% total        121 [kernel]:vfs_write
-   1.54% self    1.54% total        121 [kernel]:apparmor_file_permission
+  23.79% self   23.79% total       1903 [kernel]:entry_SYSCALL_64
+  20.14% self   28.54% total       1611 target:fn_430060
+  11.41% self   11.88% total        913 target:fn_10b0c0
+   5.84% self   47.96% total        467 target:unknown
+   4.84% self    4.84% total        387 [kernel]:__fsnotify_parent
+   4.83% self   36.01% total        386 target:fn_de140
+   3.19% self    3.19% total        255 [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   2.81% self    2.81% total        225 target:fn_4752a0
+   2.80% self    2.80% total        224 [kernel]:vfs_write
+   2.40% self    6.53% total        192 target:fn_4302b0
+   2.31% self    2.31% total        185 [kernel]:__fdget_pos
+   2.30% self   31.19% total        184 target:fn_138ef0
+   2.04% self   38.06% total        163 target:fn_fb4b0
+   1.89% self    1.89% total        151 target:fn_4307b0
+   1.31% self    1.31% total        105 target:fn_42f380
+   0.85% self    0.85% total         68 [kernel]:apparmor_file_permission
+   0.84% self    0.84% total         67 [kernel]:do_syscall_64
 ```
 *Output cut here: lines 1–20 of 38 shown.*
 <!-- /xref -->
@@ -105,32 +106,32 @@ of the time it was enabled, and the line says so.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live profile --pid 1222957 --duration 2s --event cycles --event cache-misses --event instructions
+$ xref -b rg live profile --pid 1707266 --duration 2s --event cycles --event cache-misses --event instructions
 ```
 
 ```text output
-capture: 2000 ms, observer thread CPU: 25 ms (excludes target and interrupt-context overhead)
-7920 samples, 0 lost, 0 dropped; partial=true
+capture: 2000 ms, observer thread CPU: 31 ms (excludes target and interrupt-context overhead)
+7968 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-event cycles: 7920 samples, 5597622048 counted, enabled 1.965 s (leads)
-event cache-misses: 941 samples, 186898 counted, enabled 1.965 s
-event instructions: 7821 samples, 13776778205 counted, enabled 1.965 s
+event cycles: 7968 samples, 5817233829 counted, enabled 1.974 s (leads)
+event cache-misses: 1225 samples, 132111 counted, enabled 1.974 s
+event instructions: 7910 samples, 13911534516 counted, enabled 1.974 s
 columns: self share of cycles, cache-misses, instructions, then ratios of the counted events
-  17.45%   12.54%   23.74%      0.02 cache-miss/kcyc    3.60 IPC  [kernel]:entry_SYSCALL_64
-  18.95%    4.25%    5.13%      0.01 cache-miss/kcyc    0.65 IPC  target:fn_430060
-  10.68%    6.38%    6.99%      0.02 cache-miss/kcyc    1.52 IPC  target:fn_10b0c0
-   8.75%    9.03%   10.57%      0.03 cache-miss/kcyc    2.65 IPC  target:fn_de140
-   0.19%    6.48%    0.00%      0.72 cache-miss/kcyc    0.00 IPC  [kernel]:asm_sysvec_irq_work
-   3.94%    2.34%    5.73%      0.02 cache-miss/kcyc    3.99 IPC  target:unknown
-   1.40%    5.63%    1.83%      0.15 cache-miss/kcyc    3.09 IPC  target:fn_fc020
-   0.40%    5.53%    0.69%      0.75 cache-miss/kcyc    3.98 IPC  target:fn_406150
-   2.99%    2.98%    5.42%      0.03 cache-miss/kcyc    4.10 IPC  target:fn_4307b0
-   3.67%    4.89%    4.97%      0.03 cache-miss/kcyc    2.95 IPC  target:fn_fb4b0
-   2.70%    3.19%    4.62%      0.05 cache-miss/kcyc    4.38 IPC  target:fn_4302b0
-   0.18%    4.36%    0.00%      0.52 cache-miss/kcyc    0.00 IPC  [kernel]:irq_work_run_list
-   3.94%    2.23%    4.04%      0.01 cache-miss/kcyc    2.20 IPC  target:fn_138ef0
+  19.06%   17.55%   25.41%      0.02 cache-miss/kcyc    3.56 IPC  [kernel]:entry_SYSCALL_64
+  20.66%    6.37%    4.99%      0.00 cache-miss/kcyc    0.57 IPC  target:fn_430060
+   9.02%    6.94%   11.68%      0.01 cache-miss/kcyc    2.62 IPC  target:fn_de140
+  10.33%    6.20%    7.66%      0.02 cache-miss/kcyc    1.63 IPC  target:fn_10b0c0
+   0.56%    8.82%    0.73%      0.67 cache-miss/kcyc    3.00 IPC  target:fn_406150
+   4.81%    3.67%    5.54%      0.01 cache-miss/kcyc    3.11 IPC  target:unknown
+   2.70%    2.61%    4.93%      0.02 cache-miss/kcyc    3.71 IPC  target:fn_4307b0
+   0.01%    4.90%    0.00%      3.84 cache-miss/kcyc    0.00 IPC  [kernel]:irq_work_run_list
+   0.09%    4.82%    0.00%      0.99 cache-miss/kcyc    0.00 IPC  [kernel]:asm_sysvec_irq_work
+   3.44%    2.04%    4.64%      0.02 cache-miss/kcyc    2.73 IPC  target:fn_fb4b0
+   2.25%    2.37%    4.22%      0.01 cache-miss/kcyc    4.88 IPC  target:fn_4302b0
+   3.58%    0.82%    4.06%      0.01 cache-miss/kcyc    2.31 IPC  target:fn_138ef0
+   0.92%    3.92%    1.30%      0.12 cache-miss/kcyc    2.97 IPC  target:fn_fc020
 ```
-*Output cut here: lines 1–20 of 42 shown.*
+*Output cut here: lines 1–20 of 41 shown.*
 <!-- /xref -->
 
 The recording keeps every event; [`profile report`](profile-report.md) gives
@@ -207,5 +208,5 @@ process runs a different slice (see [Mach-O inputs](../macho.md#universal-binari
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

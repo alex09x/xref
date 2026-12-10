@@ -26,6 +26,7 @@ xref match [OPTIONS] --other <OTHER> <ADDRS>...
 | Option | Description | Default |
 | --- | --- | --- |
 | `--other <OTHER>` | The other build of the binary to search for counterparts. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--top <TOP>` | Number of candidates shown, 1..=128. | `5` |
 | `--ambiguity-ratio <AMBIGUITY_RATIO>` | Runner-up / best structural score ratio triggering ambiguity (not a probability). | `0.95` |
 | `--diff` | Compare bounded plausible candidates by normalized pseudo-C similarity. |  |
@@ -52,7 +53,7 @@ query 0xc7d60..0xc7fbf
   0xcf8d0..0xcfb2f  score 1261  (locs:80 strs:0 imms:11 disps:0 nbrs:145 size:0x25f callees:4 same-code:+1000)
     string_fingerprints: query-only ["0x281a8e879de07d73"], candidate-only ["0x789340d0b05c9f28"]; FNV-1a fingerprints, not string identity proof
     callee_addresses: query-only ["0xa5e20", "0x124d50", "0x160550", "0x160bb0"], candidate-only ["0xa8200", "0x113ae0", "0x14fe20", "0x150440"]; addresses are scoped to their own image; not compared across builds
-  0x1126e0..0x112cd5  score 160  (locs:0 strs:0 imms:0 disps:0 nbrs:145 size:0x5f5 callees:4)
+  0x1126e0..0x112cd5  score 160  (locs:0 strs:0 imms:0 disps:0 nbrs:145 size:0x5f5 callees:4 neighbours-only)
     immediates: query-only ["0xa8", "0xc0", "0xffffffffffffffdf"], candidate-only ["0x44", "0x118", "0x101010101010100", "0x8080808080808080", "0xfffffffffffffff0"]; literal values, heuristic correspondence
     string_fingerprints: query-only ["0x281a8e879de07d73"], candidate-only []; FNV-1a fingerprints, not string identity proof
     field_displacements: query-only [], candidate-only ["0x20", "0x30", "0x3f", "0x7f"]; literal displacements, not common type proof
@@ -74,7 +75,7 @@ query 0xa2270..0xa2566
   structural score margin 1149 runner-up ratio 0.220 (heuristic; not a probability)
   0xa3fb0..0xa42a6  score 1473  (locs:80 strs:0 imms:93 disps:0 nbrs:275 size:0x2f6 callees:5 same-code:+1000)
     callee_addresses: query-only ["0x126470", "0x1267c5", "0x1267f0", "0x126900", "0x15fe80"], candidate-only ["0x1158ed", "0x115920", "0x115a30", "0x14ef40", "0x1559a0"]; addresses are scoped to their own image; not compared across builds
-  0x1c47e0..0x1c4ac9  score 324  (locs:0 strs:0 imms:0 disps:0 nbrs:300 size:0x2e9 callees:5)
+  0x1c47e0..0x1c4ac9  score 324  (locs:0 strs:0 imms:0 disps:0 nbrs:300 size:0x2e9 callees:5 neighbours-only)
     immediates: query-only ["0x5e", "0x5f", "0xe0", "0xffffffffffffffbf", "0xffffffffffffffe8", "0xfffffffffffffff7"], candidate-only ["0x13e"]; literal values, heuristic correspondence
     string_fingerprints: query-only [], candidate-only ["0x414251d714a92a74", "0xc298de2f9ced2ba8", "0xd3ff4d30127d26e3"]; FNV-1a fingerprints, not string identity proof
     field_displacements: query-only ["0x20", "0x28", "0x40"], candidate-only []; literal displacements, not common type proof
@@ -91,7 +92,7 @@ query 0xd57c0..0xd6301
 *Output cut here: lines 1–40 of 46 shown.*
 
 ```stderr
-xref: load 667.1µs, total 15.3ms
+xref: load 727.0µs, total 17.7ms
 ```
 <!-- /xref -->
 
@@ -110,5 +111,5 @@ xref: load 667.1µs, total 15.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `xref-v0.0.2.stripped` = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `xref-v0.0.2.stripped` = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

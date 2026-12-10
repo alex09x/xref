@@ -257,7 +257,7 @@
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>&lt;RUN&gt;...</code></div><div class="opt-text">Two runs (A B), or the runs of side A when side B follows <code>--</code>.</div></div><div class="opt-card"><div class="opt-flag"><code>[B_RUN]...</code></div><div class="opt-text">The runs of side B.</div></div></div>
 <p><strong>Options</strong></p>
-<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--json</code></div><div class="opt-text">Print the comparison as JSON.</div></div></div>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--json</code></div><div class="opt-text">Print the comparison as JSON.</div></div><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div></div>
 <h2 id="examples">Examples</h2>
 <h3 id="two-sides-of-three-runs">Two sides of three runs</h3>
 <p><code>a1.json</code> to <code>a3.json</code> and <code>b1.json</code> to <code>b3.json</code> are six one-second runs of <code>xref live stat --pid PID -e instructions,cycles,branch-misses --json</code> on the same ripgrep process, the one of the other examples filtering an endless stream of lines. Nothing changed between the sides, and the output says so: each change is within the spread of the runs, and the ranges overlap.</p>
@@ -271,7 +271,7 @@ branch-misses              8,673,575           8,799,629    +1.453%     3.593%  
 <h2 id="limits">Limits</h2>
 <ul><li>Totals are compared, not threads: thread IDs differ from run to run.</li><li>A counter missing from some run is left out, with a warning.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/stat-diff.md" rel="noopener">docs/cli/stat-diff.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

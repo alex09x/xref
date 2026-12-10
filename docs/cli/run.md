@@ -26,6 +26,7 @@ xref run [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--arg <REG=VALUE>` | A register value `REG=VALUE`: `rdi=0x10`, `edi=-1` (zero-extended), `xmm0=1.5` (f64), `xmm0=f32:1.5` or `xmm0=bits:0x3ff8000000000000`. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--mem <ADDR=HEX>` | Bytes written at an address before the run (`0x500000000000=2a000000`); the pages appear on demand. |  |
 | `--stub <ADDR=RET>` | A call to ADDR (a function, PLT stub or GOT slot address, or an import name) returns RET in rax instead (`xmm0:1.5` returns a float). |  |
 | `--cases <FILE>` | Run one case per line of a JSON-lines file (`-` reads stdin): `{"args": [...], "mem": [...], "stubs": [...]}` on top of the flags above; prints one JSON line per case. |  |
@@ -56,7 +57,7 @@ xmm0  f64 0.0  f32 0.0  bits 0x0
 ```
 
 ```stderr
-xref: load 3.1ms, total 12.7ms
+xref: load 3.0ms, total 11.8ms
 ```
 <!-- /xref -->
 
@@ -78,7 +79,7 @@ after 13 instructions
 ```
 
 ```stderr
-xref: load 2.8ms, total 4.5ms
+xref: load 3.3ms, total 5.2ms
 ```
 <!-- /xref -->
 
@@ -99,7 +100,7 @@ write 0x500000000200  5 bytes  68656c6c6f
 ```
 
 ```stderr
-xref: load 3.6ms, total 5.6ms
+xref: load 2.6ms, total 3.4ms
 ```
 <!-- /xref -->
 
@@ -269,5 +270,5 @@ Stop reasons:
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

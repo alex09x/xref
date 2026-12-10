@@ -28,6 +28,7 @@ xref live watch [OPTIONS] --pid <PID> [ADDR]...
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID (must be non-zero). |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--len <LEN>` | Hardware watchpoint length in bytes (`1`, `2`, `4`, or `8`). | `8` |
 | `--access <ACCESS>` | Hardware breakpoint access mode (`write` or `rw`). Values: `write` (Hardware write watchpoint (`HW_BREAKPOINT_W`)); `rw` (Hardware read-or-write watchpoint (`HW_BREAKPOINT_RW`)). | `write` |
 | `--regs` | Include raw 16-GPR `PERF_SAMPLE_REGS_INTR` snapshot in per-hit samples. |  |

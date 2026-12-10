@@ -26,6 +26,7 @@ xref callers [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--with-observed <WITH_OBSERVED>` | Explicit observed-edge store tied to this binary; sample counts are not call counts. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -55,7 +56,7 @@ address taken
 ```
 
 ```stderr
-xref: load 740.6µs, total 3.2ms
+xref: load 640.6µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -75,7 +76,7 @@ address taken
 ```
 
 ```stderr
-xref: load 575.3µs, total 2.8ms
+xref: load 672.8µs, total 2.6ms
 ```
 <!-- /xref -->
 
@@ -96,7 +97,7 @@ address taken
 ```
 
 ```stderr
-xref: load 664.7µs, total 2.9ms
+xref: load 672.8µs, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -123,7 +124,7 @@ address taken
 ```
 
 ```stderr
-xref: load 611.1µs, total 2.9ms
+xref: load 570.6µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -138,16 +139,16 @@ $ xref -b same.aarch64.elf callers 0x10a18
 
 ```text output
 branches
-0x10848  in 0x10818 same::same_all  bl 0x108e4
+0x108e8  in 0x108b8 same::same_all  bl 0x10a18
 1 hits
-slot 0x21730 -> 0x108e4
+slot 0x21900 -> 0x10a18
 address taken
-0x10958  in 0x10948 same_dispatch  adr x8, 0x21730
+0x10a8c  in 0x10a7c same_dispatch  adr x8, 0x21900
 1 hits
 ```
 
 ```stderr
-xref: load 47.7µs, total 797.1µs
+xref: load 60.9µs, total 405.9µs
 ```
 <!-- /xref -->
 
@@ -174,7 +175,7 @@ through the GOT slot
 ```
 
 ```stderr
-xref: load 3.1ms, total 4.8ms
+xref: load 52.9µs, total 877.5µs
 ```
 <!-- /xref -->
 
@@ -193,5 +194,5 @@ xref: load 3.1ms, total 4.8ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

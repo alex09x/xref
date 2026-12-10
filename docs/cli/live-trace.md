@@ -23,6 +23,7 @@ xref live trace [OPTIONS] --pid <PID> --start <VA>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID (must be non-zero). |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--start <VA>` | Start address opening a thread-scoped trace window (`0x...` hex or decimal; repeatable). |  |
 | `--start-filter <PRED>` | Numeric predicate gating window creation on `--start` fetches (`FIELD <OP> INTEGER`; repeatable). |  |
 | `--stop-return <VA>` | Close an active window on the matching return of this `--start` function (`0x...` or decimal). |  |
@@ -49,31 +50,31 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=30 -->
 ```console
-$ sudo xref -b rg live trace --pid 1222957 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
+$ sudo xref -b rg live trace --pid 1707266 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
 ```
 
 ```text output
-pid 1222957  match verified_sha256  slide +0x747527200000  backend tracefs  return_mode mixed_uretprobe_best_effort
+pid 1707266  match verified_sha256  slide +0x737db2e00000  backend tracefs  return_mode mixed_uretprobe_best_effort
 warning: uretprobe_returns_are_best_effort_under_unwind
-window 1  tid 1222957  start 0x430060  status complete  stop 0x430060
+window 1  tid 1707266  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-window 2  tid 1222957  start 0x430060  status complete  stop 0x430060
+window 2  tid 1707266  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=10
+summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=12
 ```
 
 ```stderr
-xref: probe_ready {"backend":"tracefs","pid":1222957,"attached_tids":[1222957],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_1222957_0012b1a005cf5327","uprobe_events":["xt_0012b1a005cf5327/xt_0012b1a005cf5327_0","xt_0012b1a005cf5327/xt_0012b1a005cf5327_1","xt_0012b1a005cf5327/xt_0012b1a005cf5327_2","xt_0012b1a005cf5327/xt_0012b1a005cf5327_3","xt_0012b1a005cf5327/xt_0012b1a005cf5327_4","xt_0012b1a005cf5327/xt_0012b1a005cf5327_5","xt_0012b1a005cf5327/xt_0012b1a005cf5327_6","xt_0012b1a005cf5327/xt_0012b1a005cf5327_7","xt_0012b1a005cf5327/xt_0012b1a005cf5327_8","xt_0012b1a005cf5327/xt_0012b1a005cf5327_9","xt_0012b1a005cf5327/xt_0012b1a005cf5327_10"]}
+xref: probe_ready {"backend":"tracefs","pid":1707266,"attached_tids":[1707266],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_1707266_001a22bed34c279f","uprobe_events":["xt_001a22bed34c279f/xt_001a22bed34c279f_0","xt_001a22bed34c279f/xt_001a22bed34c279f_1","xt_001a22bed34c279f/xt_001a22bed34c279f_2","xt_001a22bed34c279f/xt_001a22bed34c279f_3","xt_001a22bed34c279f/xt_001a22bed34c279f_4","xt_001a22bed34c279f/xt_001a22bed34c279f_5","xt_001a22bed34c279f/xt_001a22bed34c279f_6","xt_001a22bed34c279f/xt_001a22bed34c279f_7","xt_001a22bed34c279f/xt_001a22bed34c279f_8","xt_001a22bed34c279f/xt_001a22bed34c279f_9","xt_001a22bed34c279f/xt_001a22bed34c279f_10"]}
 ```
 <!-- /xref -->
 
@@ -97,5 +98,5 @@ xref: probe_ready {"backend":"tracefs","pid":1222957,"attached_tids":[1222957],"
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

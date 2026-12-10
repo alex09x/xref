@@ -22,6 +22,7 @@ xref live maps [OPTIONS] --pid <PID>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID (must be non-zero). |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--force-bin` | Continue even if `--bin` does not match `/proc/<pid>/exe`. |  |
 | `--json` | Emit structured `schema_version: 1` JSON output. |  |
 <!-- /xref -->
@@ -37,23 +38,23 @@ addresses belong to that run; ASLR changes them on every start.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live maps --pid 1222957
+$ xref -b rg live maps --pid 1707266
 ```
 
 ```text output
-pid 1222957  starttime 1779795272  match verified_sha256  pie_slide +0x747527200000  alive true  changed false
-0x55558ef6f000..0x55558ef70000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
-0x55558ef70000..0x55558ef71000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x747526e00000..0x747527200000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x747527200000..0x747527786000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
-0x747527985000..0x747527a4b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
-0x747527a4b000..0x747527a97000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x747527c43000..0x747527c44000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x747527c44000..0x747527c46000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x747527c46000..0x747527c48000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7fff346bc000..0x7fff346dd000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7fff34724000..0x7fff34728000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7fff34728000..0x7fff3472a000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
+pid 1707266  starttime 1781848179  match verified_sha256  pie_slide +0x737db2e00000  alive true  changed false
+0x555557ab3000..0x555557ab4000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
+0x555557ab4000..0x555557ab5000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x737db2a00000..0x737db2e00000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x737db2e00000..0x737db3386000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
+0x737db3585000..0x737db364b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
+0x737db364b000..0x737db3697000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x737db36c4000..0x737db36c5000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x737db36c5000..0x737db36c7000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x737db36c7000..0x737db36c9000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7fffaab79000..0x7fffaab9a000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7fffaabc0000..0x7fffaabc4000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7fffaabc4000..0x7fffaabc6000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
 13 regions (7 scannable_rwp)
 ```
@@ -78,5 +79,5 @@ pid 1222957  starttime 1779795272  match verified_sha256  pie_slide +0x747527200
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

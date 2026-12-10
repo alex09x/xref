@@ -8,7 +8,7 @@ Extracts core::panic::Location structs from .rodata even after strip --strip-all
 
 <!-- xref:usage files -->
 ```text
-xref files [PATTERN]
+xref files [OPTIONS] [PATTERN]
 ```
 <!-- /xref -->
 
@@ -20,6 +20,12 @@ xref files [PATTERN]
 | Option | Description | Default |
 | --- | --- | --- |
 | `[PATTERN]` | Substring of the source file path; all files when omitted. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -41,7 +47,7 @@ $ xref -b xref.stripped files loops.rs
 ```
 
 ```stderr
-xref: load 765.0µs, total 1.5ms
+xref: load 732.0µs, total 900.3µs
 ```
 <!-- /xref -->
 
@@ -56,5 +62,5 @@ xref: load 765.0µs, total 1.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

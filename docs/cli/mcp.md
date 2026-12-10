@@ -22,6 +22,7 @@ xref mcp [OPTIONS]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--allow-live-pid <PID>` | Explicitly enable the PID-bound `xref_live` MCP tool for this single verified Linux process. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--compact` | Omit verbose JSON outputSchema from tools/list and emit concise text summaries alongside structuredContent. Environment: `XREF_MCP_COMPACT`. |  |
 <!-- /xref -->
 

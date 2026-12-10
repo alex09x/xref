@@ -26,6 +26,7 @@ xref args [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--max <MAX>` | Maximum number of stack argument slots to inspect. | `4` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--filter <FILTER>` | Filter predicate to preflight against call-site arguments (e.g. "rdx == 0"). |  |
 <!-- /xref -->
 
@@ -55,7 +56,7 @@ $ xref -b xref.stripped args 0xa2270
 ```
 
 ```stderr
-xref: load 794.7µs, total 4.6ms
+xref: load 1.9ms, total 5.3ms
 ```
 <!-- /xref -->
 
@@ -77,7 +78,7 @@ $ xref -b xref.stripped args 0xc7d60
 ```
 
 ```stderr
-xref: load 627.5µs, total 2.5ms
+xref: load 638.0µs, total 2.1ms
 ```
 <!-- /xref -->
 
@@ -94,7 +95,7 @@ $ xref -b xref.stripped args 0x9a8a0
 ```
 
 ```stderr
-xref: load 627.9µs, total 2.4ms
+xref: load 591.4µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -112,7 +113,7 @@ $ xref -b xref.stripped args 0xfbff0
 ```
 
 ```stderr
-xref: load 714.0µs, total 2.5ms
+xref: load 639.4µs, total 2.2ms
 ```
 <!-- /xref -->
 
@@ -138,7 +139,7 @@ $ xref -b callsite args memcpy --filter 'rdx == 144'
 ```
 
 ```stderr
-xref: load 49.6µs, total 909.7µs
+xref: load 194.9µs, total 592.4µs
 ```
 <!-- /xref -->
 
@@ -155,7 +156,7 @@ import memcpy: PLT 0x10e0; GOT slot 0x3fc8
 ```
 
 ```stderr
-xref: load 48.1µs, total 846.7µs
+xref: load 49.8µs, total 422.8µs
 ```
 <!-- /xref -->
 
@@ -174,5 +175,5 @@ xref: load 48.1µs, total 846.7µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

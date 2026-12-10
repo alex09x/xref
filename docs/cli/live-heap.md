@@ -24,6 +24,7 @@ xref live heap [OPTIONS] --pid <PID>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--duration <DURATION>` | How long to observe, e.g. 10m or 30s; also ends at process exit or Ctrl-C. | `60s` |
 | `--interval <INTERVAL>` | Also write a snapshot every interval (e.g. 30s), to see which stacks grow. |  |
 | `--sample-bytes <SAMPLE_BYTES>` | Keep one stack per this many mapped bytes (e.g. 4M); every mapping at least this large is kept exactly. | `4M` |

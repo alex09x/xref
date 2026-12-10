@@ -20,6 +20,7 @@ xref const [OPTIONS] <--f64 <F64>|--f32 <F32>|--u64 <U64>|--u32 <U32>|--bytes <B
 | Option | Description | Default |
 | --- | --- | --- |
 | `--f64 <F64>` | A double, e.g. `1.01` or `-0.5`. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--f32 <F32>` | A float, e.g. `0.25`. |  |
 | `--u64 <U64>` | A 64-bit integer (`0x...` hex or decimal). |  |
 | `--u32 <U32>` | A 32-bit integer (`0x...` hex or decimal). |  |
@@ -49,7 +50,7 @@ data 0x492fc0  5 users
 ```
 
 ```stderr
-xref: load 2.8ms, total 12.9ms
+xref: load 3.1ms, total 12.1ms
 ```
 <!-- /xref -->
 
@@ -103,7 +104,7 @@ no copy of the value or of its pieces is named by code
 ```
 
 ```stderr
-xref: load 46.2µs, total 1.3ms
+xref: load 197.7µs, total 1.0ms
 ```
 <!-- /xref -->
 
@@ -117,5 +118,5 @@ Pass the base to [`data`](data.md) to read the table, or follow its user with [`
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `byte_table` = tests/fixtures/byte_table.c built with `cc -O2`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `byte_table` = tests/fixtures/byte_table.c built with `cc -O2`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

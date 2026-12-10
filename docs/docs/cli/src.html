@@ -256,10 +256,12 @@
 <p>Source places in the function containing an address: the Rust panic locations it passes, or the DWARF line table of a binary without panic locations.</p>
 <p>Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. A C, C++ or Pascal binary that kept its DWARF lists the address and file:line:column of each line table row in the function instead (see <a href="/docs/dwarf-names">Names from DWARF</a>).</p>
 <h2 id="usage">Usage</h2>
-<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref src &lt;ADDR&gt;</pre></div>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref src [OPTIONS] &lt;ADDR&gt;</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>&lt;ADDR&gt;</code></div><div class="opt-text">An address inside the function.</div></div></div>
+<p><strong>Options</strong></p>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div></div>
 <h2 id="examples">Examples</h2>
 <p>All examples were recorded on public binaries; see <a href="#provenance">Provenance</a>.</p>
 <h3 id="src-0xfbff0">Src 0xfbff0</h3>
@@ -268,27 +270,27 @@
 0xfc120  src/cfg.rs:75:25
 0xfc132  src/cfg.rs:89:107
 0xfc147  src/cfg.rs:95:29
-3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 752.9µs, total 1.6ms</pre></div></div>
+3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 676.5µs, total 1.1ms</pre></div></div>
 <h3 id="src">Src</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped src <span class="tok-num">0xc7d60</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0xc7d60..0xc7fbf
 0xc7faa  src/loops.rs:45:36
-1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 716.2µs, total 3.8ms</pre></div></div>
+1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 620.2µs, total 977.4µs</pre></div></div>
 <h3 id="src-1">Src</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped src <span class="tok-num">0x9a8a0</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x9a8a0..0x9a97a
 0x9a947  src/cfg.rs:154:22
 0x9a959  src/cfg.rs:75:25
 0x9a96b  src/cfg.rs:154:57
-3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 696.3µs, total 1.5ms</pre></div></div>
+3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 560.3µs, total 919.5µs</pre></div></div>
 <h3 id="src-2">Src</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped src <span class="tok-num">0xa2270</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0xa2270..0xa2566
 0xa2548  src/image.rs:184:58
-1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 701.0µs, total 1.7ms</pre></div></div>
+1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 587.9µs, total 955.6µs</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The first line is the function range; each following line is an instruction that passes a panic <code>Location</code> and the <code>file:line:column</code> it names. The last line counts them.</li></ul>
 <h2 id="limits">Limits</h2>
 <ul><li>Only locations passed to panic paths are known; they point to where a bounds check or <code>unwrap</code> was written, which can be inlined code from another file.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/src.md" rel="noopener">docs/cli/src.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

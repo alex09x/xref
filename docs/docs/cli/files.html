@@ -253,22 +253,24 @@
 <p>Distinct source files (optionally containing a pattern) with counts: of the panic locations, or of the lines with code in the DWARF line table.</p>
 <p>Extracts core::panic::Location structs from .rodata even after strip --strip-all, linking stripped functions back to exact file:line:col anchors. In a binary without panic locations the count is the number of source lines in each file that compiled to code (see <a href="/docs/dwarf-names">Names from DWARF</a>).</p>
 <h2 id="usage">Usage</h2>
-<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref files [PATTERN]</pre></div>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref files [OPTIONS] [PATTERN]</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>[PATTERN]</code></div><div class="opt-text">Substring of the source file path; all files when omitted.</div></div></div>
+<p><strong>Options</strong></p>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div></div>
 <h2 id="examples">Examples</h2>
 <p>All examples were recorded on public binaries; see <a href="#provenance">Provenance</a>.</p>
 <h3 id="files-loopsrs">Files loops.rs</h3>
 <p>Counts embedded panic location descriptors matching loops.rs.</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped files loops.rs</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">    21  src/loops.rs
-1 files</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 765.0µs, total 1.5ms</pre></div></div>
+1 files</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 732.0µs, total 900.3µs</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>One line per distinct source file named by a panic location in the binary, with the number of locations; the last line counts the files.</li></ul>
 <h2 id="limits">Limits</h2>
 <ul><li>Only files that appear in panic <code>Location</code> descriptors are known: code that cannot panic leaves no trace, and dependencies appear with their own relative paths.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/files.md" rel="noopener">docs/cli/files.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

@@ -29,6 +29,7 @@ xref profile import [OPTIONS] --out <OUT> <INPUT>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--out <OUT>` | Path of the new `.xprof` recording. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--base <BASE>` | Runtime address of the lowest image virtual address, when no maps are given. |  |
 | `--maps <MAPS>` | Saved `/proc/PID/maps` of the recorded process. |  |
 | `--target-path <TARGET_PATH>` | Executable path as it appears in the maps or perf MMAP records. |  |
@@ -58,7 +59,7 @@ profile imported to rg-perf.xprof
 ```
 
 ```stderr
-xref: load 2.6ms, total 28.3ms
+xref: load 2.6ms, total 35.7ms
 ```
 <!-- /xref -->
 
@@ -82,7 +83,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 3.7ms, total 13.5ms
+xref: load 2.7ms, total 10.5ms
 ```
 <!-- /xref -->
 
@@ -151,5 +152,5 @@ is always imported whole.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

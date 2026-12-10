@@ -9,7 +9,7 @@ TEXT` is the same search as [`refs --inline TEXT`](refs.md).
 
 <!-- xref:usage istr -->
 ```text
-xref istr <TARGETS>...
+xref istr [OPTIONS] <TARGETS>...
 ```
 <!-- /xref -->
 
@@ -21,6 +21,12 @@ xref istr <TARGETS>...
 | Option | Description | Default |
 | --- | --- | --- |
 | `<TARGETS>...` | Texts to search for. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -38,7 +44,7 @@ $ xref -b xref.stripped istr "while ("
 ```
 
 ```stderr
-xref: load 543.5µs, total 1.9ms
+xref: load 648.8µs, total 1.6ms
 ```
 <!-- /xref -->
 
@@ -55,5 +61,5 @@ it, the text, and how many of its bytes were found in the stores
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

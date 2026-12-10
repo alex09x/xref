@@ -260,7 +260,7 @@
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>&lt;ADDRS&gt;...</code></div><div class="opt-text">Functions in this binary to compare (addresses or symbol names).</div></div></div>
 <p><strong>Options</strong></p>
-<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--other &lt;OTHER&gt;</code></div><div class="opt-text">The other binary build to compare against; without it, <code>diff-c A B</code> compares two functions of this binary and keeps callee names.</div></div><div class="opt-card"><div class="opt-flag"><code>--target &lt;TARGET&gt;</code></div><div class="opt-text">Explicit counterpart address/symbol in <code>--other</code> (auto-matched when omitted).</div></div><div class="opt-card"><div class="opt-flag"><code>--fields</code></div><div class="opt-text">Rewrite raw pointer offsets as inferred <code>-&gt;f_&lt;off&gt;</code> field hints before diffing.</div></div></div>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--other &lt;OTHER&gt;</code></div><div class="opt-text">The other binary build to compare against; without it, <code>diff-c A B</code> compares two functions of this binary and keeps callee names.</div></div><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div><div class="opt-card"><div class="opt-flag"><code>--target &lt;TARGET&gt;</code></div><div class="opt-text">Explicit counterpart address/symbol in <code>--other</code> (auto-matched when omitted).</div></div><div class="opt-card"><div class="opt-flag"><code>--fields</code></div><div class="opt-text">Rewrite raw pointer offsets as inferred <code>-&gt;f_&lt;off&gt;</code> field hints before diffing.</div></div></div>
 <h2 id="examples">Examples</h2>
 <p>All examples were recorded on public binaries; see <a href="#provenance">Provenance</a>.</p>
 <h3 id="diff-c--0xc7d60-identical">Diff-c ... 0xc7d60 (identical)</h3>
@@ -269,7 +269,7 @@
   warning: candidate list capped at 128 of 292; omitted plausible candidates keep ambiguity
   warning: pseudo-C ordering is heuristic inference; structural scores remain explicit
 === diff 0xc7d60..0xc7fbf (current) vs 0xcf8d0..0xcfb2f (other, score 1261: locs:80 strs:0 imms:11 disps:0 nbrs:145 size:0x25f callees:4 same-code:+1000; pseudo-C similarity 1.000 (heuristic)) ===
-  identical normalized pseudo-C (116 lines)</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 675.8µs, total 38.9ms</pre></div></div>
+  identical normalized pseudo-C (116 lines)</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 772.4µs, total 43.3ms</pre></div></div>
 <h3 id="diff-c--0xd57c0-changed">Diff-c ... 0xd57c0 (changed)</h3>
 <p>Compact cross-build diff between 0xd57c0 (68aa57b) and 0xd5530 (v0.0.2).</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped diff-c <span class="tok-flag">--other</span> xref-v0.0.2.stripped <span class="tok-num">0xd57c0</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">  warning: scores, ratios and pseudo-C similarities are heuristics, not calibrated probabilities or semantic equivalence proof
@@ -283,7 +283,7 @@
 +     @var_1 = 0xc518;
       @var_32 = @slot_9;
       switch (*(u64 *)(@var_11)) {
-  ...</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 637.0µs, total 114.2ms</pre></div></div>
+  ...</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 699.0µs, total 95.5ms</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The <code>warning:</code> lines state that scores and similarities are heuristics.</li><li>The <code>=== diff</code> header names both functions, the structural score from <a href="/docs/cli/match"><code>match</code></a> and the pseudo-C similarity.</li><li>Then either <code>identical normalized pseudo-C (N lines)</code> or a line diff: <code>-</code> lines only in the current build, <code>+</code> lines only in the other, <code>...</code> marks unchanged lines left out. Addresses, labels and skip flags are normalized away before comparing.</li></ul>
 <h3 id="two-functions-of-one-binary">Two functions of one binary</h3>
@@ -292,7 +292,7 @@
 <h2 id="limits">Limits</h2>
 <ul><li>Equal normalized pseudo-C is strong evidence of unchanged logic, not a proof; constants folded differently by the compiler show up as differences.</li><li>The counterpart is chosen by <code>match</code>; check its score margin when several candidates are close.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples); <code>xref-v0.0.2.stripped</code> = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples); <code>xref-v0.0.2.stripped</code> = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/diff-c.md" rel="noopener">docs/cli/diff-c.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

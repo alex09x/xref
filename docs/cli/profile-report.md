@@ -27,6 +27,7 @@ xref profile report [OPTIONS] <PROFILE>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--top <TOP>` | Number of rows to print. | `30` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--by <BY>` | What a row aggregates: function, basic block, source line, caller path, instruction, thread (each thread with its hottest functions), callsite (the calls into the `--of` functions), or caller (the frame that called the `--of` function). With `--of`, line, caller and caller-path read the samples through that function: its own lines, its callers, the chains above it. Values: `function`; `block`; `line`; `caller-path`; `instruction`; `thread` (Each thread with its samples and the functions they were in); `callsite` (The call instructions that entered the `--of` functions, with the inline chain and the constant arguments at each); `caller` (The frame that called the `--of` function, inline frames counted). | `function` |
 | `--of <FUNCTION>` | The function `--by callsite`, `line`, `caller` and `caller-path` look at: a name, a glob (`'mem*'`, `'*memmove*'`) or a regex between slashes, of the binary or a library; repeatable. |  |
 | `--exclude <PATTERN>` | Leave out the samples a frame of which (inline frames counted) matches: a name, a glob or a regex between slashes; repeatable. The report gives the share left out. |  |
@@ -58,16 +59,16 @@ $ xref -b rg profile report rg.xprof --top 8
 ```
 
 ```text output
-7841 samples, 0 lost, 0 dropped; partial=true
+8000 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.75% self   29.92% total       1627 target:fn_430060
-  12.42% self   12.42% total        974 [kernel]:entry_SYSCALL_64
-  11.53% self   46.79% total        904 target:fn_de140
-   9.13% self   12.08% total        716 target:fn_10b0c0
-   4.72% self   51.51% total        370 target:fn_fb4b0
-   4.62% self   35.21% total        362 target:fn_138ef0
-   4.17% self    4.17% total        327 target:fn_4307b0
-   3.14% self    3.14% total        246 [kernel]:__fdget_pos
+  23.79% self   23.79% total       1903 [kernel]:entry_SYSCALL_64
+  20.14% self   28.54% total       1611 target:fn_430060
+  11.41% self   11.88% total        913 target:fn_10b0c0
+   5.84% self   47.96% total        467 target:unknown
+   4.84% self    4.84% total        387 [kernel]:__fsnotify_parent
+   4.83% self   36.01% total        386 target:fn_de140
+   3.19% self    3.19% total        255 [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   2.81% self    2.81% total        225 target:fn_4752a0
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
@@ -76,7 +77,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.7ms, total 173.8ms
+xref: load 2.7ms, total 166.8ms
 ```
 <!-- /xref -->
 
@@ -88,14 +89,14 @@ $ xref -b rg profile report rg.xprof --top 6 --by instruction
 ```
 
 ```text output
-7841 samples, 0 lost, 0 dropped; partial=true
+8000 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  20.02%       1570 0x43009e
-   8.47%        664 0x10b1fa
-   3.41%        267 0x138ef1
-   2.78%        218 0xe2eae
-   1.36%        107 0x4307b1
-   1.24%         97 0xe3042
+  19.95%       1596 0x43009e
+  11.25%        900 0x10b1fa
+   3.95%        316 0x469f32
+   1.85%        148 0x4752a1
+   1.65%        132 0x138ef1
+   1.57%        126 0xe2eae
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
@@ -104,7 +105,7 @@ warning: cfi_unwind_stopped_return_address_unavailable
 *Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 2.6ms, total 164.9ms
+xref: load 2.5ms, total 146.4ms
 ```
 <!-- /xref -->
 
@@ -236,7 +237,7 @@ callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms:
 ```
 
 ```stderr
-xref: load 66.9µs, total 122.8ms
+xref: load 77.8µs, total 168.1ms
 ```
 <!-- /xref -->
 
@@ -271,7 +272,7 @@ $ xref -b focus profile report focus.xprof --by line --of scan
 ```
 
 ```stderr
-xref: load 49.7µs, total 134.1ms
+xref: load 656.9µs, total 203.1ms
 ```
 <!-- /xref -->
 
@@ -290,7 +291,7 @@ $ xref -b focus profile report focus.xprof --by caller --of '*memcmp*'
 ```
 
 ```stderr
-xref: load 55.3µs, total 198.4ms
+xref: load 73.7µs, total 152.9ms
 ```
 <!-- /xref -->
 
@@ -311,7 +312,7 @@ $ xref -b focus profile report focus.xprof --by caller-path --of hash_block --de
 ```
 
 ```stderr
-xref: load 51.1µs, total 170.9ms
+xref: load 69.6µs, total 190.7ms
 ```
 <!-- /xref -->
 
@@ -349,7 +350,7 @@ warning: module_file_snapshot_not_proof_of_live_memory_bytes
 ```
 
 ```stderr
-xref: load 58.8µs, total 161.5ms
+xref: load 62.6µs, total 170.7ms
 ```
 <!-- /xref -->
 
@@ -407,5 +408,5 @@ xref: load 58.8µs, total 161.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

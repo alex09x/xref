@@ -21,6 +21,7 @@ xref symbolize [OPTIONS]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--input <INPUT>` | Saved addresses, perf script, or root-first folded stacks; '-' reads stdin. | `-` |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--format <FORMAT>` | [possible values: addresses, perf, folded]. | `addresses` |
 | `--base <BASE>` | Runtime address of the lowest image virtual address (not an arbitrary text mapping). |  |
 | `--maps <MAPS>` | Saved /proc/PID/maps from the sampled process, not the current process. |  |

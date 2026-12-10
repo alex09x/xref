@@ -34,6 +34,7 @@ Each address may point anywhere inside a function; the whole function (its exact
 | Option | Description | Default |
 | --- | --- | --- |
 | `--from <FROM>` | First address to print. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--to <TO>` | End address (exclusive). |  |
 | `--out <OUT>` | Write each decompiled function to `<OUT>/<start>.c` in parallel and print path, size and elapsed time. |  |
 | `--fields` | Rewrite raw pointer offsets as inferred `->f_<off>` field hints using layout recovery. |  |
@@ -124,7 +125,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.5ms, total 41.4ms
+xref: load 3.6ms, total 28.8ms
 ```
 <!-- /xref -->
 
@@ -179,7 +180,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.7ms, total 28.5ms
+xref: load 2.6ms, total 28.0ms
 ```
 <!-- /xref -->
 
@@ -227,7 +228,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.4ms, total 23.7ms
+xref: load 2.7ms, total 23.8ms
 ```
 <!-- /xref -->
 
@@ -289,7 +290,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.4ms, total 44.4ms
+xref: load 2.6ms, total 27.5ms
 ```
 <!-- /xref -->
 
@@ -307,12 +308,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  25.7ms
-out/0x183750.c  2058 bytes  63.8ms
+out/0x1835f0.c  2210 bytes  24.4ms
+out/0x183750.c  2058 bytes  40.3ms
 ```
 
 ```stderr
-xref: load 2.5ms, total 68.3ms
+xref: load 2.4ms, total 44.5ms
 ```
 <!-- /xref -->
 
@@ -370,7 +371,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 220.9µs, total 1.0ms
+xref: load 378.2µs, total 720.8µs
 ```
 <!-- /xref -->
 
@@ -386,6 +387,47 @@ flow stays as labels and `goto`. See [.NET assemblies](../dotnet.md).
 ```console
 $ xref -b Shapes.dll c 0x40218c
 ```
+
+```c output
+/*
+ * Xref.Fixture.Program::Describe  0x40218c  token 0x0600000e
+ *   source: /src/Shapes.cs:85 (portable PDB)
+ */
+static string Describe(int which, double size)
+{
+    Xref.Fixture.Shape shape;
+    string V_1;
+    if (which == 0) goto IL_0009;
+    if (which == 1) goto IL_0012;
+    goto IL_0026;
+IL_0009:
+    shape = new Circle(size);
+    goto IL_0036;
+IL_0012:
+    shape = new Rect(size, (size * 2.0));
+    goto IL_0036;
+IL_0026:
+    throw new ArgumentOutOfRangeException("which", "unknown shape");
+IL_0036:
+    try {
+        try {
+            V_1 = shape.ToString();
+            goto IL_0056; // leave
+        } catch (System.FormatException ex) {
+            V_1 = "format error";
+            goto IL_0056; // leave
+        }
+    } finally {
+        Shape.Count = (Shape.Count - 1);
+    }
+IL_0056:
+    return V_1;
+}
+```
+
+```stderr
+xref: load 272.2µs, total 342.2µs
+```
 <!-- /xref -->
 
 ### An AArch64 function
@@ -399,6 +441,24 @@ On an aarch64 ELF or arm64 Mach-O, `c` lifts the code under AAPCS64: `x0` to
 ```console
 $ xref -b same.aarch64.elf c 0x10a4c
 ```
+
+```c output
+/*
+ * same_checked — 0x10a4c..0x10a7c (48 bytes; arm64, AAPCS64)
+ *   params: arg_0 (x0)
+ *   return: x0
+ */
+u64 same_checked(u64 arg_0) {
+  if (arg_0 <= 0x64) {
+    return arg_0 << 1;
+  }
+  fn_10ff0(0x335, 0x1f, 0x21910);
+}
+```
+
+```stderr
+xref: load 171.8µs, total 263.9µs
+```
 <!-- /xref -->
 
 ### A 32-bit x86 function
@@ -411,6 +471,26 @@ pops its two arguments with `ret 8`, and the header names the convention. See
 <!-- xref:run max=20 -->
 ```console
 $ xref -b app.i386.elf c 0x401370
+```
+
+```c output
+/*
+ * weigh — 0x401370..0x401385 (21 bytes, 1 direct caller; ELF symbol)
+ *   convention: stdcall (the callee pops 8 bytes)
+ *   params:
+ *     arg_0 (stack +0x0): unk32 — caller stack argument
+ *     arg_1 (stack +0x4): unk32 — caller stack argument
+ *   return: u32 in eax (consumed by 1/1 direct call site)
+ */
+u32 weigh(unk32 arg_0, unk32 arg_1) {
+  usize v_1 = arg_0;
+  *(u32 *)(0x40241c) = v_1;
+  return (v_1 * 5 + arg_1);
+}
+```
+
+```stderr
+xref: load 45.3µs, total 630.3µs
 ```
 <!-- /xref -->
 
@@ -432,5 +512,5 @@ $ xref -b app.i386.elf c 0x401370
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -28,6 +28,7 @@ xref data [OPTIONS] --as <AS_TYPE> <VA>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--as <AS_TYPE>` | Data type to read (f64, f32, u64, u32, u16, u8, i64, i32, i16, i8, bytes, str) [possible values: f64, f32, u64, u32, u16, u8, i64, i32, i16, i8, bytes, str]. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--count <COUNT>` | Number of elements to read (byte count for bytes; default 1, or 64 for bytes). |  |
 | `--max-len <MAX_LEN>` | Maximum string length to read up to the first NUL (default 256). | `256` |
 <!-- /xref -->
@@ -50,7 +51,7 @@ $ xref -b rg data 0x492c0b --as str
 ```
 
 ```stderr
-xref: load 2.5ms, total 2.6ms
+xref: load 2.6ms, total 2.7ms
 ```
 <!-- /xref -->
 
@@ -67,7 +68,7 @@ $ xref -b rg data 0x492c0b --as bytes --count 32
 ```
 
 ```stderr
-xref: load 2.6ms, total 2.6ms
+xref: load 2.6ms, total 2.7ms
 ```
 <!-- /xref -->
 
@@ -87,7 +88,7 @@ $ xref -b rg data 0x84a560 --as u64 --count 2
 ```
 
 ```stderr
-xref: load 2.2ms, total 2.2ms
+xref: load 2.5ms, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -133,5 +134,5 @@ xref: VA 0x900000 is outside all segments; nearest segment is 0x785af0..0x896148
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

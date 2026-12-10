@@ -26,6 +26,7 @@ xref disp [OPTIONS] <VALUES>...
 | Option | Description | Default |
 | --- | --- | --- |
 | `--write` | Only instructions writing the memory operand. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--lea` | Only `lea` instructions taking the field's address. |  |
 | `--all` | Functions accessing all of the given displacements (an intersection), with per-function counts. |  |
 | `--stride <STRIDE>` | Only accesses whose base or index register was computed with this array element stride. |  |
@@ -53,7 +54,7 @@ $ xref -b xref.stripped disp 0x20 --in 0x9ef60
 ```
 
 ```stderr
-xref: load 648.7µs, total 1.8ms
+xref: load 788.9µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -73,7 +74,7 @@ $ xref -b xref.stripped disp 0x18 --lea --in 0x65e30
 ```
 
 ```stderr
-xref: load 526.9µs, total 1.6ms
+xref: load 658.2µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -101,7 +102,7 @@ $ xref -b xref.stripped disp 0x20 --stride 0x8 --in 0x6f910
 ```
 
 ```stderr
-xref: load 463.8µs, total 1.5ms
+xref: load 647.2µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -159,7 +160,7 @@ $ xref -b xref.stripped disp 0x8 0x10 0x20 0x28 0x30 --all
 *Output cut here: lines 1–40 of 162 shown.*
 
 ```stderr
-xref: load 453.7µs, total 6.6ms
+xref: load 717.8µs, total 6.8ms
 ```
 <!-- /xref -->
 
@@ -199,7 +200,7 @@ $ xref -b rg disp 0x20 0x40 --who-serializes --in 0x182d70
 ```
 
 ```stderr
-xref: load 3.3ms, total 4.4ms
+xref: load 2.8ms, total 3.5ms
 ```
 <!-- /xref -->
 
@@ -211,5 +212,5 @@ xref: load 3.3ms, total 4.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

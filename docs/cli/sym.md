@@ -10,7 +10,7 @@ Stripped release binaries have neither (use [`refs`](refs.md),
 
 <!-- xref:usage sym -->
 ```text
-xref sym <PATTERN>
+xref sym [OPTIONS] <PATTERN>
 ```
 <!-- /xref -->
 
@@ -22,6 +22,12 @@ xref sym <PATTERN>
 | Option | Description | Default |
 | --- | --- | --- |
 | `<PATTERN>` | Substring of the raw (mangled) symbol name. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -42,7 +48,7 @@ $ xref -b xref-0.4.0 sym field_by_keys
 ```
 
 ```stderr
-xref: load 4.0ms, total 4.1ms
+xref: load 3.4ms, total 3.5ms
 ```
 <!-- /xref -->
 
@@ -62,7 +68,7 @@ $ xref -b rg sym main
 ```
 
 ```stderr
-xref: load 2.6ms, total 2.6ms
+xref: load 2.7ms, total 2.7ms
 ```
 <!-- /xref -->
 
@@ -86,7 +92,7 @@ $ xref -b callsite sym memcpy
 ```
 
 ```stderr
-xref: load 72.8µs, total 90.4µs
+xref: load 160.0µs, total 173.5µs
 ```
 <!-- /xref -->
 
@@ -99,5 +105,5 @@ xref: load 72.8µs, total 90.4µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -24,6 +24,7 @@ xref slice [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--to <TO>` | Target hex address, call name, field offset, or string substring inside the function. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--to-field <FIELD>` | Target memory field: offset relative to a base register at an instruction address (`+0x10 of rax@0xVA`). |  |
 | `--fields` | Rewrite raw pointer offsets as inferred `->f_<off>` field hints before slicing. |  |
 | `--goto` | Keep residual labels and gotos in the sliced pseudo-C. |  |
@@ -82,7 +83,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 698.4µs, total 11.6ms
+xref: load 715.5µs, total 9.8ms
 ```
 <!-- /xref -->
 
@@ -135,7 +136,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 807.3µs, total 10.9ms
+xref: load 962.9µs, total 12.9ms
 ```
 <!-- /xref -->
 
@@ -171,7 +172,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 770.7µs, total 11.8ms
+xref: load 669.9µs, total 11.4ms
 ```
 <!-- /xref -->
 
@@ -210,7 +211,7 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 852.9µs, total 4.3ms
+xref: load 636.9µs, total 2.6ms
 ```
 <!-- /xref -->
 
@@ -227,5 +228,5 @@ xref: load 852.9µs, total 4.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

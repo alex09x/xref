@@ -30,6 +30,7 @@ xref live alloc [OPTIONS] --pid <PID>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--duration <DURATION>` | How long to observe, e.g. 10s or 500ms; also ends at process exit or Ctrl-C. | `10s` |
 | `--stack-bytes <STACK_BYTES>` | User stack bytes copied at each allocation for DWARF unwinding. | `4096` |
 | `--allocator <ALLOCATOR>` | The allocator to trace: `auto` (the default: mimalloc or jemalloc linked into the program, then the `__rust_*` shims of a `#[global_allocator]` that does not end in libc, then an exported `malloc` in the executable, other libraries or libc), `libc`, `rust`, `mimalloc`, `jemalloc`, or the path of a mapped file that exports `malloc` and `free`. |  |

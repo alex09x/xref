@@ -27,6 +27,7 @@ xref live probe [OPTIONS] --pid <PID> <ADDR>...
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID (must be non-zero). |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--backend <BACKEND>` | Kernel tracing backend: `perf` (binary ring buffer) by default, `tracefs` when --fetch, --filter, --every, --first, --until-hits or --mark-file is given. Never silently falls back on EACCES. Values: `perf` (Primary native `perf_event_open` + `mmap` binary ring-buffer backend); `tracefs` (Explicit Linux `tracefs` (`uprobe_events` + isolated `instances/`) adapter). |  |
 | `--count` | Explicitly request hit-count reporting (enabled by default). |  |
 | `--callers` | Recover and verify caller return addresses using effective `.eh_frame` CFI. |  |
@@ -56,20 +57,20 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=20 -->
 ```console
-$ sudo xref -b rg live probe --pid 1222957 0x10b0c0 0x430060 --callers --duration-ms 500
+$ sudo xref -b rg live probe --pid 1707266 0x10b0c0 0x430060 --callers --duration-ms 500
 ```
 
 ```text output
-pid 1222957  starttime 1779795272  match verified_sha256  pie_slide +0x747527200000  alive true  changed false
-backend perf  pid_isolated_bp true  elapsed 37ms/500ms  stop max_events  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 66556 (lower_bound)
-probe static 0x10b0c0  runtime 0x74752730b0c0  file 0x10b0c0  insn push    cfi entry_rsp+8_ra-8    fn 0x10b0c0 (-)  hits 2134
-  caller ra 0x7475272fc5ec (static 0xfc5ec)  fn 0xfc020  call_site 0xfc5e7  verified true  hits 2134  [unwind_evidence_only_tail_call_possible]
-probe static 0x430060  runtime 0x747527630060  file 0x430060  insn push    cfi entry_rsp+8_ra-8    fn 0x430060 (-)  hits 1962
-  caller ra 0x747527338f67 (static 0x138f67)  fn 0x138ef0  call_site 0x138f62  verified true  hits 1962  [unwind_evidence_only_tail_call_possible]
+pid 1707266  starttime 1781848179  match verified_sha256  pie_slide +0x737db2e00000  alive true  changed false
+backend perf  pid_isolated_bp true  elapsed 33ms/500ms  stop max_events  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 84316 (lower_bound)
+probe static 0x10b0c0  runtime 0x737db2f0b0c0  file 0x10b0c0  insn push    cfi entry_rsp+8_ra-8    fn 0x10b0c0 (-)  hits 2127
+  caller ra 0x737db2efc5ec (static 0xfc5ec)  fn 0xfc020  call_site 0xfc5e7  verified true  hits 2127  [unwind_evidence_only_tail_call_possible]
+probe static 0x430060  runtime 0x737db3230060  file 0x430060  insn push    cfi entry_rsp+8_ra-8    fn 0x430060 (-)  hits 1969
+  caller ra 0x737db2f38f67 (static 0x138f67)  fn 0x138ef0  call_site 0x138f62  verified true  hits 1969  [unwind_evidence_only_tail_call_possible]
 ```
 
 ```stderr
-xref: probe_ready {"backend":"perf","pid":1222957,"attached_tids":[1222957],"probes":["0x10b0c0","0x430060"]}
+xref: probe_ready {"backend":"perf","pid":1707266,"attached_tids":[1707266],"probes":["0x10b0c0","0x430060"]}
 ```
 <!-- /xref -->
 
@@ -111,5 +112,5 @@ sudo xref -b app live probe --pid 1234 0x10b0c0 --fetch 'len=+8(%di):u64' --fetc
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

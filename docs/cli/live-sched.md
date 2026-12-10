@@ -24,6 +24,7 @@ xref live sched [OPTIONS] --pid <PID>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--pid <PID>` | Target process ID. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--duration <DURATION>` | How long to observe, e.g. 12s or 500ms; also ends at process exit or Ctrl-C. | `10s` |
 | `--stack-bytes <STACK_BYTES>` | User stack bytes copied at each switch-out, to unwind the stack the thread blocked in. | `8192` |
 | `--no-syscalls` | Leave out system calls (they need the `raw_syscalls` tracepoints, readable by root). |  |
@@ -67,28 +68,28 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 1222957 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 1707266 --duration 2s --top 5
 ```
 
 ```text output
-live sched: 2000 ms, 1 threads (0 unattached), 3052499 lost and 0 undecoded records, stop duration
-context switches: 1149 (574.5/s): 113 voluntary, 1036 preempted; wakeups: 113 (56.5/s)
-system calls: 2906179 (1453089.5/s)
-off-CPU: 11.0 ms summed over threads
-warning: 3052499 records lost; waits and calls across a loss are left out
+live sched: 2004 ms, 1 threads (0 unattached), 2179101 lost and 0 undecoded records, stop duration
+context switches: 1564 (780.4/s): 102 voluntary, 1462 preempted; wakeups: 102 (50.9/s)
+system calls: 2700140 (1347375.2/s)
+off-CPU: 25.8 ms summed over threads
+warning: 2179101 records lost; waits and calls across a loss are left out
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  write                2904678 1452339.0   2800793    546.5 ms     195 ns     223 ns     447 ns     6.2 us
-  read                    1501     750.5      1455      7.7 ms     5.3 us     4.0 us    18.4 us   112.1 us
+  write                2698750 1346681.6   2637204    573.6 ms     217 ns     231 ns     447 ns    31.0 us
+  read                    1390     693.6      1355      8.0 ms     5.9 us     3.8 us    19.5 us     1.2 ms
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-   1222957 rg                   11.0 ms        113       1036       113   2906179
+   1707266 rg                   25.8 ms        102       1462       102   2700140
 off-CPU stacks by time (root -> leaf):
-    10.8 ms  98.72%  target:unknown
-    30.1 us   0.27%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140 -> target:fn_138ef0 -> target:fn_430060
-    26.0 us   0.24%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020
-    14.6 us   0.13%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140
-    11.5 us   0.11%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_406fd0 -> target:fn_405f60 -> target:fn_406150
+    25.7 ms  99.67%  target:unknown
+    17.0 us   0.07%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140 -> target:fn_138ef0 -> target:fn_13af50
+    12.0 us   0.05%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020
+    10.3 us   0.04%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140
+    10.2 us   0.04%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140 -> target:fn_138ef0 -> target:fn_430060 -> target:fn_4307b0
 ```
 <!-- /xref -->
 
@@ -128,5 +129,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

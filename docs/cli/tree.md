@@ -26,6 +26,7 @@ xref tree [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--callers` | Show callers instead of callees. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--callees` | Show callees (default). |  |
 | `--depth <DEPTH>` | Maximum tree depth. | `3` |
 | `--with-observed <WITH_OBSERVED>` | Explicit observed-edge store tied to this binary; sample counts are not call counts. |  |
@@ -51,7 +52,7 @@ $ xref -b xref.stripped tree 0xd0aa0 --callers --depth 2
 ```
 
 ```stderr
-xref: load 565.7µs, total 4.3ms
+xref: load 583.4µs, total 6.8ms
 ```
 <!-- /xref -->
 
@@ -79,7 +80,7 @@ $ xref -b xref.stripped tree 0x9ef60 --callees --depth 2
 ```
 
 ```stderr
-xref: load 656.6µs, total 4.2ms
+xref: load 627.0µs, total 3.9ms
 ```
 <!-- /xref -->
 
@@ -95,5 +96,5 @@ xref: load 656.6µs, total 4.2ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

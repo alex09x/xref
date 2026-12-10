@@ -20,6 +20,7 @@ xref find [OPTIONS]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--calls <CALLS>` | Function calls or tail-jumps to ADDR (repeatable). |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--refs <REFS>` | Function references string or hex address (repeatable). |  |
 | `--imm <IMM>` | Function uses immediate constant N (repeatable). |  |
 | `--store` | Only `mov [mem], imm` stores for `--imm`. |  |
@@ -60,7 +61,7 @@ $ xref -b xref.stripped find --refs "goto L_" --imm 7
 ```
 
 ```stderr
-xref: load 578.6µs, total 2.8ms
+xref: load 705.3µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -80,7 +81,7 @@ $ xref -b xref.stripped find --src src/loops.rs --calls 0x160bb0
 ```
 
 ```stderr
-xref: load 565.4µs, total 2.3ms
+xref: load 669.1µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -138,7 +139,7 @@ $ xref -b xref.stripped find --disp 0x8 --disp 0x10 --size 600..850
 *Output cut here: lines 1–40 of 89 shown.*
 
 ```stderr
-xref: load 609.3µs, total 2.4ms
+xref: load 689.5µs, total 1.8ms
 ```
 <!-- /xref -->
 
@@ -154,5 +155,5 @@ xref: load 609.3µs, total 2.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

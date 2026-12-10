@@ -8,7 +8,7 @@ Extracts core::panic::Location structs from .rodata even after strip --strip-all
 
 <!-- xref:usage src -->
 ```text
-xref src <ADDR>
+xref src [OPTIONS] <ADDR>
 ```
 <!-- /xref -->
 
@@ -20,6 +20,12 @@ xref src <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `<ADDR>` | An address inside the function. |  |
+
+**Options**
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -44,7 +50,7 @@ function 0xfbff0..0xfc159
 ```
 
 ```stderr
-xref: load 752.9µs, total 1.6ms
+xref: load 676.5µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -62,7 +68,7 @@ function 0xc7d60..0xc7fbf
 ```
 
 ```stderr
-xref: load 716.2µs, total 3.8ms
+xref: load 620.2µs, total 977.4µs
 ```
 <!-- /xref -->
 
@@ -82,7 +88,7 @@ function 0x9a8a0..0x9a97a
 ```
 
 ```stderr
-xref: load 696.3µs, total 1.5ms
+xref: load 560.3µs, total 919.5µs
 ```
 <!-- /xref -->
 
@@ -100,7 +106,7 @@ function 0xa2270..0xa2566
 ```
 
 ```stderr
-xref: load 701.0µs, total 1.7ms
+xref: load 587.9µs, total 955.6µs
 ```
 <!-- /xref -->
 
@@ -115,5 +121,5 @@ xref: load 701.0µs, total 1.7ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

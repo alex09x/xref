@@ -26,6 +26,7 @@ xref calls [OPTIONS] <ADDR>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--order` | The calls in program order inside the loops and conditions holding them (a skeleton of the pseudo-C keeping only calls and the blocks around them). |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -56,7 +57,7 @@ function 0xa2270..0xa2566
 ```
 
 ```stderr
-xref: load 610.9µs, total 927.0µs
+xref: load 616.7µs, total 988.4µs
 ```
 <!-- /xref -->
 
@@ -77,7 +78,7 @@ function 0xc7d60..0xc7fbf
 ```
 
 ```stderr
-xref: load 588.8µs, total 865.0µs
+xref: load 554.9µs, total 844.0µs
 ```
 <!-- /xref -->
 
@@ -98,7 +99,7 @@ function 0x9a8a0..0x9a97a
 ```
 
 ```stderr
-xref: load 635.1µs, total 877.0µs
+xref: load 564.6µs, total 817.3µs
 ```
 <!-- /xref -->
 
@@ -118,7 +119,7 @@ function 0xfbff0..0xfc159
 ```
 
 ```stderr
-xref: load 477.9µs, total 736.0µs
+xref: load 568.1µs, total 834.8µs
 ```
 <!-- /xref -->
 
@@ -132,13 +133,13 @@ $ xref -b same.arm64.macho calls 0x1000008e8
 ```
 
 ```text output
-function 0x100000844..0x100000848
-0x100000844  jump 0x1000016c0 (getpid)
+function 0x1000008e8..0x1000008ec
+0x1000008e8  jump 0x100001800 (getpid)
 1 calls
 ```
 
 ```stderr
-xref: load 88.8µs, total 98.6µs
+xref: load 106.8µs, total 115.5µs
 ```
 <!-- /xref -->
 
@@ -159,7 +160,7 @@ function 0x140001030..0x14000108b dispatch
 ```
 
 ```stderr
-xref: load 215.7µs, total 598.6µs
+xref: load 241.1µs, total 730.1µs
 ```
 <!-- /xref -->
 
@@ -200,5 +201,5 @@ shown.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

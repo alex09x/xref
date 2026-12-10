@@ -26,6 +26,7 @@ xref callargs [OPTIONS] <VALUE>
 | Option | Description | Default |
 | --- | --- | --- |
 | `--arg <ARG>` | Only this argument: rdi, rsi, rdx, rcx, r8, r9 or stack0..stack7. |  |
+| `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--callee <CALLEE>` | Only calls to this function (address or symbol name). |  |
 | `--limit <LIMIT>` | Call sites listed; every callee is summarized. | `100` |
 <!-- /xref -->
@@ -51,7 +52,7 @@ constants are those set in the call's straight-line run: mov reg, imm; xor reg, 
 ```
 
 ```stderr
-xref: load 2.7ms, total 15.6ms
+xref: load 3.2ms, total 16.0ms
 ```
 <!-- /xref -->
 
@@ -76,5 +77,5 @@ xref: load 2.7ms, total 15.6ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.12.0 (the remapped Linux x86-64 release build of 4094867, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.0 (the remapped Linux x86-64 release build of 59d32fa, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
