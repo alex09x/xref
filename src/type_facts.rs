@@ -234,15 +234,18 @@ fn infer_return(image: &Image, function: &Range<u64>, ssa: &SsaCfg, lt: &LocalTy
         "void *"
     } else if !ret_webs.is_empty() && ret_webs.iter().all(|&w| ssa.webs[w].deref_base) {
         "const void *"
+    } else if crate::abi::ptr() == 4 {
+        "unk32"
     } else {
         "unk64"
     };
+    let rax = crate::expr::reg_name(iced_x86::Register::RAX);
     let note = if st.direct_callers > 0 && st.rax_readers == 0 {
-        format!("{ty} in rax (0/{} direct call site{cs_s} read immediately; may escape)", st.direct_callers)
+        format!("{ty} in {rax} (0/{} direct call site{cs_s} read immediately; may escape)", st.direct_callers)
     } else if st.direct_callers > 0 {
-        format!("{ty} in rax (consumed by {}/{} direct call site{cs_s})", st.rax_readers, st.direct_callers)
+        format!("{ty} in {rax} (consumed by {}/{} direct call site{cs_s})", st.rax_readers, st.direct_callers)
     } else {
-        format!("{ty} in rax")
+        format!("{ty} in {rax}")
     };
     (ReturnKind::Single(ty), note)
 }
@@ -277,10 +280,13 @@ impl TypeFacts {
                 param_notes.push(format!(" *     arg_{ak} ({}): {pty} — {ev}", reg_name(reg)));
             }
         }
+        let (first, ptr) = (crate::abi::stack_arg_first(&sig.regs), crate::abi::ptr_u64());
+        let slot_ty = if ptr == 4 { "unk32" } else { "unk64" };
         for &sk in &sig.stack_args {
-            let idx = crate::abi::current().register_args() + sk;
-            c_params.push(format!("unk64 arg_{idx}"));
-            param_notes.push(format!(" *     arg_{idx} (stack +{:#x}): unk64 — caller stack argument", sk * 8));
+            let idx = first + sk;
+            c_params.push(format!("{slot_ty} arg_{idx}"));
+            let offset = u64::try_from(sk).unwrap_or(0) * ptr;
+            param_notes.push(format!(" *     arg_{idx} (stack +{offset:#x}): {slot_ty} — caller stack argument"));
         }
         for p in &sig.float_params {
             let (name, ty) = (p.name(), p.ty);
@@ -306,6 +312,9 @@ impl TypeFacts {
         {
             // Names from DWARF: its line table places the function in its source.
             hdr.push(format!(" *   source: {place}"));
+        }
+        if let Some(convention) = crate::i386::conv::header(image, function, sig) {
+            hdr.push(format!(" *   convention: {convention}"));
         }
         if !param_notes.is_empty() {
             hdr.push(" *   params:".to_owned());

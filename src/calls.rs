@@ -94,6 +94,26 @@ fn resolve_call_strings(img: &Image, state: &mut State, regs: &[Register], rt_ki
     }
 }
 
+/// The stack arguments of a 32-bit x86 call stored at `[esp]`, `[esp+4]`, ... before it rather than
+/// pushed: as many as the callee reads when it is known, else the slots stored without a gap.
+fn outgoing_args(
+    img: &Image,
+    outgoing: &std::collections::BTreeMap<i64, String>,
+    callee: Option<&std::ops::Range<u64>>,
+) -> Vec<String> {
+    let wanted = callee.map(|f| crate::i386::conv::stack_arg_count(img, f, &fn_sig(img, f)));
+    let ptr = crate::abi::ptr();
+    let mut args = Vec::new();
+    for slot in 0i64.. {
+        if wanted.is_some_and(|n| args.len() >= n) {
+            break;
+        }
+        let Some(value) = outgoing.get(&(slot * ptr)) else { break };
+        args.push(value.clone());
+    }
+    args
+}
+
 pub fn call_expr(
     img: &Image,
     locations: &[Location],
@@ -129,10 +149,17 @@ pub fn call_expr_abi(
     } else {
         op_expr(img, locations, state, instruction, 0)
     };
+    let i386 = crate::abi::current() == crate::abi::Abi::I386;
+    let callee = target.and_then(|t| img.function_at(t).filter(|f| f.start == t));
+    // 32-bit x86 passes on the stack; only a fastcall or thiscall callee reads `ecx` and `edx`.
+    let preset_regs = if i386 { None } else { preset_regs };
     let regs = preset_regs.map_or_else(
         || {
             let known_arity = rt_kind.and_then(RuntimeFn::arity).or_else(|| import_arity(&name));
-            match (known_arity, target.and_then(|t| img.function_at(t).filter(|f| f.start == t))) {
+            if i386 {
+                return callee.as_ref().map(|f| fn_sig(img, f).regs).unwrap_or_default();
+            }
+            match (known_arity, callee.clone()) {
                 (Some(arity), _) => ABI_ARGS[..arity].to_vec(),
                 (None, Some(f)) => {
                     let sig = fn_sig(img, &f);
@@ -149,7 +176,12 @@ pub fn call_expr_abi(
     );
     resolve_call_strings(img, state, &regs, rt_kind, &name);
     let mut rendered: Vec<String> = regs.into_iter().map(|r| state.reg(r)).collect();
+    let pushes = !state.pushed.is_empty();
     rendered.extend(state.pushed.drain(..).rev());
+    let outgoing = std::mem::take(&mut state.outgoing);
+    if i386 && !pushes {
+        rendered.extend(outgoing_args(img, &outgoing, callee.as_ref()));
+    }
     let (floats, float_ret) = target.map_or_else(|| (Vec::new(), None), |t| callee_float_abi(img, t));
     // The callee's own signature drops a float return no caller reads; the call site agrees.
     let float_ret = float_ret.filter(|_| target.is_none_or(|t| runtime.xmm0_result_used(img, t)));

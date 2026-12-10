@@ -8,13 +8,16 @@
  */
 
 //! Starting with v0.13.0 a 32-bit x86 image is read for its functions, symbols, imports, strings
-//! and relocated pointers, and its code is decoded in 32-bit mode (#349). The commands that lift
-//! code further (pseudo-C, arguments, cards, slices, the interpreter) read x86-64 only and refuse it.
+//! and relocated pointers, and its code is decoded in 32-bit mode (#349). `c` and `args` read its
+//! code with the 32-bit conventions ([`conv`]): 4-byte stack slots, arguments from `[esp+4]`.
+//! The other commands that lift code (cards, slices, the interpreter) read x86-64 only and refuse it.
 
 use crate::cli::Command;
 
+pub mod conv;
+
 /// The commands that answer on a 32-bit x86 image, as the error names them.
-pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, stats, deps and data";
+pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, stats, deps, data, c and args";
 
 /// Whether `command` answers on a 32-bit x86 image.
 pub const fn supports(command: &Command) -> bool {
@@ -29,6 +32,8 @@ pub const fn supports(command: &Command) -> bool {
             | Command::Calls { order: false, .. }
             | Command::Asm { .. }
             | Command::Data { .. }
+            | Command::C { .. }
+            | Command::Args { .. }
     )
 }
 

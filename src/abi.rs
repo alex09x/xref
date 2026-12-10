@@ -13,6 +13,12 @@
 //! caller reserves; `rdi` and `rsi` are callee-saved there. One convention holds for a run, chosen
 //! by the image given with `-b`; `ABI_ARGS`, `CALLEE_SAVED` and `VOLATILE` read as the registers
 //! of that convention wherever the analyses name them.
+//!
+//! Starting with v0.13.0 32-bit x86 code (a PE32 or ELF32 i386 image) is read with the i386
+//! conventions (#349): stack slots and pointers take 4 bytes, `eax` returns, `ebx`, `esi`, `edi`
+//! and `ebp` are callee-saved. Arguments go on the stack from `[esp+4]` at entry, except that a
+//! fastcall or thiscall function takes its first ones in `ecx` and `edx`; which of cdecl, stdcall,
+//! fastcall and thiscall a function follows is read from its code (`crate::i386::conv`).
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -23,24 +29,38 @@ use iced_x86::Register;
 pub enum Abi {
     SystemV,
     Win64,
+    /// 32-bit x86: cdecl, stdcall, fastcall or thiscall per function.
+    I386,
 }
 
 static CURRENT: AtomicU8 = AtomicU8::new(0);
 
 /// The convention the code of this run is read with.
 pub fn current() -> Abi {
-    if CURRENT.load(Ordering::Relaxed) == 1 { Abi::Win64 } else { Abi::SystemV }
+    match CURRENT.load(Ordering::Relaxed) {
+        1 => Abi::Win64,
+        2 => Abi::I386,
+        _ => Abi::SystemV,
+    }
 }
 
 /// Reads the code of this run with `abi`.
 pub fn set(abi: Abi) {
-    CURRENT.store(u8::from(abi == Abi::Win64), Ordering::Relaxed);
+    let value = match abi {
+        Abi::SystemV => 0,
+        Abi::Win64 => 1,
+        Abi::I386 => 2,
+    };
+    CURRENT.store(value, Ordering::Relaxed);
 }
 
 /// The convention of `image`'s code: Microsoft x64 for a PE32+ image, System V otherwise. A
 /// `ReadyToRun` .NET image is a PE image for every OS; code compiled for Linux or macOS follows
 /// System V there (#343).
 pub fn of(image: &crate::image::Image) -> Abi {
+    if image.metadata.i386 {
+        return Abi::I386;
+    }
     let windows_code =
         image.metadata.dotnet.as_ref().is_none_or(|assembly| crate::dotnet::r2r::for_windows(&assembly.layout));
     if image.metadata.kind == crate::image_format::Kind::Pe && windows_code { Abi::Win64 } else { Abi::SystemV }
@@ -51,19 +71,49 @@ pub fn shadow() -> u64 {
     current().shadow()
 }
 
+/// Bytes of a pointer and of a stack slot in this run: 8, or 4 on 32-bit x86.
+pub fn ptr() -> i64 {
+    current().ptr()
+}
+
+/// [`ptr`] as an unsigned count.
+pub fn ptr_u64() -> u64 {
+    current().ptr().unsigned_abs()
+}
+
+/// The number the first stack argument of a function taking `regs` in registers takes: after the
+/// convention's register arguments, or on 32-bit x86 after the `ecx` and `edx` the function reads.
+pub fn stack_arg_first(regs: &[Register]) -> usize {
+    let abi = current();
+    if abi != Abi::I386 {
+        return abi.register_args();
+    }
+    regs.iter().filter_map(|r| abi.args()[..2].iter().position(|a| a == r)).max().map_or(0, |k| k + 1)
+}
+
 impl Abi {
+    /// Bytes of a pointer, of a stack slot and of the return address a `call` pushes.
+    pub const fn ptr(self) -> i64 {
+        match self {
+            Self::I386 => 4,
+            Self::SystemV | Self::Win64 => 8,
+        }
+    }
+
     /// How many integer arguments go in registers; the next is the first stack argument.
     pub const fn register_args(self) -> usize {
         match self {
             Self::SystemV => 6,
             Self::Win64 => 4,
+            // A fastcall or thiscall function's `ecx` and `edx` come first; see `stack_arg_first`.
+            Self::I386 => 2,
         }
     }
 
     /// Bytes between `rsp` at a `call` and the callee's first stack argument: the shadow area.
     pub const fn shadow(self) -> u64 {
         match self {
-            Self::SystemV => 0,
+            Self::SystemV | Self::I386 => 0,
             Self::Win64 => 0x20,
         }
     }
@@ -75,6 +125,8 @@ impl Abi {
         match self {
             Self::SystemV => &[Register::RDI, Register::RSI, Register::RDX, Register::RCX, Register::R8, Register::R9],
             Self::Win64 => &[Register::RCX, Register::RDX, Register::R8, Register::R9, Register::DR6, Register::DR7],
+            // Read before written, `ecx` and `edx` are a fastcall or thiscall function's first two.
+            Self::I386 => &[Register::RCX, Register::RDX, Register::DR2, Register::DR3, Register::DR6, Register::DR7],
         }
     }
 
@@ -94,6 +146,7 @@ impl Abi {
                 Register::R14,
                 Register::R15,
             ],
+            Self::I386 => &[Register::RBX, Register::RBP, Register::RSI, Register::RDI],
         }
     }
 
@@ -114,6 +167,7 @@ impl Abi {
             Self::Win64 => {
                 &[Register::RAX, Register::RCX, Register::RDX, Register::R8, Register::R9, Register::R10, Register::R11]
             }
+            Self::I386 => &[Register::RAX, Register::RCX, Register::RDX],
         }
     }
 }
@@ -193,5 +247,9 @@ mod tests {
         let sysv = Abi::SystemV;
         assert_eq!(sysv.args()[0], Register::RDI);
         assert_eq!((sysv.volatile().len(), sysv.shadow()), (9, 0));
+        let i386 = Abi::I386;
+        assert_eq!((i386.ptr(), sysv.ptr(), i386.shadow()), (4, 8, 0));
+        assert_eq!(i386.args()[..2], [Register::RCX, Register::RDX]);
+        assert!(i386.callee_saved().contains(&Register::RSI) && !i386.volatile().contains(&Register::RSI));
     }
 }

@@ -34,6 +34,14 @@ pub fn op_val(
         OpKind::Memory if instruction.is_ip_rel_memory_operand() => {
             fmt_rip(image, locs, instruction.ip_rel_memory_address())
         }
+        // 32-bit x86 names a global by its absolute address, as x86-64 does `rip`-relative.
+        OpKind::Memory
+            if crate::abi::ptr() == 4
+                && instruction.memory_base() == Register::None
+                && instruction.memory_index() == Register::None =>
+        {
+            fmt_rip(image, locs, instruction.memory_displacement64())
+        }
         OpKind::Memory => "mem (dynamic)".to_owned(),
         _ => {
             let value = immediates(instruction).next().unwrap_or(0);
@@ -105,15 +113,16 @@ impl Tracker {
             if instruction.memory_base().full_register() == Register::RSP
                 && instruction.memory_index() == Register::None
             {
-                // `stack{k}` is `[rsp + 8k]` at the call, above the shadow area in Windows x64.
-                let disp = instruction.memory_displacement64();
+                // `stack{k}` is `[rsp + 8k]` at the call (`[esp + 4k]` on 32-bit x86), above the
+                // shadow area in Windows x64.
+                let (disp, ptr) = (instruction.memory_displacement64(), crate::abi::ptr_u64());
                 if let Ok(limit) = u64::try_from(max_stack)
                     && let Some(disp) = disp.checked_sub(crate::abi::shadow())
-                    && disp.is_multiple_of(8)
-                    && disp < limit.saturating_mul(8)
+                    && disp.is_multiple_of(ptr)
+                    && disp < limit.saturating_mul(ptr)
                 {
                     let val = op_val(image, locs, &self.regs, instruction, 1);
-                    self.stack.insert(disp / 8, val);
+                    self.stack.insert(disp / ptr, val);
                 }
             }
             return;

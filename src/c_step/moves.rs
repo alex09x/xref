@@ -35,6 +35,7 @@ pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instr
     {
         state.in_prologue = false;
         state.pushed.clear();
+        state.outgoing.clear();
         return true;
     }
     if mnemonic == Mnemonic::Push {
@@ -83,6 +84,14 @@ pub(super) fn step_move(
         .then(|| state.rodata_ptrs.get(&ins.op1_register().full_register()).copied())
         .flatten();
     let (rhs, prev_len) = (ctx.op(state, ins, 1), block.stmts.len());
+    // On 32-bit x86 a value stored at `[esp+N]` is the next call's stack argument N / 4.
+    if crate::abi::current() == crate::abi::Abi::I386
+        && ins.op0_kind() == OpKind::Memory
+        && ins.memory_base().full_register() == Register::RSP
+        && ins.memory_index() == Register::None
+    {
+        state.outgoing.insert(ins.memory_displacement64().cast_signed(), rhs.clone());
+    }
     let _ = assign(ctx, state, ins, ins_idx, rhs, &mut block.stmts);
     if let (Some(r), Some(place)) = (dst_reg, src_ro) {
         state.rodata_ptrs.insert(r, place);

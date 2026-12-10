@@ -1,6 +1,7 @@
 /* XRef - a 32-bit x86 program for the i386 input tests (#349): a call chain, a function that
- * names a string, a table of function pointers and, in the PE build, a function imported from a
- * DLL. Built as PE32 and as ELF32 by build.sh. Never run by the tests.
+ * names a string, a table of function pointers, a stdcall and a fastcall function and, in the PE
+ * build, a function imported from a DLL. Built as PE32 and as ELF32 by build.sh. Never run by the
+ * tests.
  * Copyright (c) 2026 Alexander Panasenko. SPDX-License-Identifier: MIT OR Apache-2.0 */
 #define NOINLINE __attribute__((noinline))
 
@@ -33,6 +34,15 @@ EXPORT NOINLINE int dispatch(int which, int value) {
     return scale_by(result, 3);
 }
 
-NOINLINE int run(void) { return dispatch(sink, 41); }
+/* The callee pops its two stack arguments: `ret 8`. */
+NOINLINE int __attribute__((stdcall)) weigh(int mass, int scale) { sink = mass; return mass * 5 + scale; }
+
+/* `ecx` and `edx`, then the stack: the callee pops `ret 4`. */
+NOINLINE int __attribute__((fastcall)) blend(int left, int right, int extra) {
+    sink = extra;
+    return left - right * extra;
+}
+
+NOINLINE int run(void) { return dispatch(sink, 41) + weigh(sink, 7) + blend(sink, 2, 9); }
 
 int mainCRTStartup(void) { return run(); }

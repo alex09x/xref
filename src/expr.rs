@@ -104,6 +104,12 @@ pub struct State {
     pub homes: Vec<(Register, String)>,
     /// The x87 register stack, `st(0)` last (`crate::float_alu::x87`).
     pub x87: Vec<String>,
+    /// On 32-bit x86, the number the first stack argument takes: after `ecx` and `edx` for a
+    /// fastcall or thiscall function (`crate::abi::stack_arg_first`).
+    pub stack_arg_first: usize,
+    /// On 32-bit x86, the values stored at `[esp+N]` since `esp` last moved: the outgoing stack
+    /// arguments of the next call, by `N`.
+    pub outgoing: std::collections::BTreeMap<i64, String>,
 }
 
 impl State {
@@ -148,7 +154,10 @@ impl State {
 }
 
 pub fn reg_name(reg: Register) -> String {
-    format!("{:?}", reg.full_register()).to_ascii_lowercase()
+    let full = reg.full_register();
+    // 32-bit x86 code names its registers `eax`..`edi`.
+    let full = if full.is_gpr64() && crate::abi::ptr() == 4 { reg.full_register32() } else { full };
+    format!("{full:?}").to_ascii_lowercase()
 }
 
 pub fn stack_name(disp: i64) -> String {
@@ -216,19 +225,21 @@ fn caller_arg_name(state: &State, base: Register, disp: i64) -> Option<String> {
     // shadow area.
     let abi = crate::abi::current();
     let shadow = i64::try_from(abi.shadow()).unwrap_or(0);
-    let idx = if state.uses_fp && base == Register::RBP && disp >= 0x10 + shadow && (disp - 0x10) % 8 == 0 {
-        (disp - 0x10 - shadow) / 8
+    let ptr = abi.ptr();
+    let idx = if state.uses_fp && base == Register::RBP && disp >= 2 * ptr + shadow && (disp - 2 * ptr) % ptr == 0 {
+        (disp - 2 * ptr - shadow) / ptr
     } else if let Some(ab) = state.arg_base_rsp
         && base == Register::RSP
         && disp >= ab + shadow
-        && (disp - ab) % 8 == 0
+        && (disp - ab) % ptr == 0
         && !state.stack.contains_key(&disp)
     {
-        (disp - ab - shadow) / 8
+        (disp - ab - shadow) / ptr
     } else {
         return None;
     };
-    (idx < 8).then(|| format!("arg_{}", abi.register_args() + usize::try_from(idx).unwrap_or(0)))
+    let first = if abi == crate::abi::Abi::I386 { state.stack_arg_first } else { abi.register_args() };
+    (idx < 8).then(|| format!("arg_{}", first + usize::try_from(idx).unwrap_or(0)))
 }
 
 pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instruction: &Instruction) -> String {
