@@ -93,10 +93,17 @@ fn answers(file: &Path) -> Result<BTreeMap<&'static str, String>, Error> {
     Ok(out)
 }
 
-/// The fixture functions `callargs VALUE` names, with how many of their call sites pass it.
+/// The fixture functions `callargs VALUE` names in an argument register, with how many of their
+/// call sites pass it. The x86-64 scanner also reads a `mov [rsp], imm` before a call as a stack
+/// argument (`stack0`), which is how `black_box(5)` spills its value; the arm64 lifter reads that
+/// slot as a local, so stack arguments are left out of the comparison.
 fn callargs(file: &Path, names: &BTreeMap<u64, String>, value: &str) -> Result<String, Error> {
     let callargs = xref(file, &["callargs", value])?;
     let groups: BTreeSet<String> = (callargs.lines().filter_map(|line| line.strip_prefix("callee ")))
+        .filter(|line| {
+            let argument = line.split_once(": ").and_then(|(head, _)| head.split_whitespace().last());
+            !argument.is_some_and(|argument| argument.starts_with("stack"))
+        })
         .map(|line| {
             let callee = name(names, line.split_whitespace().next().unwrap_or(""));
             let counts = line.split_once(": ").map_or("", |(_, rest)| rest.split(" call sites").next().unwrap_or(""));
