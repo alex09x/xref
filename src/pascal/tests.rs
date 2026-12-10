@@ -224,6 +224,12 @@ fn record_fields_and_as_casts_read_by_name() {
         typed::name_fields(delphi, &classes, None),
         "  void *v_2 = System.@AsClass(arg_0, 0x100);\n  f64 a = v_2->FPrice;\n"
     );
+    // ... usually as a load of the VMT's self pointer, 0xc8 below it.
+    let through_self = "  void *v_3 = System.@AsClass(arg_0, *(u64 *)0x38);\n  f64 a = *(f64 *)(v_3 + 16);\n";
+    assert_eq!(
+        typed::name_fields(through_self, &classes, None),
+        "  void *v_3 = System.@AsClass(arg_0, *(u64 *)0x38);\n  f64 a = v_3->FPrice;\n"
+    );
 }
 
 #[test]

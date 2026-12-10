@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::{Class, Classes, Field};
 use crate::image::Image;
 
-const SELF_PTR: u64 = 0xc8;
+pub(super) const SELF_PTR: u64 = 0xc8;
 const TYPE_INFO: u64 = 0xa8;
 const FIELD_TABLE: u64 = 0xa0;
 const METHOD_TABLE: u64 = 0x98;

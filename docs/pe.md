@@ -88,23 +88,31 @@ Starting with v0.13.1:
 - The helpers of the System unit, which have neither a symbol nor a VMT
   entry, are named by what their code does, a shape that does not depend on
   the compiler version. `TObject.InheritsFrom` walks the parent chain
-  (`[vmt-0x78]`) comparing with the class reference, `@IsClass` does the same
-  from an object, and `@AsClass` calls one of them and raises when it fails.
-  `@GetMem` and `@FreeMem` call the memory manager through two neighbouring
-  slots of one record. `@UStrClr` clears a string variable and decrements the
-  reference count at `[p-8]` before it calls `@FreeMem`; `@UStrArrayClr`
-  does so in a loop; `@UStrLAsg` and `@UStrAsg` take a reference to the
-  source and drop the old value. `@DynArrayClear` decrements the count at
-  `[p-0x10]`, `@IntfClear` clears the variable and calls `Release`,
-  `@AfterConstruction` and `@ClassCreate` call the VMT entries at `-0x50`
-  and `-0x30`. A name is given only when exactly one function of the image
-  has that shape. These names are inferred, not read from the image: they
+  (`[vmt-0x78]`) comparing with the class reference (its RTTI name is used
+  when the image has one). `@IsClass` loads an object's VMT and calls the
+  walk, and `@AsClass` calls `@IsClass` and, when it fails, the error
+  procedure with `reInvalidCast` (10); a short function that only calls the
+  walk is `@IsClass` when it is the one `@AsClass` calls. `@GetMem` and
+  `@FreeMem` call the memory manager through two neighbouring slots of one
+  record and raise `reOutOfMemory` (1) and `reInvalidPtr` (2), which tells
+  them from `GetMemory`, `FreeMemory` and `@AllocMem`. `@UStrClr` clears a
+  string variable and decrements the reference count at `[p-8]` before it
+  calls `@FreeMem`; `@LStrClr` has the same code, so two such functions are
+  both named `@StrClr`. `@UStrArrayClr` does so in a loop; `@UStrLAsg` and
+  `@UStrAsg` take a reference to the source and drop the old value.
+  `@DynArrayClear` decrements the count at `[p-0x10]`, `@IntfClear` clears
+  the variable and calls `Release`, `@AfterConstruction` calls the VMT entry
+  at `-0x50`, and `@ClassCreate` calls `NewInstance` (`-0x30`) and nothing
+  else. A name is given only when exactly one function of the image has that
+  shape. These names are inferred, not read from the image: they
   read `System.@AsClass` in `c`, the `@` marks them, the header of such a
   function says "Delphi System helper, inferred from its code", and
   [`stats`](cli/stats.md) counts them.
 - The result of `@AsClass(obj, TClass)`, the code of `obj as TClass`, is an
   object of the class whose VMT the call passes, so `c` names its fields, as
-  it does for Free Pascal's `fpc_do_as`.
+  it does for Free Pascal's `fpc_do_as`. The class usually comes as a load
+  of the VMT's self pointer, `*(u64 *)(VMT - 0xc8)`, which is read the same
+  way.
 - `c` reads an `f64` or `f32` loaded from a constant as its value (`30.0`).
   A constant is in a read-only section, or in `.text`, where Delphi keeps
   them, at an address no function covers. This holds in every x86-64 image;

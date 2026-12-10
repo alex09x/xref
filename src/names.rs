@@ -63,7 +63,8 @@ pub fn c_name(image: &Image, addr: u64) -> String {
 /// `raw` as a pseudo-C identifier: a C name (version suffix `@...` dropped), or with `qualified`
 /// (names from DWARF) identifiers joined by `.` or `::`. Mangled Rust names are not identifiers.
 pub fn c_ident(raw: &str, qualified: bool) -> Option<String> {
-    let base = raw.split('@').next().unwrap_or(raw);
+    // `System.@AsClass` names an inferred Delphi helper: there the `@` is no version suffix.
+    let base = if qualified && raw.contains(".@") { raw } else { raw.split('@').next().unwrap_or(raw) };
     if base.is_empty() || base.starts_with("_ZN") || base.starts_with("_R") {
         return None;
     }
@@ -99,5 +100,8 @@ mod tests {
         assert_eq!(c_ident("operator<", true), None);
         assert_eq!(c_ident("a..b", true), None);
         assert_eq!(c_ident(&"x".repeat(60), false), None);
+        // An inferred Delphi helper keeps its `@`; a version suffix is still cut.
+        assert_eq!(c_ident("System.@AsClass", true).as_deref(), Some("System.@AsClass"));
+        assert_eq!(c_ident("memcpy@GLIBC_2.14", true).as_deref(), Some("memcpy"));
     }
 }

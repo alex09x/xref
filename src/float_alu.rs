@@ -179,9 +179,10 @@ pub fn read_only_bytes(image: &Image, address: u64, len: usize) -> Option<&[u8]>
     in_readonly.then(|| image.read(address, len)).flatten()
 }
 
-/// Whether `address..end` overlaps a known function.
+/// Whether `address..end` (a constant of at most 16 bytes) touches a known function: by binary
+/// search, since this runs for every float load a whole-binary dump lifts.
 fn in_function(image: &Image, address: u64, end: u64) -> bool {
-    image.functions.iter().any(|function| function.start < end && address < function.end)
+    image.function_at(address).is_some() || image.function_at(end.saturating_sub(1)).is_some()
 }
 
 fn read_only_data(image: &Image, address: u64) -> Option<u64> {

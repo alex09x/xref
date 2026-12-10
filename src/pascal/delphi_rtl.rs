@@ -30,8 +30,6 @@ const STR_REFCOUNT: i64 = -8;
 const ARRAY_REFCOUNT: i64 = -0x10;
 /// `IInterface.Release` in an interface's method table.
 const RELEASE: i64 = 0x10;
-/// The most entries of `TMemoryManagerEx` reached by helpers.
-const MAX_MANAGER: u64 = 6;
 
 /// What one function does, as far as the rules below look.
 #[derive(Default, Debug)]
@@ -54,9 +52,21 @@ struct Shape {
     reads_arg: bool,
     /// Stores zero to `[rcx]`.
     clears_arg: bool,
+    /// Direct calls made with a known constant in `rcx`/`cl`: the error procedure takes a
+    /// `TRuntimeError` there (1 out of memory, 2 invalid pointer, 10 invalid cast).
+    coded_calls: Vec<(u64, i64)>,
 }
 
+/// `TRuntimeError` codes the helpers pass to the error procedure.
+const RE_OUT_OF_MEMORY: i64 = 1;
+const RE_INVALID_PTR: i64 = 2;
+const RE_INVALID_CAST: i64 = 10;
+
 impl Shape {
+    fn raises(&self, code: i64) -> bool {
+        self.coded_calls.iter().any(|&(_, value)| value == code)
+    }
+
     fn targets(&self) -> Vec<u64> {
         let mut targets = self.calls.clone();
         targets.sort_unstable();
@@ -81,8 +91,10 @@ pub fn rtl_names(image: &Image) -> Vec<(u64, String)> {
             shape
         })
         .collect();
+    // The parent walk is a class method the RTTI names when the image keeps its method tables.
+    let walk = image.symbols.iter().find(|(_, name)| name == "TObject.InheritsFrom").map(|(at, _)| *at);
     let mut names: Vec<(u64, String)> =
-        infer(&shapes).into_iter().map(|(at, name)| (at, format!("System.{name}"))).collect();
+        infer(&shapes, walk).into_iter().map(|(at, name)| (at, format!("System.{name}"))).collect();
     names.sort_unstable();
     names
 }
@@ -99,30 +111,39 @@ fn unique(shapes: &[Shape], matches: impl Fn(&Shape) -> bool) -> Option<u64> {
     found.next().is_none().then_some(first.start)
 }
 
-/// The helpers among `shapes`, by rule.
-fn infer(shapes: &[Shape]) -> Vec<(u64, &'static str)> {
+/// The helpers among `shapes`, by rule; `walk` is `TObject.InheritsFrom` when a symbol names it.
+fn infer(shapes: &[Shape], walk: Option<u64>) -> Vec<(u64, &'static str)> {
     let mut names = Vec::new();
-    let walks = |shape: &Shape| shape.loads.contains(&VMT_PARENT) && shape.loops && shape.calls.is_empty();
-    // The parent walk from a class (`TObject.InheritsFrom`) or from an object (`@IsClass`).
-    let inherits = unique(shapes, |shape| walks(shape) && !shape.reads_arg);
-    let mut is_class = unique(shapes, |shape| walks(shape) && shape.reads_arg);
-    if let Some(at) = inherits {
-        names.push((at, "TObject.InheritsFrom"));
-        // `@IsClass` loads the object's VMT and calls the walk.
-        is_class = is_class.or_else(|| {
-            unique(shapes, |shape| shape.reads_arg && !shape.loops && shape.targets() == [at] && shape.len <= 0x40)
+    // The parent walk from a class (`TObject.InheritsFrom`): it reads only the VMTs it walks.
+    let inherits = walk.or_else(|| {
+        let found = unique(shapes, |shape| {
+            shape.loads.contains(&VMT_PARENT) && shape.loops && shape.calls.is_empty() && !shape.reads_arg
         });
-    }
+        names.extend(found.map(|at| (at, "TObject.InheritsFrom")));
+        found
+    });
+    // `@IsClass` loads the object's VMT and calls the walk, nothing else; other short functions
+    // may too (an `is` test of their own).
+    let candidates: Vec<u64> = inherits.map_or_else(Vec::new, |at| {
+        let shape_of = |shape: &&Shape| shape.reads_arg && !shape.loops && shape.targets() == [at] && shape.len <= 0x40;
+        shapes.iter().filter(shape_of).map(|shape| shape.start).collect()
+    });
+    // `@AsClass` calls `@IsClass` and, when it fails, the error procedure: two callees, one of
+    // them a candidate. It picks `@IsClass` among several.
+    let as_class = unique(shapes, |shape| {
+        !shape.loops
+            && shape.len <= 0x40
+            && shape.raises(RE_INVALID_CAST)
+            && shape.targets().iter().filter(|target| candidates.contains(target)).count() == 1
+    });
+    let is_class = match candidates[..] {
+        [one] => Some(one),
+        _ => as_class
+            .and_then(|at| shapes.iter().find(|shape| shape.start == at))
+            .and_then(|shape| shape.targets().into_iter().find(|target| candidates.contains(target))),
+    };
     if let Some(at) = is_class {
         names.push((at, "@IsClass"));
-    }
-    // `@AsClass` calls `@IsClass` (or the walk) and raises on failure: two callees.
-    let tests: Vec<u64> = inherits.into_iter().chain(is_class).collect();
-    if !tests.is_empty() {
-        let as_class = unique(shapes, |shape| {
-            let targets = shape.targets();
-            !shape.loops && shape.len <= 0x80 && targets.len() == 2 && targets.iter().any(|t| tests.contains(t))
-        });
         names.extend(as_class.map(|at| (at, "@AsClass")));
     }
     let free_mem = memory_manager(shapes, &mut names);
@@ -136,7 +157,15 @@ fn infer(shapes: &[Shape]) -> Vec<(u64, &'static str)> {
                 && shape.lock_inc.is_empty()
                 && shape.calls.contains(&free)
         };
-        names.extend(unique(shapes, |shape| clear(shape) && !shape.loops).map(|at| (at, "@UStrClr")));
+        // `@UStrClr` and `@LStrClr` have the same code on Win64: two such functions are named for
+        // what both do, `@StrClr`.
+        let clears: Vec<u64> =
+            shapes.iter().filter(|shape| clear(shape) && !shape.loops).map(|shape| shape.start).collect();
+        match clears[..] {
+            [one] => names.push((one, "@UStrClr")),
+            [a, b] => names.extend([(a, "@StrClr"), (b, "@StrClr")]),
+            _ => {}
+        }
         names.extend(unique(shapes, |shape| clear(shape) && shape.loops).map(|at| (at, "@UStrArrayClr")));
         // An assignment takes a reference to the source and drops the old value: `@UStrLAsg` calls
         // only `@FreeMem`, `@UStrAsg` also copies a constant source.
@@ -156,35 +185,37 @@ fn infer(shapes: &[Shape]) -> Vec<(u64, &'static str)> {
                 && shape.indirect == [RELEASE]
                 && shape.calls.is_empty()
                 && shape.lock_dec.is_empty()
-                && shape.len <= 0x30
+                && shape.len <= 0x40
         })
         .map(|at| (at, "@IntfClear")),
     );
     let virtual_call = |disp: i64| unique(shapes, |shape| shape.indirect.contains(&disp));
     names.extend(virtual_call(VMT_AFTER_CONSTRUCTION).map(|at| (at, "@AfterConstruction")));
-    names.extend(virtual_call(VMT_NEW_INSTANCE).map(|at| (at, "@ClassCreate")));
+    // `@ClassCreate` calls the class's `NewInstance` unless told not to, and nothing else.
+    names.extend(
+        unique(shapes, |shape| {
+            shape.indirect == [VMT_NEW_INSTANCE]
+                && shape.calls.is_empty()
+                && shape.slots.is_empty()
+                && shape.len <= 0x20
+        })
+        .map(|at| (at, "@ClassCreate")),
+    );
     names
 }
 
 /// `@GetMem` and `@FreeMem` call the memory manager through two neighbouring slots of one record
-/// (`GetMem`, then `FreeMem`); the address of `@FreeMem` when exactly one such record is found.
+/// (`GetMem`, then `FreeMem`) and raise `reOutOfMemory` and `reInvalidPtr` when it fails;
+/// `GetMemory` and `FreeMemory` call the same slots but raise nothing, and `@AllocMem` raises
+/// `reOutOfMemory` through another slot. The address of `@FreeMem`, when both are found.
 fn memory_manager(shapes: &[Shape], names: &mut Vec<(u64, &'static str)>) -> Option<u64> {
-    let mut by_slot: std::collections::BTreeMap<u64, Vec<u64>> = std::collections::BTreeMap::new();
-    for shape in shapes.iter().filter(|shape| shape.slots.len() == 1 && !shape.loops && shape.len <= 0x60) {
-        by_slot.entry(shape.slots[0]).or_default().push(shape.start);
-    }
-    let one = |slot: u64| by_slot.get(&slot).filter(|users| users.len() == 1).map(|users| users[0]);
-    // A record starts at a slot one function uses, with none before it; its next slot is used too.
-    let starts: Vec<u64> = by_slot
-        .keys()
-        .copied()
-        .filter(|&slot| {
-            one(slot).is_some() && one(slot + 8).is_some() && !by_slot.contains_key(&(slot.wrapping_sub(8)))
-        })
-        .filter(|&slot| (0..=MAX_MANAGER).take_while(|i| by_slot.contains_key(&(slot + 8 * i))).count() <= 6)
-        .collect();
-    let [start] = starts[..] else { return None };
-    let (get, free) = (one(start)?, one(start + 8)?);
+    let through_slot = |shape: &&Shape| shape.slots.len() == 1 && !shape.loops && shape.len <= 0x60;
+    let free = unique(shapes, |shape| through_slot(&shape) && shape.raises(RE_INVALID_PTR))?;
+    let slot = shapes.iter().find(|shape| shape.start == free)?.slots[0];
+    // The record keeps `GetMem` in the slot before `FreeMem`.
+    let get = unique(shapes, |shape| {
+        through_slot(&shape) && shape.raises(RE_OUT_OF_MEMORY) && shape.slots[0].wrapping_add(8) == slot
+    })?;
     names.push((get, "@GetMem"));
     names.push((free, "@FreeMem"));
     Some(free)
@@ -194,7 +225,7 @@ fn memory_manager(shapes: &[Shape], names: &mut Vec<(u64, &'static str)>) -> Opt
 fn shape(image: &Image, start: u64, end: u64) -> Option<Shape> {
     let bytes = image.read(start, usize::try_from(end - start).ok()?)?;
     let mut shape = Shape { start, len: end - start, ..Shape::default() };
-    let mut regs = Regs { alias: vec![Register::RCX], zero: Vec::new(), constant: Vec::new() };
+    let mut regs = Regs { alias: vec![Register::RCX], zero: Vec::new(), constant: Vec::new(), offset: Vec::new() };
     for ins in Decoder::with_ip(64, bytes, start, DecoderOptions::NONE) {
         if ins.is_invalid() {
             return None;
@@ -213,6 +244,13 @@ fn shape(image: &Image, start: u64, end: u64) -> Option<Shape> {
                     shape.loops |= target <= ins.ip();
                 } else if ins.flow_control() != FlowControl::ConditionalBranch {
                     shape.calls.push(target);
+                    if let Some(&(_, code)) = regs.constant.iter().rev().find(|(reg, _)| *reg == Register::RCX) {
+                        shape.coded_calls.push((target, code));
+                    }
+                }
+                // A call leaves nothing known in the registers it may change.
+                if ins.flow_control() == FlowControl::Call {
+                    regs.constant.retain(|(reg, _)| !matches!(reg, Register::RAX | Register::RCX | Register::RDX));
                 }
                 continue;
             }
@@ -240,9 +278,11 @@ fn shape(image: &Image, start: u64, end: u64) -> Option<Shape> {
                 Mnemonic::Sub => immediate.or(source).map(|value| -value),
                 _ => None,
             };
+            // The displacement from the pointer the register held before an `lea` moved it.
+            let at = disp + regs.offset_of(base);
             match delta {
-                Some(value) if value > 0 => shape.lock_inc.push(disp),
-                Some(value) if value < 0 => shape.lock_dec.push(disp),
+                Some(value) if value > 0 => shape.lock_inc.push(at),
+                Some(value) if value < 0 => shape.lock_dec.push(at),
                 _ => {}
             }
         }
@@ -266,14 +306,20 @@ fn shape(image: &Image, start: u64, end: u64) -> Option<Shape> {
     Some(shape)
 }
 
-/// Registers holding the first argument, registers known to be zero, and the last constant in each.
+/// Registers holding the first argument, registers known to be zero, the last constant in each,
+/// and how far an `lea` moved a register from the pointer it was loaded with (a string's header).
 struct Regs {
     alias: Vec<Register>,
     zero: Vec<Register>,
     constant: Vec<(Register, i64)>,
+    offset: Vec<(Register, i64)>,
 }
 
 impl Regs {
+    fn offset_of(&self, register: Register) -> i64 {
+        self.offset.iter().rev().find(|(reg, _)| *reg == register).map_or(0, |(_, offset)| *offset)
+    }
+
     /// What a write to a register leaves it holding.
     fn write(&mut self, ins: &iced_x86::Instruction, memory: bool) {
         if ins.op_count() == 0
@@ -287,6 +333,20 @@ impl Regs {
             (ins.op_count() > 1 && ins.op1_kind() == OpKind::Register).then(|| ins.op1_register().full_register());
         let is_mov = ins.mnemonic() == Mnemonic::Mov;
         let self_xor = ins.mnemonic() == Mnemonic::Xor && from_reg == Some(dest);
+        // `lea r, [s + d]` moves r d bytes from s's pointer; a `mov` copy keeps the offset.
+        let base = ins.memory_base().full_register();
+        let moved = if ins.mnemonic() == Mnemonic::Lea
+            && ins.memory_index() == Register::None
+            && !matches!(base, Register::RIP | Register::None)
+        {
+            Some(self.offset_of(base) + ins.memory_displacement64().cast_signed())
+        } else {
+            from_reg.filter(|_| is_mov).map(|reg| self.offset_of(reg))
+        };
+        self.offset.retain(|(reg, _)| *reg != dest);
+        if let Some(offset) = moved.filter(|&offset| offset != 0) {
+            self.offset.push((dest, offset));
+        }
         self.alias.retain(|&reg| reg != dest);
         self.zero.retain(|&reg| reg != dest);
         self.constant.retain(|(reg, _)| *reg != dest);
@@ -306,6 +366,14 @@ impl Regs {
             self.constant.push((dest, value));
             if value == 0 {
                 self.zero.push(dest);
+            }
+        }
+        // `or edx, -1` sets every bit: the -1 a `lock xadd` then adds.
+        if ins.mnemonic() == Mnemonic::Or && !memory && from_reg.is_none() && ins.op_count() > 1 {
+            let raw = ins.immediate(1);
+            let ones = if ins.op0_register().size() == 4 { u64::from(u32::MAX) } else { u64::MAX };
+            if raw & ones == ones {
+                self.constant.push((dest, -1));
             }
         }
     }
