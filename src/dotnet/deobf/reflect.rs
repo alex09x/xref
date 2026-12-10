@@ -148,6 +148,43 @@ impl Machine<'_, '_> {
         Some(Value::Type((u32::try_from(TYPE_DEF).ok()? << 24) | owner))
     }
 
+    /// `Type.GetField(name, flags)` on one of the assembly's own types: the field the type
+    /// declares, or one a base type declares that the type inherits, as a `FieldInfo`; null when
+    /// none matches the flags. `None` for a library type, whose fields xref does not read.
+    fn field_named(&self, ty: &Value, name: &str, flags: i64) -> Option<Value> {
+        // `BindingFlags`: IgnoreCase 1, DeclaredOnly 2, Instance 4, Static 8, Public 16, NonPublic 32.
+        let assembly = self.analysis.assembly;
+        let text = self.type_text(ty)?;
+        let mut row = assembly.types.iter().position(|def| assembly.def_name(def) == text)? as u32 + 1;
+        for depth in 0..64 {
+            let def = assembly.type_def(row)?;
+            let found = def.fields.clone().find(|&field| {
+                assembly.fields.get(field as usize - 1).is_some_and(|field| {
+                    let is_static = field.flags & 0x10 != 0;
+                    let public = field.flags & 0x7 == 6;
+                    // Reflection asks for the name in the file, which a generated name may replace (#387).
+                    let file_name = assembly.obfuscated_name(field.token).unwrap_or(&field.name);
+                    let named = if flags & 1 != 0 { file_name.eq_ignore_ascii_case(name) } else { file_name == name };
+                    let scope = if is_static { 8 } else { 4 };
+                    let access = if public { 0x10 } else { 0x20 };
+                    named
+                        && flags & scope != 0
+                        && flags & access != 0
+                        // A base type's private and static fields are not the derived type's.
+                        && (depth == 0 || (!is_static && field.flags & 0x7 != 1))
+                })
+            });
+            if let Some(field) = found {
+                return Some(Value::Field((u32::try_from(FIELD).ok()? << 24) | field));
+            }
+            if flags & 2 != 0 || table_of(def.extends) != TYPE_DEF {
+                break;
+            }
+            row = row_of(def.extends);
+        }
+        Some(Value::Null)
+    }
+
     /// An array of reference elements holding `items`.
     fn object_array(&mut self, items: Vec<Value>) -> Option<Value> {
         self.allocate(items.len())?;
@@ -238,6 +275,9 @@ impl Machine<'_, '_> {
                 Value::Named(assembly.field_type(assembly.fields.get(row_of(*token).checked_sub(1)? as usize)?))
             }
             ("get_DeclaringType", [Value::Method(token) | Value::Field(token)]) => self.declaring_type(*token)?,
+            // `GetField(name)` looks for public fields, instance and static.
+            ("GetField", [ty, Value::Str(name)]) => self.field_named(ty, name, 0x1c)?,
+            ("GetField", [ty, Value::Str(name), flags]) => self.field_named(ty, name, flags.int()?.wide())?,
             ("Invoke", [Value::Method(method), target, args]) => {
                 let method = *method;
                 self.invoke_reflected(method, Some(target.clone()), &args.clone())?
