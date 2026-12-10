@@ -92,14 +92,13 @@ impl<'a> Names<'a> {
         for frame in frames {
             // Inline frames exist in the target only: elsewhere the function names the frame.
             let key = (frame.function, frame.instruction.filter(|_| frame.function.module == 1));
-            let verdict = match self.verdicts.get(&key) {
-                Some(&verdict) => verdict,
-                None => {
-                    let named = self.expand(std::slice::from_ref(frame));
-                    let verdict = (options.excluded(&named), options.within(&named));
-                    self.verdicts.insert(key, verdict);
-                    verdict
-                }
+            let verdict = if let Some(&verdict) = self.verdicts.get(&key) {
+                verdict
+            } else {
+                let named = self.expand(std::slice::from_ref(frame));
+                let verdict = (options.excluded(&named), options.within(&named));
+                self.verdicts.insert(key, verdict);
+                verdict
             };
             excluded |= verdict.0;
             within |= verdict.1;
