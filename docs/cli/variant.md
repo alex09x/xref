@@ -53,7 +53,7 @@ table 0xc044  variant 2 (0x2)  arm 0xcdf32..0xce1f1  calls 0x127a00 x2, 0x127630
 ```
 
 ```stderr
-xref: load 666.9µs, total 1.3ms
+xref: load 701.2µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -106,5 +106,5 @@ table 0x402a80  variant 1 (0x1)  arm 0x401513..0x40152d  name "Transfer" / "tran
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

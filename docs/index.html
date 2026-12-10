@@ -12,14 +12,14 @@
     <meta property="og:description" content="Ultra blazing fast native analysis: ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP, typed pseudo-C, bounded evidence trails, versioned JSON, local stdio MCP and live Linux process inspection." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://xrefcode.com/" />
-    <meta property="og:image" content="https://xrefcode.com/og-v0.13.4.png" />
+    <meta property="og:image" content="https://xrefcode.com/og-v0.13.5.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="640" />
-    <meta property="og:image:alt" content="Ultra Blazing Fast XRef v0.13.4: a .NET iterator's state machine read back as yield return" />
+    <meta property="og:image:alt" content="Ultra Blazing Fast XRef v0.13.5: a .NET iterator's state machine read back as yield return" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="XRef — Ultra Blazing Fast ELF, Mach-O, PE &amp; .NET CLI: xrefs, pseudo-C, MCP" />
     <meta name="twitter:description" content="Ultra blazing fast ELF, Mach-O, PE and .NET analysis, typed pseudo-C, bounded investigations, local MCP and live Linux process inspection." />
-    <meta name="twitter:image" content="https://xrefcode.com/og-v0.13.4.png" />
+    <meta name="twitter:image" content="https://xrefcode.com/og-v0.13.5.png" />
     <link rel="me" href="https://github.com/alex09x" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
@@ -304,7 +304,7 @@ sha256sum -c xref-v0.13.5-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             </tbody>
           </table>
         </div>
-        <div class="prov-box"><strong>Artifact Provenance &amp; Methodology:</strong> The 114 current stdout/stderr records were captured with <code>xref 0.13.4</code> (the remapped Linux x86-64 release build of source commit <code>1f91429</code>, made with the flags of <code>scripts/package-release.sh</code> before the <code>v0.13.4</code> tag) on <code>AMD Ryzen 9 9950X</code> (16 cores / 32 threads, Linux <code>6.8.0-111-generic x86_64</code>) at <code>2026-12-10T22:03Z</code>; tool SHA-256: <code>abf2d090596ba3183ce9967085ca53d3b27442eef8be2300be53366b37b3637d</code>. Compared with the previous <code>xref 0.13.3</code> capture, the stdout of every recorded command is unchanged except <code>dump</code>, which prints its own run time; the <code>stderr</code> timings differ. The benchmark table was measured with the same <code>xref 0.7.0</code> binary on the same machine at <code>2026-11-28T01:16Z</code>: one warm-up run, then the median of 21 runs of each command. Both use two stripped target ELF builds compiled with <code>rustc 1.99.1 (58cf8f9c3 2026-10-13)</code> on <code>x86_64-unknown-linux-gnu</code> via <code>strip --strip-all</code>: primary target <code>xref.stripped</code> from commit <code>68aa57b</code> (<code>1,962,608</code> B, <code>sha256:3f3ba3b311f3eca8e26a929285d4fc9ffef4e4b6e8fc015105766180a2a6869d</code>) and comparison target <code>xref-v0.0.2.stripped</code> from tag <code>v0.0.2</code> / commit <code>e6037d0</code> (<code>1,899,096</code> B, <code>sha256:151d7fa78ad7f479ffee73e104230753f929ed9925a6cfd52fefe95e11e467d0</code>). Timings are single-process CLI wall times printed to <code>stderr</code> on warm OS page cache, not browser-side timings.</div>
+        <div class="prov-box"><strong>Artifact Provenance &amp; Methodology:</strong> The 114 current stdout/stderr records were captured with <code>xref 0.13.5</code> (the remapped Linux x86-64 release build of source commit <code>2624f01</code>, made with the flags of <code>scripts/package-release.sh</code> before the <code>v0.13.5</code> tag) on <code>AMD Ryzen 9 9950X</code> (16 cores / 32 threads, Linux <code>6.8.0-111-generic x86_64</code>) at <code>2026-12-10T23:18Z</code>; tool SHA-256: <code>200f0f98513ce18aadfe256e7dd8b112576026919da79e9634303906aef2baaf</code>. Compared with the previous <code>xref 0.13.4</code> capture, the stdout of every recorded command is unchanged except <code>dump</code>, which prints its own run time; the <code>stderr</code> timings differ. The benchmark table was measured with the same <code>xref 0.7.0</code> binary on the same machine at <code>2026-11-28T01:16Z</code>: one warm-up run, then the median of 21 runs of each command. Both use two stripped target ELF builds compiled with <code>rustc 1.99.1 (58cf8f9c3 2026-10-13)</code> on <code>x86_64-unknown-linux-gnu</code> via <code>strip --strip-all</code>: primary target <code>xref.stripped</code> from commit <code>68aa57b</code> (<code>1,962,608</code> B, <code>sha256:3f3ba3b311f3eca8e26a929285d4fc9ffef4e4b6e8fc015105766180a2a6869d</code>) and comparison target <code>xref-v0.0.2.stripped</code> from tag <code>v0.0.2</code> / commit <code>e6037d0</code> (<code>1,899,096</code> B, <code>sha256:151d7fa78ad7f479ffee73e104230753f929ed9925a6cfd52fefe95e11e467d0</code>). Timings are single-process CLI wall times printed to <code>stderr</code> on warm OS page cache, not browser-side timings.</div>
       </section>
 
       <section class="section" id="capabilities">

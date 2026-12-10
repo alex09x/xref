@@ -84,7 +84,7 @@ function 0xc7d60..0xc7fbf
 *Output cut here: lines 1–40 of 159 shown.*
 
 ```stderr
-xref: load 546.2µs, total 1.2ms
+xref: load 564.2µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -140,7 +140,7 @@ function 0x9a8a0..0x9a97a
 *Output cut here: lines 1–40 of 64 shown.*
 
 ```stderr
-xref: load 516.2µs, total 1.2ms
+xref: load 524.5µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -196,7 +196,7 @@ function 0xfbff0..0xfc159
 *Output cut here: lines 1–40 of 104 shown.*
 
 ```stderr
-xref: load 517.6µs, total 1.2ms
+xref: load 595.4µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -252,7 +252,7 @@ function 0xa2270..0xa2566
 *Output cut here: lines 1–40 of 206 shown.*
 
 ```stderr
-xref: load 564.7µs, total 1.3ms
+xref: load 507.2µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -278,7 +278,7 @@ function 0x1000009ac..0x1000009cc
 ```
 
 ```stderr
-xref: load 240.3µs, total 264.7µs
+xref: load 239.5µs, total 268.3µs
 ```
 <!-- /xref -->
 
@@ -298,5 +298,5 @@ xref: load 240.3µs, total 264.7µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

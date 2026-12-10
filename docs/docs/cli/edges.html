@@ -264,12 +264,12 @@ warning: imported_trace_producer_not_authenticated
 warning: perf_callchain_ancestors_treated_as_return_addresses
 warning: some_target_mappings_not_independently_build_id_verified
 warning: stack_adjacency_and_sample_counts_are_not_direct_calls_or_invocation_counts
-warning: unknown_frames_preserved_edges_never_bridge_them</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.5ms, total 43.3ms</pre></div></div>
+warning: unknown_frames_preserved_edges_never_bridge_them</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.6ms, total 44.2ms</pre></div></div>
 <p>Formats, the store, and how queries opt in: <a href="/docs/trace-analysis">Offline stacks and observed call evidence</a>.</p>
 <h2 id="limits">Limits</h2>
 <ul><li>Adjacent frames show that one function was on the stack under another, not how many calls were made.</li><li>The mapping is supplied by the caller (<code>--maps</code> or <code>--base</code>); a wrong one gives wrong edges.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/edges.md" rel="noopener">docs/cli/edges.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

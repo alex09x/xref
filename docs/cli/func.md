@@ -48,7 +48,7 @@ $ xref -b xref.stripped func 0xc7e18 0x9f10f 0xd567e
 ```
 
 ```stderr
-xref: load 516.6µs, total 525.4µs
+xref: load 710.1µs, total 721.6µs
 ```
 <!-- /xref -->
 
@@ -63,5 +63,5 @@ xref: load 516.6µs, total 525.4µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
