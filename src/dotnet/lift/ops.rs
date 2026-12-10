@@ -58,7 +58,7 @@ impl Lifter<'_> {
                         self.push_line(indent, &format!("{text} = {value};"));
                     }
                     "ldsflda" => self.stack.push(format!("ref {text}")),
-                    _ => self.stack.push(text),
+                    _ => self.stack.push(self.static_constant(token).unwrap_or(text)),
                 }
             }
             "box" => {
@@ -135,7 +135,9 @@ impl Lifter<'_> {
         let target = if name == "calli" { Some(self.pop()) } else { None };
         let arg_list = self.pop_n(sig.params.len());
         let args = arg_list.join(", ");
-        let full = assembly.method_name(token);
+        let (shown, via) = self.call_target(token);
+        let notes: Vec<String> = via.into_iter().chain(self.decrypted(name, token, &arg_list)).collect();
+        let full = assembly.method_name(shown);
         let (owner, method) = full.rsplit_once("::").unwrap_or(("", &full));
         let owner_short = short_type(owner).to_owned();
         if name == "newobj" {
@@ -178,6 +180,7 @@ impl Lifter<'_> {
             }
             (None, _) => format!("{owner_short}.{method}({args})"),
         };
+        let text = if notes.is_empty() { text } else { format!("{text} {}", notes.join(" ")) };
         if sig.ret == "void" || name == "jmp" {
             self.push_line(indent, &format!("{text};"));
         } else {
@@ -223,6 +226,9 @@ impl Lifter<'_> {
 
     /// An instruction without an operand that `step` leaves to operators.
     pub(super) fn operator(&mut self, indent: usize, name: &str) {
+        if self.fold(name) {
+            return;
+        }
         let plain = name.trim_end_matches(".un").trim_end_matches(".ovf");
         let binary = match plain {
             "add" | "add.ovf" => Some("+"),

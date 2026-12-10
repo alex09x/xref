@@ -1,0 +1,129 @@
+/*
+ * XRef — what stats, refs, calls and callers say about an obfuscated assembly (#371)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! `stats` says when an assembly looks obfuscated and why: few user strings for many methods,
+//! many delegate types or proxy stubs, a `<Module>` type with GUID-named fields, decryptor calls.
+//! It then counts what xref resolved. `refs TEXT` finds decryptor calls by their decrypted text,
+//! and `calls` and `callers` name a stub's target with a `/* via Stub */` note.
+
+use std::io::Write;
+
+use super::Analysis;
+use crate::commands::Res;
+use crate::dotnet::tables::row_of;
+
+/// A method as C# names it at a call: `Stubs.P0` for `Xref.Obfuscated.Stubs::P0`.
+pub fn short_method(analysis: &Analysis, token: u32) -> String {
+    let full = analysis.assembly.method_name(token);
+    let (owner, method) = full.rsplit_once("::").unwrap_or(("", &full));
+    let plain = owner.find('<').map_or(owner, |at| &owner[..at]);
+    let owner = plain.rfind('.').map_or(owner, |at| &owner[at + 1..]);
+    if owner.is_empty() { method.to_owned() } else { format!("{owner}.{method}") }
+}
+
+/// The note a call resolved through the stub `stub` carries.
+pub fn via(analysis: &Analysis, stub: u32) -> String {
+    format!("/* via {} */", short_method(analysis, stub))
+}
+
+/// Whether a field name is a GUID, as obfuscators name the fields they add to `<Module>`.
+fn guid_like(name: &str) -> bool {
+    let plain = name.trim_start_matches('{').trim_end_matches('}');
+    let hex = plain.chars().filter(char::is_ascii_hexdigit).count();
+    let dashes = plain.chars().filter(|&c| c == '-').count();
+    hex == 32 && (dashes == 0 || dashes == 4) && hex + dashes == plain.len()
+}
+
+/// The `stats` lines on obfuscation.
+pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
+    let assembly = analysis.assembly;
+    let methods = assembly.bodies.len();
+    let strings = assembly.md.heaps.user_string_entries().len();
+    let delegate_types = assembly
+        .types
+        .iter()
+        .filter(|ty| ty.extends != 0 && assembly.type_name(ty.extends) == "System.MulticastDelegate")
+        .count();
+    let guid_fields = assembly.types.first().filter(|ty| ty.name == "<Module>").map_or(0, |ty| {
+        ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| guid_like(&f.name)).count()
+    });
+    let stubs = analysis.stubs.len();
+    let decrypted = analysis.decrypted();
+    let mut reasons = Vec::new();
+    if methods >= 16 && strings * 4 < methods {
+        reasons.push(format!("{strings} user strings for {methods} methods"));
+    }
+    if delegate_types >= 5 {
+        reasons.push(format!("{delegate_types} delegate types defined"));
+    }
+    if stubs >= 3 {
+        reasons.push(format!("{stubs} proxy stubs over {} delegate fields", analysis.delegates.len()));
+    }
+    if guid_fields > 0 {
+        reasons.push(format!("<Module> has {guid_fields} GUID-named fields"));
+    }
+    if decrypted.len() >= 3 {
+        reasons.push(format!("{} calls decrypt to strings", decrypted.len()));
+    }
+    if reasons.is_empty() {
+        writeln!(out, "obfuscation: no signs")?;
+    } else {
+        writeln!(out, "obfuscation: looks obfuscated: {}", reasons.join("; "))?;
+    }
+    if stubs + decrypted.len() + analysis.constants.len() > 0 {
+        let decryptors: std::collections::BTreeSet<u32> = decrypted.iter().map(|call| call.callee).collect();
+        writeln!(
+            out,
+            "deobfuscation: {stubs} proxy stubs resolved, {} decryptor calls decrypted by {} decryptors, \
+             {} constant static fields",
+            decrypted.len(),
+            decryptors.len(),
+            analysis.constants.len()
+        )?;
+    }
+    Ok(())
+}
+
+/// `refs TEXT` over decrypted strings: the decryptor calls whose text holds `text`; their count.
+pub fn decrypted_refs(
+    analysis: &Analysis,
+    text: &str,
+    out: &mut dyn Write,
+) -> Result<usize, Box<dyn std::error::Error>> {
+    let assembly = analysis.assembly;
+    let mut count = 0;
+    for call in analysis.decrypted().iter().filter(|call| call.text.contains(text)) {
+        let Some(method) = assembly.methods.get(call.method as usize - 1) else { continue };
+        let Some((start, body)) = &method.body else { continue };
+        let va = start + body.header_size as u64 + u64::from(call.offset);
+        let args: Vec<String> = call.args.iter().map(|arg| arg.text()).collect();
+        writeln!(
+            out,
+            "{va:#x}  in {start:#x} {}  call {}({}) /* decrypted {:?} */",
+            assembly.method_name(method.token),
+            assembly.method_name(call.callee),
+            args.join(", "),
+            call.text
+        )?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// The stubs leading to any of the methods `tokens`.
+pub fn stubs_to(analysis: &Analysis, tokens: &[u32]) -> Vec<u32> {
+    let mut stubs: Vec<u32> = analysis
+        .stubs
+        .keys()
+        .copied()
+        .filter(|&stub| analysis.forward(stub).is_some_and(|(target, _)| tokens.contains(&target)))
+        .collect();
+    stubs.sort_unstable_by_key(|&stub| row_of(stub));
+    stubs
+}

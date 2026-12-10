@@ -131,7 +131,7 @@ fn stats(image: &Image, assembly: &Assembly, out: &mut dyn Write) -> Res {
     } else {
         writeln!(out, "native functions {}", image.functions.len())?;
     }
-    Ok(())
+    super::deobf::report::stats(&super::deobf::Analysis::new(image, assembly), out)
 }
 
 /// A GUID as text, its first three fields little-endian.

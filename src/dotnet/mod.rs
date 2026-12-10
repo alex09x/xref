@@ -15,6 +15,7 @@
 
 pub mod assembly;
 pub mod cli;
+mod deobf;
 mod heaps;
 pub mod il;
 mod layout;

@@ -19,6 +19,7 @@ use std::io::Write;
 use rayon::prelude::*;
 
 use super::assembly::{Assembly, MethodDef};
+use super::deobf::{Analysis, report};
 use super::il::{Instruction, Operand, decode};
 use super::tables::{MEMBER_REF, METHOD_DEF, METHOD_SPEC, row_of, table_of};
 use crate::commands::Res;
@@ -148,20 +149,30 @@ pub fn target_text(assembly: &Assembly, token: u32) -> String {
 /// `xref callers SPEC`: the instructions that call or take the address of the methods `spec` names.
 pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Write) -> Res {
     let tokens = resolve(image, assembly, spec)?;
+    // The calls of stubs that reach the methods count as theirs, marked with the stub.
+    let deobf = Analysis::new(image, assembly);
+    let stubs = report::stubs_to(&deobf, &tokens);
     let found = sites(image, assembly, |instruction| {
-        is_call(instruction) && matches!(instruction.operand, Operand::Token(token) if tokens.contains(&token))
+        is_call(instruction)
+            && matches!(instruction.operand, Operand::Token(token)
+                if tokens.contains(&token) || (instruction.code == 0x28 && stubs.contains(&token)))
     });
     for site in &found {
         let method = &assembly.methods[site.method as usize - 1];
         let start = method.body.as_ref().map_or(0, |(va, _)| *va);
         let Operand::Token(token) = site.instruction.operand else { continue };
+        let target = match deobf.forward(token) {
+            Some((target, stub)) if !tokens.contains(&token) => {
+                format!("{} {}", assembly.method_name(target), report::via(&deobf, stub))
+            }
+            _ => assembly.method_name(token),
+        };
         writeln!(
             out,
-            "{:#x}  in {start:#x} {}  {} {}",
+            "{:#x}  in {start:#x} {}  {} {target}",
             site.va,
             assembly.method_name(method.token),
             site.instruction.name,
-            assembly.method_name(token)
         )?;
     }
     writeln!(out, "{} callers", found.len())?;
@@ -172,11 +183,17 @@ pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Wri
 pub fn calls(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Res {
     let method = assembly.method_at(va).ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
     let start = code_va(method).unwrap_or(0);
+    let deobf = Analysis::new(image, assembly);
     let mut count = 0;
     for instruction in instructions(image, method).iter().filter(|instruction| is_call(instruction)) {
         let Operand::Token(token) = instruction.operand else { continue };
-        let target =
-            if instruction.code == 0x29 { format!("(signature {token:#010x})") } else { target_text(assembly, token) };
+        let target = match deobf.forward(token) {
+            _ if instruction.code == 0x29 => format!("(signature {token:#010x})"),
+            Some((target, stub)) if instruction.code == 0x28 => {
+                format!("{} {}", target_text(assembly, target), report::via(&deobf, stub))
+            }
+            _ => target_text(assembly, token),
+        };
         writeln!(
             out,
             "{:#x}  IL_{:04x}  {} {target}",
@@ -194,6 +211,10 @@ pub fn calls(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -
 /// it, and the code using a method, field or type given by address or token.
 pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dyn Write) -> Res {
     let mut tokens = Vec::new();
+    // Decryptor calls whose decrypted text holds a target, printed after the other hits.
+    let deobf = Analysis::new(image, assembly);
+    let mut decrypted = Vec::new();
+    let mut decrypted_hits = 0;
     for target in targets {
         if crate::cli::hex_address(target).is_some() {
             match resolve(image, assembly, target) {
@@ -209,7 +230,9 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
             .into_iter()
             .filter(|(_, text)| text.contains(target.as_str()))
             .collect();
-        if strings.is_empty() {
+        let hits = report::decrypted_refs(&deobf, target, &mut decrypted)?;
+        decrypted_hits += hits;
+        if strings.is_empty() && hits == 0 {
             writeln!(out, "user string {target:?} not found")?;
         }
         for (index, text) in &strings {
@@ -237,7 +260,8 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
             assembly.token_text(token)
         )?;
     }
-    writeln!(out, "{} hits", found.len())?;
+    out.write_all(&decrypted)?;
+    writeln!(out, "{} hits", found.len() + decrypted_hits)?;
     Ok(())
 }
 

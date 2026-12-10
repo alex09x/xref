@@ -119,6 +119,46 @@ machine field of such an image is the x86-64 one keyed with the target OS. The
 native code of an arm64 ReadyToRun image is named in `sym` and `func`, but not
 decoded.
 
+## Obfuscated assemblies
+
+Starting with v0.13.1, xref undoes the three generic transformations commercial
+.NET obfuscators use to hide meaning. It reads the whole assembly once and never
+loads or runs it: a small IL evaluator inside xref does the little computing
+needed.
+
+- Constants. Pure integer arithmetic over literals (`((a - b) ^ c)`, shifts,
+  `~`, negation and `conv.*`) folds to one literal in `c`, in the IL's 32-bit or
+  64-bit width with its wrapping rules (a 64-bit literal prints as `5L`). A
+  static field read folds too when the only store of that field anywhere in the
+  assembly is a constant in its type's static constructor or the module
+  initializer (the `<Module>` type's static constructor).
+- Proxy calls. A delegate field a static constructor assigns from `ldftn
+  TARGET` (or `ldnull; ldftn TARGET; newobj`) stands for TARGET. A static stub
+  whose body loads its arguments, loads such a field or not, calls `Invoke` or a
+  method of the assembly, and returns, forwards to that method. `c` and `calls`
+  of a method calling the stub show the target with a note, as in
+  `Calc.Add(2, 3) /* via Stubs.P0 */`, and `callers TARGET` lists the calls
+  through its stubs.
+- Strings. A call of a static method that takes integers and returns a string,
+  with constant arguments, is evaluated: arithmetic, locals, arguments, branches,
+  arrays, static fields with constant or `RuntimeHelpers.InitializeArray`
+  initializers, `string.Concat`, `new string(char[])`, character conversions and
+  `Encoding.UTF8`, `Unicode` and `ASCII` `GetString`. The evaluation stops after
+  a million steps or four million array elements and string characters, and at
+  anything else, and then the call stays as it is. `c` prints the result next to
+  the call, `Strings.S(14) /* "connect failed" */`, and `refs TEXT` finds such
+  calls by their decrypted text, marked `decrypted`.
+
+`stats` says when an assembly looks obfuscated and why (few user strings for
+many methods, many delegate types or proxy stubs, a `<Module>` type with
+GUID-named fields, calls that decrypt to strings), then counts the stubs,
+decryptor calls and constant static fields it resolved:
+
+```
+obfuscation: looks obfuscated: 0 user strings for 19 methods; 4 proxy stubs over 3 delegate fields; 3 calls decrypt to strings
+deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields
+```
+
 ## Limits
 
 - Control flow that does not structure (a jump into a loop, a `leave` out of a
@@ -139,3 +179,9 @@ decoded.
 `tests/fixtures/dotnet/` holds `Shapes.dll` and its portable `Shapes.pdb`, built
 from `Shapes.cs` by `build.sh` with the .NET 7 SDK, with source paths mapped to
 `/src`. The tests read these files and never run them.
+
+`Obfuscated.dll` is built from `Obfuscated.cs` by `build_obfuscated.sh` the same
+way, without a PDB. Its source is written by hand the way an obfuscator emits
+code: delegate fields and stubs in front of the real methods, a decryptor over
+an XOR-ed byte array, and constants spelled as arithmetic over fields a static
+constructor sets.
