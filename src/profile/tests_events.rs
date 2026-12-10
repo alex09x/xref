@@ -54,6 +54,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, by: GroupBy, json
         of: Vec::new(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,
+        sort: None,
         depth: 2,
         time: super::cli::TimeArgs::default(),
     };

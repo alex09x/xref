@@ -387,7 +387,7 @@ pub fn write(
             )?;
             writeln!(output)?;
         } else if let Some(events) = super::events::report(analysis, image, top) {
-            super::events::write_summary(&events, output)?;
+            super::events::write_summary(&events, true, output)?;
             super::events::write_rows(&rows, output)?;
         }
         return Ok(());
@@ -469,7 +469,8 @@ pub fn write(
         writeln!(output, "target mapping: {}", module.path)?;
     }
     if let Some(events) = &report.events {
-        super::events::write_summary(events, output)?;
+        let columns = matches!(by, super::cli::GroupBy::Function | super::cli::GroupBy::CallerPath);
+        super::events::write_summary(events, columns, output)?;
     }
     match by {
         super::cli::GroupBy::Function if report.events.is_some() => {

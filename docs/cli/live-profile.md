@@ -97,8 +97,9 @@ symbols, and kernel samples, stay `unknown` frames of their module, as
 
 `--event` repeated samples up to four events at once, each with its own sampler
 per thread, so the samples of each event fall where that event happens. The
-first event leads: the report ranks by the largest share of any event and
-prints one column per event, then the ratios two counted events make (cache
+first event leads: the report ranks the rows by it (`profile report --sort`
+names another) and prints one column per event, then the ratios two counted
+events make (cache
 and branch misses per thousand cycles, instructions per cycle). `event` lines
 give each event's samples, its count estimated from the sample periods, and how
 long it was counted: a hardware event that shared the PMU with others ran part

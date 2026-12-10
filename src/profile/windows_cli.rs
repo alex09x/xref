@@ -21,19 +21,25 @@ use std::path::Path;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// `profile report --windows`: a report per window, by `view` (rows, grouping, JSON).
+/// `profile report --windows`: a report per window, by `view` (rows, grouping, JSON, the event
+/// that leads).
 pub fn report(
     image: &Image,
     path: &Path,
     within: &BTreeSet<u64>,
     ranges: &[TimeRange],
-    view: (usize, GroupBy, bool),
+    view: (usize, GroupBy, bool, Option<&str>),
     options: &super::focus::SampleOptions,
     out: &mut dyn Write,
 ) -> Result {
-    let (top, by, json) = view;
+    let (top, by, json, sort) = view;
     let mut input = BufReader::new(File::open(path)?);
-    let analyses = analyze::analyze_parts(&mut input, image, within, (None, false), ranges, false, options)?;
+    let mut analyses = analyze::analyze_parts(&mut input, image, within, (None, false), ranges, false, options)?;
+    if let Some(event) = sort {
+        for analysis in &mut analyses {
+            super::events::lead(analysis, event)?;
+        }
+    }
     let mut values = Vec::new();
     for (index, analysis) in analyses.iter().enumerate() {
         if json {

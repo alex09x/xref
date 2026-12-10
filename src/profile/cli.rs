@@ -228,6 +228,12 @@ pub enum ProfileCommand {
         /// read the samples through that function: its own lines, its callers, the chains above it.
         #[arg(long, value_enum, default_value_t = GroupBy::Function)]
         by: GroupBy,
+        /// In a recording of several events, the event that ranks the rows, as its `event` line names
+        /// it (cycles, instructions, cache-misses). It leads the report: its column comes first, `--top`
+        /// keeps its hottest rows, and the views of one event (block, instruction, thread) read it. By
+        /// default the first event recorded leads.
+        #[arg(long, value_name = "EVENT")]
+        sort: Option<String>,
         /// The function `--by callsite`, `line`, `caller` and `caller-path` look at: a name, a glob
         /// (`'mem*'`, `'*memmove*'`) or a regex between slashes, of the binary or a library; repeatable.
         #[arg(long = "of", value_name = "FUNCTION")]

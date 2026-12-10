@@ -63,6 +63,11 @@ pub struct EventPart {
     pub name: String,
     pub aggregate: Aggregate,
     pub focus: Option<super::focus::Focus>,
+    /// The event's samples `--exclude` dropped, those ignored and its unresolved frames, as the
+    /// leading event's are kept in `Analysis` (`--sort` makes this event lead).
+    pub excluded: u64,
+    pub ignored: u64,
+    pub unresolved: u64,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -393,6 +398,9 @@ fn analyze_by<R: Read + Seek>(
                     name: name.clone(),
                     aggregate: part.aggregate,
                     focus: options.mode.map(|_| part.focus),
+                    excluded: part.excluded,
+                    ignored: part.ignored,
+                    unresolved: part.unresolved,
                 })
                 .collect()
         })

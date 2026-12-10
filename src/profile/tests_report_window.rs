@@ -33,6 +33,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, from: Option<u64>
             of: Vec::new(),
             exclude: Vec::new(),
             share: super::cli::Share::Remaining,
+            sort: None,
             depth: 2,
             time: super::cli::TimeArgs { from, to, ..super::cli::TimeArgs::default() },
         },
@@ -130,6 +131,7 @@ fn counts_losses_in_the_window_and_those_without_a_time_apart() -> Result {
                 of: Vec::new(),
                 exclude: Vec::new(),
                 share: super::cli::Share::Remaining,
+                sort: None,
                 depth: 2,
                 time: super::cli::TimeArgs {
                     from: Some(2_000_000_000),

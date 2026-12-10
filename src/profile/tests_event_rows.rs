@@ -18,7 +18,7 @@ use std::io::Write;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Two functions: `fn_1000` and `fn_1002`.
-fn image() -> crate::image::Image {
+pub(super) fn image() -> crate::image::Image {
     let bytes = vec![0x90, 0xc3, 0x90, 0xc3];
     crate::image::Image {
         segments: vec![crate::image::Segment { va: 0x1000, offset: 0, size: bytes.len() }],
@@ -31,7 +31,7 @@ fn image() -> crate::image::Image {
 /// Sixty samples of each of cycles (period 100), cache-misses (period 2) and instructions (period
 /// 300), 100 ms apart from 10 s on the recording's clock. Those from 12 s to before 13 s are in
 /// `fn_1002`, called from `fn_1000`; the others in `fn_1000`. Cache misses fall only in `fn_1002`.
-fn recording(image: &crate::image::Image) -> Result<tempfile::NamedTempFile> {
+pub(super) fn recording(image: &crate::image::Image) -> Result<tempfile::NamedTempFile> {
     let mut header = super::tests::header();
     header.schema_version = 5;
     header.image_sha256 = crate::trace_analysis::index::hex_bytes(&Sha256::digest(&image.data));
@@ -88,6 +88,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, by: GroupBy, of: 
         of: of.iter().map(|name| (*name).to_owned()).collect(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,
+        sort: None,
         depth: 2,
         time: TimeArgs::default(),
     };

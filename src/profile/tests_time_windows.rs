@@ -75,6 +75,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, time: TimeArgs, j
         of: Vec::new(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,
+        sort: None,
         depth: 2,
     };
     super::offline_cli::run(image, path, command, &mut output)?;

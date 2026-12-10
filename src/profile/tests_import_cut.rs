@@ -121,6 +121,7 @@ fn keeps_only_the_samples_between_two_times() -> Result {
         of: Vec::new(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,
+        sort: None,
         depth: 2,
         time: TimeArgs::default(),
     })?;

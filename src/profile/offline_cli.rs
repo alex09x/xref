@@ -38,8 +38,10 @@ pub fn run(
             exclude,
             share,
             depth,
+            sort,
         } => {
             check_report(image, top, by)?;
+            let sort = sort.as_deref();
             let callsite = matches!(by, super::cli::GroupBy::Callsite);
             let (within, options) = super::focus::options(image, by, &of, &within, &exclude, depth)?;
             if by_label && time.windows.is_none() {
@@ -55,6 +57,9 @@ pub fn run(
                 let mut reports = super::windows_cli::merged(image, &profile, &within, source, by_label, &options)?;
                 for report in &mut reports {
                     report.share_total = share_total;
+                    if let Some(event) = sort {
+                        super::events::lead(report, event)?;
+                    }
                 }
                 if !by_label {
                     let one = reports.first().ok_or("the recording was not analyzed")?;
@@ -72,13 +77,17 @@ pub fn run(
                     return Err("--folded writes the stacks of one span: give it with --time-from and --time-to".into());
                 }
                 let ranges = time.ranges()?;
-                return super::windows_cli::report(image, &profile, &within, &ranges, (top, by, json), &options, out);
+                let view = (top, by, json, sort);
+                return super::windows_cli::report(image, &profile, &within, &ranges, view, &options, out);
             }
             let time = time.range()?;
             let mut input = BufReader::new(File::open(profile)?);
             let mut analysis =
                 analyze::analyze_selected(&mut input, image, &within, window, merge_windows, time, &options)?;
             analysis.share_total = share_total;
+            if let Some(event) = sort {
+                super::events::lead(&mut analysis, event)?;
+            }
             render(&analysis, image, &view, folded.as_deref(), out)
         }
         ProfileCommand::Annotate { profile, function, c, json, min_samples, percent } => {

@@ -96,7 +96,38 @@ fn cells(events: &[(&str, &Aggregate)], value: impl Fn(&Aggregate) -> (u64, u64)
         .collect()
 }
 
-/// The `top` rows of `keys`, ranked by their largest share of any event.
+/// Makes `event` lead `analysis` (`profile report --sort`, #390): its counts take the place of the
+/// leading event's, which becomes the first further event, so the rows rank by it, its column comes
+/// first and the views of one event read it.
+pub fn lead(analysis: &mut Analysis, event: &str) -> Result<(), String> {
+    if analysis.header.event == event {
+        return Ok(());
+    }
+    let Some(index) = analysis.events.iter().position(|part| part.name == event) else {
+        let names: Vec<&str> = aggregates(analysis).iter().map(|(name, _)| *name).collect();
+        return Err(format!("--sort {event}: the report has the events {}", names.join(", ")));
+    };
+    let mut part = analysis.events.remove(index);
+    std::mem::swap(&mut analysis.header.event, &mut part.name);
+    std::mem::swap(&mut analysis.aggregate, &mut part.aggregate);
+    // Losses and an incomplete recording are of the whole recording: they stay with the lead.
+    std::mem::swap(&mut analysis.aggregate.lost, &mut part.aggregate.lost);
+    std::mem::swap(&mut analysis.aggregate.incomplete, &mut part.aggregate.incomplete);
+    std::mem::swap(&mut analysis.focus, &mut part.focus);
+    std::mem::swap(&mut analysis.excluded_samples, &mut part.excluded);
+    std::mem::swap(&mut analysis.ignored_samples, &mut part.ignored);
+    std::mem::swap(&mut analysis.unresolved_frames, &mut part.unresolved);
+    analysis.events.insert(0, part);
+    Ok(())
+}
+
+/// Rows by the leading event's share, then by each further event's in column order, then by name.
+fn by_rank(a: &Row, b: &Row) -> std::cmp::Ordering {
+    let shares = a.cells.iter().zip(&b.cells).map(|(a, b)| b.percent.total_cmp(&a.percent));
+    shares.fold(std::cmp::Ordering::Equal, std::cmp::Ordering::then).then_with(|| a.label.cmp(&b.label))
+}
+
+/// The `top` rows of `keys`, ranked by the leading event.
 fn ranked<K: Ord + Clone>(
     events: &[(&str, &Aggregate)],
     keys: impl Iterator<Item = K>,
@@ -105,16 +136,16 @@ fn ranked<K: Ord + Clone>(
     top: usize,
 ) -> Vec<Row> {
     let keys: std::collections::BTreeSet<K> = keys.collect();
-    let mut rows: Vec<(f64, Row)> = keys
+    let mut rows: Vec<Row> = keys
         .into_iter()
         .map(|key| {
             let cells = cells(events, |aggregate| value(aggregate, &key));
-            let rank = cells.iter().map(|cell| cell.percent).fold(0.0, f64::max);
-            (rank, Row { label: name(&key), ratios: Ratios::of(&cells), cells })
+            Row { label: name(&key), ratios: Ratios::of(&cells), cells }
         })
         .collect();
-    rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
-    rows.into_iter().take(top).map(|(_, row)| row).collect()
+    rows.sort_by(by_rank);
+    rows.truncate(top);
+    rows
 }
 
 /// The event columns of a capture that sampled several events; `None` for one event.
@@ -162,7 +193,7 @@ pub fn lines(analysis: &Analysis, image: &Image, top: usize) -> Result<Vec<Row>,
             by_line.entry((row.file, row.line)).or_insert_with(|| vec![0; events.len()])[index] = row.samples;
         }
     }
-    let mut rows: Vec<(f64, Row)> = by_line
+    let mut rows: Vec<Row> = by_line
         .into_iter()
         .map(|((file, line), samples)| {
             let cells: Vec<Cell> = events
@@ -175,12 +206,12 @@ pub fn lines(analysis: &Analysis, image: &Image, top: usize) -> Result<Vec<Row>,
                     period: 0,
                 })
                 .collect();
-            let rank = cells.iter().map(|cell| cell.percent).fold(0.0, f64::max);
-            (rank, Row { label: format!("{file}:{line}"), cells, ratios: Ratios::default() })
+            Row { label: format!("{file}:{line}"), cells, ratios: Ratios::default() }
         })
         .collect();
-    rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
-    Ok(rows.into_iter().take(top).map(|(_, row)| row).collect())
+    rows.sort_by(by_rank);
+    rows.truncate(top);
+    Ok(rows)
 }
 
 fn ratio_text(ratios: &Ratios) -> String {
@@ -208,8 +239,9 @@ pub fn write_rows(rows: &[Row], out: &mut dyn Write) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The events, their samples and counts, how long each was counted, and the column order.
-pub fn write_summary(report: &EventsReport, out: &mut dyn Write) -> std::io::Result<()> {
+/// The events, their samples and counts, how long each was counted, and the column order; a view
+/// of the leading event only (`columns` false) says its rows are of that event.
+pub fn write_summary(report: &EventsReport, columns: bool, out: &mut dyn Write) -> std::io::Result<()> {
     for (index, event) in report.events.iter().enumerate() {
         let time = report.times.iter().find(|time| &time.event == event).map_or_else(String::new, |time| {
             let share = percent(time.running_ns, time.enabled_ns);
@@ -226,7 +258,15 @@ pub fn write_summary(report: &EventsReport, out: &mut dyn Write) -> std::io::Res
             if index == 0 { " (leads)" } else { "" }
         )?;
     }
-    writeln!(out, "columns: self share of {}, then ratios of the counted events", report.events.join(", "))
+    let lead = report.events.first().map_or("", String::as_str);
+    if !columns {
+        return writeln!(out, "rows: samples of {lead}, the leading event (--sort picks another)");
+    }
+    writeln!(
+        out,
+        "columns: self share of {}, then ratios of the counted events; rows ranked by {lead}",
+        report.events.join(", ")
+    )
 }
 
 /// `profile diff` of two captures: the leading events as before, then each further event both

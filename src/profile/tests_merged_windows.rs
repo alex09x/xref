@@ -36,6 +36,7 @@ fn merged(list: &std::path::Path, view: (GroupBy, &[&str], bool), pattern: Optio
         of: of.iter().map(|&pattern| pattern.to_owned()).collect(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,
+        sort: None,
         depth: 2,
     };
     super::offline_cli::run(&image, file.path(), command, &mut output)?;

@@ -29,6 +29,7 @@ xref profile report [OPTIONS] <PROFILE>
 | `--top <TOP>` | Number of rows to print. | `30` |
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--by <BY>` | What a row aggregates: function, basic block, source line, caller path, instruction, thread (each thread with its hottest functions), callsite (the calls into the `--of` functions), or caller (the frame that called the `--of` function). With `--of`, line, caller and caller-path read the samples through that function: its own lines, its callers, the chains above it. Values: `function`; `block`; `line`; `caller-path`; `instruction`; `thread` (Each thread with its samples and the functions they were in); `callsite` (The call instructions that entered the `--of` functions, with the inline chain and the constant arguments at each); `caller` (The frame that called the `--of` function, inline frames counted). | `function` |
+| `--sort <EVENT>` | In a recording of several events, the event that ranks the rows, as its `event` line names it (cycles, instructions, cache-misses). It leads the report: its column comes first, `--top` keeps its hottest rows, and the views of one event (block, instruction, thread) read it. By default the first event recorded leads. |  |
 | `--of <FUNCTION>` | The function `--by callsite`, `line`, `caller` and `caller-path` look at: a name, a glob (`'mem*'`, `'*memmove*'`) or a regex between slashes, of the binary or a library; repeatable. |  |
 | `--exclude <PATTERN>` | Leave out the samples a frame of which (inline frames counted) matches: a name, a glob or a regex between slashes; repeatable. The report gives the share left out. |  |
 | `--share <SHARE>` | What the shares are of: the samples left after `--exclude`, or every sample read. Values: `remaining` (The samples left after `--exclude`); `total` (Every sample read, the excluded ones too). | `remaining` |
@@ -401,12 +402,19 @@ xref: load 68.4µs, total 121.6ms
   cache-misses`) adds `event` lines with each event's samples, count and the
   time it was counted, and gives each function, caller path, line or call site
   one share per event, then the ratios two counted events make: cache and
-  branch misses per thousand cycles, instructions per cycle. Rows rank by the
-  largest share of any event. `--json` puts them in `events`, and each row of
+  branch misses per thousand cycles, instructions per cycle. `--json` puts
+  these rows in `events`, and each row of
   `functions` and `paths` also carries every event's counts in its own
   `events` (self and total samples and counted periods for a function) and
   their `ratios` (of self and of total counts for a function), so a script
   comparing two runs reads every event from one report.
+- Rows rank by the leading event, the one its `event` line marks `(leads)`:
+  the first event recorded, or the one `--sort EVENT` names, whose column then
+  comes first, in the text and in `--json`. `--top` keeps the rows that event
+  counts most. The block, instruction and thread views show one event, the
+  leading one, and their `rows:` line names it. Up to v0.13.1, rows ranked by
+  the largest share of any event, so a row hot in cycles alone could fall
+  below `--top`.
 - Starting with v0.13.0, the rows of `--by line`, `--by caller`, `--by
   caller-path` and `--by callsite` with `--of FUNCTION` carry the same block
   in `--json`: `event_counts` (each event's self and total samples, counted

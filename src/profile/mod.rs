@@ -83,6 +83,8 @@ mod tests_diff_replaced;
 #[cfg(test)]
 mod tests_event_rows;
 #[cfg(test)]
+mod tests_event_sort;
+#[cfg(test)]
 mod tests_events;
 #[cfg(test)]
 mod tests_import_cut;
