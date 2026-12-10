@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use iced_x86::{Decoder, DecoderOptions, OpKind, Register};
+use iced_x86::{OpKind, Register};
 
 use super::CallGraph;
 use crate::image::Image;
@@ -65,7 +65,7 @@ pub fn vtable_methods(image: &Image, start: u64) -> Vec<(u64, u64)> {
 /// through `[rsp+off]` invokes a closure or function pointer spilled to the stack.
 fn slot_offset(image: &Image, ip: u64) -> Option<u64> {
     let bytes = image.read(ip, 15).or_else(|| image.read(ip, 7))?;
-    let instruction = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE).decode();
+    let instruction = crate::scan::decoder(bytes, ip).decode();
     (instruction.op0_kind() == OpKind::Memory
         && !instruction.is_ip_rel_memory_operand()
         && !matches!(instruction.memory_base().full_register(), Register::None | Register::RSP)

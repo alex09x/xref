@@ -11,6 +11,7 @@
 //! of every function, decoded in parallel.
 
 use std::ops::Range;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, Formatter, Instruction, IntelFormatter, Mnemonic, OpKind, Register,
@@ -54,9 +55,32 @@ pub enum Query {
     Disp { value: u64, write: bool, lea: bool },
 }
 
+/// The bitness of the image's code: 64, or 32 on a 32-bit x86 image (#349).
+static BITNESS: AtomicU32 = AtomicU32::new(64);
+
+/// Sets the bitness every decoder of the process uses, from the loaded image.
+pub fn set_bitness(bitness: u32) {
+    BITNESS.store(bitness, Ordering::Relaxed);
+}
+
+/// The bitness every decoder of the process uses: 64 unless a 32-bit x86 image was loaded.
+pub fn bitness() -> u32 {
+    BITNESS.load(Ordering::Relaxed)
+}
+
+/// A decoder of `bytes` located at `ip`, in the process bitness.
+pub fn decoder(bytes: &[u8], ip: u64) -> Decoder<'_> {
+    Decoder::with_ip(bitness(), bytes, ip, DecoderOptions::NONE)
+}
+
 /// Decode `bytes` located at `ip`, visiting every instruction.
-pub fn decode(bytes: &[u8], ip: u64, mut visit: impl FnMut(&Instruction)) {
-    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+pub fn decode(bytes: &[u8], ip: u64, visit: impl FnMut(&Instruction)) {
+    decode_bits(bitness(), bytes, ip, visit);
+}
+
+/// [`decode`] in the given bitness: an image being loaded is read before the process bitness is set.
+pub fn decode_bits(bitness: u32, bytes: &[u8], ip: u64, mut visit: impl FnMut(&Instruction)) {
+    let mut decoder = Decoder::with_ip(bitness, bytes, ip, DecoderOptions::NONE);
     let mut instruction = Instruction::default();
     while decoder.can_decode() {
         decoder.decode_out(&mut instruction);
@@ -106,12 +130,37 @@ pub fn branch_target(instruction: &Instruction) -> Option<u64> {
     .map(|_| instruction.near_branch_target())
 }
 
+/// The data address an instruction names: its RIP-relative memory operand, or on 32-bit code an
+/// absolute one (`[0x404000]`: no base or index register, no segment override).
+pub fn memory_address(instruction: &Instruction) -> Option<u64> {
+    if instruction.is_ip_rel_memory_operand() {
+        return Some(instruction.ip_rel_memory_address());
+    }
+    (instruction.code_size() == iced_x86::CodeSize::Code32
+        && (0..instruction.op_count()).any(|index| instruction.op_kind(index) == OpKind::Memory)
+        && instruction.memory_base() == Register::None
+        && instruction.memory_index() == Register::None
+        && !matches!(instruction.segment_prefix(), Register::FS | Register::GS))
+    .then(|| u64::from(instruction.memory_displacement32()))
+}
+
+/// The address an instruction names that is one of the sorted `targets`: its memory operand, or on
+/// 32-bit code an immediate (`push 0x404000`, `mov dword ptr [esp], 0x404000`).
+pub fn named_address(instruction: &Instruction, targets: &[u64]) -> Option<u64> {
+    if let Some(address) = memory_address(instruction)
+        && targets.binary_search(&address).is_ok()
+    {
+        return Some(address);
+    }
+    if instruction.code_size() != iced_x86::CodeSize::Code32 || branch_target(instruction).is_some() {
+        return None;
+    }
+    immediates(instruction).map(|value| value & 0xffff_ffff).find(|value| targets.binary_search(value).is_ok())
+}
+
 pub fn matches(query: &Query, instruction: &Instruction) -> bool {
     match query {
-        Query::Ref(targets) => {
-            instruction.is_ip_rel_memory_operand()
-                && targets.binary_search(&instruction.ip_rel_memory_address()).is_ok()
-        }
+        Query::Ref(targets) => named_address(instruction, targets).is_some(),
         Query::Imm { value, store, cmp } => {
             (!store || (instruction.mnemonic() == Mnemonic::Mov && instruction.op0_kind() == OpKind::Memory))
                 && (!cmp || instruction.mnemonic() == Mnemonic::Cmp)
@@ -150,8 +199,10 @@ pub fn search_in(image: &Image, functions: &[Range<u64>], query: &Query) -> Vec<
             if let Some(bytes) = image.code(function) {
                 decode(bytes, function.start, |instruction| {
                     if matches(query, instruction) {
-                        let memory =
-                            instruction.is_ip_rel_memory_operand().then(|| instruction.ip_rel_memory_address());
+                        let memory = match query {
+                            Query::Ref(targets) => named_address(instruction, targets),
+                            _ => memory_address(instruction),
+                        };
                         found.push(Hit {
                             ip: instruction.ip(),
                             function: function.clone(),
@@ -216,6 +267,24 @@ mod tests {
         // call rel32 0 at 0x4000 targets 0x4005.
         let call = first(&[0xe8, 0, 0, 0, 0], 0x4000);
         assert!(matches(&Query::Branch(0x4005), &call));
+    }
+
+    #[test]
+    fn a_32_bit_instruction_names_data_by_absolute_memory_and_immediates() {
+        // mov dword ptr [0x402350], 0x4000f4 in 32-bit code (#349).
+        let mut found = None;
+        let bytes = [0xc7, 0x05, 0x50, 0x23, 0x40, 0x00, 0xf4, 0x00, 0x40, 0x00];
+        super::decode_bits(32, &bytes, 0x40_12b6, |instruction| {
+            found.get_or_insert(*instruction);
+        });
+        let store = found.unwrap_or_default();
+        assert_eq!(super::memory_address(&store), Some(0x40_2350));
+        assert_eq!(super::named_address(&store, &[0x40_00f4]), Some(0x40_00f4));
+        assert!(matches(&Query::Ref(vec![0x40_2350]), &store));
+        // The same bytes in 64-bit code address memory relative to rip.
+        let store = first(&bytes, 0x40_12b6);
+        assert_eq!(super::memory_address(&store), Some(0x40_12b6 + 10 + 0x40_2350));
+        assert_eq!(super::named_address(&store, &[0x40_00f4]), None);
     }
 
     #[test]

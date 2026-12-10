@@ -12,7 +12,7 @@
 //! VEX). The mask is a read-only constant, or a register loaded from one. Its low lane decides:
 //! `0x8000_0000_0000_0000` flips the sign, `0x7fff_ffff_ffff_ffff` clears it.
 
-use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, OpKind};
+use iced_x86::{Instruction, Mnemonic, OpKind};
 
 use super::{F32, F64, is_xmm_register, read_only_bytes, rip_memory_address, write_float};
 use crate::c_step::FnCtx;
@@ -72,7 +72,7 @@ fn constant(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
 /// The instruction at `ip`.
 fn instruction_at(ctx: &FnCtx<'_>, ip: u64) -> Option<Instruction> {
     let bytes = ctx.image.read(ip, 15).or_else(|| ctx.image.read(ip, 8))?;
-    let instruction = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE).decode();
+    let instruction = crate::scan::decoder(bytes, ip).decode();
     (!instruction.is_invalid()).then_some(instruction)
 }
 

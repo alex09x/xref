@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic};
+use iced_x86::{FlowControl, Instruction, Mnemonic};
 
 use crate::image::Image;
 use crate::live::classify::{find_region, lookup_symbol, static_va_to_file_offset};
@@ -107,7 +107,7 @@ pub fn find_preceding_call_site(image: &Image, caller_fn: &Range<u64>, return_st
     let prefix_len = usize::try_from(return_static_va - caller_fn.start).ok()?;
     let bytes = image.read(caller_fn.start, prefix_len)?;
 
-    let mut decoder = Decoder::with_ip(64, bytes, caller_fn.start, DecoderOptions::NONE);
+    let mut decoder = crate::scan::decoder(bytes, caller_fn.start);
     let mut instr = Instruction::default();
     while decoder.can_decode() {
         decoder.decode_out(&mut instr);

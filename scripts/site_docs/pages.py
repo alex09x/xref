@@ -24,7 +24,7 @@ GROUPS = [
                            "cli/symbolize", "cli/edges"]),
     ("Machine interfaces", ["cli/query", "cli/mcp"]),
     ("Static analysis", ["decompile-elf", "field-search", "serde-fields", "field-origin", "function-matching", "investigations",
-                         "advanced-options", "macho", "pe", "dotnet", "il2cpp", "arm64", "dwarf-names"]),
+                         "advanced-options", "macho", "pe", "i386", "dotnet", "il2cpp", "arm64", "dwarf-names"]),
     ("Live & profiles", ["live", "trace-analysis"]),
     ("Agents", ["mcp"]),
 ]

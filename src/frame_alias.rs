@@ -74,10 +74,10 @@ fn frame_set(insns: &[Instruction]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::canonical;
-    use iced_x86::{Decoder, DecoderOptions, Instruction, Register};
+    use iced_x86::{Instruction, Register};
 
     fn decode(bytes: &[u8]) -> Vec<Instruction> {
-        Decoder::with_ip(64, bytes, 0x1000, DecoderOptions::NONE).into_iter().collect()
+        crate::scan::decoder(bytes, 0x1000).into_iter().collect()
     }
 
     #[test]

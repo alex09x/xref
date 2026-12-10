@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 
-use iced_x86::{Decoder, DecoderOptions, EncodingKind, FlowControl, Instruction, Mnemonic};
+use iced_x86::{EncodingKind, FlowControl, Instruction, Mnemonic};
 
 use super::case::Case;
 use super::cpu::{Cpu, Flow};
@@ -55,7 +55,7 @@ fn fetch(cache: &mut HashMap<u64, Instruction>, map: &Mapping<'_>, rip: u64) -> 
         return Ok(*ins);
     }
     let bytes = map.code(rip).ok_or_else(|| Fault::at(Reason::IndirectTargetUnknown, rip))?;
-    let ins = Decoder::with_ip(64, bytes, rip, DecoderOptions::NONE).decode();
+    let ins = crate::scan::decoder(bytes, rip).decode();
     if ins.is_invalid() {
         return Err(Fault::unsupported("undecodable bytes"));
     }

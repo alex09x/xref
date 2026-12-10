@@ -13,7 +13,7 @@
 use std::collections::BTreeSet;
 
 use gimli::{BaseAddresses, CfaRule, EhFrame, LittleEndian, RegisterRule, UnwindContext, UnwindSection, X86_64};
-use iced_x86::{Decoder, DecoderOptions, Instruction};
+use iced_x86::Instruction;
 use object::{Object, ObjectSection};
 
 use crate::image::Image;
@@ -133,7 +133,7 @@ pub fn verify_instruction_boundary(image: &Image, static_va: u64) -> Result<Stri
         return Err(format!("executable bytes at {static_va:#x} are unavailable in ELF image"));
     };
 
-    let mut decoder = Decoder::with_ip(64, bytes, decode_span.start, DecoderOptions::NONE);
+    let mut decoder = crate::scan::decoder(bytes, decode_span.start);
     let mut instr = Instruction::default();
     while decoder.can_decode() {
         decoder.decode_out(&mut instr);

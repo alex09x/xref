@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic};
+use iced_x86::{Instruction, Mnemonic};
 
 use crate::image::Image;
 use crate::live::probe::caller::attribute_caller;
@@ -88,7 +88,7 @@ fn build_exec_regions_for_image(image: &Image, slide: i64) -> Vec<RegionEntry> {
 fn find_function_with_call_and_multibyte_entry(image: &Image) -> Option<(u64, u64, u64, u64)> {
     for func in &image.functions {
         let bytes = image.code(func)?;
-        let mut decoder = Decoder::with_ip(64, bytes, func.start, DecoderOptions::NONE);
+        let mut decoder = crate::scan::decoder(bytes, func.start);
         let mut instr = Instruction::default();
         let mut mid_pc = None;
         let mut call_pair = None;

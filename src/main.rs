@@ -56,6 +56,7 @@ mod frame_alias;
 mod get_or_compute;
 mod goto_elim;
 mod graph;
+mod i386;
 mod il2cpp;
 mod image;
 mod image_format;
@@ -211,6 +212,8 @@ fn main() -> ExitCode {
     let result = loaded.and_then(|image| {
         // A PE32+ image's code is read with the Microsoft x64 convention (#301).
         abi::set(abi::of(&image));
+        // A 32-bit x86 image's code is decoded in 32-bit mode (#349).
+        scan::set_bitness(image.metadata.bitness());
         let loaded = started.elapsed();
         let mut out = BufWriter::new(io::stdout().lock());
         if let Some(path) = &result_cache {
@@ -307,6 +310,9 @@ fn run_loaded(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if image.metadata.arm64 && matches!(command, cli::Command::Symbolize(_) | cli::Command::Edges { .. }) {
         return Err(arm64::unsupported().into());
+    }
+    if image.metadata.i386 && !i386::supports(&command) {
+        return Err(i386::unsupported().into());
     }
     match command {
         cli::Command::Symbolize(args) => trace_frontend::cli::symbolize(image, &bin.to_string_lossy(), &args, out)?,

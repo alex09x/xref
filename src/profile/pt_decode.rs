@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 use super::pt_packet::{Packet, ip_address, packet};
-use iced_x86::{Decoder, DecoderOptions, FlowControl, Mnemonic};
+use iced_x86::{FlowControl, Mnemonic};
 use std::collections::VecDeque;
 
 const MAX_STEPS: usize = 1_000_000;
@@ -72,7 +72,7 @@ impl State<'_> {
                 return Ok(());
             }
             let bytes = self.code.at(ip).ok_or("instruction outside verified image")?;
-            let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+            let mut decoder = crate::scan::decoder(bytes, ip);
             let instruction = decoder.decode();
             if instruction.is_invalid() {
                 return Err("invalid instruction");

@@ -162,12 +162,12 @@ pub fn passed_keys(image: &crate::image::Image, function: &std::ops::Range<u64>)
 
 #[cfg(test)]
 mod tests {
-    use iced_x86::{Decoder, DecoderOptions, Instruction};
+    use iced_x86::Instruction;
 
     use super::{length, literal_len};
 
     fn decode(bytes: &[u8], ip: u64) -> Vec<Instruction> {
-        Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE).into_iter().collect()
+        crate::scan::decoder(bytes, ip).into_iter().collect()
     }
 
     #[test]

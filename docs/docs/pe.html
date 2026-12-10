@@ -125,6 +125,7 @@
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho">Mach-O input support</a>
           <a href="/docs/pe" aria-current="page" class="is-current">PE32+ input support</a>
+          <a href="/docs/i386">32-bit x86 input</a>
           <a href="/docs/dotnet">.NET assemblies</a>
           <a href="/docs/il2cpp">Unity IL2CPP games</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
@@ -220,6 +221,7 @@
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho">Mach-O input support</a>
             <a href="/docs/pe" aria-current="page" class="is-current">PE32+ input support</a>
+            <a href="/docs/i386">32-bit x86 input</a>
             <a href="/docs/dotnet">.NET assemblies</a>
             <a href="/docs/il2cpp">Unity IL2CPP games</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
@@ -247,7 +249,8 @@
           </ol>
         </details>
 <p>Available starting with v0.10.0. Earlier releases read ELF and Mach-O only.</p>
-<p>Supported inputs: PE32+ x86-64 executables and DLLs. A 32-bit PE (PE32) and a PE image for any other machine are rejected. Input binaries are read and never executed.</p>
+<p>Supported inputs: PE32+ x86-64 executables and DLLs. A PE image for any other machine is rejected. Input binaries are read and never executed.</p>
+<p>Starting with v0.13.0, a 32-bit PE32 i386 image is read for navigation: functions, symbols, imports, strings and references, but not pseudo-C. See <a href="/docs/i386">32-bit x86 input</a>.</p>
 <h2 id="addresses-and-functions">Addresses and functions</h2>
 <p>The JSON/MCP identity uses <code>format: "pe"</code>, architecture <code>x86_64</code> and <code>rva_basis: "pe_image_base"</code>. Addresses are virtual addresses at the preferred <code>ImageBase</code>; no relocation is applied.</p>
 <p>Function ranges come from the exception directory (<code>.pdata</code>): each <code>RUNTIME_FUNCTION</code> entry gives a start and an end, and its typed range has <code>range_origin: "pdata"</code>. A function whose unwind information is chained over several entries shows up as several ranges.</p>

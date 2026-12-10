@@ -62,7 +62,8 @@ fn parse_eh_frame_section(
     file: &object::File<'_>,
     section: &object::Section<'_, '_>,
 ) -> Result<Vec<Range<u64>>, Box<dyn Error>> {
-    let eh_frame = EhFrame::new(section.data()?, LittleEndian);
+    let mut eh_frame = EhFrame::new(section.data()?, LittleEndian);
+    eh_frame.set_address_size(if file.is_64() { 8 } else { 4 });
     let mut bases = BaseAddresses::default().set_eh_frame(section.address());
     if let Some(text) = file.section_by_name(".text") {
         bases = bases.set_text(text.address());
@@ -142,11 +143,52 @@ fn add_subprogram_ranges(
     starts
 }
 
+/// The 32-bit value at `va` in the file-backed `segments` of `data`.
+fn slot_u32(data: &[u8], segments: &[Segment], va: u64) -> Option<u32> {
+    let segment = segments.iter().find(|s| va >= s.va && va + 4 <= s.va + s.size as u64)?;
+    let at = segment.offset + usize::try_from(va - segment.va).ok()?;
+    Some(u32::from_le_bytes(data.get(at..at + 4)?.try_into().ok()?))
+}
+
 type UnwindFunctions = (Vec<Range<u64>>, Option<&'static str>);
 
 /// Whether an ELF relocation of this type stores the load base plus its addend.
-const fn relative(r_type: u32, arm64: bool) -> bool {
-    if arm64 { r_type == object::elf::R_AARCH64_RELATIVE } else { r_type == object::elf::R_X86_64_RELATIVE }
+const fn relative(r_type: u32, architecture: object::Architecture) -> bool {
+    match architecture {
+        object::Architecture::Aarch64 => r_type == object::elf::R_AARCH64_RELATIVE,
+        object::Architecture::I386 => r_type == object::elf::R_386_RELATIVE,
+        _ => r_type == object::elf::R_X86_64_RELATIVE,
+    }
+}
+
+type Slots = (Vec<(u64, u64)>, Vec<(u64, String)>);
+
+/// The `(place, target)` pointers relative relocations store and the `(place, symbol)` slots
+/// symbol relocations fill (`R_386_JUMP_SLOT` and `R_386_GLOB_DAT` on i386).
+fn dynamic_slots(file: &object::File<'_>, data: &[u8], segments: &[Segment]) -> Slots {
+    let architecture = file.architecture();
+    let symbols = file.dynamic_symbol_table();
+    let (mut pointers, mut imports) = (Vec::new(), Vec::new());
+    for (place, relocation) in file.dynamic_relocations().into_iter().flatten() {
+        match relocation.target() {
+            RelocationTarget::Symbol(index) => {
+                let name = symbols.as_ref().and_then(|table| table.symbol_by_index(index).ok()?.name().ok());
+                imports.push((place, name.unwrap_or("?").to_owned()));
+            }
+            _ if matches!(relocation.flags(), object::RelocationFlags::Elf { r_type } if relative(r_type, architecture)) =>
+            {
+                // An i386 `R_386_RELATIVE` keeps its addend in the slot: the target at base 0.
+                let target = if relocation.has_implicit_addend() {
+                    slot_u32(data, segments, place).map_or(0, u64::from)
+                } else {
+                    relocation.addend().cast_unsigned()
+                };
+                pointers.push((place, target));
+            }
+            _ => {}
+        }
+    }
+    (pointers, imports)
 }
 
 fn function_ranges(file: &object::File<'_>, require_eh_frame: bool) -> Result<UnwindFunctions, Box<dyn Error>> {
@@ -235,7 +277,6 @@ impl Image {
             return crate::macho::arm64::code_image(data);
         }
         let file = crate::image_format::parse(&data)?;
-        let arm64 = file.architecture() == object::Architecture::Aarch64;
         let segments = file
             .segments()
             .filter(|segment| segment.file_range().1 > 0)
@@ -251,7 +292,8 @@ impl Image {
             .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
         let (mut functions, unwind_warning) = function_ranges(&file, require_eh_frame)?;
         let mut metadata = crate::image_format::metadata(&file, &data, &segments, &functions)?;
-        metadata.arm64 = arm64;
+        metadata.arm64 = file.architecture() == object::Architecture::Aarch64;
+        metadata.i386 = file.architecture() == object::Architecture::I386;
         metadata.debug_frame = !functions.is_empty() && file.section_by_name(".eh_frame").is_none();
         if file.section_by_name(".fpcdata").is_some() || file.section_by_name("fpc.resources").is_some() {
             metadata.pascal = crate::image_format::Pascal::Fpc;
@@ -259,22 +301,7 @@ impl Image {
         if let Some(warning) = unwind_warning {
             metadata.warn(warning);
         }
-        let symbols = file.dynamic_symbol_table();
-        let mut pointers = Vec::new();
-        let mut imports = Vec::new();
-        for (place, relocation) in file.dynamic_relocations().into_iter().flatten() {
-            match relocation.target() {
-                RelocationTarget::Symbol(index) => {
-                    let name = symbols.as_ref().and_then(|table| table.symbol_by_index(index).ok()?.name().ok());
-                    imports.push((place, name.unwrap_or("?").to_owned()));
-                }
-                _ if matches!(relocation.flags(), object::RelocationFlags::Elf { r_type } if relative(r_type, arm64)) =>
-                {
-                    pointers.push((place, relocation.addend().cast_unsigned()));
-                }
-                _ => {}
-            }
-        }
+        let (mut pointers, mut imports) = dynamic_slots(&file, &data, &segments);
         // A malformed packed-relocation table must not make the whole binary unreadable: keep every
         // other analysis and report that relocated pointers from RELR are missing.
         match crate::relr::collect(&file, &data, &segments) {
@@ -322,7 +349,8 @@ impl Image {
             && file.kind() == object::ObjectKind::Executable
             && metadata.kind == crate::image_format::Kind::Elf
         {
-            pointers = crate::abs_pointers::scan(&data, &metadata.load_segments, &functions);
+            pointers =
+                crate::abs_pointers::scan_width(&data, &metadata.load_segments, &functions, metadata.pointer_size());
             metadata.scanned_pointers = pointers.len();
         }
         drop(file);
@@ -354,6 +382,11 @@ impl Image {
 
     pub fn read_u32(&self, va: u64) -> Option<u32> {
         Some(u32::from_le_bytes(self.read(va, 4)?.try_into().ok()?))
+    }
+
+    /// The pointer at `va`: 8 bytes, or 4 on a 32-bit image.
+    pub fn read_pointer(&self, va: u64) -> Option<u64> {
+        if self.metadata.i386 { self.read_u32(va).map(u64::from) } else { self.read_u64(va) }
     }
 
     /// The function containing `addr` (the innermost one when ranges nest).

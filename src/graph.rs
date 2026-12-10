@@ -28,14 +28,14 @@ use crate::debug_lines::LineTable;
 use crate::image::{Image, Slot};
 use crate::listing::is_call;
 use crate::locations::{Location, locations};
-use crate::scan::{branch_target, decode};
+use crate::scan::{branch_target, decode, memory_address};
 use crate::source::location_at;
 use indirect::{SlotLoads, write_entries, write_unfollowed};
 
 pub fn call_target(image: &Image, instruction: &Instruction) -> Option<u64> {
     branch_target(instruction).or_else(|| {
-        if instruction.is_ip_rel_memory_operand()
-            && let Some(Slot::Pointer(t)) = image.slot(instruction.ip_rel_memory_address())
+        if let Some(place) = memory_address(instruction)
+            && let Some(Slot::Pointer(t)) = image.slot(place)
         {
             Some(t)
         } else {
@@ -83,15 +83,13 @@ impl CallGraph {
                         Some(Slot::Pointer(t)) => Some(t),
                         _ => None,
                     });
-                    let external = slot.or_else(|| {
-                        instruction.is_ip_rel_memory_operand().then(|| instruction.ip_rel_memory_address())
-                    });
+                    let memory = memory_address(instruction);
+                    let external = slot.or(memory);
                     let external = external.is_some_and(|s| matches!(image.slot(s), Some(Slot::Import(_))));
                     let callee = target.and_then(|t| image.function_at(t));
-                    if instruction.is_ip_rel_memory_operand()
-                        && image.slot(instruction.ip_rel_memory_address()).is_some()
+                    if let Some(place) = memory
+                        && image.slot(place).is_some()
                     {
-                        let place = instruction.ip_rel_memory_address();
                         out.push(if is_call(instruction, f) { Site::SlotCalled(place) } else { Site::SlotRead(place) });
                     }
                     if is_call(instruction, f)
@@ -99,12 +97,10 @@ impl CallGraph {
                     {
                         out.push(Site::Edge(f.start, instruction.ip(), callee.start));
                     } else if instruction.mnemonic() == iced_x86::Mnemonic::Lea
-                        && instruction.is_ip_rel_memory_operand()
-                        && image
-                            .function_at(instruction.ip_rel_memory_address())
-                            .is_some_and(|g| g.start == instruction.ip_rel_memory_address())
+                        && let Some(place) = memory
+                        && image.function_at(place).is_some_and(|g| g.start == place)
                     {
-                        out.push(Site::Taken(instruction.ip_rel_memory_address(), instruction.ip()));
+                        out.push(Site::Taken(place, instruction.ip()));
                     } else if callee.is_none()
                         && !external
                         && instruction.flow_control() == iced_x86::FlowControl::IndirectCall
@@ -506,7 +502,7 @@ impl ImportTargets {
     /// Whether `instruction` (a call or jump) goes to the import.
     pub fn matches(&self, instruction: &Instruction) -> bool {
         branch_target(instruction).is_some_and(|target| self.stubs.contains(&target))
-            || (instruction.is_ip_rel_memory_operand() && self.slots.contains(&instruction.ip_rel_memory_address()))
+            || memory_address(instruction).is_some_and(|place| self.slots.contains(&place))
     }
 }
 

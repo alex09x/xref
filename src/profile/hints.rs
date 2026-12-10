@@ -10,7 +10,7 @@ use super::aggregate::{Aggregate, Frame};
 use super::resolve::Module;
 use super::types::Header;
 use crate::image::Image;
-use iced_x86::{Decoder, DecoderOptions, FlowControl};
+use iced_x86::FlowControl;
 use std::collections::BTreeSet;
 
 /// Return addresses checked per sample: the innermost target frames.
@@ -54,7 +54,7 @@ fn follows_call(image: &Image, return_address: u64) -> bool {
     [5_usize, 2, 3, 4, 6, 7, 8, 9].into_iter().any(|length| {
         let Some(start) = return_address.checked_sub(length as u64) else { return false };
         let Some(bytes) = image.read(start, length) else { return false };
-        let instruction = Decoder::with_ip(64, bytes, start, DecoderOptions::NONE).decode();
+        let instruction = crate::scan::decoder(bytes, start).decode();
         !instruction.is_invalid()
             && instruction.len() == length
             && matches!(instruction.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
