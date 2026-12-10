@@ -101,7 +101,8 @@ pub fn rtl_names(image: &Image) -> Vec<(u64, String)> {
 
 /// Whether `name` is one `rtl_names` gives.
 pub fn is_inferred(name: &str) -> bool {
-    name.starts_with("System.@") || name == "System.TObject.InheritsFrom"
+    name.starts_with("System.@")
+        || matches!(name, "System.TObject.InheritsFrom" | "System.ErrorAt" | "System.Error")
 }
 
 /// The one function `matches` accepts, if exactly one does.
@@ -147,6 +148,23 @@ fn infer(shapes: &[Shape], walk: Option<u64>) -> Vec<(u64, &'static str)> {
         names.extend(as_class.map(|at| (at, "@AsClass")));
     }
     let free_mem = memory_manager(shapes, &mut names);
+    // `@AsClass` raises `reInvalidCast` through `ErrorAt(code, ReturnAddress)`. `@FreeMem` raises
+    // `reInvalidPtr` through the same routine, or through `Error(code)`, which calls it (#401).
+    let raised = |at: u64, code: i64| -> Option<u64> {
+        let shape = shapes.iter().find(|shape| shape.start == at)?;
+        shape.coded_calls.iter().find(|&&(_, value)| value == code).map(|&(target, _)| target)
+    };
+    if let Some(error_at) = as_class.and_then(|at| raised(at, RE_INVALID_CAST)) {
+        match free_mem.and_then(|at| raised(at, RE_INVALID_PTR)) {
+            None => names.push((error_at, "ErrorAt")),
+            Some(error) if error == error_at => names.push((error_at, "ErrorAt")),
+            Some(error) => {
+                if shapes.iter().any(|shape| shape.start == error && shape.calls.contains(&error_at)) {
+                    names.extend([(error_at, "ErrorAt"), (error, "Error")]);
+                }
+            }
+        }
+    }
     if let Some(free) = free_mem {
         let string = |shape: &Shape| {
             shape.lock_dec.contains(&STR_REFCOUNT) && shape.calls.contains(&free) && !shape.lock_inc.is_empty()

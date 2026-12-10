@@ -96,6 +96,8 @@ fn delphi_system_helpers_are_named_by_the_shape_of_their_code() {
             (0x1080, "System.@GetMem"),
             (0x10a0, "System.@UStrClr"),
             (0x10d0, "System.@FreeMem"),
+            // The routine `@AsClass` and `@FreeMem` raise their errors through (#401).
+            (0x1100, "System.ErrorAt"),
             (0x1160, "System.@ClassCreate"),
         ]
     );
@@ -117,4 +119,19 @@ fn delphi_helper_shapes_found_twice_name_neither() {
     let names = super::rtl_names(&image);
     assert!(!names.iter().any(|(_, name)| name.ends_with("@IntfClear")), "{names:?}");
     assert!(names.iter().any(|(_, name)| name.ends_with("@UStrClr")), "{names:?}");
+}
+
+#[test]
+fn free_mem_raising_through_error_names_error_and_error_at() {
+    // Delphi 12: `@FreeMem` raises through `Error(code)`, a tail jump to `ErrorAt`, which
+    // `@AsClass` calls directly (#401).
+    let mut image = helpers();
+    // `@FreeMem`'s `call` (at 0x10dd) now goes to 0x1120, which jumps to the routine at 0x1100.
+    image.data[0xde..0xe2].copy_from_slice(&0x3e_u32.to_le_bytes());
+    image.data[0x120..0x125].copy_from_slice(&[0xe9, 0xdb, 0xff, 0xff, 0xff]);
+    image.functions.push(0x1120..0x1125);
+    image.functions.sort_by_key(|range| range.start);
+    let names = super::rtl_names(&image);
+    assert!(names.iter().any(|(at, name)| *at == 0x1100 && name == "System.ErrorAt"), "{names:?}");
+    assert!(names.iter().any(|(at, name)| *at == 0x1120 && name == "System.Error"), "{names:?}");
 }
