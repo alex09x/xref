@@ -17,7 +17,7 @@ Each target is either an address (`0x…`) or text (anything else). Several
 targets are searched in one pass. Starting with v0.13.0, text is also looked
 for in UTF-16LE, the form Free Pascal and Delphi keep a `UnicodeString`
 constant in; such a match is listed with `(UTF-16)` after the text, and its
-references follow like the others. The binary comes from `-b BIN` or the
+references follow like the others. On a .NET assembly (v0.13.0), text is looked for in the user strings and the `ldstr` instructions that load them are listed; see [.NET assemblies](../dotnet.md). The binary comes from `-b BIN` or the
 `XREF_BIN` environment variable.
 
 ## Arguments and options

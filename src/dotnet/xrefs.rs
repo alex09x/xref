@@ -1,0 +1,257 @@
+/*
+ * XRef — cross-references in IL: refs over #US and names, callers and calls through tokens (#343)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! IL names what it uses by token: `ldstr` a user string, `call`, `callvirt`, `newobj`, `ldftn`
+//! and `jmp` a `MethodDef`, `MemberRef` or `MethodSpec`, the field instructions a Field or `MemberRef`.
+//! Finding the code that uses something is finding the instructions carrying its tokens.
+
+// Metadata rows and indexes are at most 24 bits and IL offsets 32: the casts below keep them.
+#![allow(clippy::cast_possible_truncation)]
+
+use std::io::Write;
+
+use rayon::prelude::*;
+
+use super::assembly::{Assembly, MethodDef};
+use super::il::{Instruction, Operand, decode};
+use super::tables::{MEMBER_REF, METHOD_DEF, METHOD_SPEC, row_of, table_of};
+use crate::commands::Res;
+use crate::image::Image;
+
+/// One instruction of a method: its address and the method's row.
+pub struct Site {
+    pub va: u64,
+    pub method: u32,
+    pub instruction: Instruction,
+}
+
+/// The address of the first IL byte of a method.
+pub fn code_va(method: &MethodDef) -> Option<u64> {
+    method.body.as_ref().map(|(va, body)| va + body.header_size as u64)
+}
+
+/// The instructions of a method.
+pub fn instructions(image: &Image, method: &MethodDef) -> Vec<Instruction> {
+    method.body.as_ref().and_then(|(_, body)| image.data.get(body.code.clone())).map(decode).unwrap_or_default()
+}
+
+/// Every instruction `wanted` keeps, over all method bodies, in address order.
+pub fn sites(image: &Image, assembly: &Assembly, wanted: impl Fn(&Instruction) -> bool + Sync) -> Vec<Site> {
+    let mut sites: Vec<Site> = assembly
+        .methods
+        .par_iter()
+        .enumerate()
+        .flat_map_iter(|(index, method)| {
+            let start = code_va(method).unwrap_or(0);
+            instructions(image, method)
+                .into_iter()
+                .filter(|instruction| wanted(instruction))
+                .map(move |instruction| Site {
+                    va: start + u64::from(instruction.offset),
+                    method: index as u32 + 1,
+                    instruction,
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    sites.sort_by_key(|site| site.va);
+    sites
+}
+
+/// Whether an instruction calls or takes the address of a method.
+pub const fn is_call(instruction: &Instruction) -> bool {
+    matches!(instruction.code, 0x27 | 0x28 | 0x29 | 0x6f | 0x73 | 0xfe06 | 0xfe07)
+}
+
+/// The tokens code uses for the method `token`: itself, its generic instantiations and, for a
+/// `MemberRef`, the other `MemberRef`s with the same parent, name and signature.
+pub fn method_tokens(assembly: &Assembly, token: u32) -> Vec<u32> {
+    let t = &assembly.md.tables;
+    let mut tokens = vec![token];
+    if table_of(token) == MEMBER_REF {
+        let key = |row: u32| {
+            (t.get(MEMBER_REF, row, 0), t.get(MEMBER_REF, row, 1), assembly.md.heaps.blob(t.get(MEMBER_REF, row, 2)))
+        };
+        let wanted = key(row_of(token));
+        tokens.extend(
+            (1..=t.rows[MEMBER_REF])
+                .filter(|&row| row != row_of(token) && key(row) == wanted)
+                .map(|row| (MEMBER_REF as u32) << 24 | row),
+        );
+    }
+    let originals = tokens.clone();
+    tokens.extend(
+        (1..=t.rows[METHOD_SPEC])
+            .filter(|&row| originals.contains(&t.coded(METHOD_SPEC, row, 0)))
+            .map(|row| (METHOD_SPEC as u32) << 24 | row),
+    );
+    tokens
+}
+
+/// The method tokens `spec` names: an address inside a method body, a token, or a name that a
+/// method (`Type::Method`, or its end) or a referenced method has.
+pub fn resolve(image: &Image, assembly: &Assembly, spec: &str) -> Result<Vec<u32>, String> {
+    if let Some(value) = crate::cli::hex_address(spec) {
+        if let Some(method) = assembly.method_at(value) {
+            return Ok(method_tokens(assembly, method.token));
+        }
+        let token = u32::try_from(value).unwrap_or(0);
+        if matches!(table_of(token), METHOD_DEF | MEMBER_REF | METHOD_SPEC) && row_of(token) != 0 {
+            return Ok(method_tokens(assembly, token));
+        }
+        return Err(format!("{spec}: no method body holds this address and it is no method token"));
+    }
+    let _ = image;
+    let matches =
+        |name: &str| name == spec || name.ends_with(&format!(".{spec}")) || name.ends_with(&format!("::{spec}"));
+    let mut tokens: Vec<u32> = assembly
+        .methods
+        .iter()
+        .filter(|method| matches(&assembly.method_name(method.token)))
+        .map(|method| method.token)
+        .collect();
+    let t = &assembly.md.tables;
+    tokens.extend(
+        (1..=t.rows[MEMBER_REF])
+            .map(|row| (MEMBER_REF as u32) << 24 | row)
+            .filter(|&token| matches(&assembly.method_name(token))),
+    );
+    if tokens.is_empty() {
+        return Err(format!("{spec}: no method of this name"));
+    }
+    let mut all: Vec<u32> = tokens.iter().flat_map(|&token| method_tokens(assembly, token)).collect();
+    all.sort_unstable();
+    all.dedup();
+    Ok(all)
+}
+
+/// The text of a call target, with the address of its body when this assembly defines it.
+pub fn target_text(assembly: &Assembly, token: u32) -> String {
+    let name = assembly.method_name(token);
+    let defined = match table_of(token) {
+        METHOD_DEF => Some(token),
+        METHOD_SPEC => Some(assembly.md.tables.coded(METHOD_SPEC, row_of(token), 0)),
+        _ => None,
+    };
+    match defined.and_then(|token| assembly.method(token)).and_then(|method| method.body.as_ref()) {
+        Some((va, _)) => format!("{name} ({va:#x})"),
+        None => name,
+    }
+}
+
+/// `xref callers SPEC`: the instructions that call or take the address of the methods `spec` names.
+pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Write) -> Res {
+    let tokens = resolve(image, assembly, spec)?;
+    let found = sites(image, assembly, |instruction| {
+        is_call(instruction) && matches!(instruction.operand, Operand::Token(token) if tokens.contains(&token))
+    });
+    for site in &found {
+        let method = &assembly.methods[site.method as usize - 1];
+        let start = method.body.as_ref().map_or(0, |(va, _)| *va);
+        let Operand::Token(token) = site.instruction.operand else { continue };
+        writeln!(
+            out,
+            "{:#x}  in {start:#x} {}  {} {}",
+            site.va,
+            assembly.method_name(method.token),
+            site.instruction.name,
+            assembly.method_name(token)
+        )?;
+    }
+    writeln!(out, "{} callers", found.len())?;
+    Ok(())
+}
+
+/// `xref calls ADDR`: the calls of the method holding `va`, in code order.
+pub fn calls(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Res {
+    let method = assembly.method_at(va).ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
+    let start = code_va(method).unwrap_or(0);
+    let mut count = 0;
+    for instruction in instructions(image, method).iter().filter(|instruction| is_call(instruction)) {
+        let Operand::Token(token) = instruction.operand else { continue };
+        let target =
+            if instruction.code == 0x29 { format!("(signature {token:#010x})") } else { target_text(assembly, token) };
+        writeln!(
+            out,
+            "{:#x}  IL_{:04x}  {} {target}",
+            start + u64::from(instruction.offset),
+            instruction.offset,
+            instruction.name
+        )?;
+        count += 1;
+    }
+    writeln!(out, "{count} calls")?;
+    Ok(())
+}
+
+/// `xref refs TARGET...`: user strings holding a text and the `ldstr` loading them, names holding
+/// it, and the code using a method, field or type given by address or token.
+pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dyn Write) -> Res {
+    let mut tokens = Vec::new();
+    for target in targets {
+        if crate::cli::hex_address(target).is_some() {
+            match resolve(image, assembly, target) {
+                Ok(found) => tokens.extend(found),
+                Err(_) => tokens.push(u32::try_from(crate::cli::hex_address(target).unwrap_or(0)).unwrap_or(0)),
+            }
+            continue;
+        }
+        let strings: Vec<(u32, String)> = assembly
+            .md
+            .heaps
+            .user_string_entries()
+            .into_iter()
+            .filter(|(_, text)| text.contains(target.as_str()))
+            .collect();
+        if strings.is_empty() {
+            writeln!(out, "user string {target:?} not found")?;
+        }
+        for (index, text) in &strings {
+            writeln!(out, "string {:#010x}  {text:?}", 0x7000_0000 | index)?;
+            tokens.push(0x7000_0000 | index);
+        }
+        names(assembly, target, out)?;
+    }
+    tokens.retain(|&token| token != 0);
+    let found = sites(
+        image,
+        assembly,
+        |instruction| matches!(instruction.operand, Operand::Token(token) if tokens.contains(&token)),
+    );
+    for site in &found {
+        let method = &assembly.methods[site.method as usize - 1];
+        let start = method.body.as_ref().map_or(0, |(va, _)| *va);
+        let Operand::Token(token) = site.instruction.operand else { continue };
+        writeln!(
+            out,
+            "{:#x}  in {start:#x} {}  {} {}",
+            site.va,
+            assembly.method_name(method.token),
+            site.instruction.name,
+            assembly.token_text(token)
+        )?;
+    }
+    writeln!(out, "{} hits", found.len())?;
+    Ok(())
+}
+
+/// The types, methods and fields whose names hold `text`.
+fn names(assembly: &Assembly, text: &str, out: &mut dyn Write) -> Res {
+    for ty in assembly.types.iter().filter(|ty| ty.name.contains(text) || ty.namespace.contains(text)) {
+        writeln!(out, "type {:#010x}  {}", ty.token, assembly.def_name(ty))?;
+    }
+    for method in assembly.methods.iter().filter(|method| method.name.contains(text)) {
+        let at = method.body.as_ref().map(|(va, _)| format!("  {va:#x}")).unwrap_or_default();
+        writeln!(out, "method {:#010x}  {}{at}", method.token, assembly.method_name(method.token))?;
+    }
+    for field in assembly.fields.iter().filter(|field| field.name.contains(text)) {
+        writeln!(out, "field {:#010x}  {}", field.token, assembly.field_name(field.token))?;
+    }
+    Ok(())
+}
