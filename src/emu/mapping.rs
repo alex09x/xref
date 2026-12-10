@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::ops::Range;
 
-use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic};
+use iced_x86::{FlowControl, Instruction, Mnemonic};
 use object::{Object, ObjectSegment, SegmentFlags};
 
 use super::exec::SENTINEL;
@@ -249,7 +249,7 @@ impl<'a> Mapping<'a> {
             region.file_bytes().get(at..at.checked_add(usize::try_from(size).ok()?)?)
         });
         let Some(body) = body else { return true };
-        let mut decoder = Decoder::with_ip(64, body, function.start, DecoderOptions::NONE);
+        let mut decoder = crate::scan::decoder(body, function.start);
         let mut ins = Instruction::default();
         let (mut diverges, mut last) = (false, FlowControl::Next);
         while decoder.can_decode() {

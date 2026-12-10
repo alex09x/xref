@@ -11,8 +11,6 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::io;
 
-use iced_x86::{Decoder, DecoderOptions};
-
 use crate::image::Image;
 use crate::live::cli::{LiveCommand, LiveSubcommand, WatchAccessMode, WatchLen, parse_watch_len};
 use crate::live::memscan::ReadAt;
@@ -177,7 +175,7 @@ fn validate_watch_targets_enforces_dr0_dr3_cap_alignment_and_writable_perms() ->
 fn recover_store_value_decodes_register_and_immediate_moves() {
     // mov [rdi], rsi (48 89 37); mov dword ptr [rdi], 0x12345678 (c7 07 78 56 34 12)
     let bytes = [0x48_u8, 0x89, 0x37, 0xc7, 0x07, 0x78, 0x56, 0x34, 0x12];
-    let mut dec = Decoder::with_ip(64, &bytes, 0x0040_1000, DecoderOptions::NONE);
+    let mut dec = crate::scan::decoder(&bytes, 0x0040_1000);
     let insn_reg = dec.decode();
     let insn_imm = dec.decode();
 

@@ -13,10 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use iced_x86::{
-    Decoder, DecoderOptions, FlowControl, Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind,
-    Register,
-};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind, Register};
 
 use crate::image::Image;
 use crate::live::classify::{find_region, lookup_symbol, static_va_to_file_offset};
@@ -56,7 +53,7 @@ impl WriterStaticCache {
 fn build_fde_layout(image: &Image, func_range: &std::ops::Range<u64>) -> Option<CachedFdeLayout> {
     let len = usize::try_from(func_range.end.checked_sub(func_range.start)?).ok()?;
     let bytes = image.read(func_range.start, len)?;
-    let mut decoder = Decoder::with_ip(64, bytes, func_range.start, DecoderOptions::NONE);
+    let mut decoder = crate::scan::decoder(bytes, func_range.start);
     let mut instr = Instruction::default();
     let mut linear_predecessors = BTreeMap::new();
     let mut direct_branch_targets = BTreeSet::new();

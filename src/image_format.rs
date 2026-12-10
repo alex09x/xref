@@ -55,6 +55,8 @@ pub struct Metadata {
     pub build_id: Option<Vec<u8>>,
     /// Code for arm64: decoded by `crate::arm64`, never by the x86-64 decoder.
     pub arm64: bool,
+    /// 32-bit x86 code (a PE32 or ELF32 i386 image): decoded in 32-bit mode, 4-byte pointers (#349).
+    pub i386: bool,
     /// Set when the function names came from DWARF, the binary having no `.symtab` names.
     pub debug_info: Option<crate::debug_info::Summary>,
     /// The compressed debug sections reading the names expanded, for later line table reads.
@@ -96,6 +98,14 @@ impl Metadata {
             Kind::Pe => "pe_image_base",
         }
     }
+    /// The bitness its x86 code is decoded in.
+    pub const fn bitness(&self) -> u32 {
+        if self.i386 { 32 } else { 64 }
+    }
+    /// The size of a pointer its data holds.
+    pub const fn pointer_size(&self) -> usize {
+        if self.i386 { 4 } else { 8 }
+    }
     pub fn warn(&mut self, value: &'static str) {
         if !self.warnings.contains(&value) {
             self.warnings.push(value);
@@ -123,7 +133,7 @@ impl fmt::Display for InputError {
 impl Error for InputError {}
 
 /// The inputs xref reads, as an error names them.
-const SUPPORTED: &str = "supported input: little-endian x86-64 or aarch64 ELF, 64-bit x86-64 or arm64 Mach-O (thin or universal), or PE32+ x86-64";
+const SUPPORTED: &str = "supported input: little-endian x86-64, i386 or aarch64 ELF, 64-bit x86-64 or arm64 Mach-O (thin or universal), or PE32+ x86-64 or PE32 i386";
 
 pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
     let magic = data.get(..4).unwrap_or_default();
@@ -132,12 +142,14 @@ pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
         if supported_magic { InputError::invalid(e.to_string()) } else { InputError::unsupported(SUPPORTED) }
     })?;
     // An arm64 Mach-O is read by `crate::macho::arm64::code_image`, from its function starts.
+    // An ELF32 i386 image is read for navigation (#349).
+    let i386 = file.format() == BinaryFormat::Elf && file.architecture() == Architecture::I386 && !file.is_64();
     let architecture = match file.format() {
         BinaryFormat::Elf => matches!(file.architecture(), Architecture::X86_64 | Architecture::Aarch64),
         BinaryFormat::MachO => file.architecture() == Architecture::X86_64,
         _ => false,
     };
-    if !architecture || !file.is_little_endian() || !file.is_64() {
+    if !((architecture && file.is_64()) || i386) || !file.is_little_endian() {
         return Err(InputError::unsupported(format!("{SUPPORTED}; 32-bit inputs are unsupported")));
     }
     if file.format() == BinaryFormat::MachO {

@@ -15,7 +15,7 @@ use crate::{
     locations::{Location, file_name},
     source::location_at,
 };
-use iced_x86::{Decoder, DecoderOptions, FlowControl};
+use iced_x86::FlowControl;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -59,7 +59,7 @@ pub fn build_index(image: &Image, cancel: Option<&AtomicBool>) -> Result<SymbolI
         if let Some(bytes) = image.code(range) {
             if bytes.len() <= remaining {
                 remaining -= bytes.len();
-                let mut decoder = Decoder::with_ip(64, bytes, range.start, DecoderOptions::NONE);
+                let mut decoder = crate::scan::decoder(bytes, range.start);
                 while decoder.can_decode() {
                     if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
                         return Err("symbol index cancelled".to_owned());

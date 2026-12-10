@@ -94,8 +94,6 @@ pub fn in_image(image: &Image, value: u64) -> bool {
 mod tests {
     use std::hash::DefaultHasher;
 
-    use iced_x86::{Decoder, DecoderOptions};
-
     use super::{add, finish};
     use crate::image::{Image, Segment};
 
@@ -119,7 +117,7 @@ mod tests {
         let function = va..va + code.len() as u64;
         let mut hasher = DefaultHasher::new();
         let mut count = 0;
-        for instruction in &mut Decoder::with_ip(64, &code, va, DecoderOptions::NONE) {
+        for instruction in &mut crate::scan::decoder(&code, va) {
             add(&image, &function, &instruction, &mut hasher);
             count += 1;
         }

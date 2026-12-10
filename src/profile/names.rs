@@ -193,11 +193,11 @@ fn successors(instruction: &iced_x86::Instruction, ip: u64, end: u64) -> impl It
 }
 
 fn resolver_results_within(bytes: &[u8], ip: u64, mut budget: usize) -> Vec<u64> {
-    use iced_x86::{Decoder, DecoderOptions, FlowControl, InstructionInfoFactory};
+    use iced_x86::{FlowControl, InstructionInfoFactory};
     let end = ip.saturating_add(u64::try_from(bytes.len()).unwrap_or(0));
     let decode = |at: u64| -> Option<iced_x86::Instruction> {
         let offset = usize::try_from(at.checked_sub(ip)?).ok()?;
-        let instruction = Decoder::with_ip(64, bytes.get(offset..)?, at, DecoderOptions::NONE).decode();
+        let instruction = crate::scan::decoder(bytes.get(offset..)?, at).decode();
         (!instruction.is_invalid()).then_some(instruction)
     };
     // Reverse postorder of the reachable instructions: a join is visited after the paths into it,

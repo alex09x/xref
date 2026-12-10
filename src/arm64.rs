@@ -56,5 +56,8 @@ pub fn x86_64(image: crate::image::Image, path: &std::path::Path) -> Result<crat
     if image.metadata.arm64 {
         return Err(format!("{}: {}", path.display(), unsupported()));
     }
+    if image.metadata.i386 {
+        return Err(format!("{}: {}", path.display(), crate::i386::unsupported()));
+    }
     Ok(image)
 }

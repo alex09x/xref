@@ -2,9 +2,12 @@
 
 Available starting with v0.10.0. Earlier releases read ELF and Mach-O only.
 
-Supported inputs: PE32+ x86-64 executables and DLLs. A 32-bit PE (PE32) and a
-PE image for any other machine are rejected. Input binaries are read and never
-executed.
+Supported inputs: PE32+ x86-64 executables and DLLs. A PE image for any other
+machine is rejected. Input binaries are read and never executed.
+
+Starting with v0.13.0, a 32-bit PE32 i386 image is read for navigation:
+functions, symbols, imports, strings and references, but not pseudo-C. See
+[32-bit x86 input](i386.md).
 
 ## Addresses and functions
 

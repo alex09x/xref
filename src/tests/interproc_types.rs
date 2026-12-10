@@ -10,7 +10,7 @@
 
 //! Unit tests for interprocedural & type recovery (`callee_meta`, `caller_ret`, `calls`, `sig`).
 
-use iced_x86::{Decoder, DecoderOptions, Instruction, Register};
+use iced_x86::{Instruction, Register};
 
 use crate::callee_meta::{describe_callee, import_sig, is_fn_noreturn, is_target_noreturn, sanitize_panic_path};
 use crate::caller_ret::CallerIndex;
@@ -22,7 +22,7 @@ use crate::runtime::{RuntimeFn, RuntimeMap};
 use crate::sig::{call_reads_reg, fn_sig};
 
 fn dec_ins(bytes: &[u8], ip: u64) -> Instruction {
-    Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE).decode()
+    crate::scan::decoder(bytes, ip).decode()
 }
 
 fn minimal_elf_dynsym() -> Vec<u8> {

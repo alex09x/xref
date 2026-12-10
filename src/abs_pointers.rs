@@ -19,7 +19,13 @@ use crate::image_format::LoadSegment;
 
 /// `(place, function)` of every aligned 64-bit value in the file-backed data of `segments` that is
 /// the start of one of `functions` (sorted by start), sorted by place.
+#[cfg(test)]
 pub fn scan(data: &[u8], segments: &[LoadSegment], functions: &[Range<u64>]) -> Vec<(u64, u64)> {
+    scan_width(data, segments, functions, 8)
+}
+
+/// [`scan`] for pointers of `width` bytes, 8 or 4: a 32-bit image's are 4 (#349).
+pub fn scan_width(data: &[u8], segments: &[LoadSegment], functions: &[Range<u64>], width: usize) -> Vec<(u64, u64)> {
     let (Some(lowest), Some(highest)) = (functions.first(), functions.iter().map(|f| f.start).max()) else {
         return Vec::new();
     };
@@ -30,14 +36,14 @@ pub fn scan(data: &[u8], segments: &[LoadSegment], functions: &[Range<u64>]) -> 
             continue;
         };
         let Some(bytes) = offset.checked_add(size).and_then(|end| data.get(offset..end)) else { continue };
-        // The first 8-aligned address of the segment.
-        let skip = usize::try_from(segment.va.next_multiple_of(8) - segment.va).unwrap_or(0);
-        for (index, chunk) in bytes.get(skip..).unwrap_or_default().as_chunks::<8>().0.iter().enumerate() {
-            let value = u64::from_le_bytes(*chunk);
+        // The first aligned address of the segment.
+        let skip = usize::try_from(segment.va.next_multiple_of(width as u64) - segment.va).unwrap_or(0);
+        for (index, chunk) in bytes.get(skip..).unwrap_or_default().chunks_exact(width).enumerate() {
+            let value = chunk.iter().rev().fold(0_u64, |value, &byte| (value << 8) | u64::from(byte));
             if value < lowest.start || value > highest || starts.binary_search(&value).is_err() {
                 continue;
             }
-            found.push((segment.va + (skip + index * 8) as u64, value));
+            found.push((segment.va + (skip + index * width) as u64, value));
         }
     }
     found.sort_unstable();
@@ -69,5 +75,12 @@ mod tests {
         assert_eq!(scan(&data, &[segment(0x2000, false)], &functions), [(0x2008, 0x1000), (0x2020, 0x1010)]);
         // Code is not scanned for pointers.
         assert_eq!(scan(&data, &[segment(0x2000, true)], &functions), Vec::<(u64, u64)>::new());
+        // A 32-bit image's pointers are 4 bytes, 4-aligned (#349).
+        let mut data = vec![0_u8; 0x40];
+        data[0x04..0x08].copy_from_slice(&0x1000_u32.to_le_bytes());
+        data[0x09..0x0d].copy_from_slice(&0x1010_u32.to_le_bytes()); // not aligned
+        data[0x0c..0x10].copy_from_slice(&0x1010_u32.to_le_bytes());
+        let found = super::scan_width(&data, &[segment(0x2000, false)], &functions, 4);
+        assert_eq!(found, [(0x2004, 0x1000), (0x200c, 0x1010)]);
     }
 }

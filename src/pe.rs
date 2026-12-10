@@ -11,14 +11,16 @@
 //! (`.pdata`) bounds the functions that have unwind entries; the import directory names the IAT
 //! slots; base relocations (`DIR64`) say where data holds pointers; exports name functions. A leaf
 //! function without an unwind entry starts at the entry point, an export, a relocated pointer or a
-//! direct call target, and is taken to end where the next function starts.
+//! direct call target, and is taken to end where the next function starts. Starting with v0.13.0
+//! a PE32 i386 image is read the same way for navigation: it has no `.pdata`, so every function
+//! is such a leaf, and its IAT slots and `HIGHLOW` relocated pointers are 32-bit (#349).
 
 use std::error::Error;
 use std::ops::Range;
 
 use object::LittleEndian as LE;
 use object::pe;
-use object::read::pe::{ExportTarget, ImageNtHeaders, ImageOptionalHeader, Import, PeFile64};
+use object::read::pe::{ExportTarget, ImageNtHeaders, ImageOptionalHeader, Import, PeFile, PeFile32, PeFile64};
 
 use crate::image::{Image, Segment};
 use crate::image_format::{InputError, Kind, LoadSegment, Metadata};
@@ -64,14 +66,19 @@ pub fn native_image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
         metadata: parts.metadata,
     };
     // A relocated slot holds the target's address at the preferred base.
-    image.pointers = parts.relocated.iter().filter_map(|&place| Some((place, image.read_u64(place)?))).collect();
+    image.pointers = parts.relocated.iter().filter_map(|&place| Some((place, image.read_pointer(place)?))).collect();
     image.pointers.sort_unstable();
     image.pointers.dedup();
     add_leaf_functions(&mut image);
     // An image linked at a fixed base (Delphi's) keeps no relocations: its data is scanned for the
     // starts of functions, as a position-dependent ELF's is.
     if image.pointers.is_empty() {
-        image.pointers = crate::abs_pointers::scan(&image.data, &image.metadata.load_segments, &image.functions);
+        image.pointers = crate::abs_pointers::scan_width(
+            &image.data,
+            &image.metadata.load_segments,
+            &image.functions,
+            image.metadata.pointer_size(),
+        );
         image.metadata.scanned_pointers = image.pointers.len();
     }
     // A Delphi image names its methods in its classes' method tables (#336).
@@ -96,8 +103,13 @@ struct Parts {
 }
 
 fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
+    // A PE32 i386 image is read for navigation: no `.pdata`, 32-bit IAT slots and pointers (#349).
     if optional_magic(data) == Some(pe::IMAGE_NT_OPTIONAL_HDR32_MAGIC) {
-        return Err(InputError::unsupported("a 32-bit PE image (PE32); xref reads PE32+ x86-64").into());
+        let file = PeFile32::parse(data).map_err(|e| InputError::invalid(e.to_string()))?;
+        if file.nt_headers().file_header.machine.get(LE) != pe::IMAGE_FILE_MACHINE_I386 {
+            return Err(InputError::unsupported("a PE32 image of another machine than i386").into());
+        }
+        return read_file(&file, data, true);
     }
     let file = PeFile64::parse(data).map_err(|e| InputError::invalid(e.to_string()))?;
     // A ReadyToRun image keys its machine with its target OS.
@@ -105,6 +117,11 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
     if crate::dotnet::r2r::machine(machine) != crate::dotnet::r2r::Machine::X64 {
         return Err(InputError::unsupported("a PE32+ image of another machine than x86-64").into());
     }
+    read_file(&file, data, false)
+}
+
+/// The parts of a PE32+ x86-64 image, or of a PE32 i386 one when `i386`.
+fn read_file<Pe: ImageNtHeaders>(file: &PeFile<'_, Pe>, data: &[u8], i386: bool) -> Result<Parts, Box<dyn Error>> {
     let base = file.nt_headers().optional_header().image_base();
     // Every address is the base plus a 32-bit RVA and a 32-bit size at most.
     if base.checked_add(1 << 33).is_none() {
@@ -133,7 +150,9 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
     }
     let directories = file.data_directories();
     let mut functions = Vec::new();
-    if let Some(directory) = directories.get(pe::IMAGE_DIRECTORY_ENTRY_EXCEPTION)
+    // On x86 the exception directory holds no function table.
+    if !i386
+        && let Some(directory) = directories.get(pe::IMAGE_DIRECTORY_ENTRY_EXCEPTION)
         && let Ok(bytes) = directory.data(data, &sections)
     {
         for entry in bytes.as_chunks::<12>().0 {
@@ -147,13 +166,12 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
     }
     functions.sort_by_key(|range| (range.start, range.end));
     functions.dedup();
-    let imports = imports(&file, base);
+    let imports = imports(file, base, if i386 { 4 } else { 8 });
     let mut relocated = Vec::new();
+    let pointer_type = if i386 { pe::IMAGE_REL_BASED_HIGHLOW } else { pe::IMAGE_REL_BASED_DIR64 };
     if let Ok(Some(mut blocks)) = directories.relocation_blocks(data, &sections) {
         while let Ok(Some(block)) = blocks.next() {
-            relocated.extend(
-                block.filter(|r| r.typ == pe::IMAGE_REL_BASED_DIR64).map(|r| base + u64::from(r.virtual_address)),
-            );
+            relocated.extend(block.filter(|r| r.typ == pointer_type).map(|r| base + u64::from(r.virtual_address)));
         }
     }
     let mut symbols = Vec::new();
@@ -185,6 +203,7 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
         code_ranges,
         load_segments,
         exports: symbols.iter().map(|(at, _)| *at).collect(),
+        i386,
         ..Metadata::default()
     };
     Ok(Parts { segments, functions, imports, symbols, relocated, metadata })
@@ -192,7 +211,7 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
 
 /// The IAT slots of the import directory with the functions they hold, up to the first entry that
 /// cannot be read.
-fn imports(file: &PeFile64<'_>, base: u64) -> Vec<(u64, String)> {
+fn imports<Pe: ImageNtHeaders>(file: &PeFile<'_, Pe>, base: u64, slot_size: u64) -> Vec<(u64, String)> {
     let mut imports = Vec::new();
     let Ok(Some(table)) = file.import_table() else { return imports };
     let Ok(mut descriptors) = table.descriptors() else { return imports };
@@ -202,14 +221,14 @@ fn imports(file: &PeFile64<'_>, base: u64) -> Vec<(u64, String)> {
         let lookup = descriptor.original_first_thunk.get(LE);
         let Ok(mut thunks) = table.thunks(if lookup == 0 { iat } else { lookup }) else { continue };
         let mut slot = base + u64::from(iat);
-        while let Ok(Some(thunk)) = thunks.next::<pe::ImageNtHeaders64>() {
-            let name = match table.import::<pe::ImageNtHeaders64>(thunk) {
+        while let Ok(Some(thunk)) = thunks.next::<Pe>() {
+            let name = match table.import::<Pe>(thunk) {
                 Ok(Import::Name(_, name)) => String::from_utf8_lossy(name).into_owned(),
                 Ok(Import::Ordinal(ordinal)) => format!("{library}#{ordinal}"),
                 Err(_) => break,
             };
             imports.push((slot, name));
-            slot += 8;
+            slot += slot_size;
         }
     }
     imports.sort_unstable();
@@ -312,8 +331,12 @@ fn leaf_ranges(
 fn call_targets(image: &Image, function: &Range<u64>) -> Vec<u64> {
     let mut targets = Vec::new();
     if let Some(bytes) = image.code(function) {
-        crate::scan::decode(bytes, function.start, |instruction| {
-            if instruction.flow_control() == iced_x86::FlowControl::Call
+        crate::scan::decode_bits(image.metadata.bitness(), bytes, function.start, |instruction| {
+            // A 32-bit image has no `.pdata` at all: a jump leaving the function is a tail call.
+            let leaves = image.metadata.i386
+                && instruction.flow_control() == iced_x86::FlowControl::UnconditionalBranch
+                && crate::scan::branch_target(instruction).is_some_and(|target| !function.contains(&target));
+            if (instruction.flow_control() == iced_x86::FlowControl::Call || leaves)
                 && let Some(target) = crate::scan::branch_target(instruction)
             {
                 targets.push(target);
@@ -341,14 +364,14 @@ mod tests {
     }
 
     #[test]
-    fn a_32_bit_pe_is_refused_as_unsupported() {
+    fn a_truncated_pe32_is_read_as_pe32_and_refused_as_invalid() {
         let mut data = vec![0_u8; 0x100];
         data[..2].copy_from_slice(b"MZ");
         data[0x3c..0x40].copy_from_slice(&0x80_u32.to_le_bytes());
         data[0x80..0x84].copy_from_slice(b"PE\0\0");
         data[0x98..0x9a].copy_from_slice(&0x10b_u16.to_le_bytes());
-        let error = super::image(data).err().expect("a PE32 image is refused");
+        let error = super::image(data).err().expect("a truncated PE32 image is refused");
         let error = error.downcast_ref::<crate::image_format::InputError>().expect("an input error");
-        assert!(error.unsupported, "{}", error.message);
+        assert!(!error.unsupported, "{}", error.message);
     }
 }

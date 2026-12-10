@@ -93,7 +93,7 @@ pub fn of_arm(image: &Image, listing: &[Instruction], block: Range<usize>) -> Op
 
 #[cfg(test)]
 mod tests {
-    use iced_x86::{Decoder, DecoderOptions, Instruction};
+    use iced_x86::Instruction;
 
     use super::{escape, of_arm, render};
     use crate::image::{Image, Segment};
@@ -123,8 +123,7 @@ mod tests {
         let mut bytes = vec![0x48, 0x8d, 0x35, 7, 0, 0, 0, 0xba, 5, 0, 0, 0, 0xff, 0xe0];
         bytes.extend_from_slice(b"hello, and what follows it");
         let image = image(&bytes);
-        let listing: Vec<Instruction> =
-            Decoder::with_ip(64, &bytes[..14], 0x1000, DecoderOptions::NONE).into_iter().collect();
+        let listing: Vec<Instruction> = crate::scan::decoder(&bytes[..14], 0x1000).into_iter().collect();
         assert_eq!(of_arm(&image, &listing, 0..listing.len()), Some(("hello".to_owned(), 0)));
         // A message ending in a newline is still a message; a NUL in it is not text.
         let mut bytes = vec![0x48, 0x8d, 0x35, 7, 0, 0, 0, 0xba, 5, 0, 0, 0, 0xff, 0xe0];
@@ -132,7 +131,7 @@ mod tests {
         let image = self::image(&bytes);
         assert_eq!(of_arm(&image, &listing, 0..listing.len()), Some(("bad\t\n".to_owned(), 0)));
         let mut six = listing;
-        six[1] = Decoder::with_ip(64, &[0xba, 6, 0, 0, 0], 0x1007, DecoderOptions::NONE).decode();
+        six[1] = crate::scan::decoder(&[0xba, 6, 0, 0, 0], 0x1007).decode();
         assert_eq!(of_arm(&image, &six, 0..six.len()), None);
     }
 
@@ -145,8 +144,7 @@ mod tests {
         bytes.extend_from_slice(&[0xc0, 0]);
         let image = image(&bytes);
         assert!(render(&image, 0x100e).is_some(), "the text parses as a template");
-        let listing: Vec<Instruction> =
-            Decoder::with_ip(64, &bytes[..14], 0x1000, DecoderOptions::NONE).into_iter().collect();
+        let listing: Vec<Instruction> = crate::scan::decoder(&bytes[..14], 0x1000).into_iter().collect();
         assert_eq!(of_arm(&image, &listing, 0..listing.len()), Some(("#aaaa".to_owned(), 0)));
     }
 

@@ -16,7 +16,7 @@ use iced_x86::{FlowControl, Instruction};
 
 use crate::commands::{Res, function};
 use crate::image::{Image, Slot};
-use crate::scan::{branch_target, decode, format};
+use crate::scan::{branch_target, decode, format, memory_address};
 
 /// A code address with the function or PLT import stub it starts or lies in.
 pub fn describe_code(image: &Image, target: u64) -> String {
@@ -35,8 +35,7 @@ pub fn describe_branch(image: &Image, instruction: &Instruction) -> String {
     if let Some(target) = branch_target(instruction) {
         return describe_code(image, target);
     }
-    if instruction.is_ip_rel_memory_operand() {
-        let place = instruction.ip_rel_memory_address();
+    if let Some(place) = memory_address(instruction) {
         return match image.slot(place) {
             Some(Slot::Import(name)) => format!("{name} via {place:#x}"),
             Some(Slot::Pointer(target)) => format!("{} via {place:#x}", describe_code(image, target)),
@@ -60,7 +59,7 @@ pub fn is_call(instruction: &Instruction, function: &Range<u64>) -> bool {
     match instruction.flow_control() {
         FlowControl::Call | FlowControl::IndirectCall => true,
         FlowControl::UnconditionalBranch => branch_target(instruction).is_some_and(|t| !function.contains(&t)),
-        FlowControl::IndirectBranch => instruction.is_ip_rel_memory_operand(),
+        FlowControl::IndirectBranch => memory_address(instruction).is_some(),
         _ => false,
     }
 }
@@ -100,17 +99,20 @@ fn annotation(image: &Image, instruction: &Instruction, function: &Range<u64>) -
     if is_call(instruction, function) {
         return Some(describe_branch(image, instruction));
     }
-    if !instruction.is_ip_rel_memory_operand() {
-        return None;
-    }
-    let place = instruction.ip_rel_memory_address();
-    match image.slot(place) {
+    let noted = memory_address(instruction).and_then(|place| match image.slot(place) {
         Some(Slot::Import(name)) => Some(name.to_owned()),
         Some(Slot::Pointer(target)) => Some(
             image.preview(target).map_or_else(|| format!("-> {target:#x}"), |text| format!("-> {target:#x} {text:?}")),
         ),
         None => image.preview(place).map(|text| format!("{text:?}")),
-    }
+    });
+    // A 32-bit image names data by an immediate address too: `push 0x404000`.
+    noted.or_else(|| {
+        crate::scan::immediates(instruction)
+            .filter(|_| instruction.code_size() == iced_x86::CodeSize::Code32)
+            .find_map(|value| image.preview(value & 0xffff_ffff))
+            .map(|text| format!("{text:?}"))
+    })
 }
 
 pub fn asm(image: &Image, addr: u64, from: Option<u64>, to: Option<u64>, out: &mut dyn Write) -> Res {

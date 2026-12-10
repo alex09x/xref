@@ -12,7 +12,7 @@
 //! GOT slot (a `--stub` answers them, otherwise `unstubbed_call`), calls into the panic
 //! machinery (`panic`), `ret` to the sentinel ending the case, and `push`/`pop`/`leave`.
 
-use iced_x86::{Code, Decoder, DecoderOptions, Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{Code, Instruction, Mnemonic, OpKind, Register};
 
 use super::case::{StubKey, StubRet};
 use super::cpu::{Cpu, Flow, width};
@@ -94,7 +94,7 @@ fn plt_import<'m>(map: &'m Mapping<'_>, addr: u64) -> Option<(u64, &'m str)> {
     let mut at = addr;
     for _ in 0..2 {
         let bytes = map.code(at)?;
-        let ins = Decoder::with_ip(64, bytes, at, DecoderOptions::NONE).decode();
+        let ins = crate::scan::decoder(bytes, at).decode();
         match ins.mnemonic() {
             Mnemonic::Endbr64 => at = ins.next_ip(),
             // The plain near `jmp [rip + slot]`: a far, EIP-relative, `fs`/`gs` or operand-size
@@ -140,9 +140,8 @@ const fn answer(cpu: &mut Cpu<'_, '_>, ret: StubRet) {
 /// register holds.
 fn panic_location(cpu: &Cpu<'_, '_>, target: u64, next: u64) -> Option<String> {
     let location = [RDI, RSI, RDX, RCX, 8, 9].iter().find_map(|&index| cpu.locations.get(&cpu.m.gpr[index]))?;
-    let trap_follows = cpu.map.code(next).is_some_and(|bytes| {
-        Decoder::with_ip(64, bytes, next, DecoderOptions::NONE).decode().mnemonic() == Mnemonic::Ud2
-    });
+    let trap_follows =
+        cpu.map.code(next).is_some_and(|bytes| crate::scan::decoder(bytes, next).decode().mnemonic() == Mnemonic::Ud2);
     (trap_follows || cpu.map.never_returns(target)).then(|| location.clone())
 }
 

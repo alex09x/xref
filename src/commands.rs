@@ -47,6 +47,9 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
     if image.metadata.arm64 && !crate::arm64::supports(&command) {
         return Err(crate::arm64::unsupported().into());
     }
+    if image.metadata.i386 && !crate::i386::supports(&command) {
+        return Err(crate::i386::unsupported().into());
+    }
     // A .NET assembly answers from its metadata and IL (#343).
     let command = match crate::dotnet::assembly(image) {
         Some(assembly) => match crate::dotnet::cli::run(image, assembly, command, out) {
