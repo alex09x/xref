@@ -121,7 +121,7 @@ decoded.
 
 ## Obfuscated assemblies
 
-Starting with v0.13.1, xref undoes the three generic transformations commercial
+Starting with v0.13.1, xref undoes the simple forms of three transformations
 .NET obfuscators use to hide meaning. It reads the whole assembly once and never
 loads or runs it: a small IL evaluator inside xref does the little computing
 needed.
@@ -148,6 +148,12 @@ needed.
   anything else, and then the call stays as it is. `c` prints the result next to
   the call, `Strings.S(14) /* "connect failed" */`, and `refs TEXT` finds such
   calls by their decrypted text, marked `decrypted`.
+
+Obfuscators that build their delegate map at run time from an encrypted
+manifest resource (a type initializer that reads the resource, decrypts it,
+fills a token map and creates each delegate through reflection or
+`DynamicMethod`) are not followed yet: their stubs and decryptor calls stay as
+they are, and `stats` still says the assembly looks obfuscated.
 
 `stats` says when an assembly looks obfuscated and why (few user strings for
 many methods, many delegate types or proxy stubs, a `<Module>` type with
