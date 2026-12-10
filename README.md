@@ -380,7 +380,7 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
-xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN classes TShape --fields                  # Pascal and Delphi VMTs, .NET and IL2CPP types (--properties, --methods)
 xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 

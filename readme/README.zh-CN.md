@@ -9,7 +9,7 @@
 
 <br/><br/>
 
-**面向 x86-64 ELF 和 thin Mach-O 二进制文件的极速逆向工程工具。**
+**面向 ELF、Mach-O 和 PE 二进制文件（x86-64、arm64、i386）、.NET 程序集和 Unity IL2CPP 游戏的极速逆向工程工具。**
 
 查找交叉引用、恢复结构体布局、进行程序切片并查看结构化伪 C。也可以结合相同的静态分析证据检查正在运行的 Linux x86-64 进程。
 
@@ -55,8 +55,10 @@
 - **枚举变体与序列化键（`xref variant`、`xref disp --who-serializes`、`xref layout`）。** `variant` 列出跳转表的所有分支及其调用和字面量，并可使用另一个分派器表中的名称为分支命名（`--names-from`）；`disp --who-serializes` 指出结构体字段序列化时使用的键；`layout` 列出每个字段所比较的常量。
 - **Serde 线上格式与错误枚举（`xref schema`、`xref errors`、`xref route`）。** `schema` 读取 serde 派生宏留在二进制文件中的信息，输出每个类型的结构：按声明顺序排列的字段、短输入可以省略的字段和序列化器会跳过的字段、带索引和标记方式的枚举变体，以及 newtype 变体携带的类型；`--diff` 比较两个构建。`errors` 从错误枚举的一条消息出发，列出它的全部变体及各自的消息模板，并对两个构建的行进行配对。`route` 从变体的线上名称出发，找到包含它的枚举、在这些枚举上分派的跳转表以及该分支的处理函数。
 - **副本、执行与构建间变化（`xref twins`、`xref run`、`xref changes`）。** `twins` 列出同一二进制文件中某个函数的其他单态化副本，并按共享的 panic 位置、字符串、控制流和被调函数打分。`run` 在 x86-64 解释器中以给定的寄存器、内存和桩化的导入执行一个函数，输出其返回值或停止原因；输入的二进制文件本身从不被执行。`changes` 读取两个构建并对差异排序：serde 结构、错误表、常量或控制流发生变化的函数，以及只存在于一个构建中的函数。
-- **ARM64 代码（`xref refs`、`xref callers`、`xref asm`、`xref src`）。** 从 v0.9.0 开始，aarch64 ELF 和 arm64 Mach-O 二进制也会被解码：每个 `adrp` 页都会被追踪到补全地址的 `add`、加载或存储指令，经由 stub 和 PLT 条目的调用以其导入名称标出，搜索、调用图、列表和源码行命令给出的答案与同一代码的 x86-64 构建相同。参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。
-- **Free Pascal、调试名称与 Windows 输入(`xref classes`, `xref resources`)。** 从 v0.10.0 起，保留了 DWARF 但丢失符号表的二进制也会从 DWARF 中取得函数名、函数范围和源码行。在 Free Pascal 二进制中，`classes` 根据 VMT 列出各个类及其字段、属性和虚函数槽；`c` 为方法所属对象的字段命名（`arg_0->Market->Price`），把字符串常量读作字面量，并在二进制完全没有符号时从 RTTI 取得方法名；`resources` 列出 `fpc.resources` 中的窗体和文件。也会读取 PE32+ x86-64 可执行文件和 DLL。伪 C 把符号掩码和绝对值掩码读作 `-x` 和 `fabs(x)`，把乘以魔数读作 `/` 或 `%`，并读取 x87 代码。从 v0.11.0 起，`c` 还会为记录类型字段内部的字段（`arg_0->Content.Price`）以及经 `as` 转换的对象的字段命名。从 v0.12.0 起，它还会跟随类型化指针字段（`arg_0->Order->Price`），为字段地址命名（`&arg_0->Content`），并按到达每一行的赋值确定临时变量的类型。参见 [来自 DWARF 的名称](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) 和 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。
+- **ARM64 代码（`xref refs`, `xref asm`, `xref c`, `xref match`）。** 从 v0.9.0 开始，aarch64 ELF 和 arm64 Mach-O 二进制也会被解码：每个 `adrp` 页都会被追踪到补全地址的 `add`、加载或存储指令，经由 stub 和 PLT 条目的调用以其导入名称标出，搜索、调用图、列表和源码行命令给出的答案与同一代码的 x86-64 构建相同。从 v0.13.0 起，`c` 和 `args` 按 AAPCS64 提升 AArch64 代码，`callargs`、`card`、`slice`、`dump`、`diff-c`、`path`、`tree`、`imm`、`disp`、`const`、`istr`、`table`、`match` 和 `twins` 也可处理该代码；`match` 将 arm64 构建的函数与相同源码的 x86-64 构建中的函数配对。 参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。
+- **Free Pascal, Delphi、调试名称与 Windows 输入(`xref classes`, `xref resources`)。** 从 v0.10.0 起，保留了 DWARF 但丢失符号表的二进制也会从 DWARF 中取得函数名、函数范围和源码行。在 Free Pascal 二进制中，`classes` 根据 VMT 列出各个类及其字段、属性和虚函数槽；`c` 为方法所属对象的字段命名（`arg_0->Market->Price`），把字符串常量读作字面量，并在二进制完全没有符号时从 RTTI 取得方法名；`resources` 列出 `fpc.resources` 中的窗体和文件。也会读取 PE32+ x86-64 可执行文件和 DLL。伪 C 把符号掩码和绝对值掩码读作 `-x` 和 `fabs(x)`，把乘以魔数读作 `/` 或 `%`，并读取 x87 代码。从 v0.11.0 起，`c` 还会为记录类型字段内部的字段（`arg_0->Content.Price`）以及经 `as` 转换的对象的字段命名。从 v0.12.0 起，它还会跟随类型化指针字段（`arg_0->Order->Price`），为字段地址命名（`&arg_0->Content`），并按到达每一行的赋值确定临时变量的类型。从 v0.13.0 起，Delphi Win64 可执行文件也以同样方式读取：`classes` 读取 Delphi VMT，无符号二进制的方法从类方法表取得名称，字符串常量读作字面量，`resources` 列出资源目录及其中的窗体，`refs` 查找 UTF-16 文本，RTTI 地址读作 `TypeInfo(Name)`。 参见 [来自 DWARF 的名称](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) 和 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。
+- **.NET 程序集与 Unity IL2CPP (`xref classes`, `xref c`).** 从 v0.13.0 起，通过元数据和 IL 读取 .NET 程序集：按名称读取类型、方法和字段，`refs` 查询用户字符串及加载每个字符串的 `ldstr`，`callers` 和 `calls` 通过调用令牌查询，`asm` 输出操作数已解析的 IL，`c` 输出伪 C#。程序集旁的 portable PDB 提供源码行和局部名称，ReadyToRun 映像的本机代码则以其编译来源的方法命名。Unity IL2CPP 游戏的 `GameAssembly.dll`、`GameAssembly.dylib` 或 `libil2cpp.so` 从 `global-metadata.dat` 获取方法名、泛型实例、字段偏移和字符串字面量，因此 `classes --fields` 列出布局，`c` 为字段命名。 参见 [.NET 程序集](https://github.com/alex09x/xref/blob/main/docs/dotnet.md) / [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md).
+- **32 位 x86 与通用二进制文件 (`xref c`, `xref args`, `--arch`).** 从 v0.13.0 起，可加载 PE32 和 ELF32 i386 映像：搜索、调用图和列表命令解码 32 位代码，`c` 和 `args` 读取 cdecl、stdcall、fastcall 和 thiscall 函数，通过 `ret N` 和函数最先读取的寄存器区分它们。通用（fat）Mach-O 每次读取一个由 `--arch` 选择的切片，仅有 compact unwind 的 x86-64 Mach-O 从函数起点取得函数范围。 参见 [32 位 x86 输入](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [通用二进制文件](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **面向代理的结构化输出（`xref query`、`xref mcp`）。** 为一个不可变映像提供版本化 JSON：`info` 从初步诊断开始（语言、工具链、嵌入的依赖、可直接运行的后续查询），每个答案包含置信等级（`observed`、`derived`、`inferred`）和确定性的证据 ID，二进制内容标记为不可信数据。`--compact` 缩短 MCP 响应。
 - **运行中 Linux 进程检查（`xref live`）。** 将静态视图连接到正在运行的 x86-64 Linux 进程：在其内存中查找值，把运行时指针解析为静态函数，用有界 uprobe 统计调用次数和调用者，用硬件观察点指出写入某个字段的指令，并记录按线程排序的调用窗口（`live trace`）、有界 CPU 剖析（`live profile`，还可以跟随 fork 出的子进程以及以给定名称启动的每个进程）、进程在何处等待（`live sched`：带阻塞栈的 off-CPU 时间、上下文切换、唤醒以及每个系统调用及其延迟）、按调用点统计的内存分配（`live alloc`：次数、字节数以及结束时仍存活的字节数），以及持有匿名内存的调用栈（`live heap`）——每个结果都会说明其覆盖范围和限制。在 Apple Silicon macOS 上，`live profile` 通过系统的 `sample` 工具对进程采样。
 - **性能剖析与离线跟踪（`xref profile`、`xref symbolize`、`xref edges`）。** 汇总、标注并比较 `.xprof` 记录，为共享库、内核和 vDSO 中的帧命名，按线程拆分样本，导入 `perf.data`（包括由 `perf record -- CMD` 启动的程序和有界 Intel PT 解码）以及 `perf script` 文本，并把保存的调用栈和观测到的调用边映射到所选可执行文件。`profile diff` 按名称配对库函数和内核函数，因此被移除的 `memset` 会显示为消失。
@@ -115,7 +117,7 @@ cargo install --git https://github.com/alex09x/xref --tag v0.13.0 --locked
 <a name="quick-start"></a>
 ## 快速上手
 
-在每次命令中传入 `-b <BINARY>`，或为 shell 会话设置 `XREF_BIN=/path/to/binary`。地址为静态映像 VA，使用 `0x` 十六进制或十进制；Mach-O 的 RVA 基址为 `__TEXT.vmaddr`。
+在每次命令中传入 `-b <BINARY>`，或为 shell 会话设置 `XREF_BIN=/path/to/binary`。地址为静态映像 VA，使用 `0x` 十六进制或十进制；Mach-O 的 RVA 基址为 `__TEXT.vmaddr`。 从 v0.13.0 起，全局选项 `--arch x86_64|arm64|arm64e`（或 `XREF_ARCH`）选择通用 Mach-O 的切片；默认情况下 xref 读取主机的切片，否则读取唯一可读的切片，`stats` 列出所有切片。 参见 [通用二进制文件](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 
 ```bash
 export XREF_BIN=./xref.stripped
@@ -388,7 +390,7 @@ xref -b BIN istr "text"                              # shorthand for refs --inli
 xref -b BIN imm 24 --in 0xa1b50                      # immediate constants (--store, --cmp, --in FN)
 xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predicate function search (--any K)
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
-xref -b BIN classes TShape --fields                  # Free Pascal classes from their VMTs (--properties, --methods)
+xref -b BIN classes TShape --fields                  # Pascal and Delphi VMTs, .NET and IL2CPP types (--properties, --methods)
 xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
 ```
 
@@ -480,8 +482,8 @@ xref -b BIN edges import --format perf --input stacks.perf.txt --out observed.js
 
 ```mermaid
 flowchart LR
-    ELF["x86-64 ELF / Mach-O Image\n(load maps, unwind, linkage)"] --> Span["Span & Runtime Discovery\n(.eh_frame FDEs + fallback,\npanic Location & helper map)"]
-    Span --> Decode["Parallel Decode (rayon)\niced-x86 instruction stream\n& jump-table recovery"]
+    ELF["ELF / Mach-O / PE Image\nx86-64, arm64, i386\n(load maps, unwind, linkage)"] --> Span["Span & Runtime Discovery\n(.eh_frame FDEs + fallback,\npanic Location & helper map)"]
+    Span --> Decode["Parallel Decode (rayon)\niced-x86 & AArch64 streams\n& jump-table recovery"]
     Decode --> Xref["Direct Xref & Layout Queries\nrefs / disp / layout / find /\ncallers / args / match"]
     Decode --> CFG["CFG & Region Structurer\nnatural loops, cold noreturn\ninlining & skip-flag guards"]
     CFG --> SSA["SSA Webs & Lifting\n128-bit widening ALU, carry/borrow,\nbidirectional types & SIB arrays"]
@@ -509,7 +511,7 @@ flowchart LR
 <a name="scope--limitations"></a>
 ## 局限说明
 
-- **支持的输入：** `x86-64` ELF 二进制和共享目标文件（`ET_EXEC`、`ET_DYN`）。从 v0.2.0 起还支持带 DWARF 展开信息的 thin 小端 x86-64 Mach-O 可执行文件、dylib 和 bundle；见 [Mach-O 输入](https://github.com/alex09x/xref/blob/main/docs/macho.md)。已发布的 v0.1.0 仅支持 ELF。从 v0.7.0 开始，thin arm64 Mach-O 为剖析而读取（符号和 `LC_FUNCTION_STARTS`，供 macOS 上的 `live profile`、`profile report` 和 `profile diff` 使用）。从 v0.9.0 开始，little-endian aarch64 ELF 和 thin arm64 Mach-O 二进制的代码会被解码，用于 `func`、`sym`、`refs`、`callers`、`calls`、`asm`、`src`、`where`、`files`、`stats`、`deps` 和 `data`；参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。从 v0.10.0 起也读取 PE32+ x86-64 可执行文件和 DLL：函数来自 `.pdata`，并读取导入、基址重定位和导出；从 v0.12.0 起按 Microsoft x64 调用约定读取其代码。参见 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。暂不支持 32 位 PE、fat/universal 及仅有 compact unwind 的 x86-64 输入。
+- **支持的输入：** `x86-64` ELF 二进制和共享目标文件（`ET_EXEC`、`ET_DYN`）。从 v0.2.0 起还支持带 DWARF 展开信息的 thin 小端 x86-64 Mach-O 可执行文件、dylib 和 bundle；见 [Mach-O 输入](https://github.com/alex09x/xref/blob/main/docs/macho.md)。已发布的 v0.1.0 仅支持 ELF。从 v0.7.0 开始，thin arm64 Mach-O 为剖析而读取（符号和 `LC_FUNCTION_STARTS`，供 macOS 上的 `live profile`、`profile report` 和 `profile diff` 使用）。从 v0.9.0 开始，little-endian aarch64 ELF 和 thin arm64 Mach-O 二进制的代码会被解码，用于 `func`、`sym`、`refs`、`callers`、`calls`、`asm`、`src`、`where`、`files`、`stats`、`deps` 和 `data`；参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。从 v0.10.0 起也读取 PE32+ x86-64 可执行文件和 DLL：函数来自 `.pdata`，并读取导入、基址重定位和导出；从 v0.12.0 起按 Microsoft x64 调用约定读取其代码。参见 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。从 v0.13.0 起，还读取 PE32 和 ELF32 i386 映像、.NET 程序集、带有 `global-metadata.dat` 的 Unity IL2CPP 二进制、通用（fat）Mach-O 二进制（每次读取一个通过 `--arch` 选择的切片）以及仅有 compact unwind 的 x86-64 Mach-O 二进制。 参见 [32 位 x86 输入](https://github.com/alex09x/xref/blob/main/docs/i386.md), [.NET 程序集](https://github.com/alex09x/xref/blob/main/docs/dotnet.md), [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md).在 i386 上，`card`、`callargs` 和其他提升代码的命令仍只读取 x86-64，.NET 伪 C# 则以标签和 `goto` 保留控制流。不支持 Mach-O i386、32 位 ARM 和大端输入。
 - **函数边界发现：** 精确的函数跨度直接来源于 `.eh_frame` 栈展开表（在 `x86-64` 平台上，即使执行 `strip --strip-all`，`rustc`、`clang` 与 `gcc` 默认仍会生成该表），在缺失展开项时提供间隙/调用目标跨度回退机制。被完全剥离 `.eh_frame` 的二进制文件（`strip -R .eh_frame`）则依赖启发式跨度边界分析。
 - **实时分析：** 仅限 Linux x86-64，每个会话一个目标可执行文件。共享库中的写入指令和调用者会被报告为目标可执行文件之外，不提供静态函数或写入值。`probe`、`watch` 和 `trace` 需要 perf 或 tracefs 的特权访问，并会在被观察进程中加入陷阱。`profile` 能否以非特权方式运行取决于内核的 `perf_event_paranoid` 策略、对目标进程的 ptrace 访问权限以及所选事件；其 `--trigger-probe` 模式需要系统级 perf 访问和可写的 tracefs。 例外是 `live profile`，它也可以通过 `sample` 在 Apple Silicon macOS 上运行（按整秒的定时器样本、帧指针栈、按帧计数）。`--follow-children`、`--comm` 和 `--argv-match` 只会加入同一可执行文件的进程。`sched` 和 `alloc` 需要特权 perf 或 tracefs 访问；`alloc` 每次分配器调用会让线程停下两次，能看到导出 `malloc` 和 `free` 的分配器，或通过符号找到链接进程序的 mimalloc 或 jemalloc。
 - **序列化字段搜索：** 写入者排序是基于指令证据的启发式方法，并不能证明某个函数处理特定对象。全映像扫描有界（262,144 个函数、128 MiB 代码、边数和 30 秒预算），达到上限时会在覆盖信息中报告。
