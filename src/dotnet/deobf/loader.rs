@@ -12,8 +12,8 @@
 //! manifest resource into a `Dictionary<int, int>` of field tokens to method tokens once, stores
 //! it into a static field, and then makes each field's delegate by reflection. The evaluator runs
 //! that initializer up to the store and never runs the reflection. Each entry whose key is the
-//! token of a delegate field and whose value (without a top flag bit that asks for a virtual
-//! call) is a method token makes the field stand for that method.
+//! token of a delegate field and whose value (without the two top bits, which flag a virtual or
+//! instance call) is a method token makes the field stand for that method.
 
 use std::collections::{HashMap, HashSet};
 
@@ -71,7 +71,9 @@ pub fn runtime_map(analysis: &Analysis) -> HashMap<u32, u32> {
     for (initializer, handle) in initializers {
         let Some(entries) = Machine::new(analysis).initializer_map(initializer, handle) else { continue };
         for (key, value) in entries {
-            let (field, method) = (key.cast_unsigned(), value.cast_unsigned() & 0x7fff_ffff);
+            // The two top bits flag how to call the method (virtually, on an instance); the table
+            // byte under them is 0x06 or 0x0a.
+            let (field, method) = (key.cast_unsigned(), value.cast_unsigned() & 0x3fff_ffff);
             let is_delegate = table_of(field) == FIELD
                 && assembly
                     .fields

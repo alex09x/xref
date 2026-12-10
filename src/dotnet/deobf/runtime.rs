@@ -49,6 +49,8 @@ pub enum Value {
     Module,
     /// The address of a local (`ldloca`), which an `out` argument writes.
     Local(usize),
+    /// A floating-point value (`conv.r8`, `conv.r.un`), by its bits.
+    Float(u64),
 }
 
 impl Value {

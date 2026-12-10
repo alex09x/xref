@@ -40,7 +40,7 @@ impl Const {
     }
 
     /// The value's bits read as unsigned in its own width.
-    const fn unsigned(self) -> u64 {
+    pub const fn unsigned(self) -> u64 {
         match self {
             Self::I32(value) => value as u32 as u64,
             Self::I64(value) => value as u64,

@@ -159,16 +159,18 @@ a `Dictionary<int, int>` of field tokens to method tokens once, stores it into
 a static field, and then creates each field's delegate with
 `Delegate.CreateDelegate` or a `DynamicMethod`.
 
-- The evaluator runs that initializer as a small interpreter, still under the
-  same step, allocation and call depth budgets: objects of the assembly's own
+- The evaluator runs that initializer as a small interpreter, under the same
+  allocation and call depth budgets and a larger step budget (400 million
+  instructions, once per assembly): objects of the assembly's own
   types with their instance fields and methods, static fields, arrays,
   `Monitor.Enter` and `Exit` as no-ops, opaque handles for `Type`, the assembly
   and the module, the bytes of the named manifest resource, `MemoryStream` and
-  `BinaryReader` over byte arrays, and `Dictionary<int, int>`. It stops where
+  `BinaryReader` over byte arrays, `Dictionary<int, int>`, and an integer taken
+  through a `double` and back (`conv.r.un`, `conv.r8`, then `conv.u4`). It stops where
   the initializer stores the dictionary, so the reflection part never runs.
-- Each entry whose key is a delegate field's token and whose value, without a
-  top flag bit that asks for a virtual call, is a method token makes that field
-  stand for that method. The map is read once per assembly.
+- Each entry whose key is a delegate field's token and whose value, without the
+  two top bits that flag a virtual or instance call, is a method token makes
+  that field stand for that method. The map is read once per assembly.
 - A static stub whose last argument is the delegate it invokes
   (`ldarg d; ldarg a; ...; callvirt D::Invoke; ret`) reaches, at each call
   site, the method of the field loaded right before the call
@@ -180,6 +182,10 @@ a static field, and then creates each field's delegate with
   and stores a constant (`ldsflda S; ldc K; stfld F`). So a key spelled
   `0x5A50 ^ Keys.Box.A` folds, and a decryptor reached through such a stub is
   evaluated with it: `Strings.Text(10) /* via Stubs.S2 */ /* "map loaded" */`.
+- Code virtualization is not followed: when the struct fields that keys are
+  read from are set by code the obfuscator turned into its own bytecode, run by
+  an interpreter method of the assembly, the keys do not fold and those
+  strings stay encrypted, while the calls themselves still name the decryptor.
 
 `stats` says when an assembly looks obfuscated and why (few user strings for
 many methods, many delegate types or proxy stubs, delegate fields mapped from a

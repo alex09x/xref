@@ -28,6 +28,9 @@ use crate::dotnet::tables::{FIELD, row_of, table_of};
 
 /// The most instructions one evaluation runs.
 const STEPS: u64 = 1_000_000;
+/// The most instructions the run of a run-time initializer takes: it decrypts a resource that maps
+/// every delegate field of the assembly, once per assembly.
+const INITIALIZER_STEPS: u64 = 400_000_000;
 /// The most array elements and string characters one evaluation makes.
 const ALLOCATION: usize = 4 << 20;
 /// The deepest call nesting.
@@ -180,7 +183,7 @@ impl<'a, 'b> Machine<'a, 'b> {
         let jump = |target: u32| code.binary_search_by_key(&target, |i| i.offset).ok();
         loop {
             self.steps += 1;
-            if self.steps > STEPS {
+            if self.steps > if self.free { INITIALIZER_STEPS } else { STEPS } {
                 return None;
             }
             let instruction = code.get(at)?;
@@ -203,6 +206,15 @@ impl<'a, 'b> Machine<'a, 'b> {
                     let value = stack.pop()?;
                     value.index()?;
                     stack.push(value);
+                }
+                // An integer through a double and back is an obfuscator's no-op the run keeps exact.
+                "conv.r.un" | "conv.r8" | "conv.r4" => {
+                    let value = to_float(name, &stack.pop()?)?;
+                    stack.push(Value::Float(value.to_bits()));
+                }
+                _ if name.starts_with("conv.") && matches!(stack.last(), Some(Value::Float(_))) => {
+                    let Some(Value::Float(bits)) = stack.pop() else { return None };
+                    stack.push(Value::Int(fold::apply(name, &[from_float(f64::from_bits(bits))?])?));
                 }
                 _ if fold::arity(name).is_some() => {
                     let count = fold::arity(name)?;
@@ -338,6 +350,29 @@ impl<'a, 'b> Machine<'a, 'b> {
     }
 }
 
+/// `conv.r.un` (the integer read unsigned), `conv.r8` or `conv.r4` of `value`.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)] // As the IL converts.
+fn to_float(name: &str, value: &Value) -> Option<f64> {
+    let wide = match *value {
+        Value::Int(value) if name == "conv.r.un" => value.unsigned() as f64,
+        Value::Int(value) => value.wide() as f64,
+        Value::Float(bits) => f64::from_bits(bits),
+        _ => return None,
+    };
+    Some(if name == "conv.r4" { f64::from(wide as f32) } else { wide })
+}
+
+/// The integer part of `value` as a 64-bit constant for an integer `conv.*` to narrow; `None`
+/// when it has none or does not fit, where the IL's result is unspecified.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)] // Range checked.
+fn from_float(value: f64) -> Option<Const> {
+    let whole = value.trunc();
+    if !whole.is_finite() || whole < -(2_f64.powi(63)) || whole >= 2_f64.powi(64) {
+        return None;
+    }
+    Some(Const::I64(if whole < 0.0 { whole as i64 } else { (whole as u64).cast_signed() }))
+}
+
 /// Whether the two-operand branch `name` jumps for `left` and `right`.
 fn compare(name: &str, left: Const, right: Const) -> Option<bool> {
     let plain = name.strip_suffix(".s").unwrap_or(name);
@@ -355,4 +390,23 @@ fn compare(name: &str, left: Const, right: Const) -> Option<bool> {
         _ => return None,
     };
     Some(fold::apply(test, &[left, right])?.truth() != negate)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Const, Value, fold, from_float, to_float};
+
+    #[test]
+    fn an_integer_through_a_double_and_back_keeps_its_value() {
+        // `conv.r.un; conv.r8; conv.u4` of 0xffffffff, as an obfuscator's decryption loop writes it.
+        let wide = to_float("conv.r.un", &Value::Int(Const::I32(-1)))
+            .and_then(|value| to_float("conv.r8", &Value::Float(value.to_bits())));
+        assert_eq!(wide, Some(4_294_967_295.0));
+        let back = wide.and_then(from_float).and_then(|value| fold::apply("conv.u4", &[value]));
+        assert_eq!(back, Some(Const::I32(-1)));
+        // Read signed, -1 is -1.0; a fraction truncates; a value with no integer part stops.
+        assert_eq!(to_float("conv.r8", &Value::Int(Const::I32(-1))), Some(-1.0));
+        assert_eq!(from_float(2.75), Some(Const::I64(2)));
+        assert_eq!(from_float(f64::NAN), None);
+    }
 }
