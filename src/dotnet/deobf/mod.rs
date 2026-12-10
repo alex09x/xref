@@ -21,14 +21,24 @@
 // Metadata rows and indexes are at most 24 bits: the casts below keep them.
 #![allow(clippy::cast_possible_truncation)]
 
+mod bcl;
+mod cipher;
+mod clr;
+mod crypto;
+mod dispatch;
 mod eval;
+mod exec;
 pub mod fold;
 mod loader;
+mod memory;
 mod objects;
 mod proxy;
+mod reflect;
 pub mod report;
 mod runtime;
+mod session;
 mod structs;
+mod values;
 mod walk;
 
 use std::cell::{OnceCell, RefCell};
@@ -77,6 +87,8 @@ pub struct Analysis<'a> {
     pub fields: HashMap<(u32, u32), Const>,
     /// How many delegate fields a run-time initializer maps from a resource.
     pub mapped: usize,
+    /// How many key fields the run-time pass read from objects module initializers built.
+    pub runtime_keys: usize,
     /// The stubs taking the delegate they invoke as their last argument.
     dynamic: HashSet<u32>,
     /// The delegate field each call of such a stub passes, by caller row and call offset.
@@ -119,6 +131,7 @@ impl<'a> Analysis<'a> {
             stubs: HashMap::new(),
             fields: HashMap::new(),
             mapped: 0,
+            runtime_keys: 0,
             dynamic: HashSet::new(),
             sites: HashMap::new(),
             cache: RefCell::new(HashMap::new()),
@@ -134,6 +147,7 @@ impl<'a> Analysis<'a> {
         }
         analysis.read_stubs();
         analysis.read_delegate_stubs();
+        analysis.run_time();
         analysis
     }
 
@@ -277,33 +291,10 @@ impl<'a> Analysis<'a> {
     pub fn decrypted(&self) -> &[Decrypted] {
         self.decrypted.get_or_init(|| {
             let mut found = Vec::new();
-            let known = Known { constants: &self.constants, fields: &self.fields };
-            for (index, code) in self.code.iter().enumerate() {
-                let row = index as u32 + 1;
-                let mut calls = Vec::new();
-                walk(self.assembly, code, &known, |instruction, stack| {
-                    let ("call", Operand::Token(token)) = (instruction.name, &instruction.operand) else { return };
-                    if self.decryptor(*token) {
-                        calls.push((instruction.offset, *token, stack.to_vec()));
-                    } else if self.dynamic.contains(token)
-                        && let Some((target, _)) = self.forward_at(*token, row, instruction.offset)
-                        && self.decryptor(target)
-                    {
-                        // A decryptor reached through a stub: its arguments are all but the delegate.
-                        calls.push((instruction.offset, target, stack[..stack.len().saturating_sub(1)].to_vec()));
-                    }
-                });
-                for (offset, callee, stack) in calls {
-                    let count = self.assembly.method_sig(callee).map_or(0, |sig| sig.params.len());
-                    let Some(start) = stack.len().checked_sub(count) else { continue };
-                    let args: Option<Vec<Const>> = stack[start..]
-                        .iter()
-                        .map(|sym| if let Sym::Const(value) = sym { Some(*value) } else { None })
-                        .collect();
-                    let Some(args) = args else { continue };
-                    if let Some(text) = self.decrypt(callee, &args) {
-                        found.push(Decrypted { method: index as u32 + 1, offset, callee, args, text });
-                    }
+            for call in self.decryptor_calls(&self.fields) {
+                let Some(args) = call.args else { continue };
+                if let Some(text) = self.decrypt(call.callee, &args) {
+                    found.push(Decrypted { method: call.method, offset: call.offset, callee: call.callee, args, text });
                 }
             }
             found

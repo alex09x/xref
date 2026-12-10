@@ -54,11 +54,8 @@ fn c_names_the_targets_and_decrypts_strings_with_struct_keys() -> Result<(), Box
     assert!(compute.contains("Work.Sum(x, 3) /* via Stubs.S0 */"), "{compute}");
     assert!(compute.contains("Work.Diff(") && compute.contains("/* via Stubs.S0 */"), "{compute}");
     let report = run(&["c", &method("Program::Report")?])?;
-    assert!(
-        report.contains("Work.Show(Strings.Text(10) /* via Stubs.S2 */ /* \"map loaded\" */) /* via Stubs.S1 */;"),
-        "{report}"
-    );
-    assert!(report.contains("Strings.Text(2572) /* via Stubs.S2 */ /* \"meter bumped\" */"), "{report}");
+    assert!(report.contains("Work.Show(\"map loaded\" /* decrypted */) /* via Stubs.S1 */;"), "{report}");
+    assert!(report.contains("Work.Show(\"meter bumped\" /* decrypted */) /* via Stubs.S1 */;"), "{report}");
     assert!(report.contains("Meter.Bump(meter, 2) /* via Stubs.S3 */;"), "{report}");
     Ok(())
 }

@@ -44,9 +44,9 @@ fn c_folds_constants_over_literals_and_constant_static_fields() -> Result<(), Bo
 fn c_names_proxy_targets_and_decrypted_strings() -> Result<(), Box<dyn Error>> {
     let main = run(&["c", &method("Program::Main")?])?;
     assert!(main.contains("Calc.Add(2, 3) /* via Stubs.P0 */"), "{main}");
-    assert!(main.contains("Calc.Measure(Strings.S(14) /* \"connect failed\" */) /* via Stubs.P1 */"), "{main}");
-    assert!(main.contains("Calc.Print(Strings.S(3595) /* \"retry later\" */) /* via Stubs.P2 */;"), "{main}");
-    assert!(main.contains("Strings.U(6413) /* \"settings.json\" */"), "{main}");
+    assert!(main.contains("Calc.Measure(\"connect failed\" /* decrypted */) /* via Stubs.P1 */"), "{main}");
+    assert!(main.contains("Calc.Print(\"retry later\" /* decrypted */) /* via Stubs.P2 */;"), "{main}");
+    assert!(main.contains("\"settings.json\" /* decrypted */"), "{main}");
     assert!(main.contains("/* via Stubs.P3 */") && main.contains("Calc.Mix("), "{main}");
     Ok(())
 }

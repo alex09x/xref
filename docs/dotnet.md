@@ -145,9 +145,9 @@ needed.
   initializers, `string.Concat`, `new string(char[])`, character conversions and
   `Encoding.UTF8`, `Unicode` and `ASCII` `GetString`. The evaluation stops after
   a million steps or four million array elements and string characters, and at
-  anything else, and then the call stays as it is. `c` prints the result next to
-  the call, `Strings.S(14) /* "connect failed" */`, and `refs TEXT` finds such
-  calls by their decrypted text, marked `decrypted`.
+  anything else, and then the call stays as it is. `c` prints the string in
+  place of the call, `"connect failed" /* decrypted */`, and `refs TEXT` finds
+  such calls by their decrypted text, marked `decrypted`.
 
 Starting with v0.13.1, xref also follows obfuscators that build their delegate
 map at run time from an encrypted manifest resource. There, the static
@@ -181,7 +181,7 @@ a static field, and then creates each field's delegate with
   static constructor of its type (or of `<Module>`) is the only code storing it
   and stores a constant (`ldsflda S; ldc K; stfld F`). So a key spelled
   `0x5A50 ^ Keys.Box.A` folds, and a decryptor reached through such a stub is
-  evaluated with it: `Strings.Text(10) /* via Stubs.S2 */ /* "map loaded" */`.
+  evaluated with it: `"map loaded" /* decrypted */`.
 - Code virtualization is not followed: when the struct fields that keys are
   read from are set by code the obfuscator turned into its own bytecode, run by
   an interpreter method of the assembly, the keys do not fold and those
