@@ -40,7 +40,8 @@ plus its RVA), named `Namespace.Type::Method`. A type reads as C# names it:
 | `callers SPEC` | The `call`, `callvirt`, `newobj`, `ldftn`, `ldvirtftn` and `jmp` instructions that use a method, given by address, token or name; a method of another assembly is found by its name (`System.Console::WriteLine`). |
 | `calls ADDR` | The calls of a method in code order, with the address of each target the assembly defines. |
 | `asm ADDR` | The IL of a method: its declaration, maximum stack and locals, each instruction with its operand resolved (a method, field, type, string, argument or local by name, a branch target), source lines from a PDB, and the try blocks with their handlers. |
-| `c ADDR` | Pseudo-C#: the evaluation stack lifted into expressions and statements, locals typed from the locals signature, calls as `obj.Method(a)` or `Type.Method(a)`, property accessors and indexers as properties and `[]`, `try`, `catch`, `finally` and filter blocks around their code. Starting with v0.13.1 the code is structured: `if`/`else`, `while`, `do`/`while`, `for`, `foreach` over an array or an enumerator, `switch` for the IL `switch`, and `goto` only for what does not structure. |
+| `c ADDR` | Pseudo-C#: the evaluation stack lifted into expressions and statements, locals typed from the locals signature, calls as `obj.Method(a)` or `Type.Method(a)`, property accessors and indexers as properties and `[]`, `try`, `catch`, `finally` and filter blocks around their code. Starting with v0.13.1 the code is structured: `if`/`else`, `while`, `do`/`while`, `for`, `foreach` over an array or an enumerator, `switch` for the IL `switch`, and `goto` only for what does not structure. Starting with v0.13.3, `c ADDR...` reads an obfuscated assembly's strings once for all the methods it is given, and `c --out DIR ADDR...` writes each method to `DIR/<start>.cs` in parallel. |
+| `dump --out DIR` | Starting with v0.13.3, every method body as pseudo-C# to `DIR/<start>.cs`, in parallel, with a line per file: a sweep of the whole assembly in one command. |
 | `resources` | The managed resources held in the file, with their sizes. |
 | `data` | Reads the image's bytes at an address, as on any other image. |
 
@@ -102,6 +103,18 @@ static int Doubled(System.Collections.Generic.List<int> items)
     return Enumerable.Sum(Enumerable.Select<int, int>(items, <>c.<>9__11_0 ?? (<>c.<>9__11_0 = new Func<int, int>(<>c.<>9, &Xref.Fixture.Program.<>c::<Doubled>b__11_0))));
 }
 ```
+
+Starting with v0.13.3, constants read as their type. IL has no `bool` or enum
+constants: `true` is `ldc.i4.1` and `ConsoleColor.Green` is `ldc.i4.s 10`. A
+constant passed to a parameter, stored to a field or local, or returned, reads
+as `true` or `false` when that type is `bool`, and as the enum member with that
+value when it is an enum: one the assembly defines, read from its literal
+fields, or a common one of the base class library (`ConsoleColor`,
+`StringComparison`, `DayOfWeek`, `FileMode` and others). A value no member has
+reads as a cast, `(Command)5`, and the bits of a flags enum are joined with
+`|`. A static property of another assembly's type reads as one too, so
+`Console.set_ForegroundColor(10)` prints as
+`Console.ForegroundColor = ConsoleColor.Green;`.
 
 ## ReadyToRun
 
@@ -216,15 +229,27 @@ own values.
   evaluation, and the call stays as it is.
 - `c` prints a decrypted call as its string, `"api/time" /* decrypted */`.
 
-`stats` says when an assembly looks obfuscated and why (few user strings for
-many methods, many delegate types or proxy stubs, delegate fields mapped from a
-resource, a `<Module>` type with GUID-named fields, calls that decrypt to
-strings), then counts the stubs, decryptor calls and constant static fields it
-resolved:
+`stats` says when an assembly looks obfuscated and why, then counts the stubs,
+decryptor calls and constant static fields it resolved. Starting with v0.13.3,
+only a sign an obfuscator alone leaves makes it look obfuscated: proxy stubs
+over delegate fields, delegate fields mapped from a resource, a `<Module>` type
+with GUID-named fields, `<Module>{GUID}` types, or calls that decrypt to
+strings. Clean code also has few user strings, many delegate types, and
+methods that only pass their arguments to another (`static void Go() =>
+Run();`). Those are listed as weaker signs, and on their own they rename
+nothing and fold no call into its target. A method that takes integers and
+returns a string is evaluated as a decryptor only in an assembly with such a
+sign, or one whose user strings are few for its methods:
 
 ```
-obfuscation: looks obfuscated: 0 user strings for 33 methods; 4 proxy stubs over 3 delegate fields; 3 calls decrypt to strings
+obfuscation: looks obfuscated: 4 proxy stubs over 3 delegate fields; 0 user strings for 33 methods; 3 calls decrypt to strings
 deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields, 8 generated names
+```
+
+On a clean assembly with only the weaker signs:
+
+```
+obfuscation: no sign only an obfuscator leaves; weaker signs: 5 delegate types defined; 3 methods that only pass their arguments to another
 ```
 
 When a resource map or struct constants were found, one more line counts them,
@@ -250,7 +275,9 @@ deobfuscation: nothing left
 
 Starting with v0.13.1, in an assembly that `stats` reports as obfuscated, xref
 replaces the names an obfuscator gave to members with names generated from what
-each member does. A member counts as renamed when no other assembly can see it
+each member does. Starting with v0.13.3, a portable PDB made for the assembly,
+found next to it, gives every member its own name back: the PDB was written
+from the real names. A member counts as renamed when no other assembly can see it
 (private, internal or private protected, or inside a type that is hidden itself)
 and its name is not a special one: constructors, operators, compiler-generated
 names with `<`, property and event accessors, virtual methods (an override or an
@@ -340,3 +367,15 @@ through `Type.GetField` and `FieldInfo.SetValue`. After compiling with the .NET 
 SDK (7.0.317), the script renames the key holder type to `<Module>{GUID}` by
 overwriting its name, of the same length, in the `#Strings` heap. Every step is
 deterministic, and the tests read the file and never run it.
+
+`Plain.dll` and its portable `Plain.pdb` are built from `Plain.cs` by
+`build_plain.sh` with the .NET 7 SDK (7.0.317), source paths mapped to `/src`.
+It is a clean assembly as the C# compiler emits it, with what clean code often
+has and an obfuscator also leaves: methods that only pass their arguments to
+another, five delegate types, and a lookup taking an integer and returning a
+string, called with constants. It also sets a library property to an enum
+member, a `bool` field, passes its own enum to a parameter and has an iterator.
+`PlainMarked.dll` is the same file with one internal type renamed to
+`<Module>{GUID}` in the `#Strings` heap, the way `build_runtime_vm.sh` does it;
+its debug directory is unchanged, so `PlainMarked.pdb`, a copy of `Plain.pdb`,
+is the PDB made for it. The tests read these files and never run them.

@@ -122,6 +122,27 @@ Starting with v0.13.1:
   VMT, and lists them with `--methods`. The published properties come from
   the class's type information, and `--properties` lists them.
 
+Starting with v0.13.3:
+
+- The error procedure is named too. `@AsClass` raises `reInvalidCast` through
+  `System.ErrorAt(code, ReturnAddress)`. `@FreeMem` raises `reInvalidPtr`
+  through the same routine, or through `System.Error(code)`, which calls it;
+  each is named when the two helpers agree on it.
+- A virtual slot that a run-time library class brings takes the name its
+  declaration gives, in the class and in every override:
+  `TThread.DoTerminate`, `TThread.TerminatedSet` and `TThread.Execute`
+  (so a worker thread's override reads `TWorker.Execute`),
+  `TEnumerator<T>.DoGetCurrent` and `DoMoveNext`, and
+  `TEnumerable<T>.DoGetEnumerator` and `ToArray`. The names are given only
+  when the class's own VMT holds the abstract error stub in exactly the
+  slots the declaration makes abstract (`Execute`; both methods of
+  `TEnumerator<T>`; `DoGetEnumerator`), so another version's layout keeps
+  the slot numbers. The stub is then named `System.@AbstractError`. A method
+  of the program itself that no RTTI names stays `fn_<address>`.
+- `c` reads `pxor x, [mask]` with a sign mask, the integer form Delphi
+  negates a double with, as `-x`, and finds the mask in the code after the
+  function, where Delphi keeps it.
+
 ## Fixture provenance
 
 `tests/fixtures/pe/` holds `app.exe` and `lib.dll`, built from `app.c` and
