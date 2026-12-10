@@ -60,7 +60,15 @@ const LIBRARY: &[(&str, &[(i64, &str)])] = &[
     ("System.StringSplitOptions", &[(0, "None"), (1, "RemoveEmptyEntries"), (2, "TrimEntries")]),
     (
         "System.DayOfWeek",
-        &[(0, "Sunday"), (1, "Monday"), (2, "Tuesday"), (3, "Wednesday"), (4, "Thursday"), (5, "Friday"), (6, "Saturday")],
+        &[
+            (0, "Sunday"),
+            (1, "Monday"),
+            (2, "Tuesday"),
+            (3, "Wednesday"),
+            (4, "Thursday"),
+            (5, "Friday"),
+            (6, "Saturday"),
+        ],
     ),
     ("System.DateTimeKind", &[(0, "Unspecified"), (1, "Utc"), (2, "Local")]),
     (
@@ -73,7 +81,10 @@ const LIBRARY: &[(&str, &[(i64, &str)])] = &[
         &[(1, "CreateNew"), (2, "Create"), (3, "Open"), (4, "OpenOrCreate"), (5, "Truncate"), (6, "Append")],
     ),
     ("System.IO.FileAccess", &[(1, "Read"), (2, "Write"), (3, "ReadWrite")]),
-    ("System.IO.FileShare", &[(0, "None"), (1, "Read"), (2, "Write"), (3, "ReadWrite"), (4, "Delete"), (16, "Inheritable")]),
+    (
+        "System.IO.FileShare",
+        &[(0, "None"), (1, "Read"), (2, "Write"), (3, "ReadWrite"), (4, "Delete"), (16, "Inheritable")],
+    ),
     ("System.IO.SeekOrigin", &[(0, "Begin"), (1, "Current"), (2, "End")]),
     ("System.Diagnostics.ProcessWindowStyle", &[(0, "Normal"), (1, "Hidden"), (2, "Minimized"), (3, "Maximized")]),
     ("System.Net.WebSockets.WebSocketMessageType", &[(0, "Text"), (1, "Binary"), (2, "Close")]),
@@ -159,7 +170,8 @@ pub fn member_text(short: &str, members: &Members, number: i64) -> String {
     }
     let flags = members.iter().all(|(value, _)| *value == 0 || (*value > 0 && value.count_ones() == 1));
     if flags && number > 0 {
-        let parts: Vec<&(i64, String)> = members.iter().filter(|(value, _)| *value != 0 && number & value == *value).collect();
+        let parts: Vec<&(i64, String)> =
+            members.iter().filter(|(value, _)| *value != 0 && number & value == *value).collect();
         if parts.iter().fold(0, |bits, (value, _)| bits | value) == number {
             return parts.iter().map(|(_, name)| format!("{short}.{name}")).collect::<Vec<_>>().join(" | ");
         }

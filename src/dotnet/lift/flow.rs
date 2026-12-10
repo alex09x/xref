@@ -21,6 +21,7 @@ use std::ops::Range;
 
 use super::super::il::{Clause, Handler, Instruction, Operand};
 use super::idioms::is_temp;
+use super::iterator::YIELD_BREAK;
 use super::{Lifter, comparison, is_simple};
 use crate::cfg::{Block, Term};
 
@@ -44,7 +45,10 @@ struct Flow<'c> {
 
 /// Whether control never goes from `name` to the next instruction.
 fn ends_flow(name: &str) -> bool {
-    matches!(name, "ret" | "throw" | "rethrow" | "endfinally" | "endfilter" | "br" | "br.s" | "leave" | "leave.s")
+    matches!(
+        name,
+        "ret" | "throw" | "rethrow" | "endfinally" | "endfilter" | "br" | "br.s" | "leave" | "leave.s" | YIELD_BREAK
+    )
 }
 
 /// Whether `instruction` ends a basic block.
@@ -320,6 +324,7 @@ impl Lifter<'_> {
                 Term::Return(text)
             }
             (_, "throw") => Term::Return(format!("throw {};", self.pop())),
+            (_, YIELD_BREAK) => Term::Return("yield break;".to_owned()),
             (_, "rethrow") => Term::Return("throw;".to_owned()),
             (_, "endfilter") => Term::Return(format!("return {}; // the filter's answer", self.pop())),
             (_, "endfinally") => Term::Jump(u64::from(end)),

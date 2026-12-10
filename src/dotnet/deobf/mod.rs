@@ -42,8 +42,8 @@ mod structs;
 mod values;
 mod walk;
 
-use std::sync::{Mutex, OnceLock};
 use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
 
 use rayon::prelude::*;
 

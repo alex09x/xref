@@ -87,9 +87,8 @@ fn dump_and_c_out_write_every_method_with_its_strings_decrypted() -> Result<(), 
     let files = std::fs::read_dir(dir.path())?.count();
     assert_eq!(files.to_string(), count, "{listing}");
     assert_eq!(listing.lines().count(), files, "{listing}");
-    let texts: Vec<String> = std::fs::read_dir(dir.path())?
-        .map(|entry| std::fs::read_to_string(entry?.path()))
-        .collect::<Result<_, _>>()?;
+    let texts: Vec<String> =
+        std::fs::read_dir(dir.path())?.map(|entry| std::fs::read_to_string(entry?.path())).collect::<Result<_, _>>()?;
     for text in ["open the vault", "close the vault", "counter reset", "vault status"] {
         let wanted = format!("{text:?} /* decrypted */");
         assert!(texts.iter().any(|file| file.contains(&wanted)), "{text}");

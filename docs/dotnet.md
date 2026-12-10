@@ -116,6 +116,17 @@ reads as a cast, `(Command)5`, and the bits of a flags enum are joined with
 `Console.set_ForegroundColor(10)` prints as
 `Console.ForegroundColor = ConsoleColor.Green;`.
 
+Starting with v0.13.3 an iterator reads as `yield return`. The C# compiler turns
+a method with `yield return` into a nested class `<Name>d__N` whose `MoveNext`
+dispatches on `<>1__state`. `c` of that `MoveNext` drops the dispatch, prints
+each `<>2__current = x; <>1__state = k; return true;` as `yield return x;`
+followed by the code that state resumes at, and prints `return false` as
+`yield break;` (the last one, at the end of the body, is left out).
+`<>4__this` reads as `this`, a parameter's copy as the parameter and a hoisted
+local `<i>5__2` as `i`. An iterator whose state machine has another shape, such
+as the try/fault and the state -3 a `foreach` or `using` inside it adds, prints
+as before.
+
 ## ReadyToRun
 
 A ReadyToRun image carries native code beside the IL. xref reads its `RTR`
@@ -379,3 +390,8 @@ member, a `bool` field, passes its own enum to a parameter and has an iterator.
 `<Module>{GUID}` in the `#Strings` heap, the way `build_runtime_vm.sh` does it;
 its debug directory is unchanged, so `PlainMarked.pdb`, a copy of `Plain.pdb`,
 is the PDB made for it. The tests read these files and never run them.
+
+`Iterators.dll` is built from `Iterators.cs` by `build_iterators.sh` with the
+.NET 7 SDK, with source paths mapped to `/src` and no PDB: one iterator per
+shape the `yield return` rewrite reads, and one with a `foreach` it leaves as
+it is.

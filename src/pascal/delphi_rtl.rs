@@ -101,8 +101,7 @@ pub fn rtl_names(image: &Image) -> Vec<(u64, String)> {
 
 /// Whether `name` is one `rtl_names` gives.
 pub fn is_inferred(name: &str) -> bool {
-    name.starts_with("System.@")
-        || matches!(name, "System.TObject.InheritsFrom" | "System.ErrorAt" | "System.Error")
+    name.starts_with("System.@") || matches!(name, "System.TObject.InheritsFrom" | "System.ErrorAt" | "System.Error")
 }
 
 /// The one function `matches` accepts, if exactly one does.

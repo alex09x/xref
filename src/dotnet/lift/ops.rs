@@ -51,10 +51,7 @@ impl Lifter<'_> {
             }
             "stfld" => {
                 let value = self.pop();
-                let value = match self.field_type_of(token) {
-                    Some(ty) => self.typed(&ty, value),
-                    None => value,
-                };
+                let value = self.field_typed(token, value);
                 let object = self.pop();
                 let field = member(assembly.token_text(token));
                 self.push_line(indent, &format!("{}.{field} = {value};", receiver(&object)));
@@ -70,10 +67,7 @@ impl Lifter<'_> {
                 match name {
                     "stsfld" => {
                         let value = self.pop();
-                        let value = match self.field_type_of(token) {
-                            Some(ty) => self.typed(&ty, value),
-                            None => value,
-                        };
+                        let value = self.field_typed(token, value);
                         self.push_line(indent, &format!("{text} = {value};"));
                     }
                     "ldsflda" => self.stack.push(format!("ref {text}")),
@@ -166,11 +160,14 @@ impl Lifter<'_> {
             return;
         }
         // A constant passed to a `bool` or enum parameter reads as one (#400).
-        let arg_list: Vec<String> =
-            arg_list.into_iter().enumerate().map(|(at, arg)| match sig.params.get(at) {
+        let arg_list: Vec<String> = arg_list
+            .into_iter()
+            .enumerate()
+            .map(|(at, arg)| match sig.params.get(at) {
                 Some(ty) => self.typed(ty, arg),
                 None => arg,
-            }).collect();
+            })
+            .collect();
         let args = arg_list.join(", ");
         let notes: Vec<String> = via.into_iter().collect();
         let full = assembly.method_name(shown);

@@ -90,11 +90,8 @@ fn whole_mask(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
         })
         .collect();
     let low = *lanes.first()?;
-    let masks: &[u64] = if ty == F64 {
-        &[0x8000_0000_0000_0000, 0x7fff_ffff_ffff_ffff]
-    } else {
-        &[0x8000_0000, 0x7fff_ffff]
-    };
+    let masks: &[u64] =
+        if ty == F64 { &[0x8000_0000_0000_0000, 0x7fff_ffff_ffff_ffff] } else { &[0x8000_0000, 0x7fff_ffff] };
     (masks.contains(&low) && lanes.iter().all(|&lane| lane == low || lane == 0)).then_some(low)
 }
 

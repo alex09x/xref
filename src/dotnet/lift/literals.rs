@@ -28,8 +28,15 @@ impl Lifter<'_> {
                 _ => value,
             };
         }
-        match self.deobf.enum_members(ty) {
-            Some(members) => crate::dotnet::enums::member_text(short_type(ty), &members, number),
+        self.deobf
+            .enum_members(ty)
+            .map_or(value, |members| crate::dotnet::enums::member_text(short_type(ty), &members, number))
+    }
+
+    /// `value` stored to the field `token`, typed by the field's type.
+    pub(super) fn field_typed(&self, token: u32, value: String) -> String {
+        match self.field_type_of(token) {
+            Some(ty) => self.typed(&ty, value),
             None => value,
         }
     }
@@ -38,7 +45,9 @@ impl Lifter<'_> {
     pub(super) fn field_type_of(&self, token: u32) -> Option<String> {
         let assembly = self.assembly;
         match table_of(token) {
-            FIELD => assembly.fields.get(row_of(token).wrapping_sub(1) as usize).map(|field| assembly.field_type(field)),
+            FIELD => {
+                assembly.fields.get(row_of(token).wrapping_sub(1) as usize).map(|field| assembly.field_type(field))
+            }
             MEMBER_REF => {
                 let blob = assembly.md.heaps.blob(assembly.md.tables.get(MEMBER_REF, row_of(token), 2));
                 // A field signature starts with 0x06; a method's does not.

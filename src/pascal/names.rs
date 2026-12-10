@@ -40,7 +40,11 @@ fn abstract_stub(classes: &super::Classes) -> Option<u64> {
             }
         }
     }
-    counts.into_iter().filter(|&(_, count)| count >= 3).max_by_key(|&(at, count)| (count, std::cmp::Reverse(at))).map(|(at, _)| at)
+    counts
+        .into_iter()
+        .filter(|&(_, count)| count >= 3)
+        .max_by_key(|&(at, count)| (count, std::cmp::Reverse(at)))
+        .map(|(at, _)| at)
 }
 
 /// The name of virtual slot `slot` of `class` when a run-time library class of `RTL_VIRTUALS`
@@ -69,7 +73,7 @@ pub fn rtti_names(image: &Image) -> Vec<(u64, String)> {
     let mut published = Vec::new();
     let mut slots: HashMap<u64, Vec<String>> = HashMap::new();
     let (_, standard_names) = super::slot_layout(image);
-    let stub = abstract_stub(&classes);
+    let stub = abstract_stub(classes);
     let mut stub_confirmed = false;
     for class in classes.iter() {
         published.extend(class.published.iter().map(|(name, address)| (*address, format!("{}.{name}", class.name))));
@@ -79,13 +83,10 @@ pub fn rtti_names(image: &Image) -> Vec<(u64, String)> {
             if inherited.get(slot) == Some(&target) {
                 continue;
             }
-            let rtl = standard_names.get(slot).is_none().then(|| rtl_slot(&classes, class, slot, stub)).flatten();
+            let rtl = standard_names.get(slot).is_none().then(|| rtl_slot(classes, class, slot, stub)).flatten();
             stub_confirmed |= rtl.is_some();
-            let method = standard_names
-                .get(slot)
-                .copied()
-                .or(rtl)
-                .map_or_else(|| format!("virtual{slot}"), ToOwned::to_owned);
+            let method =
+                standard_names.get(slot).copied().or(rtl).map_or_else(|| format!("virtual{slot}"), ToOwned::to_owned);
             slots.entry(target).or_default().push(format!("{}.{method}", class.name));
         }
     }
@@ -129,6 +130,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::expect_used)]
     fn rtl_slots_are_named_when_the_abstract_ones_are_where_the_declaration_puts_them() {
         let classes = Classes::from_classes(vec![
             class(0x100, "TObject", None, "System", &[]),
