@@ -542,10 +542,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## Цитирование
 
-Запись ниже представляет собой последний заархивированный снимок (`v0.13.0`); предыдущий снимок `v0.12.0`: [10.5281/zenodo.25025424](https://doi.org/10.5281/zenodo.25025424); `v0.11.0`: [10.5281/zenodo.25008042](https://doi.org/10.5281/zenodo.25008042); `v0.10.0`: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0`: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); снимок `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
+Запись ниже представляет собой последний заархивированный снимок (`v0.13.1`); предыдущий снимок `v0.13.0`: [10.5281/zenodo.25032502](https://doi.org/10.5281/zenodo.25032502); `v0.11.0`: [10.5281/zenodo.25008042](https://doi.org/10.5281/zenodo.25008042); `v0.10.0`: [10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0`: [10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0`: [10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380); `v0.4.0`: [10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336); `v0.3.0`: [10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112); `v0.2.0`: [10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824); снимок `v0.1.0`: [10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790).
 
 ```bibtex
-@software{panasenko_2026_25032502,
+@software{panasenko_2026_25049342,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast x86-64 ELF and Mach-O
                    Analysis, Live Linux Process Inspection, Pseudo-C
@@ -554,13 +554,13 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.13.0},
-  doi          = {10.5281/zenodo.25032502},
-  url          = {https://doi.org/10.5281/zenodo.25032502}
+  version      = {0.13.1},
+  doi          = {10.5281/zenodo.25049342},
+  url          = {https://doi.org/10.5281/zenodo.25049342}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.13.0). Zenodo. https://doi.org/10.5281/zenodo.25032502 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast x86-64 ELF and Mach-O Analysis, Live Linux Process Inspection, Pseudo-C and Local MCP* (v0.13.1). Zenodo. https://doi.org/10.5281/zenodo.25049342 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
