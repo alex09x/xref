@@ -319,7 +319,8 @@ fn arity_at(image: &Image, start: u64, cache: &mut HashMap<u64, usize>, depth: u
 }
 
 fn lift_function(image: &Image, function: &Function) -> Lifted {
-    let parameters = function.live_in.first().copied().unwrap_or(0) & 0xff;
+    // `x0` to `x7`, and `x8` when it brings where a returned object goes.
+    let parameters = function.live_in.first().copied().unwrap_or(0) & 0x1ff;
     // A parameter register whose new values never leave the block writing them still holds the
     // parameter wherever a block reads it first: it is `arg_N` throughout.
     let handed_on = function.blocks.iter().enumerate().fold(0, |set, (index, range)| {

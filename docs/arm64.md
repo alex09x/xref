@@ -70,7 +70,9 @@ some path from the entry; the header lists each with its register and type
 (`params: arg_0 (x0): ptr, arg_1 (x1): u64`), the signature declares them
 (`u32 same_index(const void *arg_0, u64 arg_1)`), the return line gives the
 returned type (`return: u32 (w0)`), and `card` reports the same registers as
-its inputs. Stack slots addressed from `sp` or `x29` are `slot_N` locals (`N`
+its inputs. `x8`, read before written, is where the caller wants a returned
+object (the indirect result register): it is the parameter `sret (x8): ptr`,
+and `card` lists the stores through it. Stack slots addressed from `sp` or `x29` are `slot_N` locals (`N`
 the offset below the stack pointer at entry, in hex), declared with the width
 they are loaded and stored with; their address is `&slot_N`. A slot holding a
 pointer to its own buffer 16 bytes on, the small-string layout, is a structure:

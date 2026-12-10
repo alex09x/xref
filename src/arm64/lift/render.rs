@@ -20,12 +20,13 @@ use crate::commands::Res;
 use crate::image::Image;
 
 /// The parameter registers of a decoded function, in order: `x0`.. (by the highest one read),
-/// then `v0`.. (32 and up).
+/// then `v0`.. (32 and up), then `x8` when it brings where a returned object goes.
 pub fn parameters(function: &Function, integer: u64) -> Vec<usize> {
-    let count = (64 - integer.leading_zeros()) as usize;
+    let count = (64 - (integer & 0xff).leading_zeros()) as usize;
     let floats = (function.live_in.first().copied().unwrap_or(0) >> 32) & 0xff;
     let float_count = (64 - floats.leading_zeros()) as usize;
-    (0..count).chain((0..float_count).map(|n| 32 + n)).collect()
+    let sret = (integer & (1 << super::state::SRET) != 0).then_some(super::state::SRET);
+    (0..count).chain((0..float_count).map(|n| 32 + n)).chain(sret).collect()
 }
 
 /// `xref c ADDR` on arm64 code.
@@ -38,8 +39,11 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     let facts = Facts::of(&function);
     let name = crate::names::c_name(image, range.start);
     let registers = parameters(&function, lifted.parameters);
-    let params: BTreeMap<usize, String> =
-        registers.iter().enumerate().map(|(index, &register)| (register, format!("arg_{index}"))).collect();
+    let params: BTreeMap<usize, String> = (registers.iter().enumerate())
+        .map(|(index, &register)| {
+            (register, if register == super::state::SRET { "sret".to_owned() } else { format!("arg_{index}") })
+        })
+        .collect();
     writeln!(out, "/*")?;
     writeln!(
         out,
@@ -51,7 +55,12 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     if !registers.is_empty() {
         let entries: Vec<String> = (registers.iter())
             .map(|&register| {
-                let (shown, ty) = (facts.param_register(register), facts.param_short(register));
+                // `sret` is by definition where the returned object goes: a pointer.
+                let (shown, ty) = if register == super::state::SRET {
+                    ("x8".to_owned(), "ptr".to_owned())
+                } else {
+                    (facts.param_register(register), facts.param_short(register).to_string())
+                };
                 format!("{} ({shown}): {ty}", params[&register])
             })
             .collect();
@@ -64,8 +73,12 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
         writeln!(out, " *   return: void")?;
     }
     writeln!(out, " */")?;
-    let signature: Vec<String> =
-        (registers.iter()).map(|&register| declare(facts.param_ty(register), &params[&register])).collect();
+    let signature: Vec<String> = (registers.iter())
+        .map(|&register| {
+            let ty = if register == super::state::SRET { "void *" } else { facts.param_ty(register) };
+            declare(ty, &params[&register])
+        })
+        .collect();
     writeln!(out, "{} {name}({}) {{", returned.trim_end(), signature.join(", "))?;
     let lines = crate::cfg::structure(lifted.blocks);
     let renamed = vars::rename(&lines, &facts, &params);
