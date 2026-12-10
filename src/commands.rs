@@ -155,6 +155,10 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             addrs.iter().try_for_each(|&va| crate::arm64::lift::c(image, va, out))
         }
         Command::Args { addr, max, filter } => crate::args::args(image, &addr, max, filter.as_deref(), out),
+        Command::Callargs { value, callee, limit, .. } if image.metadata.arm64 => {
+            let options = crate::callargs::CallArgsOptions { value, slot: None, callee, limit };
+            crate::arm64::lift::callargs(image, &options, out)
+        }
         Command::Callargs { value, arg, callee, limit } => {
             crate::callargs::callargs(image, &crate::callargs::CallArgsOptions { value, slot: arg, callee, limit }, out)
         }
@@ -214,6 +218,12 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             }
         }
         Command::DiffC { other, addrs, target, fields } => match (other, addrs.as_slice(), target.as_deref()) {
+            (Some(other), _, target) if image.metadata.arm64 => {
+                let other_image = crate::arm64::same_architecture(Image::load(&other)?, &other)?;
+                // Counterparts are matched on x86-64 code: on arm64 the counterpart is named.
+                let target = target.ok_or("on an arm64 image diff-c --other needs --target ADDR")?;
+                crate::diffc::diff_c(image, &other_image, &addrs, Some(target), fields, out)
+            }
             (Some(other), _, target) => {
                 let other_image = crate::arm64::x86_64(Image::load(&other)?, &other)?;
                 crate::diffc::diff_c(image, &other_image, &addrs, target, fields, out)
