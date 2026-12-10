@@ -291,14 +291,29 @@ fn record_address(classes: &Classes, record: &Record, offset: u64, depth: usize)
     Some((format!("{}.{path}", field.name), value))
 }
 
-/// `fpc_do_as(VMT, x)`, the code of `x as TClass`: an object of the class at VMT.
+/// `fpc_do_as(VMT, x)` (Free Pascal) or `System.@AsClass(x, VMT)` (Delphi), the code of
+/// `x as TClass`: an object of the class at VMT.
 fn as_cast(value: &str, classes: &Classes) -> Option<u64> {
     let (callee, args) = value.strip_suffix(')')?.split_once('(')?;
-    if !callee.trim_start_matches('$').eq_ignore_ascii_case("fpc_do_as") {
+    let callee = callee.trim_start_matches('$');
+    let class_arg = if callee.eq_ignore_ascii_case("fpc_do_as") {
+        0
+    } else if callee.ends_with("@AsClass") {
+        1
+    } else {
         return None;
-    }
-    let vmt = super::c_names::parse_offset(args.split(',').next()?.trim())?;
-    classes.at(vmt).map(|class| class.vmt)
+    };
+    let text = args.split(',').nth(class_arg)?.trim();
+    // Delphi loads the class reference from its VMT's self pointer: `*(u64 *)(VMT - 0xc8)`.
+    let through_self = (class_arg == 1)
+        .then(|| text.strip_prefix("*(u64 *)"))
+        .flatten()
+        .and_then(super::c_names::parse_offset)
+        .and_then(|at| at.checked_add(super::delphi::SELF_PTR));
+    let class = super::c_names::parse_offset(text)
+        .and_then(|vmt| classes.at(vmt))
+        .or_else(|| through_self.and_then(|vmt| classes.at(vmt)))?;
+    Some(class.vmt)
 }
 
 /// The temporaries every assignment of which gives one value.

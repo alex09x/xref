@@ -15,7 +15,6 @@
 
 use std::collections::HashMap;
 
-use super::cli::TOBJECT_SLOTS;
 use crate::image::Image;
 
 /// `(address, name)` of every function the RTTI names, sorted.
@@ -23,6 +22,7 @@ pub fn rtti_names(image: &Image) -> Vec<(u64, String)> {
     let Some(classes) = super::classes(image) else { return Vec::new() };
     let mut published = Vec::new();
     let mut slots: HashMap<u64, Vec<String>> = HashMap::new();
+    let (_, standard_names) = super::slot_layout(image);
     for class in classes.iter() {
         published.extend(class.published.iter().map(|(name, address)| (*address, format!("{}.{name}", class.name))));
         let inherited =
@@ -31,7 +31,7 @@ pub fn rtti_names(image: &Image) -> Vec<(u64, String)> {
             if inherited.get(slot) == Some(&target) {
                 continue;
             }
-            let method = TOBJECT_SLOTS.get(slot).map_or_else(|| format!("virtual{slot}"), |name| (*name).to_owned());
+            let method = standard_names.get(slot).map_or_else(|| format!("virtual{slot}"), |name| (*name).to_owned());
             slots.entry(target).or_default().push(format!("{}.{method}", class.name));
         }
     }

@@ -17,7 +17,14 @@ read too. Its VMT keeps the same entries at negative offsets from the class
 pointer (the self pointer at `-0xc8`, the class name at `-0x88`, the instance
 size at `-0x80`, the parent at `-0x78`), the field table names every field
 the extended RTTI covers, and the method table names the published and the
-extended-RTTI methods. Other binaries have no classes to list. Starting with v0.13.0, on a .NET assembly `classes` lists its types from the metadata; see [.NET assemblies](../dotnet.md). On a Unity IL2CPP game it lists the types of `global-metadata.dat` with their field offsets; see [Unity IL2CPP games](../il2cpp.md).
+extended-RTTI methods. Starting with v0.13.1, a Delphi class also lists its
+virtual methods, the slots from VMT offset 0 (`+0x0`) up to the first slot
+that holds no code address or to the next class's VMT, and its published
+properties, which its type information (`tkClass`) lists after the unit
+name; a property read or written through a field names that field. The
+`@AsClass` helper, named from its code (see
+[Delphi and C++Builder images](../pe.md#delphi-and-cbuilder-images)), types
+its result by the class it casts to, as `fpc_do_as` does. Other binaries have no classes to list. Starting with v0.13.0, on a .NET assembly `classes` lists its types from the metadata; see [.NET assemblies](../dotnet.md). On a Unity IL2CPP game it lists the types of `global-metadata.dat` with their field offsets; see [Unity IL2CPP games](../il2cpp.md).
 
 The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
@@ -218,7 +225,9 @@ a candidate, the runtime's own included.
   DWARF or `.symtab` gets no field names. A class method (`class function`)
   gets its class in `arg_0`, not an object, and its name does not say so: its
   reads of `arg_0` may be named as fields.
-- Delphi binaries (Windows PE) are not read.
+- Delphi binaries are read only as Win64 images with a `.didata` section.
+  The `TObject` methods a Delphi VMT keeps at negative offsets are not listed
+  as slots.
 
 ## Provenance
 

@@ -42,7 +42,9 @@ pub fn c_ident_at(image: &Image, start: u64) -> Option<String> {
     if image.metadata.il2cpp.is_some() || image.metadata.dotnet.is_some() {
         return managed_ident(raw);
     }
-    c_ident(raw, image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0)
+    let qualified =
+        image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0 || image.metadata.rtl_names > 0;
+    c_ident(raw, qualified)
 }
 
 /// A method name from managed metadata, when it reads as one name in pseudo-C: no spaces outside
@@ -61,7 +63,8 @@ pub fn c_name(image: &Image, addr: u64) -> String {
 /// `raw` as a pseudo-C identifier: a C name (version suffix `@...` dropped), or with `qualified`
 /// (names from DWARF) identifiers joined by `.` or `::`. Mangled Rust names are not identifiers.
 pub fn c_ident(raw: &str, qualified: bool) -> Option<String> {
-    let base = raw.split('@').next().unwrap_or(raw);
+    // `System.@AsClass` names an inferred Delphi helper: there the `@` is no version suffix.
+    let base = if qualified && raw.contains(".@") { raw } else { raw.split('@').next().unwrap_or(raw) };
     if base.is_empty() || base.starts_with("_ZN") || base.starts_with("_R") {
         return None;
     }
@@ -73,9 +76,10 @@ pub fn c_ident(raw: &str, qualified: bool) -> Option<String> {
 }
 
 /// An identifier: letters, digits and `_`, not starting with a digit. Free Pascal names its
-/// program body `$main`, so a DWARF name may start with `$`.
+/// program body `$main`, so a DWARF name may start with `$`; a Delphi System helper inferred from
+/// its code reads `System.@AsClass`, the `@` marking the name as inferred.
 fn word(part: &str, dollar: bool) -> bool {
-    let body = if dollar { part.strip_prefix('$').unwrap_or(part) } else { part };
+    let body = if dollar { part.strip_prefix('$').or_else(|| part.strip_prefix('@')).unwrap_or(part) } else { part };
     body.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && body.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
@@ -96,5 +100,8 @@ mod tests {
         assert_eq!(c_ident("operator<", true), None);
         assert_eq!(c_ident("a..b", true), None);
         assert_eq!(c_ident(&"x".repeat(60), false), None);
+        // An inferred Delphi helper keeps its `@`; a version suffix is still cut.
+        assert_eq!(c_ident("System.@AsClass", true).as_deref(), Some("System.@AsClass"));
+        assert_eq!(c_ident("memcpy@GLIBC_2.14", true).as_deref(), Some("memcpy"));
     }
 }

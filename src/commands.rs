@@ -484,13 +484,20 @@ fn stats(image: &Image, out: &mut dyn Write) -> Res {
         }
     }
     if image.metadata.rtti_names > 0 && image.metadata.pascal == crate::image_format::Pascal::Delphi {
-        writeln!(out, "names from Delphi RTTI (the classes' method tables): {} methods", image.metadata.rtti_names)?;
+        writeln!(
+            out,
+            "names from Delphi RTTI (the classes' method tables and virtual slots): {} methods",
+            image.metadata.rtti_names
+        )?;
     } else if image.metadata.rtti_names > 0 {
         writeln!(
             out,
             "names from Free Pascal RTTI (no .symtab, no DWARF): {} published and virtual methods",
             image.metadata.rtti_names
         )?;
+    }
+    if image.metadata.rtl_names > 0 {
+        writeln!(out, "Delphi System helpers named by code shape (inferred): {}", image.metadata.rtl_names)?;
     }
     if let Some(table) = crate::debug_lines::unless_panic_locations(image, &locations, None) {
         let mut files = std::collections::BTreeSet::new();

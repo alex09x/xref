@@ -88,6 +88,12 @@ pub fn native_image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
             crate::pascal::names::rtti_names(&image).into_iter().filter(|(at, _)| !taken.contains(at)).collect();
         image.metadata.rtti_names = names.len();
         image.symbols.extend(names);
+        // The System helpers, inferred from the shape of their code (#372).
+        let taken: std::collections::HashSet<u64> = image.symbols.iter().map(|(at, _)| *at).collect();
+        let helpers: Vec<(u64, String)> =
+            crate::pascal::delphi_rtl::rtl_names(&image).into_iter().filter(|(at, _)| !taken.contains(at)).collect();
+        image.metadata.rtl_names = helpers.len();
+        image.symbols.extend(helpers);
         image.symbols.sort_unstable();
     }
     Ok(image)
