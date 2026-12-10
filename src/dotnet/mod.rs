@@ -84,15 +84,20 @@ pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
         assembly.apply_generated(names);
     }
     if let Some(assembly) = image.metadata.dotnet.as_deref() {
-        let mut symbols: Vec<(u64, String)> = assembly
-            .bodies
-            .iter()
-            .map(|(range, row)| (range.start, assembly.method_name(assembly.methods[*row as usize - 1].token)))
-            .collect();
-        symbols.sort();
-        image.symbols = symbols;
+        image.symbols = method_symbols(assembly);
     }
     Ok(image)
+}
+
+/// Each method body's address with the method's name, by address.
+fn method_symbols(assembly: &Assembly) -> Vec<(u64, String)> {
+    let mut symbols: Vec<(u64, String)> = assembly
+        .bodies
+        .iter()
+        .map(|(range, row)| (range.start, assembly.method_name(assembly.methods[*row as usize - 1].token)))
+        .collect();
+    symbols.sort();
+    symbols
 }
 
 /// The assembly an image was read from, if it is one.
@@ -101,11 +106,15 @@ pub fn assembly(image: &Image) -> Option<&Assembly> {
 }
 
 /// Read the portable PDB next to the assembly at `path` (`Name.pdb`), when there is one that was
-/// made for it.
+/// made for it. Its names are the real ones, so members renamed from their roles get theirs back.
 pub fn attach_pdb(image: &mut Image, path: &Path) {
     if let Some(assembly) = image.metadata.dotnet.as_deref_mut() {
         let methods = assembly.md.tables.rows[tables::METHOD_DEF];
         let guid = layout::pdb_guid(&assembly.layout, &image.data);
         assembly.pdb = pdb::Pdb::load(&path.with_extension("pdb"), methods, guid);
+        if assembly.pdb.is_some() && !assembly.renamed.is_empty() {
+            assembly.restore_names();
+            image.symbols = method_symbols(assembly);
+        }
     }
 }

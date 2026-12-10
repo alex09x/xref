@@ -43,7 +43,7 @@ pub struct Call {
 impl Analysis<'_> {
     /// The `TypeDef` rows of the `<Module>{GUID}` types an obfuscator adds, with a static
     /// constructor.
-    fn module_types(&self) -> Vec<u32> {
+    pub(super) fn module_types(&self) -> Vec<u32> {
         let assembly = self.assembly;
         (1..=assembly.types.len() as u32)
             .filter(|&row| {
@@ -110,6 +110,9 @@ impl Analysis<'_> {
 
     /// Run the module initializers and the decryptors in one evaluator when the bounded one cannot.
     fn run_time(&self) -> Runtime {
+        if !self.decrypts() {
+            return Runtime { keys: 0, fields: self.fields.clone(), texts: HashMap::new() };
+        }
         let modules = self.module_types();
         let calls = self.decryptor_calls(&self.fields);
         // Without module initializers, the pass is needed only when a decryptor call that folds

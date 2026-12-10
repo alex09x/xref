@@ -42,7 +42,7 @@ mod structs;
 mod values;
 mod walk;
 
-use std::cell::{OnceCell, RefCell};
+use std::sync::{Mutex, OnceLock};
 use std::collections::{HashMap, HashSet};
 
 use rayon::prelude::*;
@@ -90,12 +90,20 @@ pub struct Analysis<'a> {
     pub mapped: usize,
     /// The stubs taking the delegate they invoke as their last argument.
     dynamic: HashSet<u32>,
+    /// The methods that only pass their arguments on to another method of the assembly. Clean
+    /// code has them too (`static void Go() => Run();`), so they are followed as stubs only in an
+    /// assembly that shows a sign only an obfuscator leaves.
+    pub direct: HashSet<u32>,
+    /// Read once: whether the assembly shows a sign only an obfuscator leaves, and whether few
+    /// user strings serve many methods.
+    strong: bool,
+    few: bool,
     /// The delegate field each call of such a stub passes, by caller row and call offset.
     sites: HashMap<(u32, u32), u32>,
-    cache: RefCell<Decryptions>,
-    decrypted: OnceCell<Vec<Decrypted>>,
+    cache: Mutex<Decryptions>,
+    decrypted: OnceLock<Vec<Decrypted>>,
     /// What the run-time pass found, run on first use.
-    runtime: OnceCell<session::Runtime>,
+    runtime: OnceLock<session::Runtime>,
 }
 
 /// The texts decryptor calls returned, by method and arguments; `None` where the evaluation stopped.
@@ -133,10 +141,13 @@ impl<'a> Analysis<'a> {
             fields: HashMap::new(),
             mapped: 0,
             dynamic: HashSet::new(),
+            direct: HashSet::new(),
+            strong: false,
+            few: false,
             sites: HashMap::new(),
-            cache: RefCell::new(HashMap::new()),
-            decrypted: OnceCell::new(),
-            runtime: OnceCell::new(),
+            cache: Mutex::new(HashMap::new()),
+            decrypted: OnceLock::new(),
+            runtime: OnceLock::new(),
         };
         analysis.read_constructors();
         analysis.fields = structs::struct_constants(&analysis);
@@ -148,7 +159,37 @@ impl<'a> Analysis<'a> {
         }
         analysis.read_stubs();
         analysis.read_delegate_stubs();
+        let through_fields =
+            analysis.stubs.keys().filter(|stub| !analysis.direct.contains(stub)).count() + analysis.dynamic.len();
+        analysis.strong = through_fields >= 3
+            || analysis.mapped > 0
+            || report::guid_fields(assembly) > 0
+            || !analysis.module_types().is_empty();
+        let methods = assembly.bodies.len();
+        analysis.few = methods >= 16 && assembly.md.heaps.user_string_entries().len() * 4 < methods;
+        if !analysis.strong {
+            let direct = &analysis.direct;
+            analysis.stubs.retain(|stub, _| !direct.contains(stub));
+        }
         analysis
+    }
+
+    /// Whether the assembly shows a sign only an obfuscator leaves: stubs over delegate fields, a
+    /// delegate map built at run time, GUID-named `<Module>` fields or `<Module>{GUID}` types. Few
+    /// user strings, many delegate types and methods that only call another occur in clean code.
+    pub const fn obfuscated(&self) -> bool {
+        self.strong
+    }
+
+    /// Whether few user strings serve many methods, as when an obfuscator encrypts them.
+    pub const fn few_strings(&self) -> bool {
+        self.few
+    }
+
+    /// Whether decryptor calls are evaluated: in an obfuscated assembly, or one whose strings look
+    /// encrypted. A clean assembly keeps its calls of `string Name(int id)` as calls.
+    pub const fn decrypts(&self) -> bool {
+        self.strong || self.few
     }
 
     /// The instructions of `MethodDef` row `row`.
@@ -207,6 +248,11 @@ impl<'a> Analysis<'a> {
     fn read_stubs(&mut self) {
         let stubs: HashMap<u32, u32> =
             self.assembly.methods.iter().filter_map(|method| Some((method.token, self.stub_target(method)?))).collect();
+        self.direct = stubs
+            .keys()
+            .copied()
+            .filter(|&stub| self.code(row_of(stub)).iter().find(|i| i.name != "nop").is_none_or(|i| i.name != "ldsfld"))
+            .collect();
         self.stubs = stubs;
     }
 
@@ -276,6 +322,9 @@ impl<'a> Analysis<'a> {
     /// The text the decryptor `token` returns for `args`: what the run-time pass decrypted, or what
     /// the bounded evaluator gets to on its own.
     pub fn decrypt(&self, token: u32, args: &[Const]) -> Option<String> {
+        if !self.decrypts() {
+            return None;
+        }
         if let Some(text) = self.runtime().texts.get(&(token, args.to_vec())) {
             return text.clone();
         }
@@ -288,11 +337,13 @@ impl<'a> Analysis<'a> {
             return None;
         }
         let key = (token, args.to_vec());
-        if let Some(known) = self.cache.borrow().get(&key) {
-            return known.clone();
+        if let Some(known) = self.cache.lock().ok().and_then(|cache| cache.get(&key).cloned()) {
+            return known;
         }
         let text = eval::Machine::new(self).decrypt(token, args);
-        self.cache.borrow_mut().insert(key, text.clone());
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.insert(key, text.clone());
+        }
         text
     }
 
@@ -300,6 +351,9 @@ impl<'a> Analysis<'a> {
     pub fn decrypted(&self) -> &[Decrypted] {
         self.decrypted.get_or_init(|| {
             let mut found = Vec::new();
+            if !self.decrypts() {
+                return found;
+            }
             for call in self.decryptor_calls(self.known_fields()) {
                 let Some(args) = call.args else { continue };
                 if let Some(text) = self.decrypt(call.callee, &args) {

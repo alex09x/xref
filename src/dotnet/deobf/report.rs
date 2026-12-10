@@ -40,7 +40,15 @@ fn guid_like(name: &str) -> bool {
     hex == 32 && (dashes == 0 || dashes == 4) && hex + dashes == plain.len()
 }
 
-/// Why the assembly looks obfuscated; empty when nothing says so.
+/// How many fields of the `<Module>` type have GUID names.
+pub(super) fn guid_fields(assembly: &crate::dotnet::assembly::Assembly) -> usize {
+    assembly.types.first().filter(|ty| ty.name == "<Module>").map_or(0, |ty| {
+        ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| guid_like(&f.name)).count()
+    })
+}
+
+/// The signs of obfuscation the assembly shows: those only an obfuscator leaves, then those clean
+/// code shows too. Empty when nothing says so.
 pub fn reasons(analysis: &Analysis) -> Vec<String> {
     let assembly = analysis.assembly;
     let methods = assembly.bodies.len();
@@ -50,18 +58,12 @@ pub fn reasons(analysis: &Analysis) -> Vec<String> {
         .iter()
         .filter(|ty| ty.extends != 0 && assembly.type_name(ty.extends) == "System.MulticastDelegate")
         .count();
-    let guid_fields = assembly.types.first().filter(|ty| ty.name == "<Module>").map_or(0, |ty| {
-        ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| guid_like(&f.name)).count()
-    });
+    let guid_fields = guid_fields(assembly);
+    let module_types = assembly.types.iter().filter(|ty| ty.name.starts_with("<Module>{")).count();
     let stubs = analysis.stubs.len() + analysis.dynamic.len();
+    let through_fields = stubs - analysis.stubs.keys().filter(|stub| analysis.direct.contains(stub)).count();
     let mut reasons = Vec::new();
-    if methods >= 16 && strings * 4 < methods {
-        reasons.push(format!("{strings} user strings for {methods} methods"));
-    }
-    if delegate_types >= 5 {
-        reasons.push(format!("{delegate_types} delegate types defined"));
-    }
-    if stubs >= 3 {
+    if through_fields >= 3 {
         reasons.push(format!("{stubs} proxy stubs over {} delegate fields", analysis.delegates.len()));
     }
     if analysis.mapped > 0 {
@@ -69,6 +71,18 @@ pub fn reasons(analysis: &Analysis) -> Vec<String> {
     }
     if guid_fields > 0 {
         reasons.push(format!("<Module> has {guid_fields} GUID-named fields"));
+    }
+    if module_types > 0 {
+        reasons.push(format!("{module_types} <Module>{{GUID}} types"));
+    }
+    if analysis.few_strings() {
+        reasons.push(format!("{strings} user strings for {methods} methods"));
+    }
+    if delegate_types >= 5 {
+        reasons.push(format!("{delegate_types} delegate types defined"));
+    }
+    if through_fields < 3 && analysis.direct.len() >= 3 {
+        reasons.push(format!("{} methods that only pass their arguments to another", analysis.direct.len()));
     }
     reasons
 }
@@ -84,8 +98,11 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
     let generated = analysis.assembly.renamed.len();
     if reasons.is_empty() {
         writeln!(out, "obfuscation: no signs")?;
-    } else {
+    } else if analysis.obfuscated() || decrypted.len() >= 3 {
         writeln!(out, "obfuscation: looks obfuscated: {}", reasons.join("; "))?;
+    } else {
+        // Signs clean code shows too: nothing is renamed and no direct stub is followed.
+        writeln!(out, "obfuscation: no sign only an obfuscator leaves; weaker signs: {}", reasons.join("; "))?;
     }
     if stubs + decrypted.len() + analysis.constants.len() + generated > 0 {
         let decryptors: std::collections::BTreeSet<u32> = decrypted.iter().map(|call| call.callee).collect();

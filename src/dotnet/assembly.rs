@@ -208,6 +208,21 @@ impl Assembly {
         }
     }
 
+    /// Give the members `apply_generated` renamed their own names back: a portable PDB made for
+    /// the assembly says they are the real ones.
+    pub fn restore_names(&mut self) {
+        for (token, old) in std::mem::take(&mut self.renamed) {
+            let slot = match table_of(token) {
+                METHOD_DEF => self.methods.get_mut(row_of(token).wrapping_sub(1) as usize).map(|m| &mut m.name),
+                FIELD => self.fields.get_mut(row_of(token).wrapping_sub(1) as usize).map(|f| &mut f.name),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                *slot = old;
+            }
+        }
+    }
+
     /// The name an obfuscator gave a member that now has a generated one.
     pub fn obfuscated_name(&self, token: u32) -> Option<&str> {
         self.renamed.get(&token).map(String::as_str)

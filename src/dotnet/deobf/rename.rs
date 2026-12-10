@@ -30,9 +30,11 @@ use crate::dotnet::tables::{FIELD, row_of, table_of};
 const EVENT: usize = 0x14;
 const METHOD_SEMANTICS: usize = 0x18;
 
-/// The generated name of each renamed member, by token; empty unless the assembly looks obfuscated.
+/// The generated name of each renamed member, by token; empty unless the assembly shows a sign
+/// only an obfuscator leaves. A portable PDB found next to the assembly later gives the members
+/// their own names back (`attach_pdb`).
 pub fn generate(analysis: &Analysis) -> HashMap<u32, String> {
-    if super::report::reasons(analysis).is_empty() {
+    if !analysis.obfuscated() {
         return HashMap::new();
     }
     let mut names = HashMap::new();
