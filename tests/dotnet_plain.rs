@@ -89,5 +89,7 @@ fn constants_read_as_bools_enum_members_and_library_properties() -> Result<(), B
     // A member of the assembly's own enum passed to a parameter of that type.
     let ctor = c_of(&plain, "Bot::.ctor")?;
     assert!(ctor.contains("Send(Command.Stop)"), "{ctor}");
+    // A generic instance's parameter: `T` of `List<Command>::Add` is `Command`.
+    assert!(ctor.contains("Add(Command.Start)") && ctor.contains("Add(Command.Status)"), "{ctor}");
     Ok(())
 }

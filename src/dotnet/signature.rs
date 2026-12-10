@@ -183,6 +183,15 @@ impl<'a, F: Fn(u32) -> String> Reader<'a, F> {
         (0..count).map(|_| self.read_type()).collect()
     }
 
+    /// The type arguments of a generic type instance (a `TypeSpec` blob of `GENERICINST`).
+    pub fn generic_args(&mut self) -> Option<Vec<String>> {
+        (self.byte()? == 0x15).then_some(())?;
+        let _class_or_valuetype = self.byte()?;
+        let _generic = self.number()?;
+        let count = self.number()?;
+        (0..count).map(|_| self.read_type()).collect()
+    }
+
     /// The type arguments of a `MethodSpec` instantiation.
     pub fn instantiation(&mut self) -> Option<Vec<String>> {
         (self.byte()? == 0x0a).then_some(())?;

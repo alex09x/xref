@@ -419,6 +419,43 @@ impl Assembly {
         reader.method()
     }
 
+    /// The parameter types of the method a call token names, with the type arguments of a generic
+    /// instance in place of its type's and method's generic parameters: `TKey` of
+    /// `Dictionary<Command, int>::Add` is `Command`.
+    pub fn instance_params(&self, token: u32) -> Option<Vec<String>> {
+        let t = &self.md.tables;
+        let (method, method_args) = if table_of(token) == METHOD_SPEC {
+            let row = row_of(token);
+            let blob = self.md.heaps.blob(t.get(METHOD_SPEC, row, 1));
+            (t.coded(METHOD_SPEC, row, 0), Reader::new(blob, |inner| self.type_name(inner)).instantiation()?)
+        } else {
+            (token, Vec::new())
+        };
+        let (blob, type_args) = match table_of(method) {
+            METHOD_DEF => {
+                let def = self.method(method)?;
+                (def.signature, self.type_def(def.owner).map(|ty| ty.generic_params.clone()).unwrap_or_default())
+            }
+            MEMBER_REF => {
+                let row = row_of(method);
+                let parent = t.coded(MEMBER_REF, row, 0);
+                let args = (table_of(parent) == super::tables::TYPE_SPEC)
+                    .then(|| {
+                        let blob = self.md.heaps.blob(t.get(super::tables::TYPE_SPEC, row_of(parent), 0));
+                        Reader::new(blob, |inner| self.type_name(inner)).generic_args()
+                    })
+                    .flatten()
+                    .unwrap_or_default();
+                (t.get(MEMBER_REF, row, 2), args)
+            }
+            _ => return None,
+        };
+        let mut reader = Reader::new(self.md.heaps.blob(blob), |inner| self.type_name(inner));
+        reader.type_params = type_args;
+        reader.method_params = method_args;
+        reader.method().map(|sig| sig.params)
+    }
+
     /// `Type::Field` for a Field or `MemberRef` token.
     pub fn field_name(&self, token: u32) -> String {
         match table_of(token) {

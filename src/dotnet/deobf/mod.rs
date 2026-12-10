@@ -98,6 +98,8 @@ pub struct Analysis<'a> {
     /// user strings serve many methods.
     strong: bool,
     few: bool,
+    /// Read once: whether the user strings are so few that they look encrypted.
+    scarce: bool,
     /// The delegate field each call of such a stub passes, by caller row and call offset.
     sites: HashMap<(u32, u32), u32>,
     cache: Mutex<Decryptions>,
@@ -146,6 +148,7 @@ impl<'a> Analysis<'a> {
             direct: HashSet::new(),
             strong: false,
             few: false,
+            scarce: false,
             sites: HashMap::new(),
             cache: Mutex::new(HashMap::new()),
             decrypted: OnceLock::new(),
@@ -169,7 +172,11 @@ impl<'a> Analysis<'a> {
             || report::guid_fields(assembly) > 0
             || !analysis.module_types().is_empty();
         let methods = assembly.bodies.len();
-        analysis.few = methods >= 16 && assembly.md.heaps.user_string_entries().len() * 4 < methods;
+        let strings = assembly.md.heaps.user_string_entries().len();
+        analysis.few = methods >= 16 && strings * 4 < methods;
+        // Strings an obfuscator encrypted leave a handful for many methods (19 for 40,000); a
+        // large clean assembly may have one for every four.
+        analysis.scarce = methods >= 16 && strings * 20 < methods;
         if !analysis.strong {
             let direct = &analysis.direct;
             analysis.stubs.retain(|stub, _| !direct.contains(stub));
@@ -196,10 +203,11 @@ impl<'a> Analysis<'a> {
         self.few
     }
 
-    /// Whether decryptor calls are evaluated: in an obfuscated assembly, or one whose strings look
-    /// encrypted. A clean assembly keeps its calls of `string Name(int id)` as calls.
+    /// Whether decryptor calls are evaluated: in an obfuscated assembly, or one with so few user
+    /// strings for its methods that they look encrypted. A clean assembly keeps its calls of
+    /// `string Name(int id)` as calls.
     pub const fn decrypts(&self) -> bool {
-        self.strong || self.few
+        self.strong || self.scarce
     }
 
     /// The instructions of `MethodDef` row `row`.

@@ -159,11 +159,14 @@ impl Lifter<'_> {
             self.stack.push(format!("{text:?} /* decrypted */"));
             return;
         }
-        // A constant passed to a `bool` or enum parameter reads as one (#400).
+        // A constant passed to a `bool` or enum parameter reads as one, with a generic instance's
+        // type arguments put in (#400).
+        let types = if name == "calli" { None } else { assembly.instance_params(token) };
+        let types = types.as_ref().unwrap_or(&sig.params);
         let arg_list: Vec<String> = arg_list
             .into_iter()
             .enumerate()
-            .map(|(at, arg)| match sig.params.get(at) {
+            .map(|(at, arg)| match types.get(at) {
                 Some(ty) => self.typed(ty, arg),
                 None => arg,
             })

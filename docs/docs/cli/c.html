@@ -252,6 +252,7 @@
             <li class="toc-l3"><a href="#recognised-library-code">Recognised library code</a></li>
             <li class="toc-l3"><a href="#a-windows-x64-function">A Windows x64 function</a></li>
             <li class="toc-l3"><a href="#a-net-method">A .NET method</a></li>
+            <li class="toc-l3"><a href="#a-net-iterator">A .NET iterator</a></li>
             <li class="toc-l3"><a href="#an-aarch64-function">An AArch64 function</a></li>
             <li class="toc-l3"><a href="#a-32-bit-x86-function">A 32-bit x86 function</a></li>
             <li class="toc-l2"><a href="#limits">Limits</a></li>
@@ -486,6 +487,9 @@ static string Describe(int which, double size)
     }
     <span class="tok-kw">return</span> V_1;
 }</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 435.6µs, total 652.3µs</pre></div></div>
+<h3 id="a-net-iterator">A .NET iterator</h3>
+<p>The C# compiler turns a method with <code>yield return</code> into a class whose <code>MoveNext</code> is a state machine. Starting with v0.13.3, <code>c</code> of that <code>MoveNext</code> reads as the iterator again. <code>Bot.Evens(int limit)</code> in <code>Plain.dll</code> (<code>tests/fixtures/dotnet/Plain.cs</code>) yields the even numbers below <code>limit</code>:</p>
+<div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> Plain.dll c <span class="tok-num">0x402254</span></pre></div>
 <h3 id="an-aarch64-function">An AArch64 function</h3>
 <p>On an aarch64 ELF or arm64 Mach-O, <code>c</code> lifts the code under AAPCS64: <code>x0</code> to <code>x7</code> carry the arguments and <code>x0</code> the result. <code>same_checked(x)</code> in <code>tests/fixtures/arm64/same.rs</code> returns <code>x * 2</code> and panics when <code>x</code> is over</p>
 <ol><li>See <a href="/docs/arm64">ARM64 code analysis</a>.</li></ol>

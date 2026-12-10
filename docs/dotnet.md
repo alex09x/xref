@@ -112,7 +112,9 @@ value when it is an enum: one the assembly defines, read from its literal
 fields, or a common one of the base class library (`ConsoleColor`,
 `StringComparison`, `DayOfWeek`, `FileMode` and others). A value no member has
 reads as a cast, `(Command)5`, and the bits of a flags enum are joined with
-`|`. A static property of another assembly's type reads as one too, so
+`|`. A parameter of a generic instance takes its type argument, so
+`dictionary.Add(39, handler)` on a `Dictionary<Command, ...>` reads as
+`dictionary.Add(Command.Start, handler)`. A static property of another assembly's type reads as one too, so
 `Console.set_ForegroundColor(10)` prints as
 `Console.ForegroundColor = ConsoleColor.Green;`.
 
