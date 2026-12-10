@@ -72,3 +72,34 @@ fn stats_counts_the_keys_and_leaves_nothing() -> Result<(), Box<dyn Error>> {
     assert!(stats.contains("deobfuscation: nothing left"), "{stats}");
     Ok(())
 }
+
+#[test]
+fn dump_and_c_out_write_every_method_with_its_strings_decrypted() -> Result<(), Box<dyn Error>> {
+    // `dump --out` writes every method body to its own file, the run-time pass read once.
+    let dir = tempfile::tempdir()?;
+    let listing = run(&["dump", "--out", dir.path().to_str().ok_or("path")?])?;
+    let functions = run(&["stats"])?;
+    let count = functions
+        .lines()
+        .find_map(|line| line.strip_prefix("functions "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .ok_or("no functions line")?;
+    let files = std::fs::read_dir(dir.path())?.count();
+    assert_eq!(files.to_string(), count, "{listing}");
+    assert_eq!(listing.lines().count(), files, "{listing}");
+    let texts: Vec<String> = std::fs::read_dir(dir.path())?
+        .map(|entry| std::fs::read_to_string(entry?.path()))
+        .collect::<Result<_, _>>()?;
+    for text in ["open the vault", "close the vault", "counter reset", "vault status"] {
+        let wanted = format!("{text:?} /* decrypted */");
+        assert!(texts.iter().any(|file| file.contains(&wanted)), "{text}");
+    }
+    // `c --out` writes the methods it is given, one `<start>.cs` each.
+    let (open, close) = (method("Program::Open")?, method("Program::Close")?);
+    let picked = tempfile::tempdir()?;
+    let listing = run(&["c", "--out", picked.path().to_str().ok_or("path")?, &open, &close])?;
+    assert_eq!(std::fs::read_dir(picked.path())?.count(), 2, "{listing}");
+    let open_file = std::fs::read_to_string(picked.path().join(format!("{open}.cs")))?;
+    assert!(open_file.contains("Console.WriteLine(\"open the vault\" /* decrypted */);"), "{open_file}");
+    Ok(())
+}

@@ -49,8 +49,13 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
             || Err("asm needs an address".into()),
             |va| super::listing::asm(image, assembly, va, (from, to), out),
         ),
-        Command::C { addrs, .. } if addrs.iter().all(|&va| il(va)) => {
-            addrs.iter().try_for_each(|&va| super::lift::c(image, assembly, va, out))
+        Command::C { addrs, out: dir, .. } if addrs.iter().all(|&va| il(va)) => {
+            super::lift::methods(image, assembly, &addrs, dir.as_deref(), out)
+        }
+        // Every method to its own file, with the obfuscation read once (a sweep of the assembly).
+        Command::Dump { out: dir, src: None, fields: false, keep_gotos: false } if !native => {
+            let starts: Vec<u64> = assembly.bodies.iter().map(|(range, _)| range.start).collect();
+            super::lift::methods(image, assembly, &starts, Some(&dir), out)
         }
         command if native => return Err(Box::new(command)),
         Command::Resources { pattern } => resources(image, assembly, pattern.as_deref(), out),
@@ -61,7 +66,7 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
 
 /// What a native-code command says on an assembly.
 const NATIVE_ONLY: &str = "this command reads native code, and a .NET assembly holds IL: \
-     stats, sym, func, classes, refs, callers, calls, asm, c and data answer on it";
+     stats, sym, func, classes, refs, callers, calls, asm, c, dump --out DIR and data answer on it";
 
 fn stats(image: &Image, assembly: &Assembly, out: &mut dyn Write) -> Res {
     let il: usize = assembly.methods.iter().filter_map(|m| m.body.as_ref()).map(|(_, b)| b.code.len()).sum();

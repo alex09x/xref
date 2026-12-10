@@ -17,6 +17,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use rayon::prelude::*;
 
 use super::assembly::Assembly;
 use super::deobf::Analysis;
@@ -59,8 +63,38 @@ struct Lifter<'a> {
     last_static: Option<(u32, String)>,
 }
 
-/// `xref c ADDR` on an assembly: the method holding `va` as pseudo-C#.
-pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Res {
+/// `xref c ADDR...` on an assembly: each method holding an address as pseudo-C#, with what the
+/// obfuscation hides read once for all of them (#371). With `dir`, each method goes to
+/// `<dir>/<start>.cs`, lifted in parallel, and a line per file says its path, size and time.
+pub fn methods(image: &Image, assembly: &Assembly, addrs: &[u64], dir: Option<&Path>, out: &mut dyn Write) -> Res {
+    let deobf = Analysis::new(image, assembly);
+    let Some(dir) = dir else {
+        return addrs.iter().try_for_each(|&va| c(image, assembly, &deobf, va, out));
+    };
+    // The run-time pass runs once, before the methods that read its keys and texts.
+    deobf.decrypted();
+    let rendered: Vec<Result<(u64, Vec<u8>, Duration), String>> = addrs
+        .par_iter()
+        .map(|&va| {
+            let started = Instant::now();
+            let start = assembly.method_at(va).and_then(|method| method.body.as_ref()).map_or(va, |(start, _)| *start);
+            let mut text = Vec::new();
+            c(image, assembly, &deobf, va, &mut text).map_err(|error| error.to_string())?;
+            Ok((start, text, started.elapsed()))
+        })
+        .collect();
+    std::fs::create_dir_all(dir)?;
+    for item in rendered {
+        let (start, text, elapsed) = item?;
+        let path = dir.join(format!("{start:#x}.cs"));
+        std::fs::write(&path, &text)?;
+        writeln!(out, "{}  {} bytes  {elapsed:.1?}", path.display(), text.len())?;
+    }
+    Ok(())
+}
+
+/// The method holding `va` as pseudo-C#, read with `deobf`.
+pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mut dyn Write) -> Res {
     let method = assembly.method_at(va).ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
     let Some((start, body)) = &method.body else { return Ok(()) };
     let names = Names::of(assembly, method);
@@ -81,11 +115,9 @@ pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Re
     for (slot, ty) in names.local_types.iter().enumerate() {
         writeln!(out, "    {ty} {};", names.local(slot))?;
     }
-    // What the assembly's obfuscation hides, read once for the method (#371).
-    let deobf = Analysis::new(image, assembly);
     let mut lifter = Lifter {
         assembly,
-        deobf: &deobf,
+        deobf,
         current: method.token,
         names,
         stack: Vec::new(),

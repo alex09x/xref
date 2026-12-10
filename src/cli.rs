@@ -408,7 +408,7 @@ pub enum Command {
         /// End address (exclusive).
         #[arg(long, value_parser = parse_number)]
         to: Option<u64>,
-        /// Write each decompiled function to `<OUT>/<start>.c` in parallel and print path, size and elapsed time.
+        /// Write each decompiled function to `<OUT>/<start>.c` (`<start>.cs` for a .NET method) in parallel and print path, size and elapsed time.
         #[arg(long)]
         out: Option<PathBuf>,
         /// Rewrite raw pointer offsets as inferred `->f_<off>` field hints using layout recovery.
@@ -456,7 +456,7 @@ pub enum Command {
         #[arg(long)]
         fields: bool,
     },
-    /// Parallel modular pseudo-C dump grouped by recovered Rust source paths (`<OUT>/crate/src/mod.c`).
+    /// Parallel modular pseudo-C dump grouped by recovered Rust source paths (`<OUT>/crate/src/mod.c`); on a .NET assembly, every method as pseudo-C# to `<OUT>/<start>.cs`.
     Dump {
         /// Output directory for grouped `.c` module files.
         #[arg(long)]
