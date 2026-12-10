@@ -151,7 +151,7 @@ fn queries_read_arm64_code_and_refuse_what_reads_x86_64_only() -> Result<(), Err
         );
         let c = query(&file, &json!({"operation": "c", "address": address(&names, "same_caller_a")?}))?;
         assert_eq!(c["error"]["code"], "unsupported_architecture", "{c}");
-        let refused = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(&file).args(["c", &target]).output()?;
+        let refused = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(&file).args(["card", &target]).output()?;
         assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("x86-64 code only"));
     }
     Ok(())
@@ -188,6 +188,29 @@ fn an_arm64_image_is_refused_where_x86_64_code_is_read() -> Result<(), Error> {
                 || stderr.contains("requires an x86-64 ELF binary")
                 || stderr.contains("unsupported_platform"),
             "{args:?}: {stderr}"
+        );
+    }
+    Ok(())
+}
+
+/// #347: `c` and `args` read `AArch64` code under `AAPCS64` and give the bodies and arguments the
+/// x86-64 build gives.
+#[test]
+fn c_and_args_lift_arm64_code_like_the_x86_64_build() -> Result<(), Error> {
+    for build in &BUILDS[1..] {
+        let file = input(build);
+        let names = names(&file)?;
+        let caller = xref(&file, &["c", &address(&names, "same_caller_b")?])?;
+        assert!(caller.contains("same_target(arg_0 ^ 3) + 2;") && caller.contains("(u64 arg_0)"), "{build}: {caller}");
+        let index = xref(&file, &["c", &address(&names, "same_index")?])?;
+        assert!(index.contains("if (arg_1 <= 3) {"), "{build}: {index}");
+        assert!(index.contains("return *(u32 *)(arg_0 + (arg_1 << 2));"), "{build}: {index}");
+        let dispatch = xref(&file, &["c", &address(&names, "same_dispatch")?])?;
+        assert!(dispatch.contains("(arg_1);") && !dispatch.contains("x29"), "{build}: {dispatch}");
+        let args = xref(&file, &["args", &address(&names, "same_target")?])?;
+        assert!(
+            args.contains("x0=arg_0 ^ 3") && args.contains("x0=arg_0\n") && args.ends_with("2 call sites\n"),
+            "{build}: {args}"
         );
     }
     Ok(())

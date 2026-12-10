@@ -254,7 +254,7 @@
           </ol>
         </details>
 <p>Decompile functions to structured, typed pseudo-C. <code>c</code> lifts the machine code of each function containing the given addresses: arguments, local variables, loops and branches, calls with their constant arguments, and string literals.</p>
-<p>Starting with v0.13.0, <code>c</code> on a .NET assembly prints pseudo-C# lifted from the IL; see <a href="/docs/dotnet">.NET assemblies</a>.</p>
+<p>Starting with v0.13.0, <code>c</code> on a .NET assembly prints pseudo-C# lifted from the IL; see <a href="/docs/dotnet">.NET assemblies</a>. On arm64 code it lifts AArch64 under AAPCS64; see <a href="/docs/arm64#pseudo-c">ARM64 code analysis</a>.</p>
 <p>Use it to read what a function does after you found it with <a href="/docs/cli/refs"><code>refs</code></a>, <code>callers</code> or <a href="/docs/cli/field"><code>field</code></a>. Alias: <code>decomp</code>.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref c [OPTIONS] &lt;ADDRS&gt;...</pre></div>

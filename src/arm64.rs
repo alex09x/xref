@@ -15,13 +15,14 @@
 
 pub mod decode;
 pub mod flow;
+pub mod lift;
 pub mod listing;
 pub mod text;
 
 use crate::cli::Command;
 
 /// The commands that answer on an arm64 image, as the error names them.
-pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, src, where, files, stats, deps and data";
+pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, c, args, src, where, files, stats, deps and data";
 
 /// Whether `command` answers on an arm64 image.
 pub const fn supports(command: &Command) -> bool {
@@ -35,6 +36,8 @@ pub const fn supports(command: &Command) -> bool {
             | Command::Callers { with_observed: None, .. }
             | Command::Calls { order: false, .. }
             | Command::Asm { .. }
+            | Command::C { out: None, fields: false, only_paths_to: None, .. }
+            | Command::Args { filter: None, .. }
             | Command::Src { .. }
             | Command::Where { .. }
             | Command::Files { .. }

@@ -146,6 +146,11 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             }
         }
         Command::Table { addr, stride, count } => crate::vtables::table(image, addr, stride, count, out),
+        // AArch64 code: the AAPCS64 lifter (#347).
+        Command::Args { addr, .. } if image.metadata.arm64 => crate::arm64::lift::args(image, &addr, out),
+        Command::C { addrs, .. } if image.metadata.arm64 => {
+            addrs.iter().try_for_each(|&va| crate::arm64::lift::c(image, va, out))
+        }
         Command::Args { addr, max, filter } => crate::args::args(image, &addr, max, filter.as_deref(), out),
         Command::Callargs { value, arg, callee, limit } => {
             crate::callargs::callargs(image, &crate::callargs::CallArgsOptions { value, slot: arg, callee, limit }, out)
