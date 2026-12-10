@@ -94,10 +94,7 @@ fn c_prints_generated_names_and_lists_them_in_the_header() -> Result<(), Box<dyn
         "{c}"
     );
     let func = run(&["func", setter.split_whitespace().next().unwrap_or_default()])?;
-    assert!(
-        func.contains("Vault::set_Price  token ") && func.contains("generated (was SteerHollowCompass)"),
-        "{func}"
-    );
+    assert!(func.contains("Vault::set_Price  token ") && func.contains("generated (was SteerHollowCompass)"), "{func}");
     Ok(())
 }
 
