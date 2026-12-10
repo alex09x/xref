@@ -155,11 +155,12 @@ const WORKER_STACK: usize = 64 << 20;
 fn main() -> ExitCode {
     // Only fails when a global pool already exists, which then keeps its stacks.
     let _ = rayon::ThreadPoolBuilder::new().stack_size(WORKER_STACK).build_global();
-    match std::thread::Builder::new().name("xref".to_owned()).stack_size(COMMAND_STACK).spawn(run) {
-        // A panic was already reported by the panic hook.
-        Ok(command) => command.join().unwrap_or(ExitCode::FAILURE),
-        Err(_) => run(),
-    }
+    // Without a thread, the command runs here; a panic was already reported by the panic hook.
+    std::thread::Builder::new()
+        .name("xref".to_owned())
+        .stack_size(COMMAND_STACK)
+        .spawn(run)
+        .map_or_else(|_| run(), |command| command.join().unwrap_or(ExitCode::FAILURE))
 }
 
 fn run() -> ExitCode {
