@@ -114,6 +114,13 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             };
             crate::const_value::run(image, &constant, limit, out)
         }
+        Command::Disp { who_serializes: true, .. } if image.metadata.arm64 => {
+            Err("disp --who-serializes reads x86-64 code only; on an arm64 image use disp without it".into())
+        }
+        Command::Disp { stack, stride, .. } if image.metadata.arm64 && (stack || stride.is_some()) => {
+            Err("disp --stack and --stride read x86-64 code only; on an arm64 image use --write, --lea, --all or --in"
+                .into())
+        }
         Command::Disp { values, within, who_serializes: true, .. } => {
             let one;
             let functions: &[Range<u64>] = match within {
@@ -381,7 +388,9 @@ fn disp(
         }
         None => &image.functions,
     };
-    let hits = if options.stack {
+    let hits = if image.metadata.arm64 {
+        crate::arm64::search::disp(image, functions, values, options.write, options.lea)
+    } else if options.stack {
         crate::disp::search(image, functions, values, options)
     } else {
         scan::search_disp(image, functions, values, options.write, options.lea, options.stride)

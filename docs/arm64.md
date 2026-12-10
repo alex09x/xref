@@ -15,11 +15,14 @@ On an arm64 image `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`,
 Starting with v0.13.0 `c` and `args` answer too (see
 [Pseudo-C](#pseudo-c)), and so do `path`, `tree`, `dump`, `diff-c` and
 `callargs` (see [Call graph](#call-graph) and
-[Pseudo-C of many functions](#pseudo-c-of-many-functions)). `refs --inline`,
+[Pseudo-C of many functions](#pseudo-c-of-many-functions)). The searches
+`imm`, `disp`, `const`, `istr` (and `refs --inline`) and `table` answer as well
+(see [Immediates, fields and constants](#immediates-fields-and-constants)).
 `callers --with-observed`, `calls --order`, `c --out`, `--fields` and
 `--only-paths-to`, `path --with-observed` and `--via-vtables`,
-`tree --with-observed`, `dump --fields` and `--goto`, `diff-c --fields` and
-`callargs --arg` are not available. Every other command reads x86-64 code (slices, layouts, field and
+`tree --with-observed`, `dump --fields` and `--goto`, `diff-c --fields`,
+`callargs --arg`, and `disp --who-serializes`, `--stack` and `--stride` are
+not available. Every other command reads x86-64 code (slices, layouts, field and
 schema searches, the interpreter, `changes`, `live`) and stops with an error
 that lists the commands above. A command that compares two binaries refuses an
 arm64 second binary the same way.
@@ -94,6 +97,51 @@ name a call site that the x86-64 scanner of straight-line runs leaves out
 (`black_box(1)` on the fixture); every call site x86-64 names, arm64 names
 too.
 
+## Immediates, fields and constants
+
+Starting with v0.13.0 the searches for values in code read AArch64 code.
+
+`imm VALUE` lists the instructions carrying the value. An A64 instruction holds
+at most sixteen bits of it, so a wider constant is built in a register by
+`movz` (or `movn`, or `mov` of a bitmask) and up to three `movk`. The sequence
+is one value, as `movabs` is on x86-64: it is listed once, at the instruction
+completing it, with the register's value after the text
+(`movk x8, #0x1234, lsl #48  ; x8 = 0x123456789abcdef0`), and its halves are
+not listed. `add`, `sub`, logical (`and`, `orr`, `eor`) and `fmov` immediates
+are read too. `--cmp` keeps the comparisons: `cmp`, `cmn`, `tst` and `ccmp`
+with an immediate, and `cmp` with a register holding a built value. `--store`
+keeps the stores of a register holding the value (`mov w9, #0x2a` then
+`str w9, [x0, #0x4c]` is a store of 0x2a, and `str wzr` one of zero). A
+register keeps its value until another instruction writes it or a call may
+change it, and every value is forgotten where a branch lands. `--in` works as
+on x86-64.
+
+`disp VALUE` lists the loads and stores whose immediate offset from a base
+register is the value: `ldr` and `str` in every width, `ldur` and `stur`, the
+pre-indexed forms, and `ldp` and `stp`, whose second register reads the field
+after the first. An offset from `sp` or the frame pointer `x29` is a stack
+slot and one completing an `adrp` page is a global, so neither is listed.
+`--write` keeps the stores, `--lea` the `add xd, xn, #VALUE` taking the
+field's address, and `--all` and `--in` work as on x86-64. `--who-serializes`,
+`--stack` and `--stride` read x86-64 code only and stop with an error saying
+so.
+
+`const` finds a typed constant's copies in data and the code loading each, by
+`adrp` and a load, an `adrp` and `add`, or a literal load, and lists the
+immediates with the same bits, including a `movz`/`movk` sequence moved into a
+floating-point register by `fmov` and an `fmov` immediate. `istr TEXT` finds
+strings built from immediates: the `movz`/`movk` sequences whose values hold
+the text, in memory order, close together in one function. `table ADDR` reads
+relocated pointers from data and answers as on x86-64.
+
+On the fixture built from one Rust source for x86-64, aarch64 Linux and arm64
+macOS, these commands name the same functions on the three builds: the 64-bit
+constant in `same_magic`, the `cmp` with 1000 in `same_limit`, the store of
+0x2a and the fields at 0x48 and 0x4c in `same_fields`, the double 1.37 in
+`same_scale` (from data on Linux, built by `movz` and `movk` on macOS), the
+text built in `same_inline` and the two function pointers of the table that
+`same_dispatch` reads.
+
 ## How addresses are found
 
 An A64 instruction cannot hold a 64-bit address. A compiler puts a 4 KiB page
@@ -109,7 +157,8 @@ to `x18` and `x30`, the registers the callee may change. An instruction after
 forward branch to it carries, and with nothing known when no forward branch
 reaches it (a loop entered at its end, a jump table). So every address xref
 names is one the instruction reaches on some path. An address built another
-way, such as `movz` and `movk` or a computed offset, is not found.
+way, such as `movz` and `movk` or a computed offset, is not found as an
+address (`imm` lists a `movz`/`movk` value).
 
 A register loaded by a 64-bit `ldr` from a completed address remembers that
 slot. `blr x8` after `ldr x8, [x8, #:got_lo12:f]` is a call through the slot,

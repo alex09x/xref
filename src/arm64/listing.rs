@@ -28,7 +28,8 @@ pub fn function_facts(image: &Image, range: &Range<u64>) -> Vec<Fact> {
 }
 
 /// Whether `fact` answers `query`: a named address for `Ref`, a direct target for `Branch`.
-/// Immediates and displacements are not read on arm64.
+/// Immediates and displacements need the function around the instruction: see
+/// [`super::search::search_in`].
 pub fn matches(query: &Query, fact: &Fact) -> bool {
     match query {
         Query::Ref(targets) => fact.memory.is_some_and(|memory| targets.binary_search(&memory).is_ok()),
@@ -39,6 +40,9 @@ pub fn matches(query: &Query, fact: &Fact) -> bool {
 
 /// Every instruction of `functions` answering `query`, by address.
 pub fn search_in(image: &Image, functions: &[Range<u64>], query: &Query) -> Vec<Hit> {
+    if matches!(query, Query::Imm { .. } | Query::Disp { .. }) {
+        return super::search::search_in(image, functions, query);
+    }
     let mut hits: Vec<Hit> = functions
         .par_iter()
         .flat_map_iter(|range| {

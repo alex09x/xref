@@ -73,6 +73,52 @@ pub extern "C" fn same_dispatch(at: usize, x: u64) -> u64 {
     (black_box(&TABLE)[at & 1])(x)
 }
 
+/// A record whose fields sit at 0x48 and 0x4c.
+#[repr(C)]
+pub struct SameRecord {
+    head: [u64; 9],
+    count: u32,
+    flag: u32,
+}
+
+/// Reads the field at 0x48 and stores 0x2a to the one at 0x4c.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn same_fields(record: &mut SameRecord) -> u32 {
+    let count = record.count;
+    record.flag = 0x2a;
+    count
+}
+
+/// A 64-bit constant: `movabs` on x86-64, `movz` and three `movk` on arm64.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn same_magic(x: u64) -> bool {
+    x == 0x1234_5678_9abc_def0
+}
+
+/// A comparison with an immediate.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn same_limit(x: u32) -> u32 {
+    if x == 1000 { 7 } else { x }
+}
+
+/// A double from data.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn same_scale(x: f64) -> f64 {
+    x * 1.37
+}
+
+/// A string built from two immediates.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub extern "C" fn same_inline(out: &mut [u64; 2]) {
+    out[0] = black_box(u64::from_le_bytes(*b"XREF_INL"));
+    out[1] = black_box(u64::from_le_bytes(*b"INE_TEXT"));
+}
+
 #[inline(never)]
 fn same_all() -> u64 {
     let values = [1, 2, 3, 4];
@@ -80,6 +126,14 @@ fn same_all() -> u64 {
     sum = sum.wrapping_add(same_seed() as u64);
     sum = sum.wrapping_add(u64::from(same_index(&values, black_box(2))));
     sum = sum.wrapping_add(u64::from(same_checked(black_box(3))));
+    let mut record = SameRecord { head: [0; 9], count: 4, flag: 0 };
+    sum = sum.wrapping_add(u64::from(same_fields(black_box(&mut record))));
+    sum = sum.wrapping_add(u64::from(same_magic(black_box(sum))));
+    sum = sum.wrapping_add(u64::from(same_limit(black_box(5))));
+    sum = sum.wrapping_add(same_scale(black_box(2.0)).to_bits());
+    let mut text = [0u64; 2];
+    same_inline(&mut text);
+    sum = sum.wrapping_add(black_box(text)[0]);
     sum.wrapping_add(same_dispatch(black_box(1), 5))
 }
 

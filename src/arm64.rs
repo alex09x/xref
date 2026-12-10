@@ -11,21 +11,24 @@
 //! x86-64 one, and its code is decoded by [`flow`]: `func`, `sym`, `refs`, `callers`, `calls`,
 //! `asm`, `src`, `where`, `files`, `stats`, `deps` and `data` answer as they do on x86-64; `path`
 //! and `tree` walk the call graph [`graph`] builds; `c`, `args`, `callargs`, `dump` and `diff-c`
-//! read the AAPCS64 lifter [`lift`]. The other commands that interpret instructions (slices,
-//! layouts, the interpreter) read x86-64 only and refuse an arm64 image.
+//! read the AAPCS64 lifter [`lift`]; `imm`, `disp`, `const`, `istr` and `table` search the
+//! instructions ([`search`]). The other commands that interpret instructions (slices, layouts,
+//! the interpreter) read x86-64 only and refuse an arm64 image.
 
 pub mod decode;
 pub mod flow;
 pub mod graph;
+pub mod imm;
 pub mod lift;
 pub mod listing;
+pub mod search;
 pub mod text;
 
 use crate::cli::Command;
 
 /// The commands that answer on an arm64 image, as the error names them.
 pub const COMMANDS: &str = "func, sym, refs, callers, calls, path, tree, asm, c, args, callargs, dump, diff-c, src, \
-                                where, files, stats, deps and data";
+                                where, files, stats, deps, data, imm, disp, const, istr and table";
 
 /// Whether `command` answers on an arm64 image.
 pub const fn supports(command: &Command) -> bool {
@@ -35,7 +38,12 @@ pub const fn supports(command: &Command) -> bool {
             | Command::Deps(_)
             | Command::Sym { .. }
             | Command::Func { .. }
-            | Command::Refs { inline: false, .. }
+            | Command::Refs { .. }
+            | Command::Istr { .. }
+            | Command::Imm { .. }
+            | Command::Disp { .. }
+            | Command::Const { .. }
+            | Command::Table { .. }
             | Command::Callers { with_observed: None, .. }
             | Command::Calls { order: false, .. }
             | Command::Asm { .. }
