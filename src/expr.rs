@@ -198,6 +198,13 @@ pub fn describe_rip(image: &Image, locations: &[Location], place: u64, is_lea: b
     if is_lea && let Some(text) = crate::pascal::strings::literal(image, place) {
         return text;
     }
+    // The slot an IL2CPP method reads a string literal through (#350).
+    if !is_lea
+        && size == MemorySize::UInt64
+        && let Some(text) = crate::il2cpp::il2cpp(image).and_then(|il2cpp| il2cpp.literal_at(place))
+    {
+        return format!("{text:?}");
+    }
     if is_lea && let Some((text, true)) = image.rodata_preview(place) {
         return format!("{text:?}");
     }

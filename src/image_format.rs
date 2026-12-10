@@ -76,6 +76,8 @@ pub struct Metadata {
     pub dotnet: Option<Box<crate::dotnet::Assembly>>,
     /// Its classes, scanned once (`crate::pascal::classes`).
     pub pascal_classes: std::sync::OnceLock<crate::pascal::Classes>,
+    /// What a Unity IL2CPP game's `global-metadata.dat` adds (`crate::il2cpp`).
+    pub il2cpp: Option<Box<crate::il2cpp::Il2Cpp>>,
     /// The slices of a universal Mach-O this image was read from, and which one.
     pub universal: Option<crate::macho::fat::Universal>,
 }
@@ -140,11 +142,6 @@ pub fn parse(data: &[u8]) -> Result<object::File<'_>, InputError> {
     }
     if file.format() == BinaryFormat::MachO {
         crate::macho::profile::validate(data)?;
-        if file.section_by_name(".eh_frame").is_none() {
-            return Err(InputError::unsupported(
-                "Mach-O requires DWARF __eh_frame; compact-unwind-only images are unsupported",
-            ));
-        }
     }
     Ok(file)
 }

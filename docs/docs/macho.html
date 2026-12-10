@@ -126,6 +126,7 @@
           <a href="/docs/macho" aria-current="page" class="is-current">Mach-O input support</a>
           <a href="/docs/pe">PE32+ input support</a>
           <a href="/docs/dotnet">.NET assemblies</a>
+          <a href="/docs/il2cpp">Unity IL2CPP games</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
           <a href="/docs/dwarf-names">Names from DWARF</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
@@ -220,6 +221,7 @@
             <a href="/docs/macho" aria-current="page" class="is-current">Mach-O input support</a>
             <a href="/docs/pe">PE32+ input support</a>
             <a href="/docs/dotnet">.NET assemblies</a>
+            <a href="/docs/il2cpp">Unity IL2CPP games</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
             <a href="/docs/dwarf-names">Names from DWARF</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
@@ -244,7 +246,7 @@
           </ol>
         </details>
 <p>Available starting with v0.2.0. Published v0.1.0 binaries and the registry package at version 0.1.0 remain ELF-only.</p>
-<p>Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and bundles with usable DWARF <code>__eh_frame</code>. An arm64 macOS host can analyze these x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by <code>LC_FUNCTION_STARTS</code>; see <a href="/docs/arm64">ARM64 code analysis</a>. Starting with v0.13.0 a universal (fat) Mach-O is read too, one slice at a time; see <a href="#universal-binaries">Universal binaries</a>. 32-bit, encrypted, relocatable, kernel/cache/fileset and x86-64 compact-unwind-only images are rejected. Input binaries are read and never executed.</p>
+<p>Supported inputs: thin little-endian x86-64 Mach-O executables, dylibs and bundles with usable DWARF <code>__eh_frame</code>. An arm64 macOS host can analyze these x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by <code>LC_FUNCTION_STARTS</code>; see <a href="/docs/arm64">ARM64 code analysis</a>. Starting with v0.13.0 a universal (fat) Mach-O is read too, one slice at a time; see <a href="#universal-binaries">Universal binaries</a>. Starting with v0.13.0 an x86-64 Mach-O built with compact unwind only (no <code>__eh_frame</code>, as Unity's <code>GameAssembly.dylib</code> is) is read too: its functions are bounded by <code>LC_FUNCTION_STARTS</code>, each ending where the next begins, and <code>stats</code> warns <code>function_ends_at_next_function_start</code>. 32-bit, encrypted, relocatable and kernel/cache/fileset images are rejected. Input binaries are read and never executed.</p>
 <h2 id="universal-binaries">Universal binaries</h2>
 <p>Starting with v0.13.0 xref reads a universal Mach-O, with either the 32-bit (<code>0xcafebabe</code>) or the 64-bit (<code>0xcafebabf</code>) fat header. The global option <code>--arch x86_64|arm64|arm64e</code> (or <code>XREF_ARCH</code>) picks the slice. Without it xref reads the slice of the host's architecture when there is one, else the only x86_64 or arm64 slice, and otherwise stops with an error that names the slices. An arm64e slice is read as arm64. Slices of other architectures, such as i386 or ppc, are listed but cannot be chosen.</p>
 <p>The chosen slice is read as a thin file: every address and file offset a command prints is the one <code>lipo -thin</code> would give for that slice. <code>stats</code> names the image as universal and lists every slice with its architecture, offset and size, marking the one it read:</p>

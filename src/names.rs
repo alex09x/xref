@@ -37,7 +37,20 @@ pub fn suffix(image: &Image, start: u64) -> String {
 
 /// The function starting at `start` as pseudo-C names it, when its symbol makes an identifier.
 pub fn c_ident_at(image: &Image, start: u64) -> Option<String> {
-    c_ident(at(image, start)?, image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0)
+    let raw = at(image, start)?;
+    // Names from .NET or IL2CPP metadata: `Namespace.Type::Method`, `List`1::.ctor`, `F<__Canon>`.
+    if image.metadata.il2cpp.is_some() || image.metadata.dotnet.is_some() {
+        return managed_ident(raw);
+    }
+    c_ident(raw, image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0)
+}
+
+/// A method name from managed metadata, when it reads as one name in pseudo-C: no spaces outside
+/// a type argument list, no quotes, parentheses or statement punctuation.
+fn managed_ident(raw: &str) -> Option<String> {
+    let printable = raw.chars().all(|c| c.is_alphanumeric() || "_.:`<>,$[] ".contains(c));
+    let spaces_in_arguments = raw.split('<').next().is_some_and(|head| !head.contains(' '));
+    (raw.len() <= 2 * MAX_QUALIFIED && !raw.is_empty() && printable && spaces_in_arguments).then(|| raw.to_owned())
 }
 
 /// What pseudo-C calls the function at `addr`: its symbol as an identifier, else `fn_<addr>`.

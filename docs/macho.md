@@ -8,9 +8,13 @@ bundles with usable DWARF `__eh_frame`. An arm64 macOS host can analyze these
 x86-64 inputs. Starting with v0.9.0 a thin arm64 Mach-O is read too, bounded by
 `LC_FUNCTION_STARTS`; see [ARM64 code analysis](arm64.md). Starting with
 v0.13.0 a universal (fat) Mach-O is read too, one slice at a time; see
-[Universal binaries](#universal-binaries). 32-bit, encrypted, relocatable,
-kernel/cache/fileset and x86-64 compact-unwind-only images are rejected.
-Input binaries are read and never executed.
+[Universal binaries](#universal-binaries). Starting with v0.13.0 an x86-64
+Mach-O built with compact unwind only (no `__eh_frame`, as Unity's
+`GameAssembly.dylib` is) is read too: its functions are bounded by
+`LC_FUNCTION_STARTS`, each ending where the next begins, and `stats` warns
+`function_ends_at_next_function_start`. 32-bit, encrypted, relocatable and
+kernel/cache/fileset images are rejected. Input binaries are read and never
+executed.
 
 ## Universal binaries
 

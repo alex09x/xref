@@ -73,7 +73,8 @@ fn starts(data: &[u8], cmd: &[u8], base: u64) -> Result<Vec<u64>, InputError> {
             }
             break;
         }
-        if out.len() >= 100_000 {
+        // A large game binary (Unity IL2CPP) has hundreds of thousands of functions.
+        if out.len() >= 4_000_000 {
             return Err(InputError::invalid("function-start budget exceeded"));
         }
         va = va.checked_add(delta).ok_or_else(|| InputError::invalid("function-start address overflow"))?;

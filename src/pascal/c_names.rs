@@ -16,11 +16,15 @@ use crate::image::Image;
 /// The pseudo-C `text` of the function at `start` with Free Pascal fields and classes named.
 pub fn rewrite(image: &Image, start: u64, text: String) -> String {
     let Some(classes) = super::classes(image) else { return text };
-    let method = crate::names::at(image, start).and_then(|name| super::method_class(classes, name));
+    // A static IL2CPP method's first argument is no object.
+    let method = crate::names::at(image, start)
+        .and_then(|name| super::method_class(classes, name))
+        .filter(|_| crate::il2cpp::il2cpp(image).is_none_or(|il2cpp| !il2cpp.is_static_at(start)));
     // Outside a method, the objects a cast with `as` gives still read their fields by name.
     let mut text = super::typed::name_fields(&text, classes, method.map(|class| class.vmt));
     if let Some(class) = method {
-        text = note_self(&text, &class.name);
+        let source = if crate::il2cpp::il2cpp(image).is_some() { "the IL2CPP metadata" } else { "its RTTI" };
+        text = note_self(&text, &class.name, source);
     }
     let text = note_virtual_calls(&text, |offset| super::slot_note(image, classes, offset));
     // A VMT reads as its class, and a type's RTTI as `TypeInfo(Name)` (#342).
@@ -58,12 +62,12 @@ pub(super) fn parse_offset(text: &str) -> Option<u64> {
 }
 
 /// The header of a method says whose object `arg_0` is.
-fn note_self(text: &str, class: &str) -> String {
+fn note_self(text: &str, class: &str, source: &str) -> String {
     // The first header line names the function: the note follows it.
     let Some(end) = text.strip_prefix("/*\n").and_then(|rest| rest.find('\n')).map(|at| at + 3) else {
         return text.to_owned();
     };
-    format!("{}\n *   self: arg_0, a {class}; fields named by its RTTI{}", &text[..end], &text[end..])
+    format!("{}\n *   self: arg_0, a {class}; fields named by {source}{}", &text[..end], &text[end..])
 }
 
 /// Every `0x...` in `text` that `name` knows as a class's VMT, as the class.
@@ -118,7 +122,7 @@ mod tests {
         assert_eq!(named, "v = f(TShape, 0x4265601, a0x426560, TShape);");
         let text = "/*\n * TShape.Signed — 0x10..0x20\n *   params:\n */";
         assert_eq!(
-            note_self(text, "TShape"),
+            note_self(text, "TShape", "its RTTI"),
             "/*\n * TShape.Signed — 0x10..0x20\n *   self: arg_0, a TShape; fields named by its RTTI\n *   params:\n */"
         );
     }

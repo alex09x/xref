@@ -76,6 +76,10 @@ fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, Str
         if let Some(id) = crate::names::c_ident_at(image, start) {
             let source = if image.metadata.debug_info.is_some() {
                 "DWARF debug info"
+            } else if image.metadata.il2cpp.is_some() {
+                "IL2CPP metadata"
+            } else if image.metadata.dotnet.is_some() {
+                "ReadyToRun metadata"
             } else if image.metadata.rtti_names > 0 && !image.metadata.exports.contains(&start) {
                 if image.metadata.pascal == crate::image_format::Pascal::Delphi {
                     "Delphi RTTI"

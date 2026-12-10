@@ -82,6 +82,10 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         }
         Command::Func { addrs } => func(image, &addrs, out),
         Command::Resources { pattern } => crate::pascal::resources::run(image, pattern.as_deref(), out),
+        Command::Classes { pattern, methods, fields, .. } if crate::il2cpp::il2cpp(image).is_some() => {
+            let il2cpp = crate::il2cpp::il2cpp(image).ok_or("no IL2CPP metadata")?;
+            crate::il2cpp::cli::classes(il2cpp, pattern.as_deref(), (methods, fields), out)
+        }
         Command::Classes { pattern, properties, methods, fields } => {
             let show = crate::pascal::cli::Show { properties, methods, fields };
             crate::pascal::cli::run(image, pattern.as_deref(), show, out)
@@ -405,6 +409,9 @@ fn disp(
 }
 
 fn stats(image: &Image, out: &mut dyn Write) -> Res {
+    if let Some(il2cpp) = &image.metadata.il2cpp {
+        crate::il2cpp::cli::stats(il2cpp, out)?;
+    }
     let code: u64 = image.functions.iter().map(|f| f.end - f.start).sum();
     let largest = image.functions.iter().max_by_key(|f| f.end - f.start);
     if let Some(universal) = &image.metadata.universal {
@@ -549,8 +556,24 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
         // Free Pascal and Delphi keep UnicodeString constants in UTF-16 (#340).
         let wide: Vec<u8> = target.encode_utf16().flat_map(u16::to_le_bytes).collect();
         let found_wide = if wide.is_empty() { Vec::new() } else { image.find(&wide) };
-        if found.is_empty() && found_wide.is_empty() {
+        // An IL2CPP game keeps its literals in global-metadata.dat; code reads each through a
+        // data slot (#350).
+        let literal_slots: Vec<(u64, &str)> = crate::il2cpp::il2cpp(image)
+            .map(|il2cpp| {
+                il2cpp
+                    .literal_slots
+                    .iter()
+                    .filter_map(|&(slot, index)| Some((slot, il2cpp.metadata.literals.get(index)?.as_str())))
+                    .filter(|(_, text)| text.contains(target.as_str()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if found.is_empty() && found_wide.is_empty() && literal_slots.is_empty() {
             writeln!(out, "text {target:?} not found")?;
+        }
+        for (slot, text) in &literal_slots {
+            writeln!(out, "literal slot {slot:#x}  {text:?} (IL2CPP)")?;
+            spans.push(*slot..=*slot);
         }
         for at in &found {
             writeln!(out, "text {at:#x}  {target:?}")?;
