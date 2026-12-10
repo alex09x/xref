@@ -74,11 +74,39 @@ pub struct Names<'a> {
     modules: &'a [super::resolve::Module],
     labels: HashMap<FunctionKey, String>,
     inline: Option<crate::inline_frames::Index>,
+    /// Whether a physical frame (its function, and in the target the instruction its inline frames
+    /// hang on) matches `--exclude` and `--within`: named and matched once, not per sample.
+    verdicts: HashMap<(FunctionKey, Option<u64>), (bool, bool)>,
 }
 
 impl<'a> Names<'a> {
     pub fn new(image: &'a Image, modules: &'a [super::resolve::Module]) -> Self {
-        Self { image, modules, labels: HashMap::new(), inline: None }
+        Self { image, modules, labels: HashMap::new(), inline: None, verdicts: HashMap::new() }
+    }
+
+    /// Whether `options` leaves out a sample with these frames (`--exclude`), and whether a frame
+    /// of it matches a `--within` pattern. Each physical frame is expanded and matched once, and
+    /// the answer kept: the names of a frame and its inline frames depend on nothing else.
+    pub fn select(&mut self, frames: &[Frame], options: &SampleOptions) -> (bool, bool) {
+        let (mut excluded, mut within) = (false, false);
+        for frame in frames {
+            // Inline frames exist in the target only: elsewhere the function names the frame.
+            let key = (frame.function, frame.instruction.filter(|_| frame.function.module == 1));
+            let verdict = if let Some(&verdict) = self.verdicts.get(&key) {
+                verdict
+            } else {
+                let named = self.expand(std::slice::from_ref(frame));
+                let verdict = (options.excluded(&named), options.within(&named));
+                self.verdicts.insert(key, verdict);
+                verdict
+            };
+            excluded |= verdict.0;
+            within |= verdict.1;
+            if excluded {
+                break;
+            }
+        }
+        (excluded, within)
     }
 
     /// The frames of `frames` (leaf first), each physical frame followed by none or more inline
