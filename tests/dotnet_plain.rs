@@ -56,7 +56,7 @@ fn a_clean_assembly_keeps_its_names_and_calls_without_its_pdb() -> Result<(), Bo
     let sym = run(&plain, &["sym", "Program::"])?;
     assert!(sym.contains("Xref.Plain.Program::Go  ") && !sym.contains("generated"), "{sym}");
     let main = c_of(&plain, "Program::Main")?;
-    assert!(main.contains("Program.Go()") && !main.contains("Quick.Disable") && !main.contains("/* via"), "{main}");
+    assert!(main.contains("Program.Go()") && !main.contains("Quick.Reset") && !main.contains("/* via"), "{main}");
     // A plain lookup of a string by an integer stays a call.
     assert!(main.contains("Labels.Name(1)") && !main.contains("/* decrypted */"), "{main}");
     Ok(())
@@ -85,7 +85,7 @@ fn constants_read_as_bools_enum_members_and_library_properties() -> Result<(), B
     // A static property of a library type, set to a library enum's member; a bool field.
     let main = c_of(&plain, "Program::Main")?;
     assert!(main.contains("Console.ForegroundColor = ConsoleColor.Green;"), "{main}");
-    assert!(main.contains("Logger.CanWriteToConsole = true;"), "{main}");
+    assert!(main.contains("Logger.Verbose = true;"), "{main}");
     // A member of the assembly's own enum passed to a parameter of that type.
     let ctor = c_of(&plain, "Bot::.ctor")?;
     assert!(ctor.contains("Send(Command.Stop)"), "{ctor}");

@@ -20,16 +20,16 @@ namespace Xref.Plain
     public delegate string Format(int value);
     public delegate void Done();
 
-    public enum Command { Start = 39, Stop = 58, Status = 77 }
+    public enum Command { Start = 11, Stop = 22, Status = 33 }
 
     internal static class Quick
     {
         internal static int Calls;
 
-        internal static void Disable()
+        internal static void Reset()
         {
             Calls++;
-            Console.WriteLine("quick edit is off");
+            Console.WriteLine("counters reset");
         }
 
         internal static int Double(int x) { return x * 2; }
@@ -47,7 +47,7 @@ namespace Xref.Plain
 
     internal static class Logger
     {
-        internal static bool CanWriteToConsole;
+        internal static bool Verbose;
     }
 
     // Renamed to <Module>{3F2504E0-4F89-11D3-9A0C-0305E82C3301} in PlainMarked.dll only.
@@ -90,7 +90,7 @@ namespace Xref.Plain
     public static class Program
     {
         // Methods that only pass their arguments on: clean code has them too.
-        private static void Go() { Quick.Disable(); }
+        private static void Go() { Quick.Reset(); }
 
         private static int Twice(int x) { return Quick.Double(x); }
 
@@ -99,7 +99,7 @@ namespace Xref.Plain
         public static void Main(string[] args)
         {
             Console.ForegroundColor = ConsoleColor.Green;
-            Logger.CanWriteToConsole = true;
+            Logger.Verbose = true;
             Go();
             Console.WriteLine("twice and sum: " + (Twice(args.Length) + Sum(1, 2)));
             Console.WriteLine("label: " + Labels.Name(1));
