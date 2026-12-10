@@ -288,7 +288,7 @@ pub enum ProfileCommand {
         /// symbol names one function holds in each build, and the hottest left by their code (heuristic).
         #[arg(long)]
         other: Option<PathBuf>,
-        /// Number of rows to print.
+        /// Number of rows to print, at most 128.
         #[arg(long, default_value_t = 30)]
         top: usize,
         /// Print the comparison as JSON.

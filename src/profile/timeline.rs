@@ -92,6 +92,12 @@ impl Timeline {
         &self.covers[bucket]
     }
 
+    /// The parts that keep a sample of a further event at `timestamp`; it is not counted, the
+    /// counts are of the leading event's samples.
+    pub fn covering(&self, timestamp: u64) -> &[usize] {
+        &self.covers[self.bucket(timestamp)]
+    }
+
     /// The parts a loss at `timestamp` falls in; a loss without a time falls in none and is counted apart.
     pub fn lost(&mut self, timestamp: u64, count: u64) -> &[usize] {
         if timestamp == 0 {

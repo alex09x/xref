@@ -27,11 +27,18 @@ struct Row {
     after_percent: f64,
     delta_percent: Option<f64>,
     /// `same_image`, `heuristic` (cross-build target match), `same_module` (one library build),
-    /// `by_name` (a library or kernel function of the same name in both), or `unmatched`.
+    /// `by_name` (a library or kernel function of the same name in both), `only_before` /
+    /// `only_after` (no counterpart on the other side), or `unmatched` (not tried).
     pairing: &'static str,
+    /// The code-match score of a `heuristic` pair.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    score: Option<u64>,
 }
 
 use super::report::{label, percent};
+
+mod sides;
+pub use sides::{check_sides, recorded_image};
 
 /// A function outside the target, keyed by its printed label (`/usr/lib/…/libc.so.6:memset`).
 struct Shared {
@@ -99,6 +106,12 @@ fn shared_counts(analysis: &Analysis, image: &Image, side: u8) -> BTreeMap<Key, 
 
 /// The most functions of a cross-build diff paired by their code: the hottest that no name pairs.
 const MATCHED_BY_CODE: usize = 128;
+
+/// The lowest code-match score that pairs two functions of different builds. A few shared
+/// constants score below it: a function removed in one build and an unrelated one added in the
+/// other share that much by chance, and such a pair would read as a rename. Functions with the
+/// same code score 1000 or more, and changed ones keep their strings, constants and neighbours.
+const MIN_CODE_SCORE: u64 = 100;
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Rendering keeps the two analyses and their matching policy together.
 pub fn write(
@@ -188,6 +201,9 @@ pub fn write(
     rest.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let matching_truncated = rest.len() > MATCHED_BY_CODE;
     rest.truncate(MATCHED_BY_CODE);
+    // The functions the code matcher was asked about: one it pairs with none is gone.
+    let tried: BTreeSet<u64> = rest.iter().map(|(address, _)| *address).collect();
+    let mut scores: BTreeMap<u64, u64> = BTreeMap::new();
     if !rest.is_empty() {
         let specs = rest.iter().map(|(address, _)| format!("{address:#x}")).collect::<Vec<_>>();
         let matches = crate::matching::match_many(image, other, &specs, crate::matching::MatchOptions::default())?;
@@ -195,9 +211,11 @@ pub fn write(
         for result in matches {
             if !result.ambiguous
                 && let Some(candidate) = result.selected
+                && candidate.score >= MIN_CODE_SCORE
                 && used.insert(candidate.range.start)
             {
                 pairs.insert(result.query.start, candidate.range.start);
+                scores.insert(result.query.start, candidate.score);
             }
         }
     } else if !cross_build {
@@ -221,6 +239,8 @@ pub fn write(
         }
         let before = percent(count, total(old));
         let after = percent(target.and_then(|target| new_counts.get(&target)).copied().unwrap_or(0), total(new));
+        // A function the matcher found no counterpart for is gone: its share falls to 0%.
+        let gone = target.is_none() && tried.contains(&address);
         rows.push(Row {
             before: Some(address),
             after: target,
@@ -229,8 +249,10 @@ pub fn write(
             module: "target".to_owned(),
             before_percent: before,
             after_percent: after,
-            delta_percent: target.map(|_| after - before),
-            pairing: if target.is_none() {
+            delta_percent: (target.is_some() || gone).then_some(after - before),
+            pairing: if gone {
+                "only_before"
+            } else if target.is_none() {
                 "unmatched"
             } else if by_name.contains(&address) {
                 "by_name"
@@ -239,8 +261,11 @@ pub fn write(
             } else {
                 "same_image"
             },
+            score: scores.get(&address).copied(),
         });
     }
+    // A function new in AFTER is new when every function sampled before was paired or tried.
+    let all_tried = cross_build && !by_symbol && !matching_truncated;
     for (&address, &count) in &new_counts {
         if !used.contains(&address) {
             let after = percent(count, total(new));
@@ -252,8 +277,15 @@ pub fn write(
                 module: "target".to_owned(),
                 before_percent: 0.0,
                 after_percent: after,
-                delta_percent: if cross_build { None } else { Some(after) },
-                pairing: if cross_build { "unmatched" } else { "same_image" },
+                delta_percent: if cross_build && !all_tried { None } else { Some(after) },
+                pairing: if all_tried {
+                    "only_after"
+                } else if cross_build {
+                    "unmatched"
+                } else {
+                    "same_image"
+                },
+                score: None,
             });
         }
     }
@@ -285,6 +317,7 @@ pub fn write(
                     Some(_) if same_module => "same_module",
                     Some(_) => "by_name",
                 },
+                score: None,
             });
         }
         for (_, after) in new_shared {
@@ -299,6 +332,7 @@ pub fn write(
                 after_percent,
                 delta_percent: Some(after_percent),
                 pairing: "only_after",
+                score: None,
             });
         }
     }
@@ -365,7 +399,9 @@ pub fn write(
         for row in rows {
             let delta = row.delta_percent.map_or_else(|| "unknown".to_owned(), |value| format!("{value:+.2}%"));
             let change = format!("{:.2}% -> {:.2}%", row.before_percent, row.after_percent);
-            writeln!(out, "{delta:>8}  {change:<17} {} [{}]", sides(&row), row.pairing)?;
+            let pairing =
+                row.score.map_or_else(|| row.pairing.to_owned(), |score| format!("{}, score {score}", row.pairing));
+            writeln!(out, "{delta:>8}  {change:<17} {} [{pairing}]", sides(&row))?;
         }
     }
     Ok(())
@@ -380,64 +416,9 @@ fn sides(row: &Row) -> String {
     if before == after { before } else { format!("{before} -> {after}") }
 }
 
-/// The image SHA-256 a profile was recorded against.
-pub fn recorded_image(path: &std::path::Path) -> Result<String, Box<dyn std::error::Error>> {
-    let mut input = std::io::BufReader::new(std::fs::File::open(path)?);
-    let reader =
-        super::codec::ProfileReader::new(&mut input).map_err(|error| format!("{}: {error}", path.display()))?;
-    Ok(reader.header.image_sha256)
-}
-
-/// Checks that `before` was recorded against `-b` and `after` against `--other` (or `-b`), and
-/// says which side is wrong, and whether the two builds are swapped.
-pub fn check_sides(
-    before: (&std::path::Path, &str),
-    after: (&std::path::Path, &str),
-    bin_sha: &str,
-    other_sha: Option<&str>,
-) -> Result<(), String> {
-    let after_expected = other_sha.unwrap_or(bin_sha);
-    if before.1 == bin_sha && after.1 == after_expected {
-        return Ok(());
-    }
-    let hash = str::to_owned;
-    if other_sha.is_some_and(|other| before.1 == other && after.1 == bin_sha) {
-        return Err(format!(
-            "the builds are swapped: {} was recorded against --other ({}) and {} against -b ({}); pass the before-build as -b and the after-build as --other",
-            before.0.display(),
-            hash(before.1),
-            after.0.display(),
-            hash(after.1)
-        ));
-    }
-    let mut problems = Vec::new();
-    if before.1 != bin_sha {
-        problems.push(format!(
-            "{} (before) was recorded against image {}, but -b is {}",
-            before.0.display(),
-            hash(before.1),
-            hash(bin_sha)
-        ));
-    }
-    if after.1 != after_expected {
-        let flag = if other_sha.is_some() { "--other" } else { "-b (pass the after-build as --other)" };
-        problems.push(format!(
-            "{} (after) was recorded against image {}, but {flag} is {}",
-            after.0.display(),
-            hash(after.1),
-            hash(after_expected)
-        ));
-    }
-    Err(format!(
-        "{}; -b is the build of the before profile, --other the build of the after profile",
-        problems.join("; ")
-    ))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Row, check_sides, sides};
-    use std::path::Path;
+    use super::{Row, sides};
 
     fn row(before: Option<u64>, after: Option<u64>, labels: (Option<&str>, Option<&str>)) -> Row {
         Row {
@@ -450,6 +431,7 @@ mod tests {
             after_percent: 0.0,
             delta_percent: None,
             pairing: "heuristic",
+            score: None,
         }
     }
 
@@ -460,18 +442,5 @@ mod tests {
         let renamed = row(Some(0x10), Some(0x20), (Some("target:a"), Some("target:b")));
         assert_eq!(sides(&renamed), "target:a -> target:b");
         assert_eq!(sides(&row(Some(0x43_0060), None, (None, None))), "0x430060 -> -");
-    }
-
-    #[test]
-    fn sha_mismatch_names_the_side_and_detects_swapped_builds() {
-        let (b, a) = (Path::new("before.xprof"), Path::new("after.xprof"));
-        assert!(check_sides((b, "aa"), (a, "bb"), "aa", Some("bb")).is_ok());
-        let error = |result: Result<(), String>| result.err().unwrap_or_default();
-        let swapped = error(check_sides((b, "bb"), (a, "aa"), "aa", Some("bb")));
-        assert!(swapped.contains("swapped") && swapped.contains("before-build as -b"), "{swapped}");
-        let wrong = error(check_sides((b, "cc"), (a, "bb"), "aa", Some("bb")));
-        assert!(wrong.contains("before.xprof (before)") && !wrong.contains("after.xprof (after)"), "{wrong}");
-        let no_other = error(check_sides((b, "aa"), (a, "bb"), "aa", None));
-        assert!(no_other.contains("--other"), "{no_other}");
     }
 }

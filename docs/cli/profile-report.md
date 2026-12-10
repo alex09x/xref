@@ -382,6 +382,13 @@ xref: load 58.8µs, total 161.5ms
   `events` (self and total samples and counted periods for a function) and
   their `ratios` (of self and of total counts for a function), so a script
   comparing two runs reads every event from one report.
+- Starting with v0.13.0, the rows of `--by line`, `--by caller`, `--by
+  caller-path` and `--by callsite` with `--of FUNCTION` carry the same block
+  in `--json`: `event_counts` (each event's self and total samples, counted
+  periods and shares, the leading event first) and `ratios`. Self counts the
+  samples in the function's own code, total every sample through the row; a
+  call site's function is the innermost frame, so both are the same. The cells
+  of a call site's `events` now carry each event's counted `period`.
 - `warning:` lines name the reasons a chain stopped; they are counted, not
   hidden.
 - `note:` lines say when the report is likely to mislead, and what to do:

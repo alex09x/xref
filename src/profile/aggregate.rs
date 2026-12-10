@@ -71,6 +71,8 @@ pub struct Aggregate {
     /// Samples by the function they were in (the leaf), its caller and the caller's instruction (one
     /// byte before the return address): the call site that entered the leaf.
     pub callsites: HashMap<Callsite, u64>,
+    /// The summed `period` of each kept call site.
+    pub callsite_periods: HashMap<Callsite, u64>,
     /// Samples of each thread, with the functions its samples were in (self).
     pub threads: HashMap<u32, ThreadCounts>,
     limits: Limits,
@@ -119,6 +121,7 @@ impl Aggregate {
             paths: HashMap::new(),
             path_periods: HashMap::new(),
             callsites: HashMap::new(),
+            callsite_periods: HashMap::new(),
             threads: HashMap::new(),
             limits,
             path_buffer: Vec::new(),
@@ -170,8 +173,11 @@ impl Aggregate {
             };
             if let Some(count) = self.callsites.get_mut(&key) {
                 *count = add(*count, 1, &mut self.incomplete);
+                let periods = self.callsite_periods.entry(key).or_insert(0);
+                *periods = add(*periods, period, &mut self.incomplete);
             } else if self.callsites.len() < self.limits.instructions {
                 self.callsites.insert(key, 1);
+                self.callsite_periods.insert(key, period);
             } else {
                 self.incomplete = true;
             }

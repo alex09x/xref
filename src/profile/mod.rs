@@ -78,6 +78,10 @@ pub mod resolve;
 pub mod sample_text;
 pub mod sched;
 pub mod stat;
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod tests_diff_replaced;
+#[cfg(test)]
+mod tests_event_rows;
 #[cfg(test)]
 mod tests_events;
 #[cfg(test)]

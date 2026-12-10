@@ -18,6 +18,11 @@ const PATTERN: &str = "block height={label} start_ns={start_ns} end_ns={end_ns}"
 /// Builds `tests/fixtures/blocks.c` with `flags`, records it for two seconds and keeps its log:
 /// the binary, the recording and the log; none when this machine cannot.
 fn record(dir: &Path, name: &str, flags: &[&str]) -> Option<(PathBuf, PathBuf, PathBuf)> {
+    record_events(dir, name, flags, &[])
+}
+
+/// `record`, sampling `events` (the first leads) instead of the default.
+fn record_events(dir: &Path, name: &str, flags: &[&str], events: &[&str]) -> Option<(PathBuf, PathBuf, PathBuf)> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/blocks.c");
     let program = dir.join(name);
     let built = Command::new("cc").args(["-O2", "-g"]).args(flags).arg("-o").arg(&program).arg(&source).status();
@@ -36,6 +41,7 @@ fn record(dir: &Path, name: &str, flags: &[&str]) -> Option<(PathBuf, PathBuf, P
         .arg(&program)
         .args(["live", "profile", "--pid", &pid, "--duration", "2s", "--out"])
         .arg(&recording)
+        .args(events.iter().flat_map(|event| ["--event", event]))
         .output()
         .unwrap();
     let _ = target.kill();
@@ -107,5 +113,24 @@ fn two_runs_compare_over_the_blocks_both_cover() {
         let (by_time, by_block) = (delta(&plain, "late_work"), delta(&matched, "late_work"));
         assert!(by_time > by_block + 5.0, "late_work by time {by_time:+.2}%, over the same blocks {by_block:+.2}%");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #345: recordings of several events compare each event over the matched windows, as they do
+/// without windows.
+#[test]
+fn two_runs_of_several_events_compare_each_event_over_the_same_blocks() {
+    let dir = std::env::temp_dir().join(format!("xref-matched-windows-events-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let events = ["cycles", "instructions"];
+    let Some(before) = record_events(&dir, "blocks", &[], &events) else { return };
+    let Some(after) = record_events(&dir, "blocks_faster", &["-DFASTER"], &events) else { return };
+    let matched = diff(&before, &after, true);
+    assert!(matched["matched_windows"]["labels"].as_u64().unwrap() >= 10, "{matched}");
+    for event in events {
+        assert!(matched["events"][event]["rows"].is_array(), "{event}: {matched:#}");
+    }
+    // The faster common_work does half the instructions too: its share of them drops.
+    assert!(delta(&matched["events"]["instructions"], "common_work") < -5.0, "{matched:#}");
     let _ = std::fs::remove_dir_all(&dir);
 }

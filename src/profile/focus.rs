@@ -162,6 +162,8 @@ pub struct Focus {
     pub period: u64,
     /// Per row (its parts as `Mode` lays them out): samples and period.
     pub rows: HashMap<Vec<String>, (u64, u64)>,
+    /// Per row: samples and period with FN the innermost frame (in its own code).
+    pub own: HashMap<Vec<String>, (u64, u64)>,
 }
 
 impl Focus {
@@ -187,9 +189,21 @@ impl Focus {
                 .chain(frames.iter().skip(at + 1).take(depth).map(|f| f.name.clone()))
                 .collect(),
         };
+        if at == 0 {
+            let own = self.own.entry(key.clone()).or_insert((0, 0));
+            own.0 += 1;
+            own.1 = own.1.saturating_add(period);
+        }
         let row = self.rows.entry(key).or_insert((0, 0));
         row.0 += 1;
         row.1 = row.1.saturating_add(period);
+    }
+
+    /// The counts of the row `parts`: self in FN's own code, total through it.
+    pub fn counts(&self, parts: &[String]) -> super::aggregate::Counts {
+        let (total_samples, total_period) = self.rows.get(parts).copied().unwrap_or_default();
+        let (self_samples, self_period) = self.own.get(parts).copied().unwrap_or_default();
+        super::aggregate::Counts { self_samples, total_samples, self_period, total_period }
     }
 }
 
@@ -246,7 +260,18 @@ pub fn write(
             .map(|row| {
                 let others: serde_json::Map<String, serde_json::Value> =
                     events.iter().map(|(name, focus)| ((*name).to_owned(), share(focus, &row.parts).into())).collect();
-                serde_json::json!({ "row": row, "events": others })
+                let mut value = serde_json::json!({ "row": row, "events": others });
+                // Every event's self and total samples, periods and shares, and their ratios.
+                if !events.is_empty() {
+                    let lead = (analysis.header.event.as_str(), focus.counts(&row.parts), analysis.aggregate.samples);
+                    let further = analysis.events.iter().filter_map(|event| {
+                        Some((event.name.as_str(), event.focus.as_ref()?.counts(&row.parts), event.aggregate.samples))
+                    });
+                    let (counts, ratios) = super::events::row_counts(std::iter::once(lead).chain(further));
+                    value["event_counts"] = serde_json::json!(counts);
+                    value["ratios"] = serde_json::json!(ratios);
+                }
+                value
             })
             .collect();
         let summary = serde_json::json!({
