@@ -36,7 +36,7 @@ Each address may point anywhere inside a function; the whole function (its exact
 | `--from <FROM>` | First address to print. |  |
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--to <TO>` | End address (exclusive). |  |
-| `--out <OUT>` | Write each decompiled function to `<OUT>/<start>.c` in parallel and print path, size and elapsed time. |  |
+| `--out <OUT>` | Write each decompiled function to `<OUT>/<start>.c` (`<start>.cs` for a .NET method) in parallel and print path, size and elapsed time. |  |
 | `--fields` | Rewrite raw pointer offsets as inferred `->f_<off>` field hints using layout recovery. |  |
 | `--goto` | Keep residual labels and gotos instead of introducing skip flags; retain structured loops and branches. |  |
 | `--only-paths-to <ADDR>` | Emit only basic blocks that can reach this instruction address. |  |
@@ -125,7 +125,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 4.0ms, total 29.9ms
+xref: load 3.3ms, total 27.3ms
 ```
 <!-- /xref -->
 
@@ -180,7 +180,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 4.0ms, total 30.9ms
+xref: load 2.7ms, total 28.0ms
 ```
 <!-- /xref -->
 
@@ -228,7 +228,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.1ms, total 26.7ms
+xref: load 2.4ms, total 21.9ms
 ```
 <!-- /xref -->
 
@@ -290,7 +290,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.1ms, total 29.0ms
+xref: load 2.7ms, total 27.2ms
 ```
 <!-- /xref -->
 
@@ -308,12 +308,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  26.0ms
-out/0x183750.c  2058 bytes  40.8ms
+out/0x1835f0.c  2210 bytes  22.9ms
+out/0x183750.c  2058 bytes  38.4ms
 ```
 
 ```stderr
-xref: load 5.6ms, total 49.5ms
+xref: load 2.4ms, total 42.6ms
 ```
 <!-- /xref -->
 
@@ -371,7 +371,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 608.0µs, total 988.1µs
+xref: load 395.3µs, total 832.5µs
 ```
 <!-- /xref -->
 
@@ -420,7 +420,7 @@ static string Describe(int which, double size)
 ```
 
 ```stderr
-xref: load 435.6µs, total 652.3µs
+xref: load 502.7µs, total 716.4µs
 ```
 <!-- /xref -->
 
@@ -434,6 +434,30 @@ reads as the iterator again. `Bot.Evens(int limit)` in `Plain.dll`
 <!-- xref:run max=30 -->
 ```console
 $ xref -b Plain.dll c 0x402254
+```
+
+```c output
+/*
+ * Xref.Plain.Bot.<Evens>d__4::MoveNext  0x402254  token 0x06000027
+ *   source: /src/Plain.cs:80 (portable PDB)
+ *   iterator: the state machine of Evens, read back as yield return
+ */
+virtual bool MoveNext()
+{
+    int V_1;
+    i = 0;
+    while (i < limit) {
+        if (!(i % 2)) {
+            yield return i;
+        }
+        V_1 = i;
+        i = (V_1 + 1);
+    }
+}
+```
+
+```stderr
+xref: load 267.9µs, total 497.6µs
 ```
 <!-- /xref -->
 
@@ -464,7 +488,7 @@ u64 same_checked(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 184.3µs, total 288.6µs
+xref: load 214.7µs, total 323.2µs
 ```
 <!-- /xref -->
 
@@ -497,7 +521,7 @@ u32 weigh(unk32 arg_0, unk32 arg_1) {
 ```
 
 ```stderr
-xref: load 392.3µs, total 968.2µs
+xref: load 154.8µs, total 739.4µs
 ```
 <!-- /xref -->
 
@@ -519,5 +543,5 @@ xref: load 392.3µs, total 968.2µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -61,25 +61,24 @@ $ xref -b rg profile report rg.xprof --top 8
 ```
 
 ```text output
-7159 samples, 0 lost, 0 dropped; partial=true
+8003 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  22.55% self   22.55% total       1614 [kernel]:entry_SYSCALL_64
-  19.47% self   28.44% total       1394 target:fn_430060
-  11.16% self   12.08% total        799 target:fn_10b0c0
-   6.15% self   47.39% total        440 target:unknown
-   4.39% self   35.56% total        314 target:fn_de140
-   4.27% self    4.27% total        306 [kernel]:__fsnotify_parent
-   3.35% self    3.35% total        240 [kernel]:arch_exit_to_user_mode_prepare.isra.0
-   2.98% self    2.99% total        213 target:fn_4752a0
+  32.56% self   32.56% total       2606 [kernel]:entry_SYSCALL_64
+  19.67% self   26.76% total       1574 target:fn_430060
+  15.08% self   60.89% total       1207 target:unknown
+  11.56% self   11.62% total        925 target:fn_10b0c0
+   3.70% self    3.70% total        296 [kernel]:ksys_write
+   3.10% self    6.93% total        248 target:fn_4302b0
+   3.07% self    3.07% total        246 target:fn_4752a0
+   2.99% self    2.99% total        239 [kernel]:__fsnotify_parent
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
 warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 2.8ms, total 154.2ms
+xref: load 2.5ms, total 123.5ms
 ```
 <!-- /xref -->
 
@@ -91,23 +90,22 @@ $ xref -b rg profile report rg.xprof --top 6 --by instruction
 ```
 
 ```text output
-7159 samples, 0 lost, 0 dropped; partial=true
+8003 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  19.05%       1364 0x43009e
-  10.70%        766 0x10b1fa
-   3.93%        281 0x469f32
-   1.42%        102 0x138ef1
-   1.40%        100 0x4752a1
-   1.22%         87 0x4302c1
+  19.63%       1571 0x43009e
+  11.53%        923 0x10b1fa
+   8.27%        662 0x469f32
+   6.56%        525 0x467b7d
+   2.92%        234 0x4752a1
+   2.50%        200 0x4302c1
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
+warning: unresolved_frames_preserved_by_module
 ```
-*Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 2.7ms, total 157.3ms
+xref: load 2.5ms, total 123.0ms
 ```
 <!-- /xref -->
 
@@ -262,7 +260,7 @@ callsites of /usr/lib/x86_64-linux-gnu/libc.so.6:__memcpy_avx512_unaligned_erms:
 ```
 
 ```stderr
-xref: load 77.2µs, total 170.6ms
+xref: load 92.5µs, total 157.7ms
 ```
 <!-- /xref -->
 
@@ -297,7 +295,7 @@ $ xref -b focus profile report focus.xprof --by line --of scan
 ```
 
 ```stderr
-xref: load 71.3µs, total 169.6ms
+xref: load 703.0µs, total 131.1ms
 ```
 <!-- /xref -->
 
@@ -316,7 +314,7 @@ $ xref -b focus profile report focus.xprof --by caller --of '*memcmp*'
 ```
 
 ```stderr
-xref: load 69.1µs, total 163.8ms
+xref: load 71.4µs, total 118.1ms
 ```
 <!-- /xref -->
 
@@ -337,7 +335,7 @@ $ xref -b focus profile report focus.xprof --by caller-path --of hash_block --de
 ```
 
 ```stderr
-xref: load 71.1µs, total 147.5ms
+xref: load 97.1µs, total 123.8ms
 ```
 <!-- /xref -->
 
@@ -375,7 +373,7 @@ warning: module_file_snapshot_not_proof_of_live_memory_bytes
 ```
 
 ```stderr
-xref: load 69.0µs, total 152.6ms
+xref: load 81.2µs, total 118.3ms
 ```
 <!-- /xref -->
 
@@ -408,7 +406,7 @@ warning: cfi_unwind_stopped_return_address_unavailable
 *Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 73.5µs, total 149.9ms
+xref: load 690.0µs, total 148.0ms
 ```
 <!-- /xref -->
 
@@ -440,7 +438,7 @@ warning: cfi_unwind_stopped_return_address_unavailable
 *Output cut here: lines 1–12 of 13 shown.*
 
 ```stderr
-xref: load 78.6µs, total 156.9ms
+xref: load 71.6µs, total 132.3ms
 ```
 <!-- /xref -->
 
@@ -467,7 +465,7 @@ columns: self share of instructions, cycles, cache-misses, then ratios of the co
 ```
 
 ```stderr
-xref: load 77.7µs, total 154.3ms
+xref: load 86.9µs, total 136.0ms
 ```
 <!-- /xref -->
 
@@ -532,5 +530,5 @@ xref: load 77.7µs, total 154.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`; `events` = tests/fixtures/events.c built with `cc -O2 -g`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`; `events` = tests/fixtures/events.c built with `cc -O2 -g`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

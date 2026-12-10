@@ -68,28 +68,24 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 3338598 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 3647410 --duration 2s --top 5
 ```
 
 ```text output
-live sched: 2001 ms, 1 threads (0 unattached), 3318081 lost and 0 undecoded records, stop duration
-context switches: 455 (227.4/s): 101 voluntary, 354 preempted; wakeups: 100 (50.0/s)
-system calls: 2930637 (1464586.2/s)
-off-CPU: 93.9 ms summed over threads
-warning: 3318081 records lost; waits and calls across a loss are left out
+live sched: 2000 ms, 1 threads (0 unattached), 8028412 lost and 0 undecoded records, stop duration
+context switches: 1 (0.5/s): 0 voluntary, 1 preempted; wakeups: 0 (0.0/s)
+system calls: 4269921 (2134960.5/s)
+off-CPU: 4.5 us summed over threads
+warning: 8028412 records lost; waits and calls across a loss are left out
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  write                2929090 1463813.1   2797240    516.7 ms     184 ns     183 ns     479 ns    18.2 us
-  read                    1547     773.1      1487     64.0 ms    43.0 us     5.4 us     1.4 ms     4.2 ms
+  write                4267716 2133858.0   3709382    359.3 ms      96 ns     103 ns     123 ns     2.3 us
+  read                    2205    1102.5      1932      4.8 ms     2.5 us     2.2 us     3.1 us   132.4 us
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-   3338598 rg                   93.9 ms        101        354       100   2930637
+   3647410 rg                    4.5 us          0          1         0   4269921
 off-CPU stacks by time (root -> leaf):
-    92.2 ms  98.18%  target:unknown
-     1.1 ms   1.15%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_10b0c0
-   565.1 us   0.60%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_10b0c0 -> target:fn_319d40
-    22.7 us   0.02%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140 -> target:fn_138ef0 -> target:fn_430060 -> target:fn_4302b0
-    16.0 us   0.02%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140
+     4.5 us 100.00%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140 -> target:fn_138ef0 -> target:fn_430060
 ```
 <!-- /xref -->
 
@@ -129,5 +125,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -70,7 +70,7 @@ enum Query  14 variants  internally tagged, tag = "operation"  (derived)
 *Output cut here: lines 1–18 of 325 shown.*
 
 ```stderr
-xref: load 3.6ms, total 77.5ms
+xref: load 2.8ms, total 46.1ms
 ```
 <!-- /xref -->
 
@@ -104,7 +104,7 @@ struct variant Query::Slice  6 fields  (derived)
 ```
 
 ```stderr
-xref: load 3.6ms, total 66.3ms
+xref: load 2.8ms, total 39.4ms
 ```
 <!-- /xref -->
 
@@ -132,7 +132,7 @@ struct Requirement  4 fields  (inferred)
 *Output cut here: lines 1–10 of 246 shown.*
 
 ```stderr
-xref: load 19.1ms, total 886.7ms
+xref: load 13.0ms, total 554.3ms
 ```
 <!-- /xref -->
 
@@ -157,7 +157,7 @@ struct Reply  3 fields  (derived)
 ```
 
 ```stderr
-xref: load 3.9ms, total 58.3ms
+xref: load 3.1ms, total 41.6ms
 ```
 <!-- /xref -->
 
@@ -219,7 +219,7 @@ $ xref -b xref-0.4.0 schema Seed --json
 *Output cut here: lines 1–44 of 116 shown.*
 
 ```stderr
-xref: load 3.7ms, total 57.7ms
+xref: load 3.0ms, total 40.9ms
 ```
 <!-- /xref -->
 
@@ -306,5 +306,5 @@ struct Optionals
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

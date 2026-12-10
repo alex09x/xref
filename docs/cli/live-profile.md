@@ -57,32 +57,32 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live profile --pid 3338598 --duration 2s --out rg.xprof
+$ xref -b rg live profile --pid 3647410 --duration 2s --out rg.xprof
 ```
 
 ```text output
-capture: 2001 ms, observer thread CPU: 86 ms (excludes target and interrupt-context overhead)
-7159 samples, 0 lost, 0 dropped; partial=true
+capture: 2000 ms, observer thread CPU: 15 ms (excludes target and interrupt-context overhead)
+8003 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  22.55% self   22.55% total       1614 [kernel]:entry_SYSCALL_64
-  19.47% self   28.44% total       1394 target:fn_430060
-  11.16% self   12.08% total        799 target:fn_10b0c0
-   6.15% self   47.39% total        440 target:unknown
-   4.39% self   35.56% total        314 target:fn_de140
-   4.27% self    4.27% total        306 [kernel]:__fsnotify_parent
-   3.35% self    3.35% total        240 [kernel]:arch_exit_to_user_mode_prepare.isra.0
-   2.98% self    2.99% total        213 target:fn_4752a0
-   2.84% self    6.97% total        203 target:fn_4302b0
-   2.68% self    2.68% total        192 [kernel]:vfs_write
-   2.33% self   31.18% total        167 target:fn_138ef0
-   2.10% self    2.10% total        150 [kernel]:__fdget_pos
-   2.05% self    2.05% total        147 target:fn_4307b0
-   1.72% self   37.28% total        123 target:fn_fb4b0
-   1.35% self   51.75% total         97 target:fn_fc020
-   1.15% self    1.15% total         82 target:fn_42f380
-   1.01% self    1.01% total         72 [kernel]:do_syscall_64
+  32.56% self   32.56% total       2606 [kernel]:entry_SYSCALL_64
+  19.67% self   26.76% total       1574 target:fn_430060
+  15.08% self   60.89% total       1207 target:unknown
+  11.56% self   11.62% total        925 target:fn_10b0c0
+   3.70% self    3.70% total        296 [kernel]:ksys_write
+   3.10% self    6.93% total        248 target:fn_4302b0
+   3.07% self    3.07% total        246 target:fn_4752a0
+   2.99% self    2.99% total        239 [kernel]:__fsnotify_parent
+   2.39% self    2.39% total        191 [kernel]:vfs_write
+   1.01% self    1.01% total         81 [kernel]:syscall_exit_to_user_mode
+   0.76% self    0.76% total         61 target:fn_42f380
+   0.69% self    0.69% total         55 [kernel]:apparmor_file_permission
+   0.55% self    0.55% total         44 [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   0.54% self    0.54% total         43 [kernel]:__x64_sys_write
+   0.51% self    0.51% total         41 [kernel]:syscall_exit_to_user_mode_prepare
+   0.27% self    0.27% total         22 target:fn_406150
+   0.21% self   27.04% total         17 target:fn_de140
 ```
-*Output cut here: lines 1–20 of 38 shown.*
+*Output cut here: lines 1–20 of 37 shown.*
 <!-- /xref -->
 
 The summary printed after the capture is the same report as
@@ -107,32 +107,32 @@ of the time it was enabled, and the line says so.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live profile --pid 3338598 --duration 2s --event cycles --event cache-misses --event instructions
+$ xref -b rg live profile --pid 3647410 --duration 2s --event cycles --event cache-misses --event instructions
 ```
 
 ```text output
-capture: 2001 ms, observer thread CPU: 33 ms (excludes target and interrupt-context overhead)
-7650 samples, 0 lost, 0 dropped; partial=true
+capture: 2000 ms, observer thread CPU: 18 ms (excludes target and interrupt-context overhead)
+8016 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-event cycles: 7650 samples, 5356734697 counted, enabled 1.893 s (leads)
-event cache-misses: 1405 samples, 286725 counted, enabled 1.893 s
-event instructions: 7537 samples, 13437332967 counted, enabled 1.893 s
+event cycles: 8016 samples, 6148091902 counted, enabled 2.003 s (leads)
+event cache-misses: 687 samples, 12953 counted, enabled 2.003 s
+event instructions: 8018 samples, 20529197505 counted, enabled 2.003 s
 columns: self share of cycles, cache-misses, instructions, then ratios of the counted events; rows ranked by cycles
-  19.90%    5.77%    4.60%      0.01 cache-miss/kcyc    0.57 IPC  target:fn_430060
-  16.78%   13.31%   24.82%      0.04 cache-miss/kcyc    3.94 IPC  [kernel]:entry_SYSCALL_64
-  10.33%   10.25%    6.74%      0.06 cache-miss/kcyc    1.57 IPC  target:fn_10b0c0
-   8.42%    8.26%   10.55%      0.06 cache-miss/kcyc    2.88 IPC  target:fn_de140
-   4.63%    2.06%    4.39%      0.04 cache-miss/kcyc    2.15 IPC  target:fn_138ef0
-   4.52%    2.85%    5.20%      0.04 cache-miss/kcyc    3.07 IPC  target:unknown
-   3.50%    3.84%    5.25%      0.06 cache-miss/kcyc    3.37 IPC  target:fn_fb4b0
-   3.50%    3.42%    4.98%      0.07 cache-miss/kcyc    3.31 IPC  target:fn_4307b0
-   2.93%    0.78%    2.51%      0.02 cache-miss/kcyc    2.35 IPC  [kernel]:__fsnotify_parent
-   2.92%    2.21%    2.69%      0.03 cache-miss/kcyc    2.20 IPC  [kernel]:__fdget_pos
-   2.60%    0.78%    2.79%      0.04 cache-miss/kcyc    2.94 IPC  [kernel]:vfs_write
-   2.21%    2.35%    3.24%      0.05 cache-miss/kcyc    3.91 IPC  target:fn_4752a0
-   2.09%    2.28%    4.72%      0.05 cache-miss/kcyc    5.89 IPC  target:fn_4302b0
+  32.14%   15.87%   43.48%      0.00 cache-miss/kcyc    4.52 IPC  [kernel]:entry_SYSCALL_64
+  19.42%    6.55%    3.94%      0.00 cache-miss/kcyc    0.68 IPC  target:fn_430060
+  14.92%   10.04%   12.53%      0.00 cache-miss/kcyc    2.80 IPC  target:unknown
+  12.55%    6.11%    4.68%      0.00 cache-miss/kcyc    1.24 IPC  target:fn_10b0c0
+   3.69%    0.29%    5.48%      0.00 cache-miss/kcyc    4.95 IPC  [kernel]:ksys_write
+   3.46%    4.37%    8.08%      0.00 cache-miss/kcyc    7.79 IPC  target:fn_4302b0
+   3.18%    9.32%    4.46%      0.01 cache-miss/kcyc    4.69 IPC  target:fn_4752a0
+   2.81%    0.29%    5.86%      0.00 cache-miss/kcyc    6.98 IPC  [kernel]:__fsnotify_parent
+   2.68%    0.44%    2.94%      0.00 cache-miss/kcyc    3.66 IPC  [kernel]:vfs_write
+   0.85%    0.00%    1.48%      0.00 cache-miss/kcyc    5.85 IPC  [kernel]:syscall_exit_to_user_mode
+   0.74%    1.31%    2.58%      0.00 cache-miss/kcyc   11.72 IPC  target:fn_42f380
+   0.66%    0.15%    0.61%      0.00 cache-miss/kcyc    3.09 IPC  [kernel]:apparmor_file_permission
+   0.52%    0.00%    1.07%      0.00 cache-miss/kcyc    6.83 IPC  [kernel]:syscall_exit_to_user_mode_prepare
 ```
-*Output cut here: lines 1–20 of 42 shown.*
+*Output cut here: lines 1–20 of 41 shown.*
 <!-- /xref -->
 
 The recording keeps every event; [`profile report`](profile-report.md) gives
@@ -209,5 +209,5 @@ process runs a different slice (see [Mach-O inputs](../macho.md#universal-binari
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

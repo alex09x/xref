@@ -48,22 +48,13 @@ $ xref -b rg profile annotate rg.xprof 0x10b0c0 --min-samples 1
 ```
 
 ```text output
-   0.13% function    0.01% profile        1 0x10b11f  cmp r8d, 2
-   0.13% function    0.01% profile        1 0x10b161  mov r8, [rdx+0x28]
-   0.13% function    0.01% profile        1 0x10b1bb  mov rsi, [rsp+8]
-   0.25% function    0.03% profile        2 0x10b1cf  cmp rsi, 2
-   0.13% function    0.01% profile        1 0x10b1d3  je 0x10b29b
-   0.13% function    0.01% profile        1 0x10b1dd  jmp short 0x10b1f5
-  95.87% function   10.70% profile      766 0x10b1fa  mov [rbx+0x10], rax
-   0.38% function    0.04% profile        3 0x10b203  movups [rbx], xmm0
-   1.63% function    0.18% profile       13 0x10b206  add rsp, 0x70
-   0.38% function    0.04% profile        3 0x10b20a  pop rbx
-   0.63% function    0.07% profile        5 0x10b20f  pop r15
-   0.25% function    0.03% profile        2 0x10b212  ret
+   0.11% function    0.01% profile        1 0x10b11f  cmp r8d, 2
+  99.78% function   11.53% profile      923 0x10b1fa  mov [rbx+0x10], rax
+   0.11% function    0.01% profile        1 0x10b20a  pop rbx
 ```
 
 ```stderr
-xref: load 2.8ms, total 154.8ms
+xref: load 2.7ms, total 120.9ms
 ```
 <!-- /xref -->
 
@@ -77,5 +68,5 @@ xref: load 2.8ms, total 154.8ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

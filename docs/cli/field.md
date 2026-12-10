@@ -108,7 +108,7 @@ limitation: accessors match a same-input-root offset constellation, not a proven
 ```
 
 ```stderr
-xref: load 4.3ms, total 10.4ms
+xref: load 3.5ms, total 8.9ms
 ```
 <!-- /xref -->
 
@@ -180,7 +180,7 @@ layout 0: 0x158d70..0x158e5c base=rcx input_relative_key_value_candidate address
 *Output cut here: lines 1–30 of 325 shown.*
 
 ```stderr
-xref: load 3.4ms, total 72.9ms
+xref: load 2.8ms, total 58.8ms
 ```
 <!-- /xref -->
 
@@ -223,7 +223,7 @@ hint: 6 functions skipped for unsupported control flow or instructions (0x138ef0
 ```
 
 ```stderr
-xref: load 3.6ms, total 38.2ms
+xref: load 2.6ms, total 31.5ms
 ```
 <!-- /xref -->
 
@@ -263,7 +263,7 @@ layout 0: 0x158760..0x15884c base=rcx input_relative_key_value_candidate address
 *Output cut here: lines 1–12 of 701 shown.*
 
 ```stderr
-xref: load 3.7ms, total 40.2ms
+xref: load 2.8ms, total 32.8ms
 ```
 <!-- /xref -->
 
@@ -343,7 +343,7 @@ $ xref -b rg field searches --within 0x1835f0 --layout-only --json
 *Output cut here: lines 1–45 of 255 shown.*
 
 ```stderr
-xref: load 4.4ms, total 10.4ms
+xref: load 3.2ms, total 8.7ms
 ```
 <!-- /xref -->
 
@@ -427,7 +427,7 @@ accessor: 0x3a6e50..0x3a7e09 base=rdi layout=2 matching-offsets=[0, 8, 16, 24, 3
 *Output cut here: lines 315–374 of 385 shown.*
 
 ```stderr
-xref: load 4.4ms, total 163.0ms
+xref: load 3.0ms, total 123.5ms
 ```
 <!-- /xref -->
 
@@ -478,5 +478,5 @@ background `field-daemon` answers later queries for the same binary. Details:
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

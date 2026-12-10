@@ -50,31 +50,31 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=30 -->
 ```console
-$ sudo xref -b rg live trace --pid 3338598 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
+$ sudo xref -b rg live trace --pid 3647410 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
 ```
 
 ```text output
-pid 3338598  match verified_sha256  slide +0x7542eec00000  backend tracefs  return_mode mixed_uretprobe_best_effort
+pid 3647410  match verified_sha256  slide +0x7a8da3600000  backend tracefs  return_mode mixed_uretprobe_best_effort
 warning: uretprobe_returns_are_best_effort_under_unwind
-window 1  tid 3338598  start 0x430060  status complete  stop 0x430060
+window 1  tid 3647410  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-window 2  tid 3338598  start 0x430060  status complete  stop 0x430060
+window 2  tid 3647410  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=10
+summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=9
 ```
 
 ```stderr
-xref: probe_ready {"backend":"tracefs","pid":3338598,"attached_tids":[3338598],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_3338598_003307dbb325749b","uprobe_events":["xt_003307dbb325749b/xt_003307dbb325749b_0","xt_003307dbb325749b/xt_003307dbb325749b_1","xt_003307dbb325749b/xt_003307dbb325749b_2","xt_003307dbb325749b/xt_003307dbb325749b_3","xt_003307dbb325749b/xt_003307dbb325749b_4","xt_003307dbb325749b/xt_003307dbb325749b_5","xt_003307dbb325749b/xt_003307dbb325749b_6","xt_003307dbb325749b/xt_003307dbb325749b_7","xt_003307dbb325749b/xt_003307dbb325749b_8","xt_003307dbb325749b/xt_003307dbb325749b_9","xt_003307dbb325749b/xt_003307dbb325749b_10"]}
+xref: probe_ready {"backend":"tracefs","pid":3647410,"attached_tids":[3647410],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_3647410_0037bd95cacdaf52","uprobe_events":["xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_0","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_1","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_2","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_3","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_4","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_5","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_6","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_7","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_8","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_9","xt_0037bd95cacdaf52/xt_0037bd95cacdaf52_10"]}
 ```
 <!-- /xref -->
 
@@ -98,5 +98,5 @@ xref: probe_ready {"backend":"tracefs","pid":3338598,"attached_tids":[3338598],"
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.2 (the remapped Linux x86-64 release build of 012be87, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
