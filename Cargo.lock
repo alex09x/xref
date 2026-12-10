@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "xref-code"
-version = "0.13.2"
+version = "0.13.3"
 dependencies = [
  "addr2line",
  "clap",

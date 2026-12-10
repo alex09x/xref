@@ -424,6 +424,19 @@ xref: load 435.6µs, total 652.3µs
 ```
 <!-- /xref -->
 
+### A .NET iterator
+
+The C# compiler turns a method with `yield return` into a class whose
+`MoveNext` is a state machine. Starting with v0.13.3, `c` of that `MoveNext`
+reads as the iterator again. `Bot.Evens(int limit)` in `Plain.dll`
+(`tests/fixtures/dotnet/Plain.cs`) yields the even numbers below `limit`:
+
+<!-- xref:run max=30 -->
+```console
+$ xref -b Plain.dll c 0x402254
+```
+<!-- /xref -->
+
 ### An AArch64 function
 
 On an aarch64 ELF or arm64 Mach-O, `c` lifts the code under AAPCS64: `x0` to

@@ -26,9 +26,9 @@ authors:
     given-names: Alexander
     email: alex@prod.codes
     orcid: "https://orcid.org/0009-0003-3569-6490"
-version: 0.13.2
+version: 0.13.3
 date-released: 2026-12-10
-doi: 10.5281/zenodo.25070141
+doi: 10.5281/zenodo.23878789
 identifiers:
   - description: "The archived version DOI for version 0.13.2."
     type: doi
