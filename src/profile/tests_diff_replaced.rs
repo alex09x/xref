@@ -35,6 +35,11 @@ fn address(image: &Image, name: &str) -> u64 {
 
 /// Forty samples of `image`: thirty in `hot`, ten in `steady_work`.
 fn recording(dir: &Path, name: &str, image: &Image, hot: &str) -> Result<PathBuf> {
+    recording_of(dir, name, image, &[(hot, 30), ("steady_work", 10)])
+}
+
+/// Samples of `image`: `count` in each named function.
+fn recording_of(dir: &Path, name: &str, image: &Image, functions: &[(&str, usize)]) -> Result<PathBuf> {
     let mut header = super::tests::header();
     header.image_sha256 = crate::trace_analysis::index::hex_bytes(&Sha256::digest(&image.data));
     header.callchain = "none".into();
@@ -54,14 +59,38 @@ fn recording(dir: &Path, name: &str, image: &Image, hot: &str) -> Result<PathBuf
         sha256: None,
         path: "[caller-supplied target mapping]".into(),
     }))?;
-    for index in 0..40 {
-        let mut sample = super::tests::sample();
-        sample.ip = address(image, if index < 30 { hot } else { "steady_work" });
-        sample.callchain = Vec::new();
-        writer.write_record(&Record::Sample(sample))?;
+    for &(function, count) in functions {
+        for _ in 0..count {
+            let mut sample = super::tests::sample();
+            sample.ip = address(image, function);
+            sample.callchain = Vec::new();
+            writer.write_record(&Record::Sample(sample))?;
+        }
     }
     writer.finish(1_000_000_000, 0, false, "fixture", None, 0)?;
     Ok(path)
+}
+
+/// `profile diff BEFORE AFTER --other AFTER_PROGRAM`, as text or JSON.
+fn diff(before_image: &Image, before: &Path, after: &Path, after_program: &Path, json: bool) -> Result<String> {
+    let mut output = Vec::new();
+    let command = ProfileCommand::Diff {
+        before: before.to_path_buf(),
+        after: Some(after.to_path_buf()),
+        other: Some(after_program.to_path_buf()),
+        top: 30,
+        json,
+        by: DiffGroup::Function,
+        min_delta: 0.0,
+        exclude: Vec::new(),
+        time: TimeArgs::default(),
+        before_from: None,
+        before_to: None,
+        windows_before: None,
+        windows_after: None,
+    };
+    super::offline_cli::run(before_image, before, command, &mut output)?;
+    Ok(String::from_utf8(output)?)
 }
 
 #[test]
@@ -84,26 +113,7 @@ fn a_removed_function_is_gone_and_the_new_one_new_unless_the_code_matches() -> R
     assert!(candidate.score < 100, "a strong match: {}", candidate.info);
     let before = recording(dir.path(), "before.xprof", &before_image, "old_clone")?;
     let after = recording(dir.path(), "after.xprof", &after_image, "new_method")?;
-    let run = |json: bool| -> Result<String> {
-        let mut output = Vec::new();
-        let command = ProfileCommand::Diff {
-            before: before.clone(),
-            after: Some(after.clone()),
-            other: Some(after_program.clone()),
-            top: 30,
-            json,
-            by: DiffGroup::Function,
-            min_delta: 0.0,
-            exclude: Vec::new(),
-            time: TimeArgs::default(),
-            before_from: None,
-            before_to: None,
-            windows_before: None,
-            windows_after: None,
-        };
-        super::offline_cli::run(&before_image, &before, command, &mut output)?;
-        Ok(String::from_utf8(output)?)
-    };
+    let run = |json: bool| diff(&before_image, &before, &after, &after_program, json);
     let json: serde_json::Value = serde_json::from_str(&run(true)?)?;
     let rows = json["rows"].as_array().ok_or("no rows")?;
     let find = |field: &str, label: &str| rows.iter().find(|row| row[field] == label).cloned();
@@ -122,4 +132,47 @@ fn a_removed_function_is_gone_and_the_new_one_new_unless_the_code_matches() -> R
     assert!(text.contains("target:old_clone -> - [only_before]"), "{text}");
     assert!(!text.contains("old_clone -> target:new_method"), "{text}");
     Ok(())
+}
+
+#[test]
+fn a_code_match_does_not_pair_two_functions_their_symbols_name_differently() -> Result {
+    let dir = tempfile::tempdir()?;
+    let before_program = build(dir.path(), "before", &[])?;
+    let after_program = build(dir.path(), "after", &["-DREPLACED"])?;
+    let (before_image, after_image) =
+        (Image::load_for_profile(&before_program)?, Image::load_for_profile(&after_program)?);
+    // Two shared 64-bit constants: the matcher on its own offers new_handler for old_copy, above
+    // the score that pairs stripped functions.
+    let old_copy = address(&before_image, "old_copy");
+    let offered = crate::matching::match_many(
+        &before_image,
+        &after_image,
+        &[format!("{old_copy:#x}")],
+        crate::matching::MatchOptions::default(),
+    )?;
+    let report = offered.first().ok_or("no report")?;
+    let candidate = report.selected.as_ref().ok_or("the matcher offers none")?;
+    assert_eq!(candidate.range.start, address(&after_image, "new_handler"), "{}", candidate.info);
+    assert!(candidate.score >= 100 && !report.ambiguous, "a weak match: {}", candidate.info);
+    let before = recording_of(dir.path(), "before.xprof", &before_image, &[("old_copy", 30), ("steady_work", 10)])?;
+    let after = recording_of(dir.path(), "after.xprof", &after_image, &[("new_handler", 30), ("steady_work", 10)])?;
+    let json: serde_json::Value = serde_json::from_str(&diff(&before_image, &before, &after, &after_program, true)?)?;
+    let rows = json["rows"].as_array().ok_or("no rows")?;
+    let find = |field: &str, label: &str| rows.iter().find(|row| row[field] == label).cloned();
+    let gone = find("before_label", "target:old_copy").ok_or_else(|| format!("no old_copy row: {json:#}"))?;
+    assert_eq!(gone["pairing"], "only_before", "{json:#}");
+    assert!(gone["after_label"].is_null() && gone.get("score").is_none(), "{gone:#}");
+    let new = find("after_label", "target:new_handler").ok_or_else(|| format!("no new_handler row: {json:#}"))?;
+    assert_eq!(new["pairing"], "only_after", "{json:#}");
+    Ok(())
+}
+
+#[test]
+fn the_own_name_is_the_last_path_segment_outside_generic_arguments() {
+    use super::diff::last_segment;
+    assert_eq!(last_segment("<app::store::Table as core::clone::Clone>::clone"), "clone");
+    assert_eq!(last_segment("<app::store::Table>::remove_rows"), "remove_rows");
+    assert_eq!(last_segment("<fn() -> u8 as a::Trait>::call"), "call");
+    assert_eq!(last_segment("std::rt::lang_start::<()>::{closure#0}"), "{closure#0}");
+    assert_eq!(last_segment("steady_work"), "steady_work");
 }
