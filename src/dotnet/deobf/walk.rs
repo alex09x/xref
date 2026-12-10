@@ -24,6 +24,15 @@ pub enum Sym {
     Const(Const),
     /// A method pointer (`ldftn`) or a delegate made from one.
     Method(u32),
+    /// A static field (`ldsfld`) not known to hold a constant, or its address (`ldsflda`).
+    Static(u32),
+}
+
+/// What the walk knows: the static fields holding a constant, and the fields of a struct held in
+/// a static field (static field, instance field) holding one.
+pub struct Known<'k> {
+    pub constants: &'k HashMap<u32, Const>,
+    pub fields: &'k HashMap<(u32, u32), Const>,
 }
 
 /// The index of a short-form opcode (`ldarg.2`, `ldc.i4.7`); `ldc.i4.m1` is -1.
@@ -48,14 +57,9 @@ pub fn ldc(instruction: &Instruction) -> Option<Const> {
     }
 }
 
-/// Walk `code`, calling `visit` with each instruction and the stack before it runs; `constants`
-/// gives the static fields known to hold a constant.
-pub fn walk(
-    assembly: &Assembly,
-    code: &[Instruction],
-    constants: &HashMap<u32, Const>,
-    mut visit: impl FnMut(&Instruction, &[Sym]),
-) {
+/// Walk `code`, calling `visit` with each instruction and the stack before it runs; `known`
+/// gives the static fields and struct fields known to hold a constant.
+pub fn walk(assembly: &Assembly, code: &[Instruction], known: &Known, mut visit: impl FnMut(&Instruction, &[Sym])) {
     let mut targets = std::collections::HashSet::new();
     for instruction in code {
         match &instruction.operand {
@@ -72,7 +76,7 @@ pub fn walk(
             stack.clear();
         }
         visit(instruction, &stack);
-        step(assembly, instruction, constants, &mut stack);
+        step(assembly, instruction, known, &mut stack);
     }
 }
 
@@ -80,7 +84,7 @@ fn pop(stack: &mut Vec<Sym>) -> Sym {
     stack.pop().unwrap_or(Sym::Unknown)
 }
 
-fn step(assembly: &Assembly, instruction: &Instruction, constants: &HashMap<u32, Const>, stack: &mut Vec<Sym>) {
+fn step(assembly: &Assembly, instruction: &Instruction, known: &Known, stack: &mut Vec<Sym>) {
     let name = instruction.name;
     if let Some(value) = ldc(instruction) {
         stack.push(Sym::Const(value));
@@ -109,8 +113,22 @@ fn step(assembly: &Assembly, instruction: &Instruction, constants: &HashMap<u32,
             pop(stack);
         }
         _ if name.starts_with("ldarg") || name.starts_with("ldloc") => stack.push(Sym::Unknown),
-        "ldnull" | "ldstr" | "ldsflda" | "ldtoken" => stack.push(Sym::Unknown),
-        "ldsfld" => stack.push(constants.get(&token).map_or(Sym::Unknown, |value| Sym::Const(*value))),
+        "ldnull" | "ldstr" | "ldtoken" => stack.push(Sym::Unknown),
+        "ldsflda" => stack.push(Sym::Static(token)),
+        "ldsfld" => stack.push(known.constants.get(&token).map_or(Sym::Static(token), |value| Sym::Const(*value))),
+        "ldfld" => {
+            let value = match pop(stack) {
+                Sym::Static(owner) => {
+                    known.fields.get(&(owner, token)).map_or(Sym::Unknown, |value| Sym::Const(*value))
+                }
+                _ => Sym::Unknown,
+            };
+            stack.push(value);
+        }
+        "stfld" => {
+            pop(stack);
+            pop(stack);
+        }
         "ldftn" => stack.push(Sym::Method(token)),
         "call" | "callvirt" | "newobj" => {
             let sig = assembly.method_sig(token).unwrap_or_default();

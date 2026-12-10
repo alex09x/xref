@@ -34,10 +34,17 @@ impl Lifter<'_> {
         let assembly = self.assembly;
         let name = instruction.name;
         let member = |text: String| text.rsplit("::").next().unwrap_or_default().to_owned();
+        self.offset = instruction.offset;
         match name {
             "call" | "callvirt" | "newobj" | "jmp" | "calli" => self.call(indent, name, token),
             "ldfld" | "ldflda" => {
                 let object = self.pop();
+                if name == "ldfld"
+                    && let Some(value) = self.struct_constant(&object, token)
+                {
+                    self.stack.push(value);
+                    return;
+                }
                 let field = member(assembly.token_text(token));
                 let prefix = if name == "ldflda" { "ref " } else { "" };
                 self.stack.push(format!("{prefix}{}.{field}", receiver(&object)));
@@ -52,6 +59,10 @@ impl Lifter<'_> {
                 let full = assembly.token_text(token);
                 let (owner, field) = full.rsplit_once("::").unwrap_or(("", &full));
                 let text = format!("{}.{field}", short_type(owner));
+                if name != "stsfld" {
+                    let pushed = if name == "ldsflda" { format!("ref {text}") } else { text.clone() };
+                    self.last_static = Some((token, pushed));
+                }
                 match name {
                     "stsfld" => {
                         let value = self.pop();
@@ -133,10 +144,16 @@ impl Lifter<'_> {
         }
         .unwrap_or_default();
         let target = if name == "calli" { Some(self.pop()) } else { None };
-        let arg_list = self.pop_n(sig.params.len());
-        let args = arg_list.join(", ");
+        let mut arg_list = self.pop_n(sig.params.len());
         let (shown, via) = self.call_target(token);
-        let notes: Vec<String> = via.into_iter().chain(self.decrypted(name, token, &arg_list)).collect();
+        // A stub taking its delegate last: the target takes the other arguments.
+        let delegate_last = via.is_some() && self.deobf.takes_delegate(token);
+        if delegate_last {
+            arg_list.pop();
+        }
+        let args = arg_list.join(", ");
+        let decryptor = if delegate_last { shown } else { token };
+        let notes: Vec<String> = via.into_iter().chain(self.decrypted(name, decryptor, &arg_list)).collect();
         let full = assembly.method_name(shown);
         let (owner, method) = full.rsplit_once("::").unwrap_or(("", &full));
         let owner_short = short_type(owner).to_owned();

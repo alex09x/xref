@@ -51,6 +51,12 @@ struct Lifter<'a> {
     seen: HashMap<u32, Vec<BTreeSet<String>>>,
     /// The join slots every edge fills with the same plain name, which need no temporary.
     same: HashMap<u32, Vec<Option<String>>>,
+    /// The IL offset of the instruction with a token being lifted, which a call site's stub
+    /// target depends on.
+    offset: u32,
+    /// The last static field loaded (or its address), with the text pushed for it, so that a
+    /// struct field read from it may fold to its constant.
+    last_static: Option<(u32, String)>,
 }
 
 /// `xref c ADDR` on an assembly: the method holding `va` as pseudo-C#.
@@ -85,6 +91,8 @@ pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Re
         entry: HashMap::new(),
         seen: HashMap::new(),
         same: HashMap::new(),
+        offset: 0,
+        last_static: None,
     };
     let mut lines = idioms::finish(lifter.lift_body(&code, &body.clauses));
     // A void method's closing `return;` says nothing.

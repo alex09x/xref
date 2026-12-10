@@ -53,7 +53,7 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
     let guid_fields = assembly.types.first().filter(|ty| ty.name == "<Module>").map_or(0, |ty| {
         ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| guid_like(&f.name)).count()
     });
-    let stubs = analysis.stubs.len();
+    let stubs = analysis.stubs.len() + analysis.dynamic.len();
     let decrypted = analysis.decrypted();
     let mut reasons = Vec::new();
     if methods >= 16 && strings * 4 < methods {
@@ -64,6 +64,9 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
     }
     if stubs >= 3 {
         reasons.push(format!("{stubs} proxy stubs over {} delegate fields", analysis.delegates.len()));
+    }
+    if analysis.mapped > 0 {
+        reasons.push(format!("{} delegate fields mapped at run time from a resource", analysis.mapped));
     }
     if guid_fields > 0 {
         reasons.push(format!("<Module> has {guid_fields} GUID-named fields"));
@@ -86,8 +89,34 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
             decryptors.len(),
             analysis.constants.len()
         )?;
+        if analysis.mapped + analysis.fields.len() > 0 {
+            writeln!(
+                out,
+                "deobfuscation: {} delegate fields read from a resource map, {} constant struct fields",
+                analysis.mapped,
+                analysis.fields.len()
+            )?;
+        }
     }
     Ok(())
+}
+
+/// The stubs taking their delegate last that reach any of the methods `tokens` at some call.
+pub fn delegate_stubs_to(analysis: &Analysis, tokens: &[u32]) -> Vec<u32> {
+    let mut stubs: Vec<u32> = analysis
+        .sites
+        .iter()
+        .filter_map(|(&(row, offset), _)| {
+            let code = analysis.code(row);
+            let call = code.iter().find(|instruction| instruction.offset == offset)?;
+            let crate::dotnet::il::Operand::Token(stub) = call.operand else { return None };
+            let (target, _) = analysis.forward_at(stub, row, offset)?;
+            tokens.contains(&target).then_some(stub)
+        })
+        .collect();
+    stubs.sort_unstable_by_key(|&stub| row_of(stub));
+    stubs.dedup();
+    stubs
 }
 
 /// `refs TEXT` over decrypted strings: the decryptor calls whose text holds `text`; their count.

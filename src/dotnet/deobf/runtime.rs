@@ -33,6 +33,24 @@ pub enum Value {
     Handle(u32),
     /// An object the evaluator does not model, made by a static constructor.
     Opaque,
+    /// An object of one of the assembly's own types, by its index in the machine's objects.
+    Object(usize),
+    /// A stream over bytes, by its index in the machine's streams.
+    Stream(usize),
+    /// A `BinaryReader` over the stream with that index.
+    Reader(usize),
+    /// A `Dictionary<int, int>`, by its index in the machine's dictionaries.
+    Dictionary(usize),
+    /// A `System.Type` of a type token.
+    Type(u32),
+    /// The running assembly, as `typeof(X).Assembly` returns it.
+    Assembly,
+    /// The running module, as `typeof(X).Module` returns it.
+    Module,
+    /// The address of a local (`ldloca`), which an `out` argument writes.
+    Local(usize),
+    /// A floating-point value (`conv.r8`, `conv.r.un`), by its bits.
+    Float(u64),
 }
 
 impl Value {
@@ -166,7 +184,7 @@ impl Machine<'_, '_> {
                 self.initialize(*index, handle)?;
                 Value::Null
             }
-            _ => return None,
+            _ => return self.object_call(&name, args),
         };
         Some(result)
     }
