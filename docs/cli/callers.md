@@ -133,7 +133,7 @@ xref: load 611.1µs, total 2.9ms
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b same.aarch64.elf callers 0x108e4
+$ xref -b same.aarch64.elf callers 0x10a18
 ```
 
 ```text output

@@ -58,6 +58,8 @@ INPUTS = {
     "many-slower.xprof": "`many-slower.xprof` = a 2 s `xref live profile` of `many-slower`",
     "focus.xprof": "`focus.xprof` = a 2 s `xref live profile` of `focus`",
     "app.exe": "`app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link",
+    "Shapes.dll": "`Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`",
+    "app.i386.elf": "`app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld",
 }
 BLOCK = re.compile(r"(<!-- xref:(usage|options|run|provenance)([^>]*?) -->\n)(.*?)(<!-- /xref -->)", re.S)
 ENTRY = re.compile(r"^ {2,6}(?:(-[A-Za-z0-9])(?:, |$|(?=\s)))?(--[A-Za-z0-9-]+)?((?:\s?[<\[][^\]>]+[>\]](?:\.\.\.)?)*)(?:\s{2,}(.*))?$")

@@ -1,0 +1,8 @@
+{
+  "version": "0.13.0",
+  "new": ["c on .NET", "c on arm64"],
+  "headline": "Read .NET, Delphi, IL2CPP, i386 and arm64 code",
+  "subline": "Pseudo-C# from .NET IL, IL2CPP names from global-metadata.dat, Delphi classes, i386 conventions, AArch64 pseudo-C.",
+  "page": "c",
+  "example": "A .NET method"
+}

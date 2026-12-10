@@ -10,7 +10,7 @@
 # prebuilt macOS Apple Silicon and Linux x86_64 release archives. Never builds
 # from source, declares no Rust dependency, and never invokes cargo.
 class Xref < Formula
-  desc "Ultra blazing fast x86-64 ELF/Mach-O analysis, pseudo-C and live inspection"
+  desc "Ultra blazing fast ELF, Mach-O, PE and .NET analysis, pseudo-C, live inspection"
   homepage "https://xrefcode.com"
   version "@@XREF_VERSION@@"
   license any_of: ["MIT", "Apache-2.0"]

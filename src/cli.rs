@@ -17,10 +17,10 @@ use clap::{Parser, Subcommand};
 #[command(
     name = "xref",
     version,
-    about = "Ultra blazing fast cross-references and pseudo-C for x86-64 ELF and Mach-O binaries"
+    about = "Ultra blazing fast cross-references and pseudo-C for ELF, Mach-O and PE binaries and .NET assemblies"
 )]
 pub struct Cli {
-    /// The ELF or supported thin x86-64 Mach-O binary (optional for `xref live`, not read by `xref changes`, which
+    /// The ELF, Mach-O or PE binary or .NET assembly (optional for `xref live`, not read by `xref changes`, which
     /// takes its two builds as paths; required for the other static commands).
     #[arg(short, long, env = "XREF_BIN")]
     pub bin: Option<PathBuf>,

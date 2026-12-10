@@ -374,6 +374,46 @@ xref: load 220.9µs, total 1.0ms
 ```
 <!-- /xref -->
 
+### A .NET method
+
+In a .NET assembly `c` lifts a method's IL into pseudo-C#, and a portable PDB
+next to the assembly gives its source line. `Describe(int which, double size)`
+in `Shapes.dll` (`tests/fixtures/dotnet/Shapes.cs`) builds a shape, formats it
+inside `try`, `catch` and `finally`, and throws for an unknown kind; control
+flow stays as labels and `goto`. See [.NET assemblies](../dotnet.md).
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b Shapes.dll c 0x40218c
+```
+<!-- /xref -->
+
+### An AArch64 function
+
+On an aarch64 ELF or arm64 Mach-O, `c` lifts the code under AAPCS64: `x0` to
+`x7` carry the arguments and `x0` the result. `same_checked(x)` in
+`tests/fixtures/arm64/same.rs` returns `x * 2` and panics when `x` is over
+100. See [ARM64 code analysis](../arm64.md).
+
+<!-- xref:run max=20 -->
+```console
+$ xref -b same.aarch64.elf c 0x10a4c
+```
+<!-- /xref -->
+
+### A 32-bit x86 function
+
+In a PE32 or ELF32 i386 image the arguments are on the stack, 4 bytes each.
+`weigh(int mass, int scale)` in `tests/fixtures/i386/app.c` is `stdcall`: it
+pops its two arguments with `ret 8`, and the header names the convention. See
+[32-bit x86 input](../i386.md).
+
+<!-- xref:run max=20 -->
+```console
+$ xref -b app.i386.elf c 0x401370
+```
+<!-- /xref -->
+
 ## Limits
 
 - Types are inferred from how values are used, not recovered from debug

@@ -261,7 +261,7 @@ xref: load 594.9µs, total 1.2ms
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b same.arm64.macho asm 0x100000874
+$ xref -b same.arm64.macho asm 0x1000009ac
 ```
 
 ```asm output

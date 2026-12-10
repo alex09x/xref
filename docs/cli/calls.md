@@ -128,7 +128,7 @@ xref: load 477.9µs, total 736.0µs
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b same.arm64.macho calls 0x100000844
+$ xref -b same.arm64.macho calls 0x1000008e8
 ```
 
 ```text output

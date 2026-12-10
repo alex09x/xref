@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>XRef — Ultra Blazing Fast x86-64 ELF &amp; Mach-O CLI: xrefs, pseudo-C, MCP</title>
-    <meta name="description" content="XRef (xref) is an ultra blazing fast open-source Rust CLI for stripped x86-64 ELF and thin Mach-O binaries: cross-references, typed pseudo-C, versioned JSON, a local MCP server and live Linux process inspection." />
+    <title>XRef — Ultra Blazing Fast ELF, Mach-O, PE &amp; .NET CLI: xrefs, pseudo-C, MCP</title>
+    <meta name="description" content="XRef (xref) is an ultra blazing fast open-source Rust CLI for stripped ELF, Mach-O and PE binaries (x86-64, arm64, i386), .NET assemblies and Unity IL2CPP games: cross-references, typed pseudo-C, versioned JSON, a local MCP server and live Linux process inspection." />
     <link rel="canonical" href="https://xrefcode.com/" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
-    <meta property="og:title" content="XRef — Ultra Blazing Fast x86-64 ELF &amp; Mach-O CLI: xrefs, pseudo-C, MCP" />
-    <meta property="og:description" content="Ultra blazing fast native analysis: ELF and supported thin Mach-O, typed pseudo-C, bounded evidence trails, versioned JSON, local stdio MCP and live Linux process inspection." />
+    <meta property="og:title" content="XRef — Ultra Blazing Fast ELF, Mach-O, PE &amp; .NET CLI: xrefs, pseudo-C, MCP" />
+    <meta property="og:description" content="Ultra blazing fast native analysis: ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP, typed pseudo-C, bounded evidence trails, versioned JSON, local stdio MCP and live Linux process inspection." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://xrefcode.com/" />
     <meta property="og:image" content="https://xrefcode.com/og-v0.12.0.png" />
@@ -17,14 +17,14 @@
     <meta property="og:image:height" content="640" />
     <meta property="og:image:alt" content="Ultra Blazing Fast XRef — x86-64 ELF and thin Mach-O analysis, pseudo-C, local MCP and live Linux process inspection" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="XRef — Ultra Blazing Fast x86-64 ELF &amp; Mach-O CLI: xrefs, pseudo-C, MCP" />
-    <meta name="twitter:description" content="Ultra blazing fast ELF and supported thin Mach-O analysis, typed pseudo-C, bounded investigations, local MCP and live Linux process inspection." />
+    <meta name="twitter:title" content="XRef — Ultra Blazing Fast ELF, Mach-O, PE &amp; .NET CLI: xrefs, pseudo-C, MCP" />
+    <meta name="twitter:description" content="Ultra blazing fast ELF, Mach-O, PE and .NET analysis, typed pseudo-C, bounded investigations, local MCP and live Linux process inspection." />
     <meta name="twitter:image" content="https://xrefcode.com/og-v0.12.0.png" />
     <link rel="me" href="https://github.com/alex09x" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.12.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.12.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast x86-64 ELF and supported thin Mach-O analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.13.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.13.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -55,9 +55,9 @@
     </header>
     <main class="wrap" id="top">
       <section class="hero">
-        <div class="eyebrow">#![forbid(unsafe_code)] · zero stale index · parallel x86-64 ELF &amp; thin Mach-O · live Linux processes</div>
-        <h1><span class="hl-prompt" aria-hidden="true">$</span>Ultra blazing fast cross-references &amp; structured pseudo-C for x86-64 ELF and Mach-O binaries.</h1>
-        <p class="hero-sub"><strong>XRef</strong> (<code>xref</code>) is a command-line tool and local MCP server for stripped x86-64 ELF and thin Mach-O binaries: cross-references, struct layouts, backward slices and typed pseudo-C, read straight from the file with no project database. Created by <a href="https://prod.codes/about/" rel="author">Alexander Panasenko</a>; <a href="https://github.com/alex09x/xref" rel="noopener">source on GitHub</a>.</p>
+        <div class="eyebrow">#![forbid(unsafe_code)] · zero stale index · parallel ELF, Mach-O &amp; PE · .NET &amp; IL2CPP · live Linux processes</div>
+        <h1><span class="hl-prompt" aria-hidden="true">$</span>Ultra blazing fast cross-references &amp; structured pseudo-C for ELF, Mach-O and PE binaries.</h1>
+        <p class="hero-sub"><strong>XRef</strong> (<code>xref</code>) is a command-line tool and local MCP server for stripped ELF, Mach-O and PE binaries (x86-64, arm64, i386), .NET assemblies and Unity IL2CPP games: cross-references, struct layouts, backward slices and typed pseudo-C, read straight from the file with no project database. Created by <a href="https://prod.codes/about/" rel="author">Alexander Panasenko</a>; <a href="https://github.com/alex09x/xref" rel="noopener">source on GitHub</a>.</p>
         <p class="hero-sub">It recovers function ranges from <code>.eh_frame</code> unwind tables (with span fallback) and runs whole-binary scans across CPU cores via <code>rayon</code> in memory — no multi-minute database import, no stale cache, and millisecond xrefs, layout recovery, backward slices, and typed pseudo-C on stripped Rust release binaries (shown below analyzing stripped <code>xref</code> itself, with 0 <code>goto</code>s across all 7 recorded functions).</p>
 
         <p class="section-note">Guide: <a href="/docs/decompile-elf">Decompile a stripped ELF binary to pseudo-C from the command line</a>.</p>
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.12.0</span>
+            <span class="brand-tag">xref v0.13.0</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -92,9 +92,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct Release Tarball (Linux x86-64 · glibc &gt;= 2.34)</strong> <span>macOS arm64 tarball also on Releases · verified SHA-256</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.12.0/xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.12.0/xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.0/xref-v0.13.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.0/xref-v0.13.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.13.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.13.0-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>
@@ -373,15 +373,18 @@ sha256sum -c xref-v0.12.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
           <article class="card"><div class="card-code">investigate / field_origin</div>
             <h3>Bounded Evidence Trails</h3>
             <p>Keep alternative call sites, CFG guards and instruction definitions visible; distinguish field addresses from loaded values. <a href="https://github.com/alex09x/xref/blob/main/docs/investigations.md">Investigations</a> · <a href="https://github.com/alex09x/xref/blob/main/docs/field-origin.md">Field origins</a>.</p></article>
-          <article class="card"><div class="card-code">refs / callers / asm / src on arm64</div>
-            <h3>ARM64 Code</h3>
-            <p>aarch64 ELF and arm64 Mach-O binaries answer the search, call-graph, listing and source-line commands: each <code>adrp</code> page is followed to the <code>add</code>, load or store that completes the address, and calls through stubs, PLT entries and loaded slots are named. Pseudo-C, slices, layouts, schema search and live inspection read x86-64 code only. <a href="https://github.com/alex09x/xref/blob/main/docs/arm64.md">ARM64 code</a>.</p></article>
+          <article class="card"><div class="card-code">c / args / card / match on arm64</div>
+            <h3>ARM64 Code &amp; Pseudo-C</h3>
+            <p>aarch64 ELF and arm64 Mach-O binaries answer the search, call-graph, listing and source-line commands: each <code>adrp</code> page is followed to the <code>add</code>, load or store that completes the address, and calls through stubs, PLT entries and loaded slots are named. Starting with v0.13.0, <code>c</code> and <code>args</code> lift AArch64 code under AAPCS64, and <code>callargs</code>, <code>card</code>, <code>slice</code>, <code>dump</code>, <code>diff-c</code>, <code>path</code>, <code>tree</code>, <code>imm</code>, <code>disp</code>, <code>const</code>, <code>istr</code>, <code>table</code>, <code>match</code> and <code>twins</code> answer too; <code>match</code> pairs an arm64 build with an x86-64 build of the same source. Layouts, schema search and live inspection read x86-64 code only. <a href="https://github.com/alex09x/xref/blob/main/docs/arm64.md">ARM64 code</a>.</p></article>
           <article class="card"><div class="card-code">classes / resources / names from DWARF</div>
-            <h3>Free Pascal Classes &amp; Debug Names</h3>
-            <p>A binary that kept its DWARF but lost its symbol table takes function names, ranges and source lines from the DWARF. In a Free Pascal binary, <code>classes</code> lists the classes from their VMTs with fields, properties and virtual slots, the pseudo-C names a method's fields (<code>arg_0-&gt;Market-&gt;Price</code>), the fields inside a record field (<code>arg_0-&gt;Content.Price</code>), through a typed pointer (<code>arg_0-&gt;Order-&gt;Price</code>), at a field's address (<code>&amp;arg_0-&gt;Content</code>) and those of an object cast with <code>as</code>, and reads string constants as literals, and <code>resources</code> lists <code>fpc.resources</code>. Sign and abs masks read as <code>-x</code> and <code>fabs(x)</code>, a multiply by a magic number as <code>/</code> or <code>%</code>, and x87 code is lifted. <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md">Names from DWARF</a>.</p></article>
-          <article class="card"><div class="card-code">Mach-O / --stack / --goto</div>
+            <h3>Free Pascal &amp; Delphi Classes, Debug Names</h3>
+            <p>A binary that kept its DWARF but lost its symbol table takes function names, ranges and source lines from the DWARF. In a Free Pascal binary, <code>classes</code> lists the classes from their VMTs with fields, properties and virtual slots, the pseudo-C names a method's fields (<code>arg_0-&gt;Market-&gt;Price</code>), the fields inside a record field (<code>arg_0-&gt;Content.Price</code>), through a typed pointer (<code>arg_0-&gt;Order-&gt;Price</code>), at a field's address (<code>&amp;arg_0-&gt;Content</code>) and those of an object cast with <code>as</code>, and reads string constants as literals, and <code>resources</code> lists <code>fpc.resources</code>. Sign and abs masks read as <code>-x</code> and <code>fabs(x)</code>, a multiply by a magic number as <code>/</code> or <code>%</code>, and x87 code is lifted. Starting with v0.13.0, Delphi Win64 executables are read the same way: classes from Delphi VMTs, method names from the class method tables when there are no symbols, string constants as literals, the resource directory with its forms, UTF-16 text in <code>refs</code> and RTTI addresses as <code>TypeInfo(Name)</code>. <a href="https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md">Names from DWARF</a>.</p></article>
+          <article class="card"><div class="card-code">classes / refs / c on .NET and IL2CPP</div>
+            <h3>.NET Assemblies &amp; Unity IL2CPP</h3>
+            <p>Starting with v0.13.0, a .NET assembly is read through its metadata and IL: types, methods and fields by name, <code>refs</code> over the user strings, <code>callers</code> and <code>calls</code> through call tokens, <code>asm</code> as IL and <code>c</code> as pseudo-C# with <code>try</code>, <code>catch</code> and <code>finally</code>. A portable PDB adds source lines and local names; ReadyToRun native code is named after its methods. A Unity IL2CPP <code>GameAssembly</code> takes method names, generic instances, field offsets and string literals from <code>global-metadata.dat</code>. <a href="https://github.com/alex09x/xref/blob/main/docs/dotnet.md">.NET assemblies</a>, <a href="https://github.com/alex09x/xref/blob/main/docs/il2cpp.md">Unity IL2CPP</a>.</p></article>
+          <article class="card"><div class="card-code">Mach-O / PE / i386 / --arch</div>
             <h3>More Inputs &amp; Expert Views</h3>
-            <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian Mach-O</a>: x86-64 with DWARF FDEs, arm64 bounded by its function starts. <a href="https://github.com/alex09x/xref/blob/main/docs/pe.md">PE32+ x86-64 executables and DLLs</a>: functions from <code>.pdata</code>, imports, base relocations and exports, with code read under the Microsoft x64 calling convention. Universal, 32-bit PE and x86-64 compact-unwind-only input remain unsupported. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
+            <p><a href="https://github.com/alex09x/xref/blob/main/docs/macho.md">Thin little-endian Mach-O</a>: x86-64 with DWARF FDEs, arm64 bounded by its function starts. <a href="https://github.com/alex09x/xref/blob/main/docs/pe.md">PE32+ x86-64 executables and DLLs</a>: functions from <code>.pdata</code>, imports, base relocations and exports, with code read under the Microsoft x64 calling convention. Starting with v0.13.0, a universal Mach-O is read one slice at a time (<code>--arch</code>), an x86-64 Mach-O with compact unwind only is bounded by its function starts, and <a href="https://github.com/alex09x/xref/blob/main/docs/i386.md">PE32 and ELF32 i386</a> images load, with <code>c</code> and <code>args</code> under cdecl, stdcall, fastcall and thiscall. <a href="https://github.com/alex09x/xref/blob/main/docs/advanced-options.md">Explicit stack anchors and opt-in goto output</a>.</p></article>
           <article class="card"><div class="card-code">live maps / memscan / resolve</div>
             <h3>Live Process Memory, Tied to Static Code</h3>
             <p>Verify the running executable, search private writable memory for known values and classify neighbouring words as code, string, heap or vtable pointers resolved to static functions. <a href="/live-walkthrough">Recorded walkthrough</a>.</p></article>
