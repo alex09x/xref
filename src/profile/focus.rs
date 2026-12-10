@@ -75,8 +75,19 @@ pub struct Names<'a> {
     labels: HashMap<FunctionKey, String>,
     inline: Option<crate::inline_frames::Index>,
     /// Whether a physical frame (its function, and in the target the instruction its inline frames
-    /// hang on) matches `--exclude` and `--within`: named and matched once, not per sample.
-    verdicts: HashMap<(FunctionKey, Option<u64>), (bool, bool)>,
+    /// hang on) matches `--exclude`, `--within` and `--of`: named and matched once, not per sample.
+    verdicts: HashMap<(FunctionKey, Option<u64>), Verdict>,
+}
+
+/// What the patterns say of one physical frame and its inline frames.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Verdict {
+    /// A frame matches `--exclude`: the sample is left out.
+    pub excluded: bool,
+    /// A frame matches `--within`.
+    pub within: bool,
+    /// A frame matches `--of`: the sample goes through the function.
+    pub of: bool,
 }
 
 impl<'a> Names<'a> {
@@ -84,11 +95,12 @@ impl<'a> Names<'a> {
         Self { image, modules, labels: HashMap::new(), inline: None, verdicts: HashMap::new() }
     }
 
-    /// Whether `options` leaves out a sample with these frames (`--exclude`), and whether a frame
-    /// of it matches a `--within` pattern. Each physical frame is expanded and matched once, and
-    /// the answer kept: the names of a frame and its inline frames depend on nothing else.
-    pub fn select(&mut self, frames: &[Frame], options: &SampleOptions) -> (bool, bool) {
-        let (mut excluded, mut within) = (false, false);
+    /// Whether `options` leaves out a sample with these frames (`--exclude`), whether a frame of it
+    /// matches a `--within` pattern, and whether one matches an `--of` pattern (a sample through
+    /// no `--of` function counts for nothing there). Each physical frame is expanded and matched
+    /// once, and the answer kept: the names of a frame and its inline frames depend on nothing else.
+    pub fn select(&mut self, frames: &[Frame], options: &SampleOptions) -> Verdict {
+        let mut sample = Verdict::default();
         for frame in frames {
             // Inline frames exist in the target only: elsewhere the function names the frame.
             let key = (frame.function, frame.instruction.filter(|_| frame.function.module == 1));
@@ -96,17 +108,19 @@ impl<'a> Names<'a> {
                 verdict
             } else {
                 let named = self.expand(std::slice::from_ref(frame));
-                let verdict = (options.excluded(&named), options.within(&named));
+                let of = named.iter().any(|frame| options.of.iter().any(|pattern| pattern.matches(&frame.name)));
+                let verdict = Verdict { excluded: options.excluded(&named), within: options.within(&named), of };
                 self.verdicts.insert(key, verdict);
                 verdict
             };
-            excluded |= verdict.0;
-            within |= verdict.1;
-            if excluded {
+            sample.excluded |= verdict.excluded;
+            sample.within |= verdict.within;
+            sample.of |= verdict.of;
+            if sample.excluded {
                 break;
             }
         }
-        (excluded, within)
+        sample
     }
 
     /// The frames of `frames` (leaf first), each physical frame followed by none or more inline

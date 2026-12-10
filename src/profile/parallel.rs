@@ -151,14 +151,18 @@ impl<'a, 'image> FrameBatch<'a, 'image> {
             let kept = match &mut self.select {
                 Some(select) => {
                     // Matched per frame once, not per sample: a long recording repeats few frames.
-                    let (excluded, within) = select.names.borrow_mut().select(&item.frames, select.options);
-                    if excluded {
+                    let verdict = select.names.borrow_mut().select(&item.frames, select.options);
+                    if verdict.excluded {
                         *select.excluded = select.excluded.saturating_add(1);
                         continue;
                     }
                     let filtered = !self.within.is_empty() || !select.options.within.is_empty();
-                    let kept = !filtered || by_address() || within;
-                    if kept && let Some(mode) = select.options.mode {
+                    let kept = !filtered || by_address() || verdict.within;
+                    // Only a sample through an `--of` function is named frame by frame.
+                    if kept
+                        && verdict.of
+                        && let Some(mode) = select.options.mode
+                    {
                         let frames = select.names.borrow_mut().expand(&item.frames);
                         select.focus.add(&select.options.of, mode, &frames, item.period);
                     }

@@ -98,6 +98,19 @@ fn of_reports_lines_callers_paths_and_exclude_drops_a_pass() {
             "{name}: {paths:?}"
         );
     }
+    // A function that only exists inlined is found through the frame it is inlined in, and a
+    // pattern no frame matches says so instead of printing an empty table.
+    let inlined =
+        rows(&xref(&program, &["profile", "report", path, "--by", "caller", "--of", "lookup_large", "--json"]));
+    assert!(inlined.iter().any(|(parts, _)| parts[1] == "target:scan"), "{inlined:?}");
+    let none = Command::new(env!("CARGO_BIN_EXE_xref"))
+        .arg("-b")
+        .arg(&program)
+        .args(["profile", "report", path, "--by", "line", "--of", "no_such_function_anywhere"])
+        .output()
+        .unwrap();
+    assert!(!none.status.success());
+    assert!(String::from_utf8_lossy(&none.stderr).contains("no sample passes through the --of function"));
     // #290: verify_state left out; its share is the excluded share, and the rest sum to 100%.
     let all = xref(&program, &["profile", "report", path, "--top", "1000", "--json"]);
     let verify = all["functions"]
