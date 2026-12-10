@@ -91,7 +91,7 @@ fn refs_finds_decryptor_calls_by_their_text() -> Result<(), Box<dyn Error>> {
 #[test]
 fn stats_says_the_assembly_looks_obfuscated() -> Result<(), Box<dyn Error>> {
     let stats = run(&["stats"])?;
-    assert!(stats.contains("obfuscation: looks obfuscated: 0 user strings for 19 methods"), "{stats}");
+    assert!(stats.contains("obfuscation: looks obfuscated: 0 user strings for 33 methods"), "{stats}");
     assert!(stats.contains("4 proxy stubs over 3 delegate fields") && stats.contains("3 calls decrypt"), "{stats}");
     assert!(
         stats.contains(

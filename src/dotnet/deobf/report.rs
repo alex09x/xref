@@ -40,8 +40,8 @@ fn guid_like(name: &str) -> bool {
     hex == 32 && (dashes == 0 || dashes == 4) && hex + dashes == plain.len()
 }
 
-/// The `stats` lines on obfuscation.
-pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
+/// Why the assembly looks obfuscated; empty when nothing says so.
+pub fn reasons(analysis: &Analysis) -> Vec<String> {
     let assembly = analysis.assembly;
     let methods = assembly.bodies.len();
     let strings = assembly.md.heaps.user_string_entries().len();
@@ -74,17 +74,26 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
     if decrypted.len() >= 3 {
         reasons.push(format!("{} calls decrypt to strings", decrypted.len()));
     }
+    reasons
+}
+
+/// The `stats` lines on obfuscation.
+pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
+    let reasons = reasons(analysis);
+    let stubs = analysis.stubs.len() + analysis.dynamic.len();
+    let decrypted = analysis.decrypted();
+    let generated = analysis.assembly.renamed.len();
     if reasons.is_empty() {
         writeln!(out, "obfuscation: no signs")?;
     } else {
         writeln!(out, "obfuscation: looks obfuscated: {}", reasons.join("; "))?;
     }
-    if stubs + decrypted.len() + analysis.constants.len() > 0 {
+    if stubs + decrypted.len() + analysis.constants.len() + generated > 0 {
         let decryptors: std::collections::BTreeSet<u32> = decrypted.iter().map(|call| call.callee).collect();
         writeln!(
             out,
             "deobfuscation: {stubs} proxy stubs resolved, {} decryptor calls decrypted by {} decryptors, \
-             {} constant static fields",
+             {} constant static fields, {generated} generated names",
             decrypted.len(),
             decryptors.len(),
             analysis.constants.len()

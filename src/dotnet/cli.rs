@@ -34,7 +34,7 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
     let il_spec = |spec: &str| crate::cli::hex_address(spec).is_none_or(il);
     Ok(match command {
         Command::Stats => stats(image, assembly, out),
-        Command::Sym { pattern } => sym(assembly, &pattern, out),
+        Command::Sym { pattern } => super::generated::sym(assembly, &pattern, out),
         Command::Func { addrs } if addrs.iter().all(|&va| il(va)) => func(assembly, &addrs, out),
         Command::Classes { pattern, properties, methods, fields } => {
             classes(assembly, pattern.as_deref(), (properties, methods, fields), out)
@@ -153,36 +153,6 @@ fn guid_text(guid: [u8; 16]) -> String {
     )
 }
 
-fn sym(assembly: &Assembly, pattern: &str, out: &mut dyn Write) -> Res {
-    let mut count = 0;
-    for method in &assembly.methods {
-        let name = assembly.method_name(method.token);
-        if !name.contains(pattern) {
-            continue;
-        }
-        let names = Names::of(assembly, method);
-        let at = method.body.as_ref().map_or_else(|| "-".repeat(10), |(va, _)| format!("{va:#x}"));
-        let native = assembly.native_va(row_of(method.token)).map(|va| format!("  native {va:#x}")).unwrap_or_default();
-        writeln!(out, "{at}  {name}  {}{native}", declaration(assembly, method, &names))?;
-        count += 1;
-    }
-    // The generic instantiations ReadyToRun compiled, by their native addresses.
-    if let Some(r2r) = &assembly.r2r {
-        let base = assembly.layout.base;
-        for instance in &r2r.instances {
-            let name = assembly.instance_name(instance);
-            if let Some((begin, _)) = r2r.functions.get(instance.function)
-                && name.contains(pattern)
-            {
-                writeln!(out, "{:#x}  {name}  (ReadyToRun instantiation)", base + u64::from(*begin))?;
-                count += 1;
-            }
-        }
-    }
-    writeln!(out, "{count} symbols")?;
-    Ok(())
-}
-
 fn func(assembly: &Assembly, addrs: &[u64], out: &mut dyn Write) -> Res {
     for &va in addrs {
         let Some(method) = assembly.method_at(va) else {
@@ -196,9 +166,10 @@ fn func(assembly: &Assembly, addrs: &[u64], out: &mut dyn Write) -> Res {
         let end = start + (body.header_size + body.code.len()) as u64;
         let code = start + body.header_size as u64;
         let mut line = format!(
-            "{va:#x}  {start:#x}..{end:#x}  {}  token {:#010x}",
+            "{va:#x}  {start:#x}..{end:#x}  {}  token {:#010x}{}",
             assembly.method_name(method.token),
-            method.token
+            method.token,
+            super::generated::mark(assembly, method.token)
         );
         if let Some(offset) = va.checked_sub(code) {
             let _ = write!(line, "  IL_{offset:04x}");
@@ -258,10 +229,11 @@ fn classes(
                 let modifier = if field.flags & 0x10 != 0 { "static " } else { "" };
                 writeln!(
                     out,
-                    "  field {:#010x}  {modifier}{} {}",
+                    "  field {:#010x}  {modifier}{} {}{}",
                     field.token,
                     assembly.field_type(field),
-                    field.name
+                    field.name,
+                    super::generated::mark(assembly, field.token)
                 )?;
             }
         }
@@ -269,7 +241,8 @@ fn classes(
             for method in ty.methods.clone().filter_map(|row| assembly.methods.get(row as usize - 1)) {
                 let names = Names::of(assembly, method);
                 let at = method.body.as_ref().map_or_else(|| "-".repeat(10), |(va, _)| format!("{va:#x}"));
-                writeln!(out, "  method {at}  {}", declaration(assembly, method, &names))?;
+                let mark = super::generated::mark(assembly, method.token);
+                writeln!(out, "  method {at}  {}{mark}", declaration(assembly, method, &names))?;
             }
         }
         if properties {

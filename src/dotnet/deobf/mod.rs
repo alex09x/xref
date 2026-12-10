@@ -34,6 +34,7 @@ mod memory;
 mod objects;
 mod proxy;
 mod reflect;
+pub mod rename;
 pub mod report;
 mod runtime;
 mod session;

@@ -222,8 +222,8 @@ strings), then counts the stubs, decryptor calls and constant static fields it
 resolved:
 
 ```
-obfuscation: looks obfuscated: 0 user strings for 19 methods; 4 proxy stubs over 3 delegate fields; 3 calls decrypt to strings
-deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields
+obfuscation: looks obfuscated: 0 user strings for 33 methods; 4 proxy stubs over 3 delegate fields; 3 calls decrypt to strings
+deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields, 8 generated names
 ```
 
 When a resource map or struct constants were found, one more line counts them,
@@ -243,6 +243,50 @@ are not counted.
 
 ```
 deobfuscation: nothing left
+```
+
+### Generated names
+
+Starting with v0.13.1, in an assembly that `stats` reports as obfuscated, xref
+replaces the names an obfuscator gave to members with names generated from what
+each member does. A member counts as renamed when no other assembly can see it
+(private, internal or private protected, or inside a type that is hidden itself)
+and its name is not a special one: constructors, operators, compiler-generated
+names with `<`, property and event accessors, virtual methods (an override or an
+interface implementation keeps the name its declaration gives), external
+methods and the entry point all keep theirs. The rules apply in this order:
+
+- **Setter.** An instance method `void M(T value)` whose IL is only
+  `this.F = value`, in a type whose getter `get_X` only returns `this.F`,
+  becomes `set_X`.
+- **Event accessors.** Two instance methods taking one delegate, one calling
+  `Delegate.Combine` and the other `Delegate.Remove` over the same delegate
+  field (directly or in the `Interlocked.CompareExchange` loop the C# compiler
+  emits), become `add_E` and `remove_E`. `E` is the name of the `Event` row
+  linked to the add method when that name is a plain identifier, else the
+  property name of the field's generated name, else the field's own name when
+  the field is visible, else `<Type>_e<N>`.
+- **Field.** A field a getter `get_X` only returns becomes
+  `<X>k__BackingField`; a field read by exactly one getter `get_X` that does
+  more than return it becomes `_x`. Other fields keep their names.
+- **Method.** Every other renamed method becomes `<Type>_m<N>`, with `N`
+  counting those methods of the type in metadata order from 0.
+
+Inside `c` and the other code listings the generated names print plainly
+(`this.Price = count;` for a call of `set_Price`). Where a member is listed or
+headed, the name is marked: `sym`, `func` and `classes` add
+`generated (was NAME)`, and the header of `c` lists the generated names the
+method uses. `sym` finds a member by either name.
+
+```
+$ xref -b Obfuscated.dll sym KillCentralProvider
+0x40207b  Xref.Obfuscated.Vault::set_Price  void set_Price(int value)  generated (was KillCentralProvider)
+1 symbols
+$ xref -b Obfuscated.dll c 0x40210c
+/*
+ * Xref.Obfuscated.Vault::Total  0x40210c  token 0x0600000a
+ *   generated names: set_Price (was KillCentralProvider), add_Vault_e0 (was WatchQuietLantern), ...
+ */
 ```
 
 ## Limits
@@ -270,7 +314,9 @@ from `Shapes.cs` by `build.sh` with the .NET 7 SDK, with source paths mapped to
 way, without a PDB. Its source is written by hand the way an obfuscator emits
 code: delegate fields and stubs in front of the real methods, a decryptor over
 an XOR-ed byte array, and constants spelled as arithmetic over fields a static
-constructor sets.
+constructor sets. Those classes are public, so their names stay; the class
+`Vault` holds private members with dictionary-word names for the generated
+names.
 
 `RuntimeMap.dll` is built from `RuntimeMap.cs` by `build_runtime_map.sh`, also
 written by hand: an initializer that decrypts the embedded resource `map.bin`

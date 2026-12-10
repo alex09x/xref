@@ -7,46 +7,115 @@
 //
 // Written by hand the way an obfuscator emits code: calls go through delegate fields and stubs,
 // strings are XOR-ed bytes a decryptor turns back into text, and constants are arithmetic over
-// fields a static constructor sets. The tests read Obfuscated.dll and never run it.
+// fields a static constructor sets. The tests read Obfuscated.dll and never run it. The classes
+// of #371 are public, so their names stay; Vault holds the members xref gives generated names
+// (#387).
 
 using System;
 using System.Text;
+using System.Threading;
 
 namespace Xref.Obfuscated
 {
-    internal static class Calc
+    // Private members an obfuscator renamed to dictionary words: xref names them from their roles
+    // (#387). Total, the property getters and the overrides keep their names.
+    public class Vault
     {
-        internal static int Add(int a, int b) { return a + b; }
-        internal static int Measure(string text) { return text.Length * 3; }
-        internal static void Print(string text) { Console.WriteLine(text); }
-        internal static int Mix(int a, int b) { return (a ^ b) + 1; }
+        private int ReceiveLogicalExplorer;
+        private int ShallowMarbleHarbor;
+        private EventHandler BrightCanyonSignal;
+
+        public int Price { get { return ReceiveLogicalExplorer; } }
+
+        public int Weight { get { return ShallowMarbleHarbor * 3 + 1; } }
+
+        private void KillCentralProvider(int value) { ReceiveLogicalExplorer = value; }
+
+        private void WatchQuietLantern(EventHandler value)
+        {
+            EventHandler current = BrightCanyonSignal;
+            EventHandler seen;
+            do
+            {
+                seen = current;
+                EventHandler next = (EventHandler)Delegate.Combine(seen, value);
+                current = Interlocked.CompareExchange(ref BrightCanyonSignal, next, seen);
+            }
+            while (current != seen);
+        }
+
+        private void DropQuietLantern(EventHandler value)
+        {
+            EventHandler current = BrightCanyonSignal;
+            EventHandler seen;
+            do
+            {
+                seen = current;
+                EventHandler next = (EventHandler)Delegate.Remove(seen, value);
+                current = Interlocked.CompareExchange(ref BrightCanyonSignal, next, seen);
+            }
+            while (current != seen);
+        }
+
+        private int MeasureSilverOrchard(int count) { return count * 7 + ShallowMarbleHarbor; }
+
+        internal static int FoldAmberRiver(int seed) { return seed ^ 0x55; }
+
+        public int Total(int count)
+        {
+            KillCentralProvider(count);
+            WatchQuietLantern(null);
+            DropQuietLantern(null);
+            ShallowMarbleHarbor = FoldAmberRiver(count);
+            return MeasureSilverOrchard(count) + Price + Weight + new Ledger().CountFrostedBell();
+        }
+
+        public override int GetHashCode() { return Price; }
+
+        public override bool Equals(object other) { return other == this; }
+
+        // Its public members are hidden as the type is: the override keeps its name, the rest do not.
+        private sealed class Ledger
+        {
+            public int CountFrostedBell() { return 3; }
+
+            public override int GetHashCode() { return 7; }
+        }
+    }
+
+    public static class Calc
+    {
+        public static int Add(int a, int b) { return a + b; }
+        public static int Measure(string text) { return text.Length * 3; }
+        public static void Print(string text) { Console.WriteLine(text); }
+        public static int Mix(int a, int b) { return (a ^ b) + 1; }
     }
 
     // The proxy delegates, assigned in the static constructor from the methods they stand for.
-    internal static class Delegates
+    public static class Delegates
     {
-        internal static Func<int, int, int> Add = new Func<int, int, int>(Calc.Add);
-        internal static Func<string, int> Measure = new Func<string, int>(Calc.Measure);
-        internal static Action<string> Print = new Action<string>(Calc.Print);
+        public static Func<int, int, int> Add = new Func<int, int, int>(Calc.Add);
+        public static Func<string, int> Measure = new Func<string, int>(Calc.Measure);
+        public static Action<string> Print = new Action<string>(Calc.Print);
     }
 
     // The stubs the code calls instead of the real methods.
-    internal static class Stubs
+    public static class Stubs
     {
-        internal static int P0(int a, int b) { return Delegates.Add(a, b); }
-        internal static int P1(string text) { return Delegates.Measure(text); }
-        internal static void P2(string text) { Delegates.Print(text); }
-        internal static int P3(int a, int b) { return Calc.Mix(a, b); }
+        public static int P0(int a, int b) { return Delegates.Add(a, b); }
+        public static int P1(string text) { return Delegates.Measure(text); }
+        public static void P2(string text) { Delegates.Print(text); }
+        public static int P3(int a, int b) { return Calc.Mix(a, b); }
     }
 
     // The fields the mutated constants read, set once in the static constructor.
-    internal static class K
+    public static class K
     {
-        internal static int A;
-        internal static int B;
-        internal static int C;
-        internal static int D;
-        internal static long L;
+        public static int A;
+        public static int B;
+        public static int C;
+        public static int D;
+        public static long L;
 
         static K()
         {
@@ -59,7 +128,7 @@ namespace Xref.Obfuscated
     }
 
     // The string decryptor: each key holds an offset (above the low byte) and a length.
-    internal static class Strings
+    public static class Strings
     {
         static readonly byte[] Data = {
             0x3F, 0x32, 0x30, 0x31, 0x05, 0x02, 0x16, 0x43, 0x02, 0x04, 0x0F, 0x0B, 0x0D, 0x0D, 0x2E, 0x38,
@@ -67,7 +136,7 @@ namespace Xref.Obfuscated
             0x10, 0x4A, 0x0F, 0x15, 0x08, 0x06,
         };
 
-        internal static string S(int key)
+        public static string S(int key)
         {
             int offset = key >> 8;
             int length = key & 0xFF;
@@ -79,7 +148,7 @@ namespace Xref.Obfuscated
             return new string(chars);
         }
 
-        internal static string U(int key)
+        public static string U(int key)
         {
             int offset = key >> 8;
             int length = key & 0xFF;
@@ -92,21 +161,21 @@ namespace Xref.Obfuscated
         }
     }
 
-    internal static class Program
+    public static class Program
     {
         static int Counter;
 
-        static int Mask()
+        public static int Mask()
         {
             return ((K.A - K.B) ^ 0x2C) + (~K.C << 2) - (int)(byte)K.D;
         }
 
-        static long Wide()
+        public static long Wide()
         {
             return K.L ^ 0x30L;
         }
 
-        static int Unfolded()
+        public static int Unfolded()
         {
             return Counter ^ 0x2C;
         }
