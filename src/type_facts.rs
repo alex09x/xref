@@ -90,6 +90,9 @@ fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, Str
                 }
             } else if image.metadata.kind == crate::image_format::Kind::MachO {
                 "Mach-O symbol"
+            } else if image.metadata.kind == crate::image_format::Kind::Pe && plt_import(image, start).is_some() {
+                // Starting with v0.13.1 a PE32 import thunk is named by its import (#374).
+                "import thunk"
             } else if image.metadata.kind == crate::image_format::Kind::Pe {
                 "PE export"
             } else {

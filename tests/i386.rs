@@ -12,7 +12,7 @@
 use std::{error::Error, path::Path, process::Command};
 
 /// `xref -b tests/fixtures/i386/<fixture> <args>`. The fixtures are built by `build.sh` next to
-/// them from `app.c` (the PE32 one imports `scale_by` from `lib.dll`).
+/// them from `app.c` (the PE32 one imports `scale_by` and `mix_in` from `lib.dll`, the second through a thunk).
 fn xref(fixture: &str, args: &[&str]) -> std::process::Output {
     let binary = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/i386").join(fixture);
     Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(binary).args(args).output().expect("xref runs")
@@ -63,15 +63,16 @@ fn a_pe32_image_reads_functions_imports_relocations_and_exports() -> Result<(), 
     // No `.pdata` on x86: the entry point, the export, the three handlers the relocated table
     // points to, announce (called) and run (the entry point's tail jump).
     // Since #349's second stage, also weigh (stdcall) and blend (fastcall), called by run.
-    assert_eq!(functions(&stats), 9, "{stats}");
-    assert!(stats.contains("imports 1 "), "{stats}");
+    // Since #374, also the import thunk of mix_in and settle, placed after it.
+    assert_eq!(functions(&stats), 11, "{stats}");
+    assert!(stats.contains("imports 2 "), "{stats}");
     let dispatch = address("app.exe", "dispatch")?;
     let func = run("app.exe", &["func", &dispatch])?;
     assert!(func.contains(&dispatch), "{func}");
     let asm = run("app.exe", &["asm", &dispatch])?;
     assert!(asm.contains("push ebp") && asm.contains("mov ebp, esp"), "{asm}");
     let calls = run("app.exe", &["calls", &dispatch])?;
-    assert!(calls.contains("scale_by via 0x402094"), "the import through its IAT slot:\n{calls}");
+    assert!(calls.contains("scale_by via 0x40209c"), "the import through its IAT slot:\n{calls}");
     let callers = run("app.exe", &["callers", "scale_by"])?;
     assert!(callers.contains(&format!("in {dispatch} dispatch")), "{callers}");
     // announce names the string by its absolute address; dispatch calls announce.
@@ -87,13 +88,39 @@ fn a_pe32_image_reads_functions_imports_relocations_and_exports() -> Result<(), 
 #[test]
 fn a_pe32_dll_reads_its_exports() -> Result<(), Box<dyn Error>> {
     address("lib.dll", "scale_by")?;
+    address("lib.dll", "mix_in")?;
+    Ok(())
+}
+
+#[test]
+fn a_pe32_import_thunk_is_a_function_of_its_own_named_by_its_import() -> Result<(), Box<dyn Error>> {
+    // `jmp dword ptr [IAT slot]` and one int3 of padding, then settle's `push ebp`.
+    let thunk = address("app.exe", "thunk_mix_in")?;
+    let func = run("app.exe", &["func", &thunk])?;
+    assert!(func.contains("size 0x7") && func.ends_with("thunk_mix_in\n"), "{func}");
+    let start = u64::from_str_radix(thunk.trim_start_matches("0x"), 16)?;
+    let settle = format!("{:#x}", start + 7);
+    let func = run("app.exe", &["func", &settle])?;
+    assert!(func.contains(&format!("in {settle}..")), "settle has its own range:\n{func}");
+    // The thunk is not read as settle's stdcall; settle keeps its `ret 8`.
+    let c = c_names("app.exe", &thunk, &["thunk_mix_in — ", "import thunk", "return mix_in();"])?;
+    assert!(!c.contains("stdcall"), "{c}");
+    c_names("app.exe", &settle, &["convention: stdcall (the callee pops 8 bytes)"])?;
+    // run calls mix_in through the thunk and scale_by through its IAT slot.
+    let (run_fn, _) = call_site("app.exe", "dispatch")?;
+    let c = c_names("app.exe", &run_fn, &["mix_in(*(u32 *)(0x403000), 5)", "scale_by(*(u32 *)(0x403000), 4)"])?;
+    assert!(!c.contains("*(u32 *)(0x402"), "no call through a bare IAT slot:\n{c}");
+    let calls = run("app.exe", &["calls", &run_fn])?;
+    assert!(calls.contains(&format!("call {thunk} thunk_mix_in")) && calls.contains("call scale_by via"), "{calls}");
+    let args = run("app.exe", &["args", "mix_in"])?;
+    assert!(args.contains("stack1=5") && !args.contains("stack2"), "{args}");
     Ok(())
 }
 
 #[test]
 fn an_elf32_image_reads_functions_from_its_unwind_entries() -> Result<(), Box<dyn Error>> {
     let stats = run("app.elf", &["stats"])?;
-    assert_eq!(functions(&stats), 10, "{stats}");
+    assert_eq!(functions(&stats), 12, "{stats}");
     let announce = address("app.elf", "announce")?;
     let dispatch = address("app.elf", "dispatch")?;
     let func = run("app.elf", &["func", &announce])?;

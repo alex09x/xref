@@ -1,0 +1,4 @@
+; XRef - the exports of lib.dll, undecorated (#349, #374).
+EXPORTS
+  scale_by
+  mix_in
