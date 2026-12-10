@@ -32,6 +32,7 @@ pub fn run(
             within,
             window,
             merge_windows,
+            by_label,
             time,
             of,
             exclude,
@@ -41,6 +42,28 @@ pub fn run(
             check_report(image, top, by)?;
             let callsite = matches!(by, super::cli::GroupBy::Callsite);
             let (within, options) = super::focus::options(image, by, &of, &within, &exclude, depth)?;
+            if by_label && time.windows.is_none() {
+                return Err("--by-label merges the windows of a --windows file by their labels".into());
+            }
+            let view = View { by, of: &of, options: &options, within: &within, top, json, callsite };
+            let share_total = share == super::cli::Share::Total;
+            if merge_windows && let Some(windows) = &time.windows {
+                if by_label && folded.is_some() {
+                    return Err("--folded writes the stacks of one span: leave out --by-label".into());
+                }
+                let source = (windows.as_path(), time.log_pattern.as_deref());
+                let mut reports = super::windows_cli::merged(image, &profile, &within, source, by_label, &options)?;
+                for report in &mut reports {
+                    report.share_total = share_total;
+                }
+                if !by_label {
+                    let one = reports.first().ok_or("the recording was not analyzed")?;
+                    return render(one, image, &view, folded.as_deref(), out);
+                }
+                return super::windows_cli::per_label(&reports, json, out, |one, out| {
+                    render(one, image, &view, None, out)
+                });
+            }
             if (callsite || options.mode.is_some()) && time.windows.is_some() {
                 return Err("--of reports one span: give it with --time-from and --time-to".into());
             }
@@ -55,55 +78,8 @@ pub fn run(
             let mut input = BufReader::new(File::open(profile)?);
             let mut analysis =
                 analyze::analyze_selected(&mut input, image, &within, window, merge_windows, time, &options)?;
-            analysis.share_total = share == super::cli::Share::Total;
-            let heap = analysis.header.event == super::heap::EVENT;
-            let alloc = super::heap::is_bytes_event(&analysis.header.event) && !heap;
-            let off_cpu = analysis.header.event == super::sched::EVENT;
-            // Checked before any output file is created.
-            if alloc && !matches!(by, super::cli::GroupBy::Function) {
-                return Err(
-                    "a live alloc recording reports stacks and functions by bytes; --by is not supported for it".into(),
-                );
-            }
-            if off_cpu && !matches!(by, super::cli::GroupBy::Function) {
-                return Err("an off-CPU recording reports its stacks by time; --by is not supported for it".into());
-            }
-            if let Some(path) = folded {
-                let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-                // Weighted recordings fold their stacks by weight (bytes, off-CPU nanoseconds); off-CPU
-                // stacks keep the blocking library call, as in their report.
-                if off_cpu {
-                    super::sched::render::folded(&analysis, image, &mut file)?;
-                } else if heap {
-                    super::heap::render::folded(&analysis, image, &mut file)?;
-                } else if alloc {
-                    super::alloc::render::folded(&analysis, image, &mut file)?;
-                } else {
-                    report::folded(&analysis, image, &mut file)?;
-                }
-            }
-            // For an allocation recording, `--within` keeps the stacks through those functions (the
-            // analysis already filtered them); its report shows them by bytes, library callers kept.
-            if heap && !within.is_empty() {
-                // A heap subtree: what each callee of the `--within` functions holds.
-                return super::heap::render::callees(&analysis, image, &within, top, json, out);
-            }
-            if off_cpu {
-                return super::sched::render::snapshot(&analysis, image, top, json, out);
-            }
-            if callsite {
-                if heap || alloc {
-                    return Err("--by callsite reads CPU samples".into());
-                }
-                return super::callsite::write(&analysis, image, &of, top, json, out);
-            }
-            if let Some(mode) = options.mode {
-                if heap || alloc {
-                    return Err("--of reads CPU samples".into());
-                }
-                return super::focus::write(&analysis, mode, top, json, out);
-            }
-            report::write(&analysis, image, top, by, json, out)
+            analysis.share_total = share_total;
+            render(&analysis, image, &view, folded.as_deref(), out)
         }
         ProfileCommand::Annotate { profile, function, c, json, min_samples, percent } => {
             if image.metadata.arm64 {
@@ -208,6 +184,98 @@ pub fn run(
             Ok(())
         }
     }
+}
+
+/// How `profile report` shows an analysis: the grouping, the `--of` functions and their mode, the
+/// `--within` functions, rows and JSON.
+struct View<'a> {
+    by: super::cli::GroupBy,
+    of: &'a [String],
+    options: &'a super::focus::SampleOptions,
+    within: &'a BTreeSet<u64>,
+    top: usize,
+    json: bool,
+    callsite: bool,
+}
+
+/// One report of `analysis` by `view`, with its folded stacks written to `folded` when asked.
+fn render(
+    analysis: &analyze::Analysis,
+    image: &Image,
+    view: &View<'_>,
+    folded: Option<&std::path::Path>,
+    out: &mut dyn Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let heap = analysis.header.event == super::heap::EVENT;
+    let alloc = super::heap::is_bytes_event(&analysis.header.event) && !heap;
+    let off_cpu = analysis.header.event == super::sched::EVENT;
+    // Checked before any output file is created.
+    if alloc && !matches!(view.by, super::cli::GroupBy::Function) {
+        return Err("a live alloc recording reports stacks and functions by bytes; --by is not supported for it".into());
+    }
+    if off_cpu && !matches!(view.by, super::cli::GroupBy::Function) {
+        return Err("an off-CPU recording reports its stacks by time; --by is not supported for it".into());
+    }
+    if let Some(path) = folded {
+        let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+        // Weighted recordings fold their stacks by weight (bytes, off-CPU nanoseconds); off-CPU
+        // stacks keep the blocking library call, as in their report.
+        if off_cpu {
+            super::sched::render::folded(analysis, image, &mut file)?;
+        } else if heap {
+            super::heap::render::folded(analysis, image, &mut file)?;
+        } else if alloc {
+            super::alloc::render::folded(analysis, image, &mut file)?;
+        } else {
+            report::folded(analysis, image, &mut file)?;
+        }
+    }
+    // For an allocation recording, `--within` keeps the stacks through those functions (the
+    // analysis already filtered them); its report shows them by bytes, library callers kept.
+    if heap && !view.within.is_empty() {
+        // A heap subtree: what each callee of the `--within` functions holds.
+        return super::heap::render::callees(analysis, image, view.within, view.top, view.json, out);
+    }
+    if off_cpu {
+        return super::sched::render::snapshot(analysis, image, view.top, view.json, out);
+    }
+    if view.callsite {
+        if heap || alloc {
+            return Err("--by callsite reads CPU samples".into());
+        }
+        return super::callsite::write(analysis, image, view.of, view.top, view.json, out);
+    }
+    if let Some(mode) = view.options.mode {
+        if heap || alloc {
+            return Err("--of reads CPU samples".into());
+        }
+        return focus(analysis, mode, view, out);
+    }
+    report::write(analysis, image, view.top, view.by, view.json, out)
+}
+
+/// The `--of` rows of `analysis`; windows read as one also say what of the run they cover (#368).
+fn focus(
+    analysis: &analyze::Analysis,
+    mode: super::focus::Mode,
+    view: &View<'_>,
+    out: &mut dyn Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let merged = analysis.time_window.as_ref().filter(|window| window.merged.is_some());
+    let Some(window) = merged else {
+        return super::focus::write(analysis, mode, view.top, view.json, out);
+    };
+    if !view.json {
+        window.write(out)?;
+        return super::focus::write(analysis, mode, view.top, false, out);
+    }
+    let mut buffer = Vec::new();
+    super::focus::write(analysis, mode, view.top, true, &mut buffer)?;
+    let mut value: serde_json::Value = serde_json::from_slice(&buffer)?;
+    value["time_window"] = serde_json::to_value(window)?;
+    serde_json::to_writer_pretty(&mut *out, &value)?;
+    writeln!(out)?;
+    Ok(())
 }
 
 /// `--top` and `--by` the image can be reported with.

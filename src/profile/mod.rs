@@ -89,6 +89,8 @@ mod tests_import_cut;
 #[cfg(all(test, target_os = "macos"))]
 mod tests_macos;
 #[cfg(test)]
+mod tests_merged_windows;
+#[cfg(test)]
 mod tests_native_records;
 #[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod tests_pt_import;

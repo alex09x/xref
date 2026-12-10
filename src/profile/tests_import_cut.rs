@@ -117,6 +117,7 @@ fn keeps_only_the_samples_between_two_times() -> Result {
         within: Vec::new(),
         window: None,
         merge_windows: false,
+        by_label: false,
         of: Vec::new(),
         exclude: Vec::new(),
         share: super::cli::Share::Remaining,

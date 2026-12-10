@@ -53,8 +53,24 @@ pub struct TimeWindow {
     /// Set for the rest of the run: the samples outside every window given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rest: Option<Rest>,
+    /// Set for windows read as one (`--windows` with `--merge-windows`): the span runs from the
+    /// first window's start to the last one's end, and only the samples inside a window are kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub merged: Option<Merged>,
     #[serde(skip)]
     pub clock: Clock,
+}
+
+/// Windows read as one: how many, and what of the run they cover (#368).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Merged {
+    pub windows: usize,
+    /// Windows with time inside the recording's samples.
+    pub windows_inside: usize,
+    /// Seconds of the run the windows cover, overlaps counted once.
+    pub seconds: f64,
+    /// Samples outside every window, left out.
+    pub samples_outside: u64,
 }
 
 /// The rest of a run: what was left out of it.
@@ -142,7 +158,22 @@ impl TimeWindow {
     /// The lines a text report prints for the span.
     pub fn write(&self, output: &mut dyn Write) -> io::Result<()> {
         let name = self.label.as_ref().map_or_else(String::new, |label| format!(" {label}"));
-        if let Some(rest) = &self.rest {
+        if let Some(merged) = &self.merged {
+            let plural = if merged.windows == 1 { "" } else { "s" };
+            let share =
+                if self.recording_seconds > 0.0 { merged.seconds * 100.0 / self.recording_seconds } else { 0.0 };
+            writeln!(
+                output,
+                "merged windows{name}: {} window{plural} ({} inside the recording) covering {:.3} s of {:.3} s from the \
+                 first sample ({share:.1}%); {} samples outside them left out, {} lost in them",
+                merged.windows,
+                merged.windows_inside,
+                merged.seconds,
+                self.recording_seconds,
+                merged.samples_outside,
+                self.lost
+            )?;
+        } else if let Some(rest) = &self.rest {
             let plural = if rest.windows == 1 { "" } else { "s" };
             writeln!(
                 output,

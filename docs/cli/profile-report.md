@@ -37,12 +37,13 @@ xref profile report [OPTIONS] <PROFILE>
 | `--folded <FOLDED>` | Also write folded stacks (flame-graph input) to this file. |  |
 | `--within <WITHIN>` | Keep samples whose call chain includes this function or address. |  |
 | `--window <WINDOW>` | Select one captured trigger window (numbered from one). |  |
-| `--merge-windows` | Report the union of all captured windows. |  |
+| `--merge-windows` | Report the union of all captured windows; with --windows, the windows of the file read as one report, every --by view included, after a line with what of the run they cover. |  |
+| `--by-label` | With --windows and --merge-windows: one merged report per window label. |  |
 | `--from <FROM>` | Keep the samples from this time on, in seconds from the first sample (12, 2.5 or 500ms). |  |
 | `--to <TO>` | Keep the samples before this time, in seconds from the first sample. |  |
 | `--time-from <TIME_FROM>` | Keep the samples from this time on the recording's clock, in seconds as `perf script` prints them. |  |
 | `--time-to <TIME_TO>` | Keep the samples before this time on the recording's clock. |  |
-| `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window. |  |
+| `--windows <WINDOWS>` | File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window (in `profile report`, one for all with --merge-windows). |  |
 | `--log-pattern <LOG_PATTERN>` | Read the windows from the lines of the --windows file (a log) this pattern matches, as `slow step name={label} end={end} took_ms={duration_ms}`; in `profile diff`, of the --windows-before and --windows-after logs too. |  |
 <!-- /xref -->
 
@@ -210,6 +211,29 @@ target mapping: [perf MMAP2 target mapping]
 With `--json` the reports are the `windows` array of one object. `--folded`
 writes the stacks of one span, so it takes `--time-from` and `--time-to`
 rather than a list.
+
+### All the windows as one report
+
+Starting with v0.13.1, `--merge-windows` with `--windows` reads the windows as
+one report: it keeps the samples inside any of them and leaves out the rest of
+the run. A slow-block log of a long run lists thousands of windows (up to
+1,048,576 are read), and this gives one profile of all those blocks. Every
+`--by` view works as it does for one span, `--of` with `line`, `caller`,
+`caller-path` and `callsite` included, and so does `--folded`. A line before
+the rows says how many windows there were and what of the run they cover,
+counting overlaps once:
+
+```text
+merged windows: 3 windows (3 inside the recording) covering 1.500 s of 5.900 s from the first sample (25.4%); 45 samples outside them left out, 0 lost in them
+```
+
+`--by-label` gives one merged report per label instead, in the order the
+labels first come. A log whose lines name the phase of a block
+(`{label}` in `--log-pattern`, say `begin` and `actions`) gives one report per
+phase, each headed `--- label begin (1 of 2) ---`. With `--json` the reports
+are the `labels` array, each with its `label`, `time_window` and `report`. A
+log pattern without `{label}` names each window by its line, so `--by-label`
+refuses it.
 
 ### The call sites of a hot memcpy
 

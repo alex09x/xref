@@ -16,7 +16,7 @@ use std::io::Write;
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Two functions: `fn_1000` and `fn_1002`.
-fn image() -> crate::image::Image {
+pub(super) fn image() -> crate::image::Image {
     let bytes = vec![0x90, 0xc3, 0x90, 0xc3];
     crate::image::Image {
         segments: vec![crate::image::Segment { va: 0x1000, offset: 0, size: bytes.len() }],
@@ -28,7 +28,7 @@ fn image() -> crate::image::Image {
 
 /// Sixty samples 100 ms apart from 10 s on the recording's clock: those from 12 s to before 13 s
 /// in `fn_1002` (a slow block), the others in `fn_1000`.
-fn recording(image: &crate::image::Image) -> Result<tempfile::NamedTempFile> {
+pub(super) fn recording(image: &crate::image::Image) -> Result<tempfile::NamedTempFile> {
     let mut header = super::tests::header();
     header.image_sha256 = crate::trace_analysis::index::hex_bytes(&Sha256::digest(&image.data));
     header.callchain = "fp".into();
@@ -70,6 +70,7 @@ fn report(image: &crate::image::Image, path: &std::path::Path, time: TimeArgs, j
         within: Vec::new(),
         window: None,
         merge_windows: false,
+        by_label: false,
         time,
         of: Vec::new(),
         exclude: Vec::new(),
@@ -115,7 +116,7 @@ fn clock(from: u64, to: u64) -> TimeArgs {
     TimeArgs { time_from: Some(from * 1_000_000_000), time_to: Some(to * 1_000_000_000), ..TimeArgs::default() }
 }
 
-fn windows_file(text: &str) -> Result<tempfile::NamedTempFile> {
+pub(super) fn windows_file(text: &str) -> Result<tempfile::NamedTempFile> {
     let mut file = tempfile::NamedTempFile::new()?;
     file.write_all(text.as_bytes())?;
     Ok(file)

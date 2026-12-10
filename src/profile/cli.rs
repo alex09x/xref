@@ -183,7 +183,8 @@ pub struct TimeArgs {
     /// Keep the samples before this time on the recording's clock.
     #[arg(long, value_parser = super::time_range::parse_seconds, conflicts_with_all = ["from", "to"])]
     pub time_to: Option<u64>,
-    /// File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window.
+    /// File of time windows on the recording's clock, one per line: FROM TO [LABEL]; one result per window
+    /// (in `profile report`, one for all with --merge-windows).
     #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to"])]
     pub windows: Option<PathBuf>,
     /// Read the windows from the lines of the --windows file (a log) this pattern matches, as
@@ -253,9 +254,13 @@ pub enum ProfileCommand {
         /// Select one captured trigger window (numbered from one).
         #[arg(long, conflicts_with_all = ["merge_windows", "from", "to", "time_from", "time_to", "windows"])]
         window: Option<usize>,
-        /// Report the union of all captured windows.
-        #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to", "windows"])]
+        /// Report the union of all captured windows; with --windows, the windows of the file read as one
+        /// report, every --by view included, after a line with what of the run they cover.
+        #[arg(long, conflicts_with_all = ["from", "to", "time_from", "time_to"])]
         merge_windows: bool,
+        /// With --windows and --merge-windows: one merged report per window label.
+        #[arg(long, requires = "merge_windows")]
+        by_label: bool,
         #[command(flatten)]
         time: TimeArgs,
     },
