@@ -107,11 +107,54 @@ fn shared_counts(analysis: &Analysis, image: &Image, side: u8) -> BTreeMap<Key, 
 /// The most functions of a cross-build diff paired by their code: the hottest that no name pairs.
 const MATCHED_BY_CODE: usize = 128;
 
-/// The lowest code-match score that pairs two functions of different builds. A few shared
-/// constants score below it: a function removed in one build and an unrelated one added in the
-/// other share that much by chance, and such a pair would read as a rename. Functions with the
-/// same code score 1000 or more, and changed ones keep their strings, constants and neighbours.
+/// The lowest code-match score that pairs two functions of different builds. The score adds the
+/// points of the evidence two functions share (`crate::matching`), with no upper bound; a few
+/// shared constants score below this, and a function removed in one build and an unrelated one
+/// added in the other share that much by chance.
 const MIN_CODE_SCORE: u64 = 100;
+
+/// The function's own name in its symbol: the last path segment of a demangled Rust symbol
+/// outside generic arguments (`clone` in `<T as Clone>::clone`), or a C symbol as it is. `None`
+/// without a symbol, and for a C++ or MSVC symbol, which xref does not demangle.
+fn own_name(image: &Image, address: u64) -> Option<String> {
+    let index = image.symbols.binary_search_by_key(&address, |(va, _)| *va).ok()?;
+    let symbol = &image.symbols.get(index)?.1;
+    let text = match rustc_demangle::try_demangle(symbol) {
+        Ok(demangled) => format!("{demangled:#}"),
+        Err(_) if symbol.starts_with("_Z") || symbol.starts_with('?') => return None,
+        Err(_) => symbol.clone(),
+    };
+    Some(without_suffix(last_segment(&text)).to_owned())
+}
+
+/// A name without the suffix the compiler gives a local copy of a function (`f.15569`,
+/// `f.llvm.4211`, `f.cold`, `f.isra.0`): copies of one function in two builds keep one name.
+pub(super) fn without_suffix(name: &str) -> &str {
+    name.split_once('.').map_or(name, |(base, _)| base)
+}
+
+/// The last `::` segment of a demangled path outside generic arguments.
+pub(super) fn last_segment(path: &str) -> &str {
+    let bytes = path.as_bytes();
+    let (mut depth, mut cut) = (0usize, 0);
+    for (at, &byte) in bytes.iter().enumerate() {
+        match byte {
+            b'<' => depth += 1,
+            // `->` in a function type is no closing bracket.
+            b'>' if at == 0 || bytes[at - 1] != b'-' => depth = depth.saturating_sub(1),
+            b':' if depth == 0 && bytes.get(at + 1) == Some(&b':') => cut = at + 2,
+            _ => {}
+        }
+    }
+    path.get(cut..).unwrap_or(path)
+}
+
+/// Whether the symbols of the two functions give them different names. Such a pair would say the
+/// function was renamed, and shared library code, constants and callees cannot show that: names are
+/// the stronger evidence, so the code matcher does not pair them (#344).
+fn named_differently(image: &Image, before: u64, other: &Image, after: u64) -> bool {
+    matches!((own_name(image, before), own_name(other, after)), (Some(a), Some(b)) if a != b)
+}
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)] // Rendering keeps the two analyses and their matching policy together.
 pub fn write(
@@ -212,6 +255,7 @@ pub fn write(
             if !result.ambiguous
                 && let Some(candidate) = result.selected
                 && candidate.score >= MIN_CODE_SCORE
+                && !named_differently(image, result.query.start, other, candidate.range.start)
                 && used.insert(candidate.range.start)
             {
                 pairs.insert(result.query.start, candidate.range.start);

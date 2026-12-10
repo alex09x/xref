@@ -207,8 +207,19 @@ xref: load 79.7µs, total 299.1ms
   100. A function removed in AFTER and an unrelated one added there often share
   a constant or two, which scores below that: the removed one is listed as
   `only_before` (its share before, 0% after) and the new one as `only_after`,
-  not as a rename. Functions with the same code score 1000 or more. Pairing by
-  symbol name is unchanged.
+  not as a rename. The score adds the points of the evidence the two functions
+  share (panic locations, strings, constants, field offsets, neighbours, see
+  [`match`](match.md)); it has no upper bound and is not a probability.
+  Pairing by symbol name is unchanged.
+- Starting with v0.13.1, two functions whose symbols give them different names
+  are never paired by their code, whatever the score: the name is the function's
+  own, the last path segment outside generic arguments (`clone` in
+  `<Table as Clone>::clone`, `remove_rows` in `<Table>::remove_rows`), without
+  the suffix a compiler gives a local copy (`lookup.15569`, `lookup.llvm.4211`
+  and `lookup.cold` are all `lookup`). Large
+  functions share library code, constants and callees, and such a pair would
+  read as a rename. A function moved to another module keeps its name and is
+  still paired by code; stripped functions are paired by code as before.
 - Library and kernel functions are included, so a change such as `memset`
   going from 65% to 0% after a buffer stops being zeroed shows up. Heap
   snapshots compare only the binary's functions, because the allocator in libc
