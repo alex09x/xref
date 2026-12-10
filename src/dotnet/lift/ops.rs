@@ -153,7 +153,12 @@ impl Lifter<'_> {
         }
         let args = arg_list.join(", ");
         let decryptor = if delegate_last { shown } else { token };
-        let notes: Vec<String> = via.into_iter().chain(self.decrypted(name, decryptor, &arg_list)).collect();
+        if let Some(text) = self.decrypted(name, decryptor, &arg_list) {
+            // The call reads as the string it returns; the note says it is not a literal in the IL.
+            self.stack.push(format!("{text:?} /* decrypted */"));
+            return;
+        }
+        let notes: Vec<String> = via.into_iter().collect();
         let full = assembly.method_name(shown);
         let (owner, method) = full.rsplit_once("::").unwrap_or(("", &full));
         let owner_short = short_type(owner).to_owned();

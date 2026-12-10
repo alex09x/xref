@@ -71,13 +71,16 @@ pub fn c(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Re
     {
         writeln!(out, " *   source: {file}:{line} (portable PDB)")?;
     }
+    let code = instructions(image, method);
+    if let Some(line) = super::generated::header(assembly, method, &code) {
+        writeln!(out, " *   {line}")?;
+    }
     writeln!(out, " */")?;
     writeln!(out, "{}", declaration(assembly, method, &names))?;
     writeln!(out, "{{")?;
     for (slot, ty) in names.local_types.iter().enumerate() {
         writeln!(out, "    {ty} {};", names.local(slot))?;
     }
-    let code = instructions(image, method);
     // What the assembly's obfuscation hides, read once for the method (#371).
     let deobf = Analysis::new(image, assembly);
     let mut lifter = Lifter {

@@ -10,6 +10,7 @@
 // token) pairs once, and then creates each delegate with Delegate.CreateDelegate or with a
 // DynamicMethod. Stubs take the delegate as their last argument. map.bin holds tokens of this
 // assembly, so build_runtime_map.sh compiles twice. The tests read RuntimeMap.dll and never run it.
+// Its classes are public, so xref keeps their names instead of generating ones (#387).
 
 using System;
 using System.Collections.Generic;
@@ -20,60 +21,60 @@ using System.Threading;
 
 namespace Xref.RuntimeMap
 {
-    internal delegate int D0(int a, int b);
-    internal delegate void D1(string text);
-    internal delegate string D2(int key);
-    internal delegate void D3(Meter meter, int by);
+    public delegate int D0(int a, int b);
+    public delegate void D1(string text);
+    public delegate string D2(int key);
+    public delegate void D3(Meter meter, int by);
 
     // The real methods the stubs reach.
-    internal static class Work
+    public static class Work
     {
-        internal static int Sum(int a, int b) { return a + b; }
-        internal static int Diff(int a, int b) { return a - b; }
-        internal static void Show(string text) { Console.WriteLine(text); }
+        public static int Sum(int a, int b) { return a + b; }
+        public static int Diff(int a, int b) { return a - b; }
+        public static void Show(string text) { Console.WriteLine(text); }
     }
 
-    internal sealed class Meter
+    public sealed class Meter
     {
-        internal int Total;
-        internal void Bump(int by) { Total += by; }
+        public int Total;
+        public void Bump(int by) { Total += by; }
     }
 
     // The delegate fields, filled by the loader for the type that holds them.
-    internal sealed class H0
+    public sealed class H0
     {
-        internal static D0 F0;
-        internal static D0 F1;
+        public static D0 F0;
+        public static D0 F1;
         static H0() { Loader.Init(typeof(H0).TypeHandle); }
     }
 
-    internal sealed class H1
+    public sealed class H1
     {
-        internal static D1 F0;
-        internal static D2 F1;
-        internal static D3 F2;
+        public static D1 F0;
+        public static D2 F1;
+        public static D3 F2;
         static H1() { Loader.Init(typeof(H1).TypeHandle); }
     }
 
     // The stubs: the delegate comes last.
-    internal static class Stubs
+    public static class Stubs
     {
-        internal static int S0(int a, int b, D0 d) { return d(a, b); }
-        internal static void S1(string text, D1 d) { d(text); }
-        internal static string S2(int key, D2 d) { return d(key); }
-        internal static void S3(Meter meter, int by, D3 d) { d(meter, by); }
+        public static int S0(int a, int b, D0 d) { return d(a, b); }
+        public static void S1(string text, D1 d) { d(text); }
+        public static string S2(int key, D2 d) { return d(key); }
+        public static void S3(Meter meter, int by, D3 d) { d(meter, by); }
     }
 
     // The keys of the strings, fields of a struct a static constructor sets.
-    internal struct KeyBox
+    public struct KeyBox
     {
         public int A;
         public int B;
     }
 
-    internal static class Keys
+    public static class Keys
     {
-        internal static KeyBox Box;
+        public static KeyBox Box;
 
         static Keys()
         {
@@ -83,14 +84,14 @@ namespace Xref.RuntimeMap
     }
 
     // The string decryptor: each key holds an offset (above the low byte) and a length.
-    internal static class Strings
+    public static class Strings
     {
         static readonly byte[] Data = {
             0x31, 0x3C, 0x2E, 0x7F, 0x0C, 0x0E, 0x03, 0x07, 0x01, 0x01, 0x31, 0x38, 0x2A, 0x3A, 0x12, 0x41,
             0x00, 0x16, 0x09, 0x15, 0x03, 0x03,
         };
 
-        internal static string Text(int key)
+        public static string Text(int key)
         {
             int offset = key >> 8;
             int length = key & 0xFF;
@@ -104,21 +105,21 @@ namespace Xref.RuntimeMap
     }
 
     // Reads the decrypted pairs.
-    internal sealed class PairReader
+    public sealed class PairReader
     {
         private readonly BinaryReader reader;
 
-        internal PairReader(Stream stream) { reader = new BinaryReader(stream); }
-        internal int Next() { return reader.ReadInt32(); }
-        internal void Close() { reader.Close(); }
+        public PairReader(Stream stream) { reader = new BinaryReader(stream); }
+        public int Next() { return reader.ReadInt32(); }
+        public void Close() { reader.Close(); }
     }
 
-    internal static class Loader
+    public static class Loader
     {
         private static readonly object Gate = new object();
         private static Dictionary<int, int> Map;
 
-        internal static void Init(RuntimeTypeHandle handle)
+        public static void Init(RuntimeTypeHandle handle)
         {
             Monitor.Enter(Gate);
             try
@@ -190,15 +191,15 @@ namespace Xref.RuntimeMap
         }
     }
 
-    internal static class Program
+    public static class Program
     {
-        static int Compute(int x)
+        public static int Compute(int x)
         {
             int sum = Stubs.S0(x, 3, H0.F0);
             return Stubs.S0(sum, 1, H0.F1);
         }
 
-        static void Report(Meter meter)
+        public static void Report(Meter meter)
         {
             Stubs.S1(Stubs.S2(0x5A50 ^ Keys.Box.A, H1.F1), H1.F0);
             Stubs.S1(Stubs.S2(0x3630 ^ Keys.Box.B, H1.F1), H1.F0);

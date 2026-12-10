@@ -17,43 +17,69 @@
 //! `objects`, until the initializer stores its dictionary into a static field.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use super::Analysis;
-use super::fold::{self, Const};
+use super::fold::Const;
 use super::objects::Stream;
-use super::runtime::{Array, Elem, Value};
-use super::walk::{ldc, short_value};
-use crate::dotnet::il::Operand;
-use crate::dotnet::tables::{FIELD, row_of, table_of};
+use super::runtime::{Array, Value};
+use super::values::Kind;
+use crate::dotnet::signature::MethodSig;
+use crate::dotnet::tables::{FIELD, METHOD_SPEC, row_of, table_of};
 
 /// The most instructions one evaluation runs.
-const STEPS: u64 = 1_000_000;
+pub(super) const STEPS: u64 = 1_000_000;
 /// The most instructions the run of a run-time initializer takes: it decrypts a resource that maps
 /// every delegate field of the assembly, once per assembly.
-const INITIALIZER_STEPS: u64 = 400_000_000;
+pub(super) const INITIALIZER_STEPS: u64 = 400_000_000;
 /// The most array elements and string characters one evaluation makes.
-const ALLOCATION: usize = 4 << 20;
+pub(super) const ALLOCATION: usize = 4 << 20;
+/// The most array elements and string characters a run-time initializer allocates: it reads its
+/// own resources and file, and runs an obfuscator's virtual machine over them.
+pub(super) const INITIALIZER_ALLOCATION: usize = 64 << 20;
 /// The deepest call nesting.
-const DEPTH: usize = 32;
+pub(super) const DEPTH: usize = 32;
 
 pub struct Machine<'a, 'b> {
     pub(super) analysis: &'b Analysis<'a>,
-    steps: u64,
-    allocated: usize,
-    depth: usize,
+    pub(super) steps: u64,
+    pub(super) allocated: usize,
+    pub(super) depth: usize,
     pub(super) arrays: Vec<Array>,
-    statics: HashMap<u32, Value>,
+    pub(super) statics: HashMap<u32, Value>,
     /// The static constructors already run.
-    ran: HashSet<u32>,
-    /// The instance fields of the objects of the assembly's own types.
-    objects: Vec<HashMap<u32, Value>>,
+    pub(super) ran: HashSet<u32>,
+    /// The objects of the assembly's own types: the `TypeDef` row of each, and its instance fields.
+    pub(super) objects: Vec<(u32, HashMap<u32, Value>)>,
+    /// How each type's instances are kept, the bytes of each explicit struct, and the field
+    /// layouts of explicit structs.
+    pub(super) kinds: HashMap<u32, Kind>,
+    pub(super) unions: HashMap<usize, Vec<u8>>,
+    pub(super) layouts: HashMap<u32, Vec<(u32, usize, usize, bool)>>,
+    pub(super) struct_names: HashMap<String, Option<u32>>,
+    /// Whether a `Dictionary` stored into a static field ends the run (the delegate map).
+    pub(super) capture_map: bool,
     pub(super) streams: Vec<Stream>,
     pub(super) dictionaries: Vec<Vec<(i32, i32)>>,
+    pub(super) lists: Vec<Vec<Value>>,
+    /// What each enumerator walks and where it is (-1 before the first `MoveNext`).
+    pub(super) enumerators: Vec<(Value, isize)>,
+    pub(super) crypto: Vec<super::crypto::Crypto>,
     /// Whether this runs a run-time initializer: it makes objects of the assembly's types, calls
     /// their instance methods, and reads and stores any static field, which starts zeroed.
-    free: bool,
+    pub(super) free: bool,
     /// The dictionary the initializer stored into a static field, where the run stopped.
-    captured: Option<usize>,
+    pub(super) captured: Option<usize>,
+    /// Signatures, names and local types already read, by token or row, and the answers of
+    /// dispatch and type tests already given: the hot paths of a long run.
+    pub(super) sigs: HashMap<u32, Option<Rc<MethodSig>>>,
+    pub(super) names: HashMap<u32, Rc<str>>,
+    pub(super) locals: HashMap<u32, Rc<Vec<String>>>,
+    pub(super) dispatched: HashMap<(u32, u32), u32>,
+    pub(super) instances: HashMap<(u32, u32), bool>,
+    pub(super) struct_fields: HashMap<u32, Option<u32>>,
+    /// The types whose static constructor ran or needs none.
+    pub(super) initialized: HashSet<u32>,
 }
 
 impl<'a, 'b> Machine<'a, 'b> {
@@ -67,8 +93,23 @@ impl<'a, 'b> Machine<'a, 'b> {
             statics: HashMap::new(),
             ran: HashSet::new(),
             objects: Vec::new(),
+            kinds: HashMap::new(),
+            unions: HashMap::new(),
+            layouts: HashMap::new(),
+            struct_names: HashMap::new(),
+            capture_map: false,
+            sigs: HashMap::new(),
+            names: HashMap::new(),
+            locals: HashMap::new(),
+            dispatched: HashMap::new(),
+            instances: HashMap::new(),
+            struct_fields: HashMap::new(),
+            initialized: HashSet::new(),
             streams: Vec::new(),
             dictionaries: Vec::new(),
+            lists: Vec::new(),
+            enumerators: Vec::new(),
+            crypto: Vec::new(),
             free: false,
             captured: None,
         }
@@ -78,19 +119,54 @@ impl<'a, 'b> Machine<'a, 'b> {
     /// `Dictionary<int, int>` into a static field; that dictionary's entries.
     pub fn initializer_map(mut self, token: u32, handle: u32) -> Option<Vec<(i32, i32)>> {
         self.free = true;
+        self.capture_map = true;
         // The run never returns normally: it stops at the store or at what it does not model.
         let _ = self.invoke(token, vec![Value::Handle(handle)]);
         self.dictionaries.get(self.captured?).cloned()
     }
 
-    /// The value a field of `token` starts with: zero or null by its type.
-    fn zero(&self, token: u32) -> Option<Value> {
-        if table_of(token) != FIELD {
-            return None;
+    /// A machine for the run-time pass: objects, reflection and an obfuscator's virtual machine,
+    /// under the run-time budgets, keeping its heap from one call to the next.
+    pub fn runtime(analysis: &'b Analysis<'a>) -> Self {
+        let mut machine = Self::new(analysis);
+        machine.free = true;
+        machine
+    }
+
+    /// Run the static constructor of the `TypeDef` row `row`, once.
+    pub fn run_initializer(&mut self, row: u32) {
+        self.steps = 0;
+        self.initialize_type(row);
+    }
+
+    /// The integer fields of the objects that static fields hold, by (static field, field): what
+    /// a module initializer left for the code to read its keys from.
+    pub fn object_keys(&self) -> HashMap<(u32, u32), Const> {
+        let mut keys = HashMap::new();
+        let held: Vec<(u32, usize)> = self
+            .statics
+            .iter()
+            .filter_map(|(&field, value)| if let Value::Object(object) = value { Some((field, *object)) } else { None })
+            .collect();
+        for (field, object) in held {
+            let Some((_, fields)) = self.objects.get(object) else { continue };
+            for (&inner, value) in fields {
+                if let Some(constant) = value.int() {
+                    keys.insert((field, inner), constant);
+                }
+            }
         }
-        let assembly = self.analysis.assembly;
-        let field = assembly.fields.get(row_of(token).checked_sub(1)? as usize)?;
-        Some(Elem::of(&assembly.field_type(field)).zero())
+        keys
+    }
+
+    /// The string the static method `token` returns for `args`, on this machine: what earlier
+    /// calls built (a decrypted table, keys) is kept. Each call has the run-time step budget.
+    pub fn decrypt_kept(&mut self, token: u32, args: &[Const]) -> Option<String> {
+        self.steps = 0;
+        match self.invoke(token, args.iter().map(|&value| Value::Int(value)).collect())? {
+            Value::Str(text) => Some(text),
+            _ => None,
+        }
     }
 
     /// The string the static method `token` returns for `args`.
@@ -103,12 +179,13 @@ impl<'a, 'b> Machine<'a, 'b> {
 
     /// Count `count` new elements against the allocation budget.
     pub(super) fn allocate(&mut self, count: usize) -> Option<()> {
-        self.allocated = self.allocated.checked_add(count).filter(|&total| total <= ALLOCATION)?;
+        let budget = if self.free { INITIALIZER_ALLOCATION } else { ALLOCATION };
+        self.allocated = self.allocated.checked_add(count).filter(|&total| total <= budget)?;
         Some(())
     }
 
     /// Run the method `token` of this assembly; `None` when the evaluation stops.
-    fn invoke(&mut self, token: u32, args: Vec<Value>) -> Option<Value> {
+    pub(super) fn invoke(&mut self, token: u32, args: Vec<Value>) -> Option<Value> {
         if self.depth >= DEPTH {
             return None;
         }
@@ -119,7 +196,7 @@ impl<'a, 'b> Machine<'a, 'b> {
     }
 
     /// The value of static field `field`: a known constant, or what its static constructor stores.
-    fn load_static(&mut self, field: u32) -> Option<Value> {
+    pub(super) fn load_static(&mut self, field: u32) -> Option<Value> {
         if let Some(value) = self.analysis.constants.get(&field) {
             return Some(Value::Int(*value));
         }
@@ -135,22 +212,164 @@ impl<'a, 'b> Machine<'a, 'b> {
                 return Some(value.clone());
             }
         }
+        if self.free {
+            // The CLR runs a type's static constructor before the first access to its fields.
+            let owner = (table_of(field) == FIELD)
+                .then(|| self.analysis.assembly.fields.get(row_of(field).wrapping_sub(1) as usize).map(|f| f.owner))
+                .flatten();
+            if let Some(owner) = owner {
+                self.initialize_type(owner);
+                if let Some(value) = self.statics.get(&field) {
+                    return Some(value.clone());
+                }
+            }
+        }
+        if self.free
+            && let Some(&target) = self.analysis.delegates.get(&field)
+        {
+            // A delegate field the static constructors or the run-time map bind to a method.
+            return Some(Value::Method(target));
+        }
         if self.free { self.zero(field) } else { None }
+    }
+
+    /// Run the static constructor of the `TypeDef` row `row` once, as the CLR does before the
+    /// type is first used. One that stops part-way leaves the fields it stored.
+    pub(super) fn initialize_type(&mut self, row: u32) {
+        if !self.initialized.insert(row) {
+            return;
+        }
+        let assembly = self.analysis.assembly;
+        let Some(ty) = assembly.type_def(row) else { return };
+        // A type whose static fields are all delegates the map binds needs no constructor: the
+        // fields read as their methods already.
+        if !ty.fields.is_empty()
+            && ty
+                .fields
+                .clone()
+                .all(|field| self.analysis.delegates.contains_key(&((u32::try_from(FIELD).unwrap_or(4) << 24) | field)))
+        {
+            return;
+        }
+        let Some(cctor) =
+            ty.methods.clone().find(|&m| assembly.methods.get(m as usize - 1).is_some_and(|d| d.name == ".cctor"))
+        else {
+            return;
+        };
+        if self.ran.insert(cctor) {
+            let _ = self.invoke((0x06 << 24) | cctor, Vec::new());
+        }
+    }
+
+    /// The method a `MethodSpec` instantiates; any other token as it is. Type arguments are
+    /// erased: the evaluator's values carry their own kinds.
+    pub(super) fn generic_target(&self, token: u32) -> u32 {
+        if table_of(token) == METHOD_SPEC {
+            self.analysis.assembly.md.tables.coded(METHOD_SPEC, row_of(token), 0)
+        } else {
+            token
+        }
+    }
+
+    /// The signature of the method `token`, read once.
+    pub(super) fn sig(&mut self, token: u32) -> Option<Rc<MethodSig>> {
+        if let Some(sig) = self.sigs.get(&token) {
+            return sig.clone();
+        }
+        let sig = self.analysis.assembly.method_sig(token).map(Rc::new);
+        self.sigs.insert(token, sig.clone());
+        sig
+    }
+
+    /// `Type::Method` for the method `token`, formatted once.
+    pub(super) fn name(&mut self, token: u32) -> Rc<str> {
+        if let Some(name) = self.names.get(&token) {
+            return name.clone();
+        }
+        let name: Rc<str> = self.analysis.assembly.method_name(token).into();
+        self.names.insert(token, name.clone());
+        name
+    }
+
+    /// The types of the locals of the method in `MethodDef` row `row`, read once.
+    pub(super) fn local_types(&mut self, row: u32) -> Option<Rc<Vec<String>>> {
+        if let Some(types) = self.locals.get(&row) {
+            return Some(types.clone());
+        }
+        let method = self.analysis.assembly.methods.get(row.checked_sub(1)? as usize)?;
+        let types = Rc::new(self.analysis.assembly.locals(method));
+        self.locals.insert(row, types.clone());
+        Some(types)
     }
 
     /// A call, `callvirt` or `newobj` of `token` with `args` (the receiver first): a library
     /// call, a method of the assembly, or `None` where the evaluation stops.
-    fn call(&mut self, name: &str, token: u32, args: Vec<Value>, constructor: bool) -> Option<Value> {
+    pub(super) fn call(&mut self, name: &str, token: u32, mut args: Vec<Value>, constructor: bool) -> Option<Value> {
         let assembly = self.analysis.assembly;
-        let sig = assembly.method_sig(token)?;
-        if let Some(result) = self.library(&assembly.method_name(token), &args) {
+        let token = self.own_member(self.generic_target(token));
+        let sig = self.sig(token)?;
+        let own_body = assembly.method(token).is_some_and(|method| method.body.is_some());
+        // The library's models and the delegate and base-constructor cases apply to methods
+        // without a body in this assembly; one with a body runs.
+        let method_name = if own_body { Rc::from("") } else { self.name(token) };
+        if !own_body
+            && self.free
+            && method_name.ends_with("::Invoke")
+            && !method_name.starts_with("System.Reflection.")
+            && let Some((delegate @ (Value::Method(_) | Value::Delegate(..)), rest)) = args.split_first()
+        {
+            // A delegate bound to a method: the call goes to that method.
+            return self.call_delegate(&delegate.clone(), rest.to_vec());
+        }
+        if !own_body
+            && self.free
+            && name == "newobj"
+            && let [target, Value::Method(method)] = args.as_slice()
+            && method_name.ends_with("::.ctor")
+        {
+            // `new D(target, &method)`: a delegate, bound to its target unless that is null.
+            return Some(Value::Delegate(Box::new(target.clone()), *method));
+        }
+        if !own_body
+            && self.free
+            && matches!(args.first(), Some(Value::FieldAddr(..) | Value::StaticAddr(_) | Value::ElemAddr(..)))
+            && method_name.split_once("::").is_some_and(|(owner, _)| super::clr::PRIMITIVE_OWNERS.contains(&owner))
+        {
+            // A method of a primitive called on its address: on the value there.
+            let receiver = args[0].clone();
+            args[0] = self.deref(&receiver)?;
+        }
+        if !own_body
+            && self.free
+            && name == "call"
+            && method_name.ends_with("::.ctor")
+            && assembly.method(token).is_none()
+            && matches!(args.first(), Some(Value::Object(_)))
+        {
+            // A library base class's constructor run on an object of the assembly: it sets only
+            // the library's own fields, which the evaluator does not read.
+            return Some(Value::Null);
+        }
+        if !own_body && let Some(result) = self.library(&method_name, &args) {
             return Some(result);
         }
+        let token = if name == "callvirt" { self.dispatch(token, args.first()) } else { token };
         let own = assembly.method(token).filter(|method| method.body.is_some());
+        if self.free
+            && let Some(owner) = assembly.method(token).map(|method| method.owner)
+            && (!sig.has_this || name == "newobj")
+        {
+            self.initialize_type(owner);
+        }
         if self.free && name == "newobj" && own.is_some() {
             self.allocate(1)?;
-            self.objects.push(HashMap::new());
-            let object = Value::Object(self.objects.len() - 1);
+            let row = own?.owner;
+            let object = if self.kind(row) == Kind::Class {
+                self.objects.push((row, HashMap::new()));
+                Value::Object(self.objects.len() - 1)
+            } else {
+                self.new_struct(row)?
+            };
             let mut with_this = vec![object.clone()];
             with_this.extend(args);
             self.invoke(token, with_this)?;
@@ -167,246 +386,5 @@ impl<'a, 'b> Machine<'a, 'b> {
             return self.invoke(token, args);
         }
         None
-    }
-
-    #[allow(clippy::too_many_lines)] // One arm per family of IL instructions.
-    fn run(&mut self, row: u32, mut args: Vec<Value>) -> Option<Value> {
-        let analysis = self.analysis;
-        let assembly = analysis.assembly;
-        let method = assembly.methods.get(row.checked_sub(1)? as usize)?;
-        let constructor = method.name == ".cctor";
-        let code = analysis.code(row);
-        // Locals start zeroed: an integer as 0, anything else as null.
-        let mut locals: Vec<Value> = assembly.locals(method).iter().map(|ty| Elem::of(ty).zero()).collect();
-        let mut stack: Vec<Value> = Vec::new();
-        let mut at = 0_usize;
-        let jump = |target: u32| code.binary_search_by_key(&target, |i| i.offset).ok();
-        loop {
-            self.steps += 1;
-            if self.steps > if self.free { INITIALIZER_STEPS } else { STEPS } {
-                return None;
-            }
-            let instruction = code.get(at)?;
-            at += 1;
-            let name = instruction.name;
-            if let Some(value) = ldc(instruction) {
-                stack.push(Value::Int(value));
-                continue;
-            }
-            let token = if let Operand::Token(token) = instruction.operand { token } else { 0 };
-            let var = match instruction.operand {
-                Operand::Var(index) => Some(usize::from(index)),
-                Operand::None => short_value(name).and_then(|v| usize::try_from(v).ok()),
-                _ => None,
-            };
-            match name {
-                "nop" => {}
-                "conv.i" | "conv.u" | "conv.ovf.i" | "conv.ovf.u" => {
-                    // A native-size index: kept as the value it is when it is not negative.
-                    let value = stack.pop()?;
-                    value.index()?;
-                    stack.push(value);
-                }
-                // An integer through a double and back is an obfuscator's no-op the run keeps exact.
-                "conv.r.un" | "conv.r8" | "conv.r4" => {
-                    let value = to_float(name, &stack.pop()?)?;
-                    stack.push(Value::Float(value.to_bits()));
-                }
-                _ if name.starts_with("conv.") && matches!(stack.last(), Some(Value::Float(_))) => {
-                    let Some(Value::Float(bits)) = stack.pop() else { return None };
-                    stack.push(Value::Int(fold::apply(name, &[from_float(f64::from_bits(bits))?])?));
-                }
-                _ if fold::arity(name).is_some() => {
-                    let count = fold::arity(name)?;
-                    let operands: Vec<Const> = stack
-                        .split_off(stack.len().checked_sub(count)?)
-                        .iter()
-                        .map(Value::int)
-                        .collect::<Option<_>>()?;
-                    stack.push(Value::Int(fold::apply(name, &operands)?));
-                }
-                _ if name.starts_with("ldarg") && !name.starts_with("ldarga") => stack.push(args.get(var?)?.clone()),
-                "starg" | "starg.s" => *args.get_mut(var?)? = stack.pop()?,
-                _ if name.starts_with("ldloc") && !name.starts_with("ldloca") => stack.push(locals.get(var?)?.clone()),
-                _ if name.starts_with("stloc") => *locals.get_mut(var?)? = stack.pop()?,
-                "ldnull" => stack.push(Value::Null),
-                "ldstr" => {
-                    let text = assembly.md.heaps.user_string(row_of(token))?;
-                    self.allocate(text.len())?;
-                    stack.push(Value::Str(text));
-                }
-                "dup" => stack.push(stack.last()?.clone()),
-                "pop" => {
-                    stack.pop()?;
-                }
-                "ret" => return Some(stack.pop().unwrap_or(Value::Null)),
-                "br" | "br.s" | "leave" | "leave.s" => {
-                    let Operand::Target(target) = instruction.operand else { return None };
-                    at = jump(target)?;
-                }
-                "brtrue" | "brtrue.s" | "brfalse" | "brfalse.s" => {
-                    let Operand::Target(target) = instruction.operand else { return None };
-                    let truth = match stack.pop()? {
-                        Value::Int(value) => value.truth(),
-                        Value::Null => false,
-                        _ => true,
-                    };
-                    if truth == name.starts_with("brtrue") {
-                        at = jump(target)?;
-                    }
-                }
-                "switch" => {
-                    let Operand::Targets(targets) = &instruction.operand else { return None };
-                    let case = stack.pop()?.int()?;
-                    if let Some(&target) = usize::try_from(case.wide()).ok().and_then(|case| targets.get(case)) {
-                        at = jump(target)?;
-                    }
-                }
-                _ if name.starts_with('b') => {
-                    let Operand::Target(target) = instruction.operand else { return None };
-                    let right = stack.pop()?.int()?;
-                    let left = stack.pop()?.int()?;
-                    if compare(name, left, right)? {
-                        at = jump(target)?;
-                    }
-                }
-                "newarr" => {
-                    let count = stack.pop()?.index()?;
-                    self.allocate(count)?;
-                    let kind = Elem::of(&assembly.type_name(token));
-                    self.arrays.push(Array { kind, items: vec![kind.zero(); count] });
-                    stack.push(Value::Array(self.arrays.len() - 1));
-                }
-                "ldlen" => {
-                    let Value::Array(index) = stack.pop()? else { return None };
-                    let length = i32::try_from(self.arrays.get(index)?.items.len()).ok()?;
-                    stack.push(Value::Int(Const::I32(length)));
-                }
-                _ if name.starts_with("ldelem") && name != "ldelema" => {
-                    let index = stack.pop()?.index()?;
-                    let Value::Array(array) = stack.pop()? else { return None };
-                    stack.push(self.arrays.get(array)?.items.get(index)?.clone());
-                }
-                _ if name.starts_with("stelem") => {
-                    let value = stack.pop()?;
-                    let index = stack.pop()?.index()?;
-                    let Value::Array(array) = stack.pop()? else { return None };
-                    let array = self.arrays.get_mut(array)?;
-                    let value = array.kind.store(value)?;
-                    *array.items.get_mut(index)? = value;
-                }
-                "ldsfld" => {
-                    let value = self.load_static(token)?;
-                    stack.push(value);
-                }
-                "stsfld" if constructor && analysis.home(token) == Some(row) => {
-                    let value = stack.pop()?;
-                    self.statics.insert(token, value);
-                }
-                "stsfld" if self.free => {
-                    let value = stack.pop()?;
-                    if let Value::Dictionary(index) = value {
-                        // The map is complete: stop before the reflection that uses it.
-                        self.captured = Some(index);
-                        return None;
-                    }
-                    self.statics.insert(token, value);
-                }
-                "ldfld" if self.free => {
-                    let Value::Object(object) = stack.pop()? else { return None };
-                    let value = match self.objects.get(object)?.get(&token) {
-                        Some(value) => value.clone(),
-                        None => self.zero(token)?,
-                    };
-                    stack.push(value);
-                }
-                "stfld" if self.free => {
-                    let value = stack.pop()?;
-                    let Value::Object(object) = stack.pop()? else { return None };
-                    self.objects.get_mut(object)?.insert(token, value);
-                }
-                "ldloca" | "ldloca.s" if self.free => stack.push(Value::Local(var?)),
-                "ldtoken" => stack.push(Value::Handle(token)),
-                "ldftn" if constructor => stack.push(Value::Opaque),
-                "call" | "callvirt" | "newobj" => {
-                    let sig = assembly.method_sig(token)?;
-                    let this = usize::from(sig.has_this && name != "newobj");
-                    let call_args = stack.split_off(stack.len().checked_sub(sig.params.len() + this)?);
-                    if assembly.method_name(token).ends_with("::TryGetValue")
-                        && let Some((found, local, value)) = self.try_get_value(&call_args)
-                    {
-                        *locals.get_mut(local)? = value;
-                        stack.push(found);
-                        continue;
-                    }
-                    let result = self.call(name, token, call_args, constructor)?;
-                    if sig.ret != "void" || name == "newobj" {
-                        stack.push(result);
-                    }
-                }
-                _ => return None,
-            }
-        }
-    }
-}
-
-/// `conv.r.un` (the integer read unsigned), `conv.r8` or `conv.r4` of `value`.
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)] // As the IL converts.
-fn to_float(name: &str, value: &Value) -> Option<f64> {
-    let wide = match *value {
-        Value::Int(value) if name == "conv.r.un" => value.unsigned() as f64,
-        Value::Int(value) => value.wide() as f64,
-        Value::Float(bits) => f64::from_bits(bits),
-        _ => return None,
-    };
-    Some(if name == "conv.r4" { f64::from(wide as f32) } else { wide })
-}
-
-/// The integer part of `value` as a 64-bit constant for an integer `conv.*` to narrow; `None`
-/// when it has none or does not fit, where the IL's result is unspecified.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)] // Range checked.
-fn from_float(value: f64) -> Option<Const> {
-    let whole = value.trunc();
-    if !whole.is_finite() || whole < -(2_f64.powi(63)) || whole >= 2_f64.powi(64) {
-        return None;
-    }
-    Some(Const::I64(if whole < 0.0 { whole as i64 } else { (whole as u64).cast_signed() }))
-}
-
-/// Whether the two-operand branch `name` jumps for `left` and `right`.
-fn compare(name: &str, left: Const, right: Const) -> Option<bool> {
-    let plain = name.strip_suffix(".s").unwrap_or(name);
-    let (test, negate) = match plain {
-        "beq" => ("ceq", false),
-        "bne.un" => ("ceq", true),
-        "bgt" => ("cgt", false),
-        "bgt.un" => ("cgt.un", false),
-        "blt" => ("clt", false),
-        "blt.un" => ("clt.un", false),
-        "bge" => ("clt", true),
-        "bge.un" => ("clt.un", true),
-        "ble" => ("cgt", true),
-        "ble.un" => ("cgt.un", true),
-        _ => return None,
-    };
-    Some(fold::apply(test, &[left, right])?.truth() != negate)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Const, Value, fold, from_float, to_float};
-
-    #[test]
-    fn an_integer_through_a_double_and_back_keeps_its_value() {
-        // `conv.r.un; conv.r8; conv.u4` of 0xffffffff, as an obfuscator's decryption loop writes it.
-        let wide = to_float("conv.r.un", &Value::Int(Const::I32(-1)))
-            .and_then(|value| to_float("conv.r8", &Value::Float(value.to_bits())));
-        assert_eq!(wide, Some(4_294_967_295.0));
-        let back = wide.and_then(from_float).and_then(|value| fold::apply("conv.u4", &[value]));
-        assert_eq!(back, Some(Const::I32(-1)));
-        // Read signed, -1 is -1.0; a fraction truncates; a value with no integer part stops.
-        assert_eq!(to_float("conv.r8", &Value::Int(Const::I32(-1))), Some(-1.0));
-        assert_eq!(from_float(2.75), Some(Const::I64(2)));
-        assert_eq!(from_float(f64::NAN), None);
     }
 }

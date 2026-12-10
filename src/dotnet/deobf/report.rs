@@ -40,8 +40,8 @@ fn guid_like(name: &str) -> bool {
     hex == 32 && (dashes == 0 || dashes == 4) && hex + dashes == plain.len()
 }
 
-/// The `stats` lines on obfuscation.
-pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
+/// Why the assembly looks obfuscated; empty when nothing says so.
+pub fn reasons(analysis: &Analysis) -> Vec<String> {
     let assembly = analysis.assembly;
     let methods = assembly.bodies.len();
     let strings = assembly.md.heaps.user_string_entries().len();
@@ -54,7 +54,6 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
         ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| guid_like(&f.name)).count()
     });
     let stubs = analysis.stubs.len() + analysis.dynamic.len();
-    let decrypted = analysis.decrypted();
     let mut reasons = Vec::new();
     if methods >= 16 && strings * 4 < methods {
         reasons.push(format!("{strings} user strings for {methods} methods"));
@@ -71,20 +70,29 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
     if guid_fields > 0 {
         reasons.push(format!("<Module> has {guid_fields} GUID-named fields"));
     }
+    reasons
+}
+
+/// The `stats` lines on obfuscation.
+pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
+    let mut reasons = reasons(analysis);
+    let stubs = analysis.stubs.len() + analysis.dynamic.len();
+    let decrypted = analysis.decrypted();
     if decrypted.len() >= 3 {
         reasons.push(format!("{} calls decrypt to strings", decrypted.len()));
     }
+    let generated = analysis.assembly.renamed.len();
     if reasons.is_empty() {
         writeln!(out, "obfuscation: no signs")?;
     } else {
         writeln!(out, "obfuscation: looks obfuscated: {}", reasons.join("; "))?;
     }
-    if stubs + decrypted.len() + analysis.constants.len() > 0 {
+    if stubs + decrypted.len() + analysis.constants.len() + generated > 0 {
         let decryptors: std::collections::BTreeSet<u32> = decrypted.iter().map(|call| call.callee).collect();
         writeln!(
             out,
             "deobfuscation: {stubs} proxy stubs resolved, {} decryptor calls decrypted by {} decryptors, \
-             {} constant static fields",
+             {} constant static fields, {generated} generated names",
             decrypted.len(),
             decryptors.len(),
             analysis.constants.len()
@@ -97,6 +105,80 @@ pub fn stats(analysis: &Analysis, out: &mut dyn Write) -> Res {
                 analysis.fields.len()
             )?;
         }
+        if analysis.runtime_keys() > 0 {
+            writeln!(
+                out,
+                "deobfuscation: {} keys read from objects a module initializer built",
+                analysis.runtime_keys()
+            )?;
+        }
+        write_left(analysis, out)?;
+    }
+    Ok(())
+}
+
+/// The most sites the `left` lines list.
+const LEFT_SHOWN: usize = 20;
+
+/// What the passes left, by reason, with the first sites: decryptor calls whose arguments do not
+/// fold or that the evaluator could not run, and stub calls whose delegate is not bound.
+fn write_left(analysis: &Analysis, out: &mut dyn Write) -> Res {
+    let calls = analysis.decryptor_calls(analysis.known_fields());
+    // A method counts as a decryptor when nearly all of its calls pass constants: one that takes
+    // and returns the same kinds but is called with variable arguments is an ordinary method.
+    let mut totals: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::new();
+    for call in &calls {
+        let entry = totals.entry(call.callee).or_default();
+        entry.0 += 1;
+        entry.1 += usize::from(call.args.is_some());
+    }
+    let decryptor =
+        |callee: u32| totals.get(&callee).is_some_and(|&(all, constant)| constant >= 3 && constant * 10 >= all * 9);
+    let mut left: Vec<(u32, u32, u32, &str)> = Vec::new();
+    for call in calls.iter().filter(|call| decryptor(call.callee)) {
+        match &call.args {
+            None => left.push((call.method, call.offset, call.callee, "decryptor call: its arguments do not fold")),
+            Some(args) if analysis.decrypt(call.callee, args).is_none() => {
+                left.push((call.method, call.offset, call.callee, "decryptor call: the evaluator did not finish it"));
+            }
+            Some(_) => {}
+        }
+    }
+    for (index, code) in analysis.code.iter().enumerate() {
+        let row = index as u32 + 1;
+        for instruction in code {
+            if let ("call", crate::dotnet::il::Operand::Token(stub)) = (instruction.name, &instruction.operand)
+                && analysis.dynamic.contains(stub)
+                && analysis.forward_at(*stub, row, instruction.offset).is_none()
+            {
+                left.push((row, instruction.offset, *stub, "stub call: its delegate field is not bound"));
+            }
+        }
+    }
+    if left.is_empty() {
+        writeln!(out, "deobfuscation: nothing left")?;
+        return Ok(());
+    }
+    let mut reasons: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for (_, _, _, reason) in &left {
+        *reasons.entry(reason).or_default() += 1;
+    }
+    let counts: Vec<String> = reasons.iter().map(|(reason, count)| format!("{count} {reason}")).collect();
+    writeln!(out, "deobfuscation: left: {}", counts.join("; "))?;
+    let assembly = analysis.assembly;
+    for (row, offset, callee, reason) in left.iter().take(LEFT_SHOWN) {
+        let Some(method) = assembly.methods.get(*row as usize - 1) else { continue };
+        let Some((start, body)) = &method.body else { continue };
+        let va = start + body.header_size as u64 + u64::from(*offset);
+        writeln!(
+            out,
+            "  {va:#x}  in {}  {reason} ({})",
+            assembly.method_name(method.token),
+            short_method(analysis, *callee)
+        )?;
+    }
+    if left.len() > LEFT_SHOWN {
+        writeln!(out, "  ... {} more", left.len() - LEFT_SHOWN)?;
     }
     Ok(())
 }

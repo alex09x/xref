@@ -145,9 +145,9 @@ needed.
   initializers, `string.Concat`, `new string(char[])`, character conversions and
   `Encoding.UTF8`, `Unicode` and `ASCII` `GetString`. The evaluation stops after
   a million steps or four million array elements and string characters, and at
-  anything else, and then the call stays as it is. `c` prints the result next to
-  the call, `Strings.S(14) /* "connect failed" */`, and `refs TEXT` finds such
-  calls by their decrypted text, marked `decrypted`.
+  anything else, and then the call stays as it is. `c` prints the string in
+  place of the call, `"connect failed" /* decrypted */`, and `refs TEXT` finds
+  such calls by their decrypted text, marked `decrypted`.
 
 Starting with v0.13.1, xref also follows obfuscators that build their delegate
 map at run time from an encrypted manifest resource. There, the static
@@ -181,11 +181,40 @@ a static field, and then creates each field's delegate with
   static constructor of its type (or of `<Module>`) is the only code storing it
   and stores a constant (`ldsflda S; ldc K; stfld F`). So a key spelled
   `0x5A50 ^ Keys.Box.A` folds, and a decryptor reached through such a stub is
-  evaluated with it: `Strings.Text(10) /* via Stubs.S2 */ /* "map loaded" */`.
-- Code virtualization is not followed: when the struct fields that keys are
-  read from are set by code the obfuscator turned into its own bytecode, run by
-  an interpreter method of the assembly, the keys do not fold and those
-  strings stay encrypted, while the calls themselves still name the decryptor.
+  evaluated with it: `"map loaded" /* decrypted */`.
+
+Starting with v0.13.1, xref also runs the runtime that some commercial
+obfuscators ship inside the assembly, when the simple forms above do not
+decrypt the strings. In such an assembly the decryptor's first call runs the
+obfuscator's own virtual machine over an encrypted resource, after an
+integrity check of the file, and the keys its calls are spelled with
+(`K ^ <Module>{GUID}.m_a.m_b`) are fields of an object a virtualized module
+initializer builds. Nothing of the assembly is loaded or executed outside
+xref: one evaluator, kept for the whole assembly, runs that code over xref's
+own values.
+
+- The pass runs once, when a command first needs a string or a key (`c`,
+  `refs`, `stats`; not `sym` or `func`), and only when the assembly has
+  `<Module>{GUID}` types with a static constructor or a decryptor call with
+  constant arguments does not evaluate on its own. It runs those static constructors first; the integer
+  fields of the objects their static fields hold become keys, so a call's
+  arguments fold. Then it evaluates every decryptor call whose arguments fold,
+  in the same evaluator, so the decrypted table is built once.
+- The evaluator models what such a runtime uses: objects of the assembly's
+  types with virtual dispatch, structs copied by value, explicit-layout unions
+  kept as bytes, boxed numbers that keep their type, delegates, type
+  initializers run on first use, `List<T>` and its enumerator, reflection over
+  the assembly's own metadata (`Module.Resolve*`, `GetParameters`,
+  `FieldInfo.SetValue`, `MethodBase.Invoke`, `Activator.CreateInstance`), the
+  file itself through `Assembly.Location`, AES in CBC or ECB mode with PKCS #7
+  padding, SHA-1, and `Math`, `BitConverter`, `Array`, `Buffer`, `Encoding`
+  and string helpers. An RSA signature check passes: the file xref reads is the
+  one the signature was made for.
+- A run-time initializer has 400 million instructions, 64 million array
+  elements and string characters and 32 nested calls; each decryptor call has
+  the same step budget again. A call the models do not cover stops that
+  evaluation, and the call stays as it is.
+- `c` prints a decrypted call as its string, `"api/time" /* decrypted */`.
 
 `stats` says when an assembly looks obfuscated and why (few user strings for
 many methods, many delegate types or proxy stubs, delegate fields mapped from a
@@ -194,14 +223,71 @@ strings), then counts the stubs, decryptor calls and constant static fields it
 resolved:
 
 ```
-obfuscation: looks obfuscated: 0 user strings for 19 methods; 4 proxy stubs over 3 delegate fields; 3 calls decrypt to strings
-deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields
+obfuscation: looks obfuscated: 0 user strings for 33 methods; 4 proxy stubs over 3 delegate fields; 3 calls decrypt to strings
+deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields, 8 generated names
 ```
 
-When a resource map or struct constants were found, one more line counts them:
+When a resource map or struct constants were found, one more line counts them,
+and another counts the keys the run-time pass read:
 
 ```
 deobfuscation: 5 delegate fields read from a resource map, 2 constant struct fields
+deobfuscation: 100 keys read from objects a module initializer built
+```
+
+The last line says what is left, by reason, with up to 20 of the sites:
+decryptor calls whose arguments do not fold or that the evaluator did not
+finish, and stub calls whose delegate field is not bound. A method counts as a
+decryptor here when at least 90% of its calls, and at least three, pass
+constants; calls of an ordinary method that takes and returns the same kinds
+are not counted.
+
+```
+deobfuscation: nothing left
+```
+
+### Generated names
+
+Starting with v0.13.1, in an assembly that `stats` reports as obfuscated, xref
+replaces the names an obfuscator gave to members with names generated from what
+each member does. A member counts as renamed when no other assembly can see it
+(private, internal or private protected, or inside a type that is hidden itself)
+and its name is not a special one: constructors, operators, compiler-generated
+names with `<`, property and event accessors, virtual methods (an override or an
+interface implementation keeps the name its declaration gives), external
+methods and the entry point all keep theirs. The rules apply in this order:
+
+- **Setter.** An instance method `void M(T value)` whose IL is only
+  `this.F = value`, in a type whose getter `get_X` only returns `this.F`,
+  becomes `set_X`.
+- **Event accessors.** Two instance methods taking one delegate, one calling
+  `Delegate.Combine` and the other `Delegate.Remove` over the same delegate
+  field (directly or in the `Interlocked.CompareExchange` loop the C# compiler
+  emits), become `add_E` and `remove_E`. `E` is the name of the `Event` row
+  linked to the add method when that name is a plain identifier, else the
+  property name of the field's generated name, else the field's own name when
+  the field is visible, else `<Type>_e<N>`.
+- **Field.** A field a getter `get_X` only returns becomes
+  `<X>k__BackingField`; a field read by exactly one getter `get_X` that does
+  more than return it becomes `_x`. Other fields keep their names.
+- **Method.** Every other renamed method becomes `<Type>_m<N>`, with `N`
+  counting those methods of the type in metadata order from 0.
+
+Inside `c` and the other code listings the generated names print plainly
+(`this.Price = count;` for a call of `set_Price`). Where a member is listed or
+headed, the name is marked: `sym`, `func` and `classes` add
+`generated (was NAME)`, and the header of `c` lists the generated names the
+method uses. `sym` finds a member by either name.
+
+```
+$ xref -b Obfuscated.dll sym KillCentralProvider
+0x40207b  Xref.Obfuscated.Vault::set_Price  void set_Price(int value)  generated (was KillCentralProvider)
+1 symbols
+$ xref -b Obfuscated.dll c 0x40210c
+/*
+ * Xref.Obfuscated.Vault::Total  0x40210c  token 0x0600000a
+ *   generated names: set_Price (was KillCentralProvider), add_Vault_e0 (was WatchQuietLantern), ...
+ */
 ```
 
 ## Limits
@@ -229,7 +315,9 @@ from `Shapes.cs` by `build.sh` with the .NET 7 SDK, with source paths mapped to
 way, without a PDB. Its source is written by hand the way an obfuscator emits
 code: delegate fields and stubs in front of the real methods, a decryptor over
 an XOR-ed byte array, and constants spelled as arithmetic over fields a static
-constructor sets.
+constructor sets. Those classes are public, so their names stay; the class
+`Vault` holds private members with dictionary-word names for the generated
+names.
 
 `RuntimeMap.dll` is built from `RuntimeMap.cs` by `build_runtime_map.sh`, also
 written by hand: an initializer that decrypts the embedded resource `map.bin`

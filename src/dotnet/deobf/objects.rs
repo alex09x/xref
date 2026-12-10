@@ -52,12 +52,16 @@ fn member<'n>(name: &'n str, owners: &[&str]) -> Option<&'n str> {
     owners.contains(&owner).then_some(method)
 }
 
-const STREAMS: [&str; 3] = ["System.IO.Stream", "System.IO.MemoryStream", "System.IO.UnmanagedMemoryStream"];
+const STREAMS: [&str; 4] =
+    ["System.IO.Stream", "System.IO.MemoryStream", "System.IO.UnmanagedMemoryStream", "System.IO.FileStream"];
 const DICTIONARY: &str = "System.Collections.Generic.Dictionary<int, int>";
 
 impl Machine<'_, '_> {
     /// A call on the library objects above; `None` for one it does not model.
     pub(super) fn object_call(&mut self, name: &str, args: &[Value]) -> Option<Value> {
+        if let Some(result) = self.crypto_call(name, args) {
+            return Some(result);
+        }
         if let Some(method) = member(name, &STREAMS) {
             return self.stream_call(method, args);
         }
@@ -66,6 +70,9 @@ impl Machine<'_, '_> {
         }
         if let Some(method) = member(name, &[DICTIONARY]) {
             return self.dictionary_call(method, args);
+        }
+        if let Some(result) = self.clr_call(name, args) {
+            return Some(result);
         }
         Some(match (name, args) {
             // `System.Object` reads as `object`; its constructor does nothing.
@@ -93,6 +100,10 @@ impl Machine<'_, '_> {
     }
 
     fn stream_call(&mut self, method: &str, args: &[Value]) -> Option<Value> {
+        if let (".ctor", [] | [Value::Int(_)]) = (method, args) {
+            // An empty stream, or one with a capacity.
+            return self.stream(Vec::new());
+        }
         if let (".ctor", [Value::Array(index)]) = (method, args) {
             let array = self.arrays.get(*index)?;
             if array.kind != Elem::U1 {
@@ -112,6 +123,43 @@ impl Machine<'_, '_> {
                 Value::Null
             }
             ("Close" | "Dispose" | "Flush", []) => Value::Null,
+            ("Write", [bytes, start, count]) => {
+                let bytes = self.bytes_of(bytes, Some((start.index()?, count.index()?)))?;
+                let stream = self.streams.get_mut(*index)?;
+                let end = stream.position + bytes.len();
+                if stream.bytes.len() < end {
+                    stream.bytes.resize(end, 0);
+                }
+                stream.bytes[stream.position..end].copy_from_slice(&bytes);
+                stream.position = end;
+                Value::Null
+            }
+            ("WriteByte", [byte]) => {
+                let byte = byte.int()?.wide() as u8;
+                let stream = self.streams.get_mut(*index)?;
+                if stream.position < stream.bytes.len() {
+                    stream.bytes[stream.position] = byte;
+                } else {
+                    stream.bytes.push(byte);
+                }
+                stream.position += 1;
+                Value::Null
+            }
+            ("Read", [Value::Array(array), start, count]) => {
+                let (start, count) = (start.index()?, count.index()?);
+                let stream = self.streams.get(*index)?;
+                let count = count.min(stream.bytes.len().saturating_sub(stream.position));
+                let bytes = self.take(*index, count)?;
+                let items = &mut self.arrays.get_mut(*array)?.items;
+                for (at, byte) in bytes.iter().enumerate() {
+                    *items.get_mut(start + at)? = Value::Int(Const::I32(i32::from(*byte)));
+                }
+                Value::Int(Const::I32(i32::try_from(count).ok()?))
+            }
+            ("ToArray" | "GetBuffer", []) => {
+                let bytes = stream.bytes.clone();
+                return self.byte_array(&bytes);
+            }
             ("ReadByte", []) => {
                 let byte = stream.bytes.get(stream.position).map_or(-1, |&b| i32::from(b));
                 stream.position += 1;
