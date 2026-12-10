@@ -77,8 +77,10 @@ pub fn describe_code(image: &Image, target: u64) -> String {
     match image.function_at(target) {
         Some(f) if f.start == target => format!("{target:#x}"),
         Some(f) => format!("{target:#x} (in {:#x}+{:#x})", f.start, target - f.start),
-        None => stub_import(image, target)
-            .map_or_else(|| format!("{target:#x} (no function)"), |name| format!("{target:#x} ({name})")),
+        None => stub_import(image, target).map_or_else(
+            || format!("{target:#x} (no function)"),
+            |name| format!("{target:#x} ({})", crate::names::shown(name)),
+        ),
     }
 }
 
@@ -89,7 +91,7 @@ pub fn describe_branch(image: &Image, fact: &Fact) -> String {
         return describe_code(image, target);
     }
     match fact.via.map(|place| (place, image.slot(place))) {
-        Some((place, Some(Slot::Import(name)))) => format!("{name} via {place:#x}"),
+        Some((place, Some(Slot::Import(name)))) => format!("{} via {place:#x}", crate::names::shown(name)),
         Some((place, Some(Slot::Pointer(target)))) => format!("{} via {place:#x}", describe_code(image, target)),
         Some((place, None)) => format!("[{place:#x}]"),
         None => format!("indirect: {}", format(fact)),
@@ -126,7 +128,7 @@ fn annotation(image: &Image, fact: &Fact, function: &Range<u64>) -> Option<Strin
     }
     let place = fact.memory?;
     match image.slot(place) {
-        Some(Slot::Import(name)) => Some(name.to_owned()),
+        Some(Slot::Import(name)) => Some(crate::names::shown(name)),
         Some(Slot::Pointer(target)) => Some(
             image.preview(target).map_or_else(|| format!("-> {target:#x}"), |text| format!("-> {target:#x} {text:?}")),
         ),

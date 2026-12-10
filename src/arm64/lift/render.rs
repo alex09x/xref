@@ -1,0 +1,82 @@
+/*
+ * XRef — AArch64 pseudo-C: the header, signature and declarations of `c` (#373)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! `xref c` on arm64 code: a header naming the parameters (`x0` to `x7` and `d0` to `d7` read
+//! before written) with their registers and types, the signature, the declarations of the
+//! function's variables and stack slots, then the structured statements.
+
+use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
+
+use super::types::Facts;
+use super::{Function, call_reads, decode_function, lift_function, vars};
+use crate::commands::Res;
+use crate::image::Image;
+
+/// The parameter registers of a decoded function, in order: `x0`.. (by the highest one read),
+/// then `v0`.. (32 and up).
+pub fn parameters(function: &Function, integer: u64) -> Vec<usize> {
+    let count = (64 - integer.leading_zeros()) as usize;
+    let floats = (function.live_in.first().copied().unwrap_or(0) >> 32) & 0xff;
+    let float_count = (64 - floats.leading_zeros()) as usize;
+    (0..count).chain((0..float_count).map(|n| 32 + n)).collect()
+}
+
+/// `xref c ADDR` on arm64 code.
+pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
+    let range = image.function_at(va).ok_or_else(|| format!("{va:#x}: no function holds this address"))?;
+    let cache = std::cell::RefCell::new(HashMap::new());
+    let function = decode_function(image, range.clone(), &|target| call_reads(image, &cache, target))
+        .ok_or("the function's bytes do not read")?;
+    let lifted = lift_function(image, &function);
+    let facts = Facts::of(&function);
+    let name = crate::names::c_name(image, range.start);
+    let registers = parameters(&function, lifted.parameters);
+    let params: BTreeMap<usize, String> =
+        registers.iter().enumerate().map(|(index, &register)| (register, format!("arg_{index}"))).collect();
+    writeln!(out, "/*")?;
+    writeln!(
+        out,
+        " * {name} — {:#x}..{:#x} ({} bytes; arm64, AAPCS64)",
+        range.start,
+        range.end,
+        range.end - range.start
+    )?;
+    if !registers.is_empty() {
+        let entries: Vec<String> = (registers.iter())
+            .map(|&register| {
+                let (shown, ty) = (facts.param_register(register), facts.param_short(register));
+                format!("{} ({shown}): {ty}", params[&register])
+            })
+            .collect();
+        writeln!(out, " *   params: {}", entries.join(", "))?;
+    }
+    let returned = if lifted.returns { facts.return_ty() } else { "void" };
+    if lifted.returns {
+        writeln!(out, " *   return: {returned} ({})", facts.return_register())?;
+    } else {
+        writeln!(out, " *   return: void")?;
+    }
+    writeln!(out, " */")?;
+    let signature: Vec<String> =
+        (registers.iter()).map(|&register| declare(facts.param_ty(register), &params[&register])).collect();
+    writeln!(out, "{} {name}({}) {{", returned.trim_end(), signature.join(", "))?;
+    let lines = crate::cfg::structure(lifted.blocks);
+    let renamed = vars::rename(&lines, &facts, &params);
+    for line in renamed.declarations.iter().chain(&renamed.body) {
+        writeln!(out, "{line}")?;
+    }
+    writeln!(out, "}}")?;
+    Ok(())
+}
+
+/// `T name`, or `T *name` for a pointer type.
+fn declare(ty: &str, name: &str) -> String {
+    if ty.ends_with('*') { format!("{ty}{name}") } else { format!("{ty} {name}") }
+}

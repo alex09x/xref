@@ -165,8 +165,10 @@ pub fn card(image: &Image, range: &Range<u64>) -> FunctionCard {
     };
     let Some(function) = decoded(image, range) else { return card };
     let lifted = lift_function(image, &function);
-    let count = (64 - lifted.parameters.leading_zeros()) as usize;
-    card.inputs.registers = (0..count).map(|index| format!("x{index}")).collect();
+    // The parameters `c` lists: `x0`.. then `d0`.. (SIMD registers are 32 and up).
+    card.inputs.registers = (super::render::parameters(&function, lifted.parameters).into_iter())
+        .map(|register| if register < 32 { format!("x{register}") } else { format!("d{}", register - 32) })
+        .collect();
     let returned: Vec<String> = if lifted.returns { vec!["x0".to_owned()] } else { Vec::new() };
     card.return_registers.clone_from(&returned);
     card.stores = stores(&function, lifted.parameters);

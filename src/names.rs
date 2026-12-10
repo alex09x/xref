@@ -27,7 +27,46 @@ pub fn at(image: &Image, start: u64) -> Option<&str> {
 /// A name as one output line shows it: demangled without the Rust hash, control characters
 /// escaped (names come from the input file).
 pub fn shown(name: &str) -> String {
+    if let Some(text) = cpp(name, true) {
+        return text.escape_debug().to_string();
+    }
     format!("{:#}", rustc_demangle::demangle(name)).escape_debug().to_string()
+}
+
+/// An import's name as pseudo-C calls it: a C++ name demangled without parameters, else as is.
+pub fn import_c(raw: &str) -> String {
+    cpp(raw, false).unwrap_or_else(|| raw.to_owned())
+}
+
+/// The longest demangled C++ name shown with its parameter list; a longer one drops it.
+const MAX_CPP_LINE: usize = 80;
+
+/// The Itanium ABI symbol in `raw` (`_Z…`, Mach-O `__Z…`, a version suffix dropped), unless it
+/// is a Rust legacy symbol (`…17h<16 hex digits>E`), which rustc-demangle reads.
+fn itanium(raw: &str) -> Option<&str> {
+    let base = raw.split('@').next().unwrap_or(raw);
+    let symbol = base.strip_prefix('_').filter(|rest| rest.starts_with("_Z")).unwrap_or(base);
+    if !symbol.starts_with("_Z") {
+        return None;
+    }
+    let rust_hash = symbol.match_indices("17h").any(|(at, _)| {
+        let hash = symbol.as_bytes().get(at + 3..at + 20);
+        hash.is_some_and(|hash| hash[..16].iter().all(u8::is_ascii_hexdigit) && hash[16] == b'E')
+    });
+    (!rust_hash).then_some(symbol)
+}
+
+/// A C++ name demangled: with `params`, its parameter list when the line stays short (else
+/// `name()`); without, the bare qualified name pseudo-C calls.
+pub fn cpp(raw: &str, params: bool) -> Option<String> {
+    let symbol = cpp_demangle::Symbol::new(itanium(raw)?).ok()?;
+    let options = cpp_demangle::DemangleOptions::new().no_params().no_return_type();
+    let bare = symbol.demangle_with_options(&options).ok()?;
+    if !params {
+        return Some(bare);
+    }
+    let full = symbol.demangle().ok()?;
+    Some(if full.len() <= MAX_CPP_LINE { full } else { format!("{bare}()") })
 }
 
 /// ` name` to follow the address of the function starting at `start`; empty without a name.
@@ -63,6 +102,11 @@ pub fn c_name(image: &Image, addr: u64) -> String {
 /// `raw` as a pseudo-C identifier: a C name (version suffix `@...` dropped), or with `qualified`
 /// (names from DWARF) identifiers joined by `.` or `::`. Mangled Rust names are not identifiers.
 pub fn c_ident(raw: &str, qualified: bool) -> Option<String> {
+    // A C++ name reads demangled, without its parameters (`std::vector<int>::push_back`).
+    if let Some(name) = cpp(raw, false) {
+        let printable = !name.chars().any(|c| c.is_control() || c == '"');
+        return (name.len() <= 2 * MAX_QUALIFIED && printable).then_some(name);
+    }
     // `System.@AsClass` names an inferred Delphi helper: there the `@` is no version suffix.
     let base = if qualified && raw.contains(".@") { raw } else { raw.split('@').next().unwrap_or(raw) };
     if base.is_empty() || base.starts_with("_ZN") || base.starts_with("_R") {
@@ -86,7 +130,27 @@ fn word(part: &str, dollar: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::c_ident;
+    use super::{c_ident, cpp, shown};
+
+    #[test]
+    fn names_demangle_cpp_names_and_keep_rust_ones() {
+        assert_eq!(shown("_ZN3foo3barEv"), "foo::bar()");
+        assert_eq!(shown("__ZN3foo3barEi"), "foo::bar(int)");
+        assert_eq!(
+            shown("_ZNSt13basic_fstreamIcSt11char_traitsIcEEC1Ev"),
+            "std::basic_fstream<char, std::char_traits<char> >::basic_fstream()"
+        );
+        assert_eq!(c_ident("_ZN3foo3barEv", false).as_deref(), Some("foo::bar"));
+        assert_eq!(
+            cpp("_ZNSt6vectorIiSaIiEE9push_backERKi@GLIBCXX_3.4", false).as_deref(),
+            Some("std::vector<int, std::allocator<int> >::push_back")
+        );
+        assert_eq!(shown("_ZN4core3fmt5write17h0123456789abcdefE"), "core::fmt::write");
+        assert_eq!(cpp("_ZN4core3fmt5write17h0123456789abcdefE", true), None);
+        assert_eq!(shown("memcpy"), "memcpy");
+        let long = "_ZN5outer5inner16long_method_nameERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEES8_S8_";
+        assert_eq!(shown(long), "outer::inner::long_method_name()");
+    }
 
     #[test]
     fn identifiers_accept_qualified_names_only_from_debug_info() {
