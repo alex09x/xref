@@ -149,9 +149,13 @@ fn queries_read_arm64_code_and_refuse_what_reads_x86_64_only() -> Result<(), Err
             asm["data"]["instructions"].as_array().is_some_and(|rows| rows.iter().all(|row| row["size_bytes"] == 4)),
             "{asm}"
         );
+        // Starting with v0.13.0 the API `c` operation answers with the AAPCS64 lifter's text.
         let c = query(&file, &json!({"operation": "c", "address": address(&names, "same_caller_a")?}))?;
-        assert_eq!(c["error"]["code"], "unsupported_architecture", "{c}");
-        let refused = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(&file).args(["card", &target]).output()?;
+        assert_eq!(c["data"]["format"], "pseudo_c", "{c}");
+        assert!(c["data"]["text"].as_str().is_some_and(|text| text.contains("same_target(")), "{c}");
+        let paths = json!({"operation": "c", "address": target, "only_paths_to": target});
+        assert_eq!(query(&file, &paths)?["error"]["code"], "unsupported_architecture", "{build}");
+        let refused = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(&file).args(["arm", &target]).output()?;
         assert!(!refused.status.success() && String::from_utf8_lossy(&refused.stderr).contains("x86-64 code only"));
     }
     Ok(())

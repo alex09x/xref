@@ -9,8 +9,8 @@
 
 //! `refs`, `calls`, `callers` and `asm` read arm64 code through [`crate::arm64::flow`] and give
 //! the rows they give on x86-64. `info`, `strings`, `function`, `files`, `where`, `dependencies`
-//! and `data` need no decoder of their own; every other operation interprets x86-64 code and
-//! answers `unsupported_architecture`.
+//! and `data` need no decoder of their own; `c`, `slice` and `card` answer from the AAPCS64
+//! lifter. Every other operation interprets x86-64 code and answers `unsupported_architecture`.
 
 use std::fmt::Write as _;
 use std::ops::Range;
@@ -38,7 +38,11 @@ impl Analysis {
             | Query::Files { .. }
             | Query::Where { .. }
             | Query::Dependencies { .. }
-            | Query::Data { .. } => return None,
+            | Query::Data { .. }
+            | Query::Card { .. }
+            // The AAPCS64 lifter's pseudo-C and its statement slices (`render`).
+            | Query::C { only_paths_to: None, fields: false, keep_gotos: false, .. }
+            | Query::Slice { to: Some(_), to_field: None, fields: false, keep_gotos: false, .. } => return None,
             Query::Refs { address, back, page } => {
                 Self::address(address).and_then(|address| self.arm64_refs(address, *back, page, cancel))
             }

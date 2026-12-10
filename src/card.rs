@@ -28,6 +28,10 @@ use crate::image::Image;
 /// Generate a function card for the function in `function`.
 #[must_use]
 pub fn analyze_card(image: &Image, function: &Range<u64>) -> FunctionCard {
+    // AArch64 code: from the AAPCS64 lifter (#347).
+    if image.metadata.arm64 {
+        return crate::arm64::lift::card(image, function);
+    }
     let sig = crate::sig::fn_sig(image, function);
     let (return_registers, exits) = exits::analyze_exits(image, function);
     let stores = stores::analyze_stores(image, function, &sig);

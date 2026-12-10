@@ -18,6 +18,7 @@ mod pairing;
 mod report;
 mod score;
 mod shape;
+mod shape_arm64;
 #[cfg(test)]
 mod tests;
 

@@ -10,9 +10,10 @@
 //! An arm64 image is read for its functions, symbols, strings and relocated pointers like an
 //! x86-64 one, and its code is decoded by [`flow`]: `func`, `sym`, `refs`, `callers`, `calls`,
 //! `asm`, `src`, `where`, `files`, `stats`, `deps` and `data` answer as they do on x86-64; `path`
-//! and `tree` walk the call graph [`graph`] builds; `c`, `args`, `callargs`, `dump` and `diff-c`
-//! read the AAPCS64 lifter [`lift`]; `imm`, `disp`, `const`, `istr` and `table` search the
-//! instructions ([`search`]). The other commands that interpret instructions (slices, layouts,
+//! and `tree` walk the call graph [`graph`] builds, which `match` and `twins` read with the
+//! signatures of `crate::matching::arm64`; `c`, `args`, `callargs`, `card`, `slice`, `dump` and
+//! `diff-c` read the AAPCS64 lifter [`lift`]; `imm`, `disp`, `const`, `istr` and `table` search
+//! the instructions ([`search`]). The other commands that interpret instructions (layouts,
 //! the interpreter) read x86-64 only and refuse an arm64 image.
 
 pub mod decode;
@@ -27,8 +28,9 @@ pub mod text;
 use crate::cli::Command;
 
 /// The commands that answer on an arm64 image, as the error names them.
-pub const COMMANDS: &str = "func, sym, refs, callers, calls, path, tree, asm, c, args, callargs, dump, diff-c, src, \
-                                where, files, stats, deps, data, imm, disp, const, istr and table";
+pub const COMMANDS: &str = "func, sym, refs, callers, calls, path, tree, asm, c, args, callargs, card, slice --to, \
+                                match, twins, dump, diff-c, src, where, files, stats, deps, data, imm, disp, const, istr \
+                                and table";
 
 /// Whether `command` answers on an arm64 image.
 pub const fn supports(command: &Command) -> bool {
@@ -54,6 +56,10 @@ pub const fn supports(command: &Command) -> bool {
             | Command::Dump { fields: false, keep_gotos: false, .. }
             | Command::DiffC { fields: false, .. }
             | Command::Callargs { arg: None, .. }
+            | Command::Card { .. }
+            | Command::Slice { to: Some(_), to_field: None, fields: false, keep_gotos: false, .. }
+            | Command::Match(_)
+            | Command::Twins { .. }
             | Command::Src { .. }
             | Command::Where { .. }
             | Command::Files { .. }
