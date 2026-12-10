@@ -242,22 +242,40 @@
         <details class="doc-toc" open><summary>On this page</summary>
           <ol>
             <li class="toc-l2"><a href="#what-is-read">What is read</a></li>
+            <li class="toc-l2"><a href="#calling-conventions">Calling conventions</a></li>
+            <li class="toc-l2"><a href="#what-c-and-args-read">What c and args read</a></li>
             <li class="toc-l2"><a href="#what-is-not-read-yet">What is not read yet</a></li>
             <li class="toc-l2"><a href="#fixture-provenance">Fixture provenance</a></li>
           </ol>
         </details>
 <p>Available starting with v0.13.0. Earlier releases rejected 32-bit images.</p>
-<p>Supported inputs: PE32 i386 executables and DLLs, and little-endian ELF32 i386 images. They are read for navigation only. Input binaries are read and never executed.</p>
+<p>Supported inputs: PE32 i386 executables and DLLs, and little-endian ELF32 i386 images. They are read for navigation, and starting with v0.13.0 <code>c</code> and <code>args</code> read their code too. Input binaries are read and never executed.</p>
 <h2 id="what-is-read">What is read</h2>
 <p>Code is decoded in 32-bit mode. On such an image <code>func</code>, <code>sym</code>, <code>refs</code>, <code>callers</code>, <code>calls</code>, <code>asm</code>, <code>stats</code>, <code>deps</code> and <code>data</code> answer as they do on x86-64. 32-bit code names data by an absolute address, as a memory operand (<code>mov [0x40234c], eax</code>) or as an immediate (<code>push 0x40200c</code>); both count as a reference to that address, so <code>refs</code> finds the code that uses a string and <code>asm</code> shows the string next to the instruction.</p>
 <p>A PE32 image has no <code>.pdata</code> function table. Every function starts at the entry point, at an export, at a relocated pointer into code, or at a direct call or tail jump target, and ends where the next one starts, as the leaf functions of a <a href="/docs/pe">PE32+ image</a> do. The import directory names each 32-bit IAT slot, so <code>call [0x402094]</code> reads as a call of its import. Base relocations of type <code>HIGHLOW</code> say which 32-bit words hold pointers. A .NET assembly is read from its metadata and IL, as before.</p>
 <p>An ELF32 image takes its functions from <code>.eh_frame</code>, as an x86-64 ELF does. <code>R_386_RELATIVE</code> relocations give its pointers, and <code>R_386_JUMP_SLOT</code> and <code>R_386_GLOB_DAT</code> its imports. A position-dependent executable without relocations has its data scanned for 4-byte pointers to function starts.</p>
+<h2 id="calling-conventions">Calling conventions</h2>
+<p>Starting with v0.13.0 <code>c</code> and <code>args</code> read 32-bit code with the i386 calling conventions. Pointers, stack slots and the return address take 4 bytes, so the first stack argument is at <code>[esp+4]</code> at entry and at <code>[ebp+8]</code> in a function that keeps an <code>ebp</code> frame, and each argument takes 4 bytes. <code>eax</code> (with <code>edx</code> for a 64-bit result) returns; <code>ebx</code>, <code>esi</code>, <code>edi</code> and <code>ebp</code> are callee-saved.</p>
+<div class="table-scroll"><table class="doc-table"><thead><tr><th>Convention</th><th>Arguments</th><th>Who pops them</th></tr></thead><tbody><tr><td><code>cdecl</code></td><td>all on the stack</td><td>the caller (<code>add esp, N</code> after the call)</td></tr><tr><td><code>stdcall</code></td><td>all on the stack</td><td>the callee (<code>ret N</code>)</td></tr><tr><td><code>fastcall</code></td><td><code>ecx</code>, <code>edx</code>, then the stack</td><td>the callee</td></tr><tr><td><code>thiscall</code> (MSVC)</td><td><code>this</code> in <code>ecx</code>, the rest on the stack</td><td>the callee</td></tr></tbody></table></div>
+<p>Each function's convention is read from its code. A function that reads <code>ecx</code> or <code>edx</code> before writing them is fastcall, or thiscall when it reads only <code>ecx</code> and ends in <code>ret N</code>. Otherwise a <code>ret N</code> with N above zero means stdcall, and a plain <code>ret</code> means cdecl.</p>
+<h2 id="what-c-and-args-read">What <code>c</code> and <code>args</code> read</h2>
+<p>The pseudo-C header of <code>c</code> names the convention and the parameters: <code>arg_0</code>, <code>arg_1</code>, ... in order, from <code>ecx</code> and <code>edx</code> for a fastcall or thiscall function and then from the stack, with each stack parameter's offset above the return address:</p>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="">/*
+ * blend — 0x401390..0x4013a7 (23 bytes, 1 direct caller; ELF symbol)
+ *   convention: fastcall (the callee pops 4 bytes)
+ *   params:
+ *     arg_0 (ecx): u32 — 32-bit register read
+ *     arg_1 (edx): u32 — 32-bit register read
+ *     arg_2 (stack +0x0): unk32 — caller stack argument
+ *   return: u32 in eax (consumed by 1/1 direct call site)
+ */</pre></div>
+<p>In the body a read of <code>[ebp+8]</code> or <code>[esp+4]</code> at entry is <code>arg_0</code>. At a call the arguments are the values pushed before it, or stored at <code>[esp]</code>, <code>[esp+4]</code>, ... when the compiler reserved the space beforehand, in order; <code>ecx</code> and <code>edx</code> come first when the callee reads them. <code>args</code> lists the same values for every call site of a function: <code>stack0</code> is the first stack argument, and <code>ecx=</code> and <code>edx=</code> appear only for a fastcall or thiscall callee. After a cdecl call the caller's <code>add esp, N</code> says it passed N / 4 arguments, and a callee's own signature or <code>ret N</code> says how many it reads; slots past those are not listed.</p>
 <h2 id="what-is-not-read-yet">What is not read yet</h2>
-<p>The commands that lift code further (<code>c</code>, <code>args</code>, <code>card</code>, <code>callargs</code>, slices, layouts, the interpreter and the rest) read x86-64 only. On a 32-bit image they stop with:</p>
-<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="">this command reads x86-64 code; on a 32-bit x86 image xref answers func, sym, refs, callers, calls, asm, stats, deps and data</pre></div>
+<p><code>card</code>, <code>callargs</code>, slices, layouts, the interpreter and the other commands that lift code read x86-64 only. On a 32-bit image they stop with:</p>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="">this command reads x86-64 code; on a 32-bit x86 image xref answers func, sym, refs, callers, calls, asm, stats, deps, data, c and args</pre></div>
 <p>Mach-O i386 and 32-bit ARM images remain unsupported.</p>
 <h2 id="fixture-provenance">Fixture provenance</h2>
-<p><code>tests/fixtures/i386/</code> holds <code>app.elf</code>, <code>app.exe</code> and <code>lib.dll</code>, built from <code>app.c</code> and <code>lib.c</code> by <code>build.sh</code> with Homebrew LLVM 20 (clang and lld), without a C library or a Windows SDK. The program has a call chain, a function that names a string, a table of function pointers and, in the PE build, a function imported from the DLL. The tests read these files and never run them.</p>
+<p><code>tests/fixtures/i386/</code> holds <code>app.elf</code>, <code>app.exe</code> and <code>lib.dll</code>, built from <code>app.c</code> and <code>lib.c</code> by <code>build.sh</code> with Homebrew LLVM 20 (clang and lld), without a C library or a Windows SDK. The program has a call chain, a function that names a string, a table of function pointers, a stdcall and a fastcall function and, in the PE build, a function imported from the DLL. The tests read these files and never run them.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/i386.md" rel="noopener">docs/i386.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

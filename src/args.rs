@@ -23,6 +23,7 @@ use crate::listing::is_call;
 use crate::locations::{Location, locations};
 use crate::scan::{branch_target, decode};
 
+mod i386;
 mod preflight;
 mod resolve;
 #[cfg(test)]
@@ -92,6 +93,9 @@ pub fn analyze_caller_by(
             let block_insns = &all_insns[block_start_idx..idx];
             let mut snapshot = tracker.snapshot(max_stack);
             preflight::enhance_snapshot_with_block_resolutions(image, locs, block_insns, &prior_writes, &mut snapshot);
+            if crate::abi::current() == crate::abi::Abi::I386 {
+                i386::trim(image, ins, all_insns.get(idx + 1), &mut snapshot);
+            }
             sites.push((ins.ip(), f.clone(), snapshot));
         }
 

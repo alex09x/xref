@@ -35,17 +35,26 @@ fn address(fixture: &str, name: &str) -> Result<String, Box<dyn Error>> {
     Ok(sym.split_whitespace().next().unwrap().to_owned())
 }
 
-/// `c` lifts x86-64 code only: it stops with the commands a 32-bit image answers.
+/// `card` lifts x86-64 code only: it stops with the commands a 32-bit image answers.
 fn refuses_lifting(fixture: &str, function: &str) {
-    let output = xref(fixture, &["c", function]);
+    let output = xref(fixture, &["card", function]);
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains(
-            "this command reads x86-64 code; on a 32-bit x86 image xref answers func, sym, refs, callers, calls, asm, stats, deps and data"
+            "this command reads x86-64 code; on a 32-bit x86 image xref answers func, sym, refs, callers, calls, asm, stats, deps, data, c and args"
         ),
         "{stderr}"
     );
+}
+
+/// `c` of `function`, asserting it names every one of `expected`.
+fn c_names(fixture: &str, function: &str, expected: &[&str]) -> Result<String, Box<dyn Error>> {
+    let c = run(fixture, &["c", function])?;
+    for text in expected {
+        assert!(c.contains(text), "{fixture} {function}: no {text:?} in\n{c}");
+    }
+    Ok(c)
 }
 
 #[test]
@@ -53,7 +62,8 @@ fn a_pe32_image_reads_functions_imports_relocations_and_exports() -> Result<(), 
     let stats = run("app.exe", &["stats"])?;
     // No `.pdata` on x86: the entry point, the export, the three handlers the relocated table
     // points to, announce (called) and run (the entry point's tail jump).
-    assert_eq!(functions(&stats), 7, "{stats}");
+    // Since #349's second stage, also weigh (stdcall) and blend (fastcall), called by run.
+    assert_eq!(functions(&stats), 9, "{stats}");
     assert!(stats.contains("imports 1 "), "{stats}");
     let dispatch = address("app.exe", "dispatch")?;
     let func = run("app.exe", &["func", &dispatch])?;
@@ -83,7 +93,7 @@ fn a_pe32_dll_reads_its_exports() -> Result<(), Box<dyn Error>> {
 #[test]
 fn an_elf32_image_reads_functions_from_its_unwind_entries() -> Result<(), Box<dyn Error>> {
     let stats = run("app.elf", &["stats"])?;
-    assert_eq!(functions(&stats), 8, "{stats}");
+    assert_eq!(functions(&stats), 10, "{stats}");
     let announce = address("app.elf", "announce")?;
     let dispatch = address("app.elf", "dispatch")?;
     let func = run("app.elf", &["func", &announce])?;
@@ -98,5 +108,76 @@ fn an_elf32_image_reads_functions_from_its_unwind_entries() -> Result<(), Box<dy
     let calls = run("app.elf", &["calls", &dispatch])?;
     assert!(calls.contains(&format!("{announce} announce")) && calls.contains("scale_by"), "{calls}");
     refuses_lifting("app.elf", &announce);
+    Ok(())
+}
+
+/// The function `args` places the call sites of `callee` in, with its argument line.
+fn call_site(fixture: &str, callee: &str) -> Result<(String, String), Box<dyn Error>> {
+    let args = run(fixture, &["args", callee])?;
+    let line = args.lines().next().unwrap_or_default().to_owned();
+    let function = line.split_whitespace().nth(2).and_then(|range| range.split("..").next()).unwrap_or_default();
+    Ok((function.to_owned(), line))
+}
+
+#[test]
+fn c_reads_cdecl_stack_parameters_and_the_arguments_of_each_call() -> Result<(), Box<dyn Error>> {
+    for fixture in ["app.exe", "app.elf"] {
+        let dispatch = address(fixture, "dispatch")?;
+        // int dispatch(int which, int value): both from the stack, `value` passed to the handler.
+        c_names(
+            fixture,
+            &dispatch,
+            &[
+                "convention: cdecl",
+                "arg_0 (stack +0x0)",
+                "arg_1 (stack +0x4)",
+                "dispatch(unk32 arg_0, unk32 arg_1)",
+                "(arg_1);",
+            ],
+        )?;
+        // run calls dispatch(sink, 41), weigh(sink, 7) and blend(sink, 2, 9), pushed or stored at [esp].
+        let (run_fn, line) = call_site(fixture, &dispatch)?;
+        assert!(line.contains("stack1=0x29"), "{line}");
+        c_names(fixture, &run_fn, &["convention: cdecl", "dispatch(", ", 41)", ", 7)", ", 2, 9)"])?;
+    }
+    Ok(())
+}
+
+#[test]
+fn c_names_stdcall_and_fastcall_from_ret_n_and_the_registers_read_first() -> Result<(), Box<dyn Error>> {
+    let weigh = address("app.elf", "weigh")?;
+    c_names(
+        "app.elf",
+        &weigh,
+        &[
+            "convention: stdcall (the callee pops 8 bytes)",
+            "weigh(unk32 arg_0, unk32 arg_1)",
+            "v_1 = arg_0;",
+            "* 5 + arg_1)",
+        ],
+    )?;
+    let blend = address("app.elf", "blend")?;
+    c_names(
+        "app.elf",
+        &blend,
+        &["convention: fastcall (the callee pops 4 bytes)", "arg_0 (ecx)", "arg_1 (edx)", "arg_2 (stack +0x0)"],
+    )?;
+    let (_, line) = call_site("app.elf", "blend")?;
+    assert!(line.contains("edx=2") && line.contains("stack0=9") && !line.contains("stack1"), "{line}");
+    Ok(())
+}
+
+#[test]
+fn args_lists_the_values_pushed_or_stored_before_each_call() -> Result<(), Box<dyn Error>> {
+    for fixture in ["app.exe", "app.elf"] {
+        let (_, line) = call_site(fixture, "dispatch")?;
+        assert!(line.contains("stack0=") && line.contains("stack1=0x29") && !line.contains("stack2"), "{line}");
+        assert!(!line.contains("ecx=") && !line.contains("rdi="), "a cdecl call passes no register:\n{line}");
+    }
+    let announce = address("app.elf", "announce")?;
+    let (_, line) = call_site("app.elf", &announce)?;
+    assert!(line.contains("stack0=eax") && !line.contains("stack1"), "{line}");
+    let (_, line) = call_site("app.elf", "weigh")?;
+    assert!(line.contains("stack1=7"), "{line}");
     Ok(())
 }

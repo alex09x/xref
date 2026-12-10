@@ -76,7 +76,7 @@ fn prologue_frame(bytes: &[u8], start: u64) -> (bool, Option<i64>) {
             in_pro = false;
         }
     });
-    let base = (!uses_fp && (pushes > 0 || sub_rsp > 0)).then_some(pushes * 8 + sub_rsp + 8);
+    let base = (!uses_fp && (pushes > 0 || sub_rsp > 0)).then_some((pushes + 1) * crate::abi::ptr() + sub_rsp);
     (uses_fp, base)
 }
 
@@ -99,15 +99,17 @@ fn caller_stack_slot(ins: &Instruction, uses_fp: bool, arg_base_rsp: Option<i64>
     let (disp, base) = (ins.memory_displacement64().cast_signed(), ins.memory_base().full_register());
     // The first stack argument is above the return address, and above the shadow area the
     // Windows x64 convention reserves for the four register arguments.
+    // On 32-bit x86 the saved frame pointer, the return address and each slot take 4 bytes.
     let shadow = i64::try_from(crate::abi::shadow()).unwrap_or(0);
-    let idx = if uses_fp && base == Register::RBP && disp >= 0x10 + shadow && (disp - 0x10) % 8 == 0 {
-        (disp - 0x10 - shadow) / 8
+    let ptr = crate::abi::ptr();
+    let idx = if uses_fp && base == Register::RBP && disp >= 2 * ptr + shadow && (disp - 2 * ptr) % ptr == 0 {
+        (disp - 2 * ptr - shadow) / ptr
     } else if let Some(ab) = arg_base_rsp
         && base == Register::RSP
         && disp >= ab + shadow
-        && (disp - ab) % 8 == 0
+        && (disp - ab) % ptr == 0
     {
-        (disp - ab - shadow) / 8
+        (disp - ab - shadow) / ptr
     } else {
         return None;
     };
@@ -270,7 +272,8 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         let xb = &mut xblocks[b];
         for ins in insns.iter().filter(|i| i.ip() >= b_start && i.ip() < b_end) {
             if let Some(k) = caller_stack_slot(ins, uses_fp, arg_base_rsp) {
-                if ins.op0_kind() == OpKind::Memory && ins.mnemonic() != Mnemonic::Cmp {
+                // `push [ebp+12]` reads the argument to pass it on.
+                if ins.op0_kind() == OpKind::Memory && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Push) {
                     stack_written.insert(k);
                 } else if !stack_written.contains(&k) && ins.mnemonic() != Mnemonic::Lea {
                     stack_args.insert(k);

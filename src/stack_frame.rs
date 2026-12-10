@@ -61,8 +61,8 @@ fn step_sp(ins: &Instruction, cur: Option<i64>, uses_fp: bool, rbp_sp: Option<i6
     let m = ins.mnemonic();
     let dst = (ins.op0_kind() == OpKind::Register).then(|| ins.op0_register().full_register());
     match m {
-        Mnemonic::Push => (cur.map(|v| v - 8), true),
-        Mnemonic::Pop => (cur.map(|v| v + 8), true),
+        Mnemonic::Push => (cur.map(|v| v - crate::abi::ptr()), true),
+        Mnemonic::Pop => (cur.map(|v| v + crate::abi::ptr()), true),
         Mnemonic::Sub if dst == Some(Register::RSP) => {
             immediates(ins).next().map_or((None, false), |imm| (cur.map(|v| v - imm.cast_signed()), true))
         }
@@ -74,7 +74,7 @@ fn step_sp(ins: &Instruction, cur: Option<i64>, uses_fp: bool, rbp_sp: Option<i6
         {
             (rbp_sp, rbp_sp.is_some())
         }
-        Mnemonic::Leave if uses_fp => (rbp_sp.map(|v| v + 8), rbp_sp.is_some()),
+        Mnemonic::Leave if uses_fp => (rbp_sp.map(|v| v + crate::abi::ptr()), rbp_sp.is_some()),
         _ if dst == Some(Register::RSP) => (None, false),
         _ => (cur, true),
     }
@@ -91,7 +91,7 @@ fn find_frame_sp(insns: &[Instruction], uses_fp: bool) -> (i64, Option<i64>) {
             && ins.op0_kind() == OpKind::Register
             && (CALLEE_SAVED.contains(&dst) || dst == Register::RAX)
         {
-            cur -= 8;
+            cur -= crate::abi::ptr();
         } else if m == Mnemonic::Mov && dst == Register::RBP && ins.op1_register().full_register() == Register::RSP {
             rbp_sp = Some(cur);
         } else if m == Mnemonic::Sub
