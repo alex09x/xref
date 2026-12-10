@@ -34,9 +34,9 @@ fn sym_line(name: &str) -> Result<String, Box<dyn Error>> {
 #[test]
 fn sym_lists_generated_names_and_finds_both_names() -> Result<(), Box<dyn Error>> {
     let setter = sym_line("Vault::set_Price")?;
-    assert!(setter.ends_with("void set_Price(int value)  generated (was KillCentralProvider)"), "{setter}");
+    assert!(setter.ends_with("void set_Price(int value)  generated (was SteerHollowCompass)"), "{setter}");
     // The obfuscated name finds the same method.
-    let by_old = run(&["sym", "KillCentralProvider"])?;
+    let by_old = run(&["sym", "SteerHollowCompass"])?;
     assert!(by_old.contains("Xref.Obfuscated.Vault::set_Price  ") && by_old.ends_with("1 symbols\n"), "{by_old}");
     for (name, was) in [
         ("Vault::add_Vault_e0", "WatchQuietLantern"),
@@ -59,7 +59,7 @@ fn sym_lists_generated_names_and_finds_both_names() -> Result<(), Box<dyn Error>
 #[test]
 fn classes_marks_generated_fields_and_methods() -> Result<(), Box<dyn Error>> {
     let classes = run(&["classes", "Vault", "--fields", "--methods"])?;
-    assert!(classes.contains("int <Price>k__BackingField  generated (was ReceiveLogicalExplorer)"), "{classes}");
+    assert!(classes.contains("int <Price>k__BackingField  generated (was GatherPaleHarbor)"), "{classes}");
     assert!(classes.contains("int _weight  generated (was ShallowMarbleHarbor)"), "{classes}");
     // No rule names the delegate field: it keeps its name.
     assert!(classes.contains("System.EventHandler BrightCanyonSignal\n"), "{classes}");
@@ -75,7 +75,7 @@ fn c_prints_generated_names_and_lists_them_in_the_header() -> Result<(), Box<dyn
     let c = run(&["c", at])?;
     assert!(
         c.contains(
-            " *   generated names: set_Price (was KillCentralProvider), add_Vault_e0 (was WatchQuietLantern), \
+            " *   generated names: set_Price (was SteerHollowCompass), add_Vault_e0 (was WatchQuietLantern), \
              remove_Vault_e0 (was DropQuietLantern), Vault_m1 (was FoldAmberRiver), \
              _weight (was ShallowMarbleHarbor), Vault_m0 (was MeasureSilverOrchard), \
              Ledger_m0 (was CountFrostedBell)\n"
@@ -89,13 +89,13 @@ fn c_prints_generated_names_and_lists_them_in_the_header() -> Result<(), Box<dyn
     let c = run(&["c", setter.split_whitespace().next().unwrap_or_default()])?;
     assert!(
         c.contains(
-            "generated names: set_Price (was KillCentralProvider), <Price>k__BackingField (was ReceiveLogicalExplorer)"
+            "generated names: set_Price (was SteerHollowCompass), <Price>k__BackingField (was GatherPaleHarbor)"
         ),
         "{c}"
     );
     let func = run(&["func", setter.split_whitespace().next().unwrap_or_default()])?;
     assert!(
-        func.contains("Vault::set_Price  token ") && func.contains("generated (was KillCentralProvider)"),
+        func.contains("Vault::set_Price  token ") && func.contains("generated (was SteerHollowCompass)"),
         "{func}"
     );
     Ok(())

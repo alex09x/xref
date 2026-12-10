@@ -320,13 +320,13 @@ headed, the name is marked: `sym`, `func` and `classes` add
 method uses. `sym` finds a member by either name.
 
 ```
-$ xref -b Obfuscated.dll sym KillCentralProvider
-0x40207b  Xref.Obfuscated.Vault::set_Price  void set_Price(int value)  generated (was KillCentralProvider)
+$ xref -b Obfuscated.dll sym SteerHollowCompass
+0x40207b  Xref.Obfuscated.Vault::set_Price  void set_Price(int value)  generated (was SteerHollowCompass)
 1 symbols
 $ xref -b Obfuscated.dll c 0x40210c
 /*
  * Xref.Obfuscated.Vault::Total  0x40210c  token 0x0600000a
- *   generated names: set_Price (was KillCentralProvider), add_Vault_e0 (was WatchQuietLantern), ...
+ *   generated names: set_Price (was SteerHollowCompass), add_Vault_e0 (was WatchQuietLantern), ...
  */
 ```
 

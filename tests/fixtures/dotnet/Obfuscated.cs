@@ -21,15 +21,15 @@ namespace Xref.Obfuscated
     // (#387). Total, the property getters and the overrides keep their names.
     public class Vault
     {
-        private int ReceiveLogicalExplorer;
+        private int GatherPaleHarbor;
         private int ShallowMarbleHarbor;
         private EventHandler BrightCanyonSignal;
 
-        public int Price { get { return ReceiveLogicalExplorer; } }
+        public int Price { get { return GatherPaleHarbor; } }
 
         public int Weight { get { return ShallowMarbleHarbor * 3 + 1; } }
 
-        private void KillCentralProvider(int value) { ReceiveLogicalExplorer = value; }
+        private void SteerHollowCompass(int value) { GatherPaleHarbor = value; }
 
         private void WatchQuietLantern(EventHandler value)
         {
@@ -63,7 +63,7 @@ namespace Xref.Obfuscated
 
         public int Total(int count)
         {
-            KillCentralProvider(count);
+            SteerHollowCompass(count);
             WatchQuietLantern(null);
             DropQuietLantern(null);
             ShallowMarbleHarbor = FoldAmberRiver(count);

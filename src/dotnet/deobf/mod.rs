@@ -174,8 +174,8 @@ impl<'a> Analysis<'a> {
         let methods = assembly.bodies.len();
         let strings = assembly.md.heaps.user_string_entries().len();
         analysis.few = methods >= 16 && strings * 4 < methods;
-        // Strings an obfuscator encrypted leave a handful for many methods (19 for 40,000); a
-        // large clean assembly may have one for every four.
+        // Strings an obfuscator encrypted leave a handful for many methods; a large clean
+        // assembly may have one for every four.
         analysis.scarce = methods >= 16 && strings * 20 < methods;
         if !analysis.strong {
             let direct = &analysis.direct;
