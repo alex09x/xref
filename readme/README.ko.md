@@ -1,5 +1,5 @@
-<!-- translation-source: 6d7d6bb34ad5c0673e8d3d21d0175ffc892b44b4 -->
-> **참고**: 이 문서는 영어 원본 커밋 [6d7d6bb](https://github.com/alex09x/xref/blob/6d7d6bb34ad5c0673e8d3d21d0175ffc892b44b4/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
+<!-- translation-source: a4290d90ebf47d01df6a056071a34fc53ad67a09 -->
+> **참고**: 이 문서는 영어 원본 커밋 [a4290d9](https://github.com/alex09x/xref/blob/a4290d90ebf47d01df6a056071a34fc53ad67a09/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | **[한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md)** | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
