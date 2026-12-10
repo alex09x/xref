@@ -34,7 +34,8 @@ use crate::graph::resolve_addr;
 use crate::image::Image;
 use crate::listing::describe_code;
 pub use scan::Slot;
-use scan::{Call, calls};
+use scan::calls;
+pub use scan::{Call, Keep};
 
 /// Distinct constants named per group; the rest are counted.
 const CONSTANTS_SHOWN: usize = 16;
@@ -56,6 +57,25 @@ struct Group<'a> {
 }
 
 pub fn callargs(image: &Image, options: &CallArgsOptions, out: &mut dyn Write) -> Res {
+    let source = Source {
+        calls: &|keep| calls(image, keep),
+        slot: &|slot| slot.to_string(),
+        how: "mov reg, imm; xor reg, reg; copies of such registers; mov [rsp+8k], imm; push imm",
+    };
+    report(image, options, &source, out)
+}
+
+/// Where [`report`] takes its calls from: the call sites a filter keeps, the name of an argument
+/// position, and how the constants were found.
+pub struct Source<'a> {
+    pub calls: &'a dyn Fn(&Keep<'_>) -> Vec<Call>,
+    pub slot: &'a dyn Fn(Slot) -> String,
+    pub how: &'a str,
+}
+
+/// The `callargs` report over the calls `source` gives.
+pub fn report(image: &Image, options: &CallArgsOptions, source: &Source<'_>, out: &mut dyn Write) -> Res {
+    let calls = source.calls;
     let callee = match &options.callee {
         Some(spec) => {
             let raw = resolve_addr(image, spec)?;
@@ -64,7 +84,7 @@ pub fn callargs(image: &Image, options: &CallArgsOptions, out: &mut dyn Write) -
         None => None,
     };
     let wanted = |slot: Slot, value: u64| value == options.value && options.slot.is_none_or(|s| s == slot);
-    let matching = calls(image, &|target, args| {
+    let matching = calls(&|target, args| {
         callee.is_none_or(|c| c == target) && args.iter().any(|&(slot, value)| wanted(slot, value))
     });
     let pairs: BTreeSet<(u64, Slot)> = matching
@@ -74,7 +94,7 @@ pub fn callargs(image: &Image, options: &CallArgsOptions, out: &mut dyn Write) -
         })
         .collect();
     let callees: HashSet<u64> = pairs.iter().map(|(target, _)| *target).collect();
-    let every = calls(image, &|target, _| callees.contains(&target));
+    let every = calls(&|target, _| callees.contains(&target));
     let mut groups: Vec<Group> = pairs
         .iter()
         .map(|&(target, slot)| {
@@ -101,8 +121,12 @@ pub fn callargs(image: &Image, options: &CallArgsOptions, out: &mut dyn Write) -
         writeln!(
             out,
             "callee {}  {}: {} of {} call sites pass {:#x}; constants there: {}",
-            describe_code(image, group.callee),
-            group.slot,
+            if image.metadata.arm64 {
+                crate::arm64::listing::describe_code(image, group.callee)
+            } else {
+                describe_code(image, group.callee)
+            },
+            (source.slot)(group.slot),
             group.sites.len(),
             group.total,
             options.value,
@@ -113,7 +137,8 @@ pub fn callargs(image: &Image, options: &CallArgsOptions, out: &mut dyn Write) -
                 break;
             }
             listed += 1;
-            let args: Vec<String> = call.args.iter().map(|(slot, value)| format!("{slot}={value:#x}")).collect();
+            let args: Vec<String> =
+                call.args.iter().map(|(slot, value)| format!("{}={value:#x}", (source.slot)(*slot))).collect();
             let kind = if call.tail { "jump" } else { "call" };
             writeln!(
                 out,
@@ -129,11 +154,7 @@ pub fn callargs(image: &Image, options: &CallArgsOptions, out: &mut dyn Write) -
     if listed < sites {
         writeln!(out, "{} call sites not listed (--limit {})", sites - listed, options.limit)?;
     }
-    writeln!(
-        out,
-        "constants are those set in the call's straight-line run: mov reg, imm; xor reg, reg; copies of such \
-         registers; mov [rsp+8k], imm; push imm"
-    )?;
+    writeln!(out, "constants are those set in the call's straight-line run: {}", source.how)?;
     Ok(())
 }
 

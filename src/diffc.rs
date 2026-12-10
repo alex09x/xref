@@ -190,6 +190,19 @@ impl PseudoCContext {
     }
 }
 
+/// The pseudo-C of the function at `start`: the AAPCS64 lifter's on arm64 code (#347).
+fn pseudo_c(
+    image: &Image,
+    locs: &[crate::locations::Location],
+    runtime: &RuntimeMap,
+    start: u64,
+) -> Result<String, Box<dyn std::error::Error>> {
+    if image.metadata.arm64 {
+        return crate::arm64::lift::text(image, start);
+    }
+    Ok(c_one(image, locs, runtime, start, None, None)?.1)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Edit {
     Same(usize),
@@ -314,8 +327,8 @@ fn diff_c_inner(
         for warning in warnings {
             writeln!(out, "  warning: {warning}")?;
         }
-        let (_, raw_a) = c_one(image, &locs_a, &rt_a, fa.start, None, None)?;
-        let (_, raw_b) = c_one(other, &locs_b, &rt_b, fb.start, None, None)?;
+        let raw_a = pseudo_c(image, &locs_a, &rt_a, fa.start)?;
+        let raw_b = pseudo_c(other, &locs_b, &rt_b, fb.start)?;
         let ca = if use_fields { apply_field_sugar(image, &fa, &raw_a) } else { raw_a };
         let cb = if use_fields { apply_field_sugar(other, &fb, &raw_b) } else { raw_b };
 

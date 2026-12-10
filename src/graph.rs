@@ -69,6 +69,10 @@ enum Site {
 
 impl CallGraph {
     pub fn build(image: &Image) -> Self {
+        // AArch64 code: the calls `calls` lists (#347).
+        if image.metadata.arm64 {
+            return crate::arm64::graph::build(image);
+        }
         let sites: Vec<Site> = image
             .functions
             .par_iter()
@@ -262,7 +266,8 @@ pub fn path_with(
     let to = match resolve(image, to_spec) {
         Ok(function) => function.start,
         Err(error) => {
-            let Some(import) = import_named(image, to_spec) else { return Err(error) };
+            let import = import_named(image, to_spec).filter(|_| !image.metadata.arm64);
+            let Some(import) = import else { return Err(error) };
             let Some(&node) = import.slots.first().or_else(|| import.stubs.first()) else { return Err(error) };
             for (ip, caller) in import_calls(image, &import) {
                 graph.callers.entry(node).or_default().push((ip, caller));
@@ -347,6 +352,11 @@ pub fn path_with(
 fn first_loc(image: &Image, all_locations: &[Location], lines: Option<&LineTable>, f: &Range<u64>) -> String {
     if let Some(place) = lines.and_then(|table| table.at(f.start)) {
         return format!("  {place}");
+    }
+    if image.metadata.arm64 {
+        return crate::arm64::graph::first_location(image, all_locations, f)
+            .map(|loc| format!("  {}:{}:{}", loc.file, loc.line, loc.col))
+            .unwrap_or_default();
     }
     let Some(bytes) = image.code(f) else { return String::new() };
     let mut found = None;

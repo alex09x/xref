@@ -107,6 +107,9 @@ fn sanitize_rel_c_path(src_file: &str) -> PathBuf {
 }
 
 fn primary_source_file(image: &Image, all_locs: &[Location], f: &Range<u64>) -> Option<String> {
+    if image.metadata.arm64 {
+        return crate::arm64::graph::first_location(image, all_locs, f).map(|l| l.file.clone());
+    }
     let bytes = image.code(f)?;
     let mut found = None;
     decode(bytes, f.start, |ins| {
@@ -167,7 +170,10 @@ pub fn dump_tree_with_mode(
     let rendered: Vec<(PathBuf, u64, String)> = selected
         .into_par_iter()
         .filter_map(|(f, rel)| {
-            let (start, raw) = if keep_gotos {
+            // AArch64 code: the AAPCS64 lifter (#347).
+            let (start, raw) = if image.metadata.arm64 {
+                (f.start, crate::arm64::lift::text(image, f.start).ok()?)
+            } else if keep_gotos {
                 crate::c::c_one_options(
                     image,
                     &all_locs,

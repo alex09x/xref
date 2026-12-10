@@ -13,9 +13,13 @@ fat/universal inputs are rejected.
 On an arm64 image `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`,
 `where`, `files`, `stats`, `deps` and `data` answer as they do on x86-64.
 Starting with v0.13.0 `c` and `args` answer too (see
-[Pseudo-C](#pseudo-c)). `refs --inline`, `callers --with-observed`,
-`calls --order` and `c --out`, `--fields` and `--only-paths-to` are not
-available. Every other command reads x86-64 code (slices, layouts, field and
+[Pseudo-C](#pseudo-c)), and so do `path`, `tree`, `dump`, `diff-c` and
+`callargs` (see [Call graph](#call-graph) and
+[Pseudo-C of many functions](#pseudo-c-of-many-functions)). `refs --inline`,
+`callers --with-observed`, `calls --order`, `c --out`, `--fields` and
+`--only-paths-to`, `path --with-observed` and `--via-vtables`,
+`tree --with-observed`, `dump --fields` and `--goto`, `diff-c --fields` and
+`callargs --arg` are not available. Every other command reads x86-64 code (slices, layouts, field and
 schema searches, the interpreter, `changes`, `live`) and stops with an error
 that lists the commands above. A command that compares two binaries refuses an
 arm64 second binary the same way.
@@ -56,6 +60,39 @@ macOS, `c` gives the same bodies on the three builds: `same_caller_b` reads
 puts `_` before C names).
 
 The structured API's `c` operation still reads x86-64 code only.
+
+## Call graph
+
+Starting with v0.13.0 `path FROM TO` and `tree ADDR` walk the call graph of an
+arm64 image. Its edges are the calls and tail jumps `calls` lists: a direct
+`bl` or `b` leaving the function, and a `blr` or `br` through a slot holding a
+function pointer. An `adr`, or an `adrp` and `add` naming a function's start,
+takes its address, and a `blr` through a register with no known slot is an
+indirect call with no static target; `path` lists both when it finds no
+chain. A call through an import stub is no edge, and `path` to an import name
+is not available. `tree` prints the first source location a function's code
+names. On the fixture `path` from the entry point to `same_target` gives the
+same two chains on the three builds, and `tree` the same callees and callers.
+
+## Pseudo-C of many functions
+
+Starting with v0.13.0 `dump --out DIR` writes the pseudo-C `c` gives for every
+function of an arm64 image, grouped by the source path its code names first,
+as on x86-64.
+
+`diff-c A B` diffs the pseudo-C of two functions of the binary. With
+`--other`, the second binary must hold arm64 code too and the counterpart is
+named with `--target`: counterparts are matched on x86-64 code only. A second
+binary of another architecture is refused with an error saying diff-c
+compares builds of one architecture.
+
+`callargs N` lists the call sites passing the constant N, in the format it
+has on x86-64, with the argument registers named `x0` to `x7`. The values are
+those the lifter gives the argument registers at each `bl`, the values `args`
+prints. The lifter also follows a constant through a stack slot, so arm64 can
+name a call site that the x86-64 scanner of straight-line runs leaves out
+(`black_box(1)` on the fixture); every call site x86-64 names, arm64 names
+too.
 
 ## How addresses are found
 

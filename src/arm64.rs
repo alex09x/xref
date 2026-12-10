@@ -9,12 +9,14 @@
 
 //! An arm64 image is read for its functions, symbols, strings and relocated pointers like an
 //! x86-64 one, and its code is decoded by [`flow`]: `func`, `sym`, `refs`, `callers`, `calls`,
-//! `asm`, `src`, `where`, `files`, `stats`, `deps` and `data` answer as they do on x86-64. The
-//! commands that interpret instructions further (pseudo-C, slices, layouts, the interpreter)
-//! read x86-64 only and refuse an arm64 image.
+//! `asm`, `src`, `where`, `files`, `stats`, `deps` and `data` answer as they do on x86-64; `path`
+//! and `tree` walk the call graph [`graph`] builds; `c`, `args`, `callargs`, `dump` and `diff-c`
+//! read the AAPCS64 lifter [`lift`]. The other commands that interpret instructions (slices,
+//! layouts, the interpreter) read x86-64 only and refuse an arm64 image.
 
 pub mod decode;
 pub mod flow;
+pub mod graph;
 pub mod lift;
 pub mod listing;
 pub mod text;
@@ -22,7 +24,8 @@ pub mod text;
 use crate::cli::Command;
 
 /// The commands that answer on an arm64 image, as the error names them.
-pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, c, args, src, where, files, stats, deps and data";
+pub const COMMANDS: &str = "func, sym, refs, callers, calls, path, tree, asm, c, args, callargs, dump, diff-c, src, \
+                                where, files, stats, deps and data";
 
 /// Whether `command` answers on an arm64 image.
 pub const fn supports(command: &Command) -> bool {
@@ -38,6 +41,11 @@ pub const fn supports(command: &Command) -> bool {
             | Command::Asm { .. }
             | Command::C { out: None, fields: false, only_paths_to: None, .. }
             | Command::Args { filter: None, .. }
+            | Command::Path { with_observed: None, via_vtables: false, .. }
+            | Command::Tree { with_observed: None, .. }
+            | Command::Dump { fields: false, keep_gotos: false, .. }
+            | Command::DiffC { fields: false, .. }
+            | Command::Callargs { arg: None, .. }
             | Command::Src { .. }
             | Command::Where { .. }
             | Command::Files { .. }
@@ -58,6 +66,18 @@ pub fn x86_64(image: crate::image::Image, path: &std::path::Path) -> Result<crat
     }
     if image.metadata.i386 {
         return Err(format!("{}: {}", path.display(), crate::i386::unsupported()));
+    }
+    Ok(image)
+}
+
+/// `image`, loaded from `path` as the second binary of an arm64 comparison: it must hold arm64
+/// code too, since pseudo-C of two architectures does not compare line by line.
+pub fn same_architecture(image: crate::image::Image, path: &std::path::Path) -> Result<crate::image::Image, String> {
+    if !image.metadata.arm64 {
+        return Err(format!(
+            "{}: this binary holds x86-64 code and the first holds arm64 code; diff-c compares builds of one architecture",
+            path.display()
+        ));
     }
     Ok(image)
 }

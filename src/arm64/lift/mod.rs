@@ -15,7 +15,10 @@
 
 mod access;
 mod insn;
+mod report;
 mod state;
+
+pub use report::{callargs, text};
 
 use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
