@@ -34,7 +34,7 @@ offset and size, marking the one it read:
 ```text
 universal Mach-O: 2 slices, read arm64
 slice x86_64  offset 0x1000  size 0x1100
-slice arm64  offset 0x4000  size 0xc8f0  (read)
+slice arm64  offset 0x4000  size 0xc9d0  (read)
 ```
 
 On a thin input `--arch` must name the input's own architecture; any other

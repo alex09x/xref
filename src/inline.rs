@@ -62,7 +62,8 @@ fn bit_range(start: usize, end: usize) -> u128 {
     }
 }
 
-fn chunk_mask(needle: &[u8], chunk: &[u8]) -> u128 {
+/// The bits of `needle` that `chunk`, one immediate in memory order, can hold.
+pub fn chunk_mask(needle: &[u8], chunk: &[u8]) -> u128 {
     let n = needle.len();
     let w = chunk.len();
     let mut mask = 0u128;
@@ -99,6 +100,10 @@ pub fn search_inline(image: &Image, text: &str) -> Vec<InlineHit> {
     if target_len == 0 {
         return Vec::new();
     }
+    // AArch64 builds each value with movz/movk (#347).
+    if image.metadata.arm64 {
+        return crate::arm64::search::inline(image, needle);
+    }
     let mut hits: Vec<InlineHit> = image
         .functions
         .par_iter()
@@ -113,34 +118,40 @@ pub fn search_inline(image: &Image, text: &str) -> Vec<InlineHit> {
                     }
                 }
             });
-            let mut found = Vec::new();
-            let mut i = 0;
-            while i < pairs.len() {
-                let mut combined = 0u128;
-                let mut matched_end = None;
-                for (j, &(ip, m)) in pairs[i..].iter().enumerate() {
-                    if ip - pairs[i].0 > 64 {
-                        break;
-                    }
-                    combined |= m;
-                    if combined.count_ones() as usize == target_len {
-                        matched_end = Some(i + j);
-                        break;
-                    }
-                }
-                if let Some(end) = matched_end {
-                    let ips: Vec<u64> = pairs[i..=end].iter().map(|(ip, _)| *ip).collect();
-                    found.push(InlineHit { ips, function: function.clone(), matched: target_len, total: target_len });
-                    i = end + 1;
-                } else {
-                    i += 1;
-                }
-            }
-            found
+            group(&pairs, function, target_len, 64)
         })
         .collect();
     hits.sort_by_key(|h| h.ips[0]);
     hits
+}
+
+/// The runs of `pairs` (an instruction and the bits of the text its immediate holds) within
+/// `window` bytes of code that together hold all `target_len` bytes.
+pub fn group(pairs: &[(u64, u128)], function: &Range<u64>, target_len: usize, window: u64) -> Vec<InlineHit> {
+    let mut found = Vec::new();
+    let mut i = 0;
+    while i < pairs.len() {
+        let mut combined = 0u128;
+        let mut matched_end = None;
+        for (j, &(ip, m)) in pairs[i..].iter().enumerate() {
+            if ip - pairs[i].0 > window {
+                break;
+            }
+            combined |= m;
+            if combined.count_ones() as usize == target_len {
+                matched_end = Some(i + j);
+                break;
+            }
+        }
+        if let Some(end) = matched_end {
+            let ips: Vec<u64> = pairs[i..=end].iter().map(|(ip, _)| *ip).collect();
+            found.push(InlineHit { ips, function: function.clone(), matched: target_len, total: target_len });
+            i = end + 1;
+        } else {
+            i += 1;
+        }
+    }
+    found
 }
 
 pub fn refs_inline(image: &Image, targets: &[String], out: &mut dyn Write) -> Res {
