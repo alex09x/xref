@@ -53,6 +53,10 @@ pub fn run(image: &Image, args: &MatchArgs, out: &mut dyn Write) -> Res {
         return Err("--top must be 1..=128".into());
     }
     let other = Image::load(&args.other)?;
+    // The pseudo-C comparison reads x86-64 code; signatures read either (#347).
+    if args.compare_pseudo_c && (image.metadata.arm64 || other.metadata.arm64) {
+        return Err(format!("--diff: {}", crate::arm64::unsupported()).into());
+    }
     let context = match args.context.as_slice() {
         [] => None,
         [left, right] => Some((resolve(image, left)?.start, resolve(&other, right)?.start)),

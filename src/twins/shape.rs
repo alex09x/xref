@@ -49,6 +49,9 @@ fn class(ins: &Instruction) -> u16 {
 /// Shape of the code in `f`; an empty shape when its bytes are not mapped.
 pub(super) fn shape(image: &Image, f: &Range<u64>) -> Shape {
     let Some(bytes) = image.code(f) else { return Shape::default() };
+    if image.metadata.arm64 {
+        return super::shape_arm64::shape(bytes, f);
+    }
     let mut leaders = BTreeSet::from([f.start]);
     let mut out = Shape::default();
     // Per instruction: next address, in-function branch target, whether it falls through.

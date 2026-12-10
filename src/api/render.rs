@@ -40,7 +40,19 @@ impl Analysis {
             return Err(ApiError::new("invalid_target", "slice target must contain 1..256 bytes"));
         }
         cancel.checkpoint()?;
-        let text = if let Some(target) = target {
+        let text = if self.image.metadata.arm64 {
+            // AArch64 code: the AAPCS64 lifter (#347).
+            let mut out = Vec::new();
+            match target {
+                Some(target) => {
+                    crate::arm64::lift::slice(&self.image, &format!("{:#x}", function.start), target, &mut out)
+                        .map_err(|e| ApiError::new("slice_failed", e.to_string()))?;
+                }
+                None => crate::arm64::lift::c(&self.image, function.start, &mut out)
+                    .map_err(|e| ApiError::new("render_failed", e.to_string()))?,
+            }
+            String::from_utf8(out).map_err(|e| ApiError::new("render_failed", e.to_string()))?
+        } else if let Some(target) = target {
             let mut out = Vec::new();
             slice_fn_with_mode(
                 &self.image,

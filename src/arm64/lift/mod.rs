@@ -17,6 +17,9 @@ mod access;
 mod insn;
 mod report;
 mod state;
+mod summary;
+
+pub use summary::{card, slice};
 
 pub use report::{callargs, text};
 

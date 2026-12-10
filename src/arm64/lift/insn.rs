@@ -79,7 +79,7 @@ const fn is_zero(operand: &Operand) -> bool {
 }
 
 /// The C type a load or store of this opcode and register moves.
-const fn memory_type(opcode: Opcode, operand: &Operand) -> &'static str {
+pub(super) const fn memory_type(opcode: Opcode, operand: &Operand) -> &'static str {
     match opcode {
         Opcode::LDRB | Opcode::LDURB | Opcode::STRB | Opcode::STURB | Opcode::LDARB | Opcode::STLRB => "u8",
         Opcode::LDRH | Opcode::LDURH | Opcode::STRH | Opcode::STURH | Opcode::LDARH | Opcode::STLRH => "u16",
@@ -99,7 +99,7 @@ const fn memory_type(opcode: Opcode, operand: &Operand) -> &'static str {
 }
 
 /// The width in bytes of a type `memory_type` names.
-fn width(ty: &str) -> i64 {
+pub(super) fn width(ty: &str) -> i64 {
     match ty {
         "u8" | "i8" => 1,
         "u16" | "i16" => 2,

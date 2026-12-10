@@ -15,21 +15,26 @@ On an arm64 image `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`,
 Starting with v0.13.0 `c` and `args` answer too (see
 [Pseudo-C](#pseudo-c)), and so do `path`, `tree`, `dump`, `diff-c` and
 `callargs` (see [Call graph](#call-graph) and
-[Pseudo-C of many functions](#pseudo-c-of-many-functions)). The searches
-`imm`, `disp`, `const`, `istr` (and `refs --inline`) and `table` answer as well
-(see [Immediates, fields and constants](#immediates-fields-and-constants)).
+[Pseudo-C of many functions](#pseudo-c-of-many-functions)), `card` and
+`slice --to` (see [Cards and slices](#cards-and-slices)), and `match` and
+`twins` (see [Matching](#matching)). The searches `imm`, `disp`, `const`,
+`istr` (and `refs --inline`) and `table` answer as well (see
+[Immediates, fields and constants](#immediates-fields-and-constants)).
 `callers --with-observed`, `calls --order`, `c --out`, `--fields` and
-`--only-paths-to`, `path --with-observed` and `--via-vtables`,
+`--only-paths-to`, `slice --to-field`, `--fields` and `--keep-gotos`,
+`match --diff`, `path --with-observed` and `--via-vtables`,
 `tree --with-observed`, `dump --fields` and `--goto`, `diff-c --fields`,
 `callargs --arg`, and `disp --who-serializes`, `--stack` and `--stride` are
-not available. Every other command reads x86-64 code (slices, layouts, field and
+not available. Every other command reads x86-64 code (layouts, field and
 schema searches, the interpreter, `changes`, `live`) and stops with an error
 that lists the commands above. A command that compares two binaries refuses an
-arm64 second binary the same way.
+arm64 second binary the same way, except `match`.
 
 The structured API (`xref query`, `xref mcp`) answers `info`, `strings`,
 `function`, `files`, `where`, `dependencies`, `data`, `refs`, `calls`,
-`callers` and `asm`. Other operations return the error code
+`callers` and `asm`. Starting with v0.13.0 it answers `c` with the lifter's
+text, `slice` with `to`, and `card` as well. Other operations, and `c` with
+`only_paths_to`, `fields` or `keep_gotos`, return the error code
 `unsupported_architecture`. `info` reports `architecture: "aarch64"`, and an
 `asm` row has `size_bytes: 4`.
 
@@ -62,7 +67,33 @@ macOS, `c` gives the same bodies on the three builds: `same_caller_b` reads
 `return same_target(arg_0 ^ 3) + 2;` on each (`_same_target` on macOS, which
 puts `_` before C names).
 
-The structured API's `c` operation still reads x86-64 code only.
+## Cards and slices
+
+Starting with v0.13.0 `card FUNCTION` reads the lifted function: its inputs
+are the argument registers it reads first (`x0`, `x1`), its return register is
+`x0` when it hands a value back, stores are grouped by the parameter they go
+through (followed through `mov` and `add`), each direct call is listed with
+the arguments the lifter gives it (`same_target(arg_0 ^ 3)`), and each return
+with the constant it returns. A call to a panic or abort routine, or one that
+nothing or a `brk` follows, is a panic. On the fixture the three builds list
+the same callees and the same panics.
+
+`slice FUNCTION --to TARGET` keeps the lifted statements that reach the lines
+naming the target (a callee, a string, a field offset such as `+0x10`), with
+the conditions guarding them, as on x86-64.
+
+## Matching
+
+Starting with v0.13.0 `match` and `twins` read arm64 signatures: the panic
+locations and strings the `adrp` and `add` pairs name, `movz` immediates, load
+and store offsets, callees and their neighbours. The code hash and the shape
+abstract branch targets and addresses from the instruction words. Locations,
+strings and callees do not depend on the architecture, so `match` pairs an
+arm64 build with an x86-64 build of the same source: on the fixture
+`same_index` and `same_checked` find their namesakes in either direction. A
+Rust string literal has no terminator, so its text runs on into the next
+literal; a function known only by such a string pairs only when the linkers
+laid the literals out alike.
 
 ## Call graph
 

@@ -21,6 +21,7 @@ use crate::image::{Image, Slot};
 use crate::locations::{Location, locations};
 use crate::scan::{decode, immediates};
 use crate::source::location_at;
+mod arm64;
 pub mod code_hash;
 mod comparison;
 mod features;
@@ -64,6 +65,9 @@ pub const fn nontrivial_imm(v: u64) -> bool {
 }
 
 fn extract_one(image: &Image, all_locs: &[Location], graph: &CallGraph, f: &Range<u64>) -> FnSig {
+    if image.metadata.arm64 {
+        return arm64::extract(image, all_locs, graph, f);
+    }
     let mut locs = Vec::new();
     let mut loc_order = 0xcbf2_9ce4_8422_2325u64;
     let mut layout = 0xcbf2_9ce4_8422_2325u64;

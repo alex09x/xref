@@ -22,7 +22,7 @@ use crate::scan::decode;
 /// Known terminating symbols only: Rust panic entry points (demangled or v0/legacy mangled paths
 /// under `core::panicking` / `std::panicking`) and libc abort-like functions. A substring such as
 /// `no_panic` is not evidence; real noreturn callees are also caught by `is_target_noreturn`.
-fn is_panic_symbol(name: &str) -> bool {
+pub fn is_panic_symbol(name: &str) -> bool {
     const EXACT: &[&str] = &[
         "abort",
         "exit",

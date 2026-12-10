@@ -216,6 +216,9 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
                 out,
             )
         }
+        Command::Slice { addr, to: Some(to), .. } if image.metadata.arm64 => {
+            crate::arm64::lift::slice(image, &addr, &to, out)
+        }
         Command::Slice { addr, to, to_field, fields, keep_gotos } => {
             let target = to_field.as_deref().or(to.as_deref()).ok_or("either --to or --to-field is required")?;
             if keep_gotos {
