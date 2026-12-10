@@ -15,10 +15,14 @@
 
 mod access;
 mod insn;
+mod render;
 mod report;
 mod state;
 mod summary;
+mod types;
+mod vars;
 
+pub use render::c;
 pub use summary::{card, slice};
 
 pub use report::{callargs, text};
@@ -315,7 +319,8 @@ fn arity_at(image: &Image, start: u64, cache: &mut HashMap<u64, usize>, depth: u
 }
 
 fn lift_function(image: &Image, function: &Function) -> Lifted {
-    let parameters = function.live_in.first().copied().unwrap_or(0) & 0xff;
+    // `x0` to `x7`, and `x8` when it brings where a returned object goes.
+    let parameters = function.live_in.first().copied().unwrap_or(0) & 0x1ff;
     // A parameter register whose new values never leave the block writing them still holds the
     // parameter wherever a block reads it first: it is `arg_N` throughout.
     let handed_on = function.blocks.iter().enumerate().fold(0, |set, (index, range)| {
@@ -327,7 +332,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
     let cache = std::cell::RefCell::new(HashMap::new());
     let callee = |target: u64| -> (String, usize) {
         let name = super::listing::stub_import(image, target)
-            .map_or_else(|| crate::names::c_name(image, target), str::to_owned);
+            .map_or_else(|| crate::names::c_name(image, target), crate::names::import_c);
         // An import's parameters are unknown: the argument registers set before the call say.
         let count = arity(image, target, &mut cache.borrow_mut()).unwrap_or(usize::MAX);
         (name, count)
@@ -453,37 +458,6 @@ fn negate(cond: &str) -> String {
 /// The argument registers a direct call to `target` passes, by the callee's parameters.
 fn call_reads(image: &Image, cache: &std::cell::RefCell<HashMap<u64, usize>>, target: u64) -> Regs {
     arity(image, target, &mut cache.borrow_mut()).map_or(0, |count| (1 << count) - 1)
-}
-
-/// `xref c ADDR` on arm64 code.
-pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
-    let range = image.function_at(va).ok_or_else(|| format!("{va:#x}: no function holds this address"))?;
-    let cache = std::cell::RefCell::new(HashMap::new());
-    let function = decode_function(image, range.clone(), &|target| call_reads(image, &cache, target))
-        .ok_or("the function's bytes do not read")?;
-    let lifted = lift_function(image, &function);
-    let name = crate::names::c_name(image, range.start);
-    let count = (64 - lifted.parameters.leading_zeros()) as usize;
-    let params: Vec<String> = (0..count).map(|index| format!("u64 arg_{index}")).collect();
-    writeln!(out, "/*")?;
-    writeln!(
-        out,
-        " * {name} — {:#x}..{:#x} ({} bytes; arm64, AAPCS64)",
-        range.start,
-        range.end,
-        range.end - range.start
-    )?;
-    if count > 0 {
-        writeln!(out, " *   params: {}", (0..count).map(|i| format!("arg_{i} (x{i})")).collect::<Vec<_>>().join(", "))?;
-    }
-    writeln!(out, " *   return: {}", if lifted.returns { "x0" } else { "void" })?;
-    writeln!(out, " */")?;
-    writeln!(out, "{} {name}({}) {{", if lifted.returns { "u64" } else { "void" }, params.join(", "))?;
-    for line in crate::cfg::structure(lifted.blocks) {
-        writeln!(out, "{line}")?;
-    }
-    writeln!(out, "}}")?;
-    Ok(())
 }
 
 /// `xref args TARGET` on arm64 code: the argument values at each direct call of the function.

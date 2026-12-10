@@ -77,7 +77,8 @@ fn store_width(opcode: Opcode, operand: &Operand) -> usize {
 fn stores(function: &Function, parameters: Regs) -> BTreeMap<String, Vec<FieldStore>> {
     // What each register holds: a parameter plus an offset.
     let mut held: [Option<(u16, i64)>; 32] = [None; 32];
-    for n in 0..8_u16 {
+    // `x8` too: the stores that fill a returned object.
+    for n in 0..=8_u16 {
         if parameters & access::gpr(n) != 0 {
             held[usize::from(n)] = Some((n, 0));
         }
@@ -97,7 +98,8 @@ fn stores(function: &Function, parameters: Regs) -> BTreeMap<String, Vec<FieldSt
                 && let Some((parameter, start)) = held.get(usize::from(base)).copied().flatten()
             {
                 let width = store_width(instruction.opcode, &ops[0]);
-                let fields = found.entry(format!("arg{parameter}")).or_default();
+                let owner = if parameter == 8 { "sret".to_owned() } else { format!("arg{parameter}") };
+                let fields = found.entry(owner).or_default();
                 fields.entry(start + offset).or_default().insert(width);
                 if pair {
                     let width = i64::try_from(width).unwrap_or(8);
@@ -165,8 +167,10 @@ pub fn card(image: &Image, range: &Range<u64>) -> FunctionCard {
     };
     let Some(function) = decoded(image, range) else { return card };
     let lifted = lift_function(image, &function);
-    let count = (64 - lifted.parameters.leading_zeros()) as usize;
-    card.inputs.registers = (0..count).map(|index| format!("x{index}")).collect();
+    // The parameters `c` lists: `x0`.. then `d0`.. (SIMD registers are 32 and up).
+    card.inputs.registers = (super::render::parameters(&function, lifted.parameters).into_iter())
+        .map(|register| if register < 32 { format!("x{register}") } else { format!("d{}", register - 32) })
+        .collect();
     let returned: Vec<String> = if lifted.returns { vec!["x0".to_owned()] } else { Vec::new() };
     card.return_registers.clone_from(&returned);
     card.stores = stores(&function, lifted.parameters);

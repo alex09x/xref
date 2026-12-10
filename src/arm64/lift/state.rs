@@ -46,10 +46,18 @@ pub struct State {
     pub guard: Option<(String, u8)>,
 }
 
+/// The indirect result register: AAPCS64 passes in `x8` where a returned object goes.
+pub const SRET: usize = 8;
+
+/// The name of a parameter register: `arg_N`, or `sret` for `x8`.
+pub fn parameter_name(register: usize) -> String {
+    if register == SRET { "sret".to_owned() } else { format!("arg_{register}") }
+}
+
 /// A register's variable name.
 pub fn register_name(register: usize, arguments: Regs) -> String {
     match register {
-        0..=7 if arguments & (1 << register) != 0 => format!("arg_{register}"),
+        0..=SRET if arguments & (1 << register) != 0 => parameter_name(register),
         0..=30 => format!("x{register}"),
         32..=63 => format!("v{}", register - 32),
         _ => "sp".to_owned(),
@@ -68,11 +76,12 @@ impl State {
         }
     }
 
-    /// The entry block: the argument registers the function reads start out as `arg_N`.
+    /// The entry block: the argument registers the function reads start out as `arg_N` (`x8` as
+    /// `sret`).
     pub fn enter(&mut self, parameters: Regs) {
-        for (register, pending) in self.pending.iter_mut().enumerate().take(8) {
+        for (register, pending) in self.pending.iter_mut().enumerate().take(SRET + 1) {
             if parameters & (1 << register) != 0 {
-                *pending = Some(Value::constant(format!("arg_{register}")));
+                *pending = Some(Value::constant(parameter_name(register)));
             }
         }
     }
@@ -86,7 +95,9 @@ impl State {
         match self.pending.get(register).cloned().flatten() {
             Some(value) => value,
             // A parameter's name stands for its value, whatever the register holds later.
-            None if self.names[register].starts_with("arg_") => Value::constant(self.names[register].clone()),
+            None if self.names[register].starts_with("arg_") || self.names[register] == "sret" => {
+                Value::constant(self.names[register].clone())
+            }
             None if register < 64 => {
                 Value { text: self.names[register].clone(), reads: 1 << register, memory: false, once: false }
             }
@@ -193,4 +204,17 @@ pub fn trim(text: &str) -> &str {
         }
     }
     inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SRET, register_name};
+
+    #[test]
+    fn the_indirect_result_register_reads_as_sret() {
+        assert_eq!(register_name(SRET, 1 << SRET), "sret");
+        assert_eq!(register_name(1, 1 << 1), "arg_1");
+        // Not a parameter: a plain register.
+        assert_eq!(register_name(SRET, 0), "x8");
+    }
 }

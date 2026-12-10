@@ -35,6 +35,8 @@ bin-dir = "{ bin }{ binary-ext }"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive", "env"] }
+# C++ (Itanium ABI) symbol names as text; Rust symbols keep rustc-demangle.
+cpp_demangle = "0.5"
 addr2line = { version = "0.24", default-features = false, features = ["std"] }
 gimli = { version = "0.31", default-features = false, features = ["read", "std", "endian-reader"] }
 libc = "0.2"

@@ -184,7 +184,7 @@ pub fn describe_callee(image: &Image, locs: &[Location], runtime: &RuntimeMap, t
             ));
         }
         let tag = if image.metadata.kind == crate::image_format::Kind::MachO { "stub" } else { "PLT" };
-        return Some(format!("[{tag}] {imp}"));
+        return Some(format!("[{tag}] {}", crate::names::shown(imp)));
     }
     let f = image.function_at(target).filter(|f| f.start == target)?;
     let bytes = image.code(&f)?;

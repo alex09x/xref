@@ -268,7 +268,7 @@ impl RuntimeMap {
     /// What pseudo-C calls the function at `addr`: a runtime helper, a PLT import, its symbol as
     /// an identifier, or `fn_<addr>`.
     pub fn callee(&self, image: &Image, addr: u64) -> String {
-        self.label(image, addr).map_or_else(|| crate::names::c_name(image, addr), str::to_owned)
+        self.label(image, addr).map_or_else(|| crate::names::c_name(image, addr), crate::names::import_c)
     }
 }
 

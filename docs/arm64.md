@@ -50,7 +50,7 @@ expression, so an `adrp` and `add` pair reads as one address (or string
 literal), a load feeds the expression using it, and a call's result is used
 where it is read. Loads and stores read `*(T *)(address)`, with the type from
 the instruction (`ldrb` is `u8`, `ldrsw` `i32`, a `d` register `f64`); a slot
-of the stack frame reads as a local (`local_18`). `ldp` and `stp` are two loads
+of the stack frame reads as a local (`slot_18`). `ldp` and `stp` are two loads
 or stores, and a pre- or post-indexed address updates its base. Compares feed
 the conditions of `b.cond`, `csel`, `cset` and `cinc`, and a `ccmp` chain reads
 as `a && b`. The blocks are structured into `if`, loops and `switch` as on
@@ -58,6 +58,32 @@ x86-64. Saving and restoring the frame (the callee-saved registers, `x29` and
 `x30`, `sp` adjustments) and pointer authentication (`paciasp`, `autiasp`,
 `retab`, `blraa`) are dropped. An instruction the lifter does not read
 (vector operations, for one) stays as a comment with its text.
+
+Starting with v0.13.1 the output names no registers. A value a register keeps
+across statements is a variable declared at the top of the function, named as
+the x86-64 pseudo-C names its own: `v_1`, or `ptr_1` for a value used as an
+address. Its type comes from its uses: a `w` register is `u32` and an `x`
+register `u64`, a register compared with a signed condition is `i32` or `i64`,
+a base of an address is `const void *`, a `d` register `f64`. The parameters
+are the argument registers `x0` to `x7` and `d0` to `d7` read before written on
+some path from the entry; the header lists each with its register and type
+(`params: arg_0 (x0): ptr, arg_1 (x1): u64`), the signature declares them
+(`u32 same_index(const void *arg_0, u64 arg_1)`), the return line gives the
+returned type (`return: u32 (w0)`), and `card` reports the same registers as
+its inputs. `x8`, read before written, is where the caller wants a returned
+object (the indirect result register): it is the parameter `sret (x8): ptr`,
+and `card` lists the stores through it. Stack slots addressed from `sp` or `x29` are `slot_N` locals (`N`
+the offset below the stack pointer at entry, in hex), declared with the width
+they are loaded and stored with; their address is `&slot_N`. A slot holding a
+pointer to its own buffer 16 bytes on, the small-string layout, is a structure:
+`slot_3c8.ptr = &slot_3c8.buf;` rather than an address added to itself.
+
+Starting with v0.13.1 C++ names (the Itanium ABI `_Z` mangling, `__Z` in
+Mach-O) print demangled in `c` on every architecture, and in `calls`,
+`callers` and the comments of `asm`. Pseudo-C calls them by the qualified name
+without parameters (`std::vector<int, std::allocator<int> >::push_back`); a
+listing adds the parameter list unless the line grows long, then `name()`.
+Rust names keep their own demangling.
 
 `args FUNCTION` lists each direct call of the function with the values of the
 argument registers there (`x0=arg_0 ^ 3`).

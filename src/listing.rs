@@ -25,8 +25,10 @@ pub fn describe_code(image: &Image, target: u64) -> String {
         Some(f) => {
             format!("{target:#x} (in {:#x}{}+{:#x})", f.start, crate::names::suffix(image, f.start), target - f.start)
         }
-        None => crate::runtime::plt_import(image, target)
-            .map_or_else(|| format!("{target:#x} (no function)"), |imp| format!("{target:#x} ({imp})")),
+        None => crate::runtime::plt_import(image, target).map_or_else(
+            || format!("{target:#x} (no function)"),
+            |imp| format!("{target:#x} ({})", crate::names::shown(imp)),
+        ),
     }
 }
 
@@ -37,7 +39,7 @@ pub fn describe_branch(image: &Image, instruction: &Instruction) -> String {
     }
     if let Some(place) = memory_address(instruction) {
         return match image.slot(place) {
-            Some(Slot::Import(name)) => format!("{name} via {place:#x}"),
+            Some(Slot::Import(name)) => format!("{} via {place:#x}", crate::names::shown(name)),
             Some(Slot::Pointer(target)) => format!("{} via {place:#x}", describe_code(image, target)),
             None => format!("[{place:#x}]"),
         };
