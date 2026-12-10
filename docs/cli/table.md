@@ -50,7 +50,7 @@ record 0 at 0x1da3e0
 ```
 
 ```stderr
-xref: load 731.0µs, total 749.8µs
+xref: load 644.2µs, total 660.5µs
 ```
 <!-- /xref -->
 
@@ -76,7 +76,7 @@ function 0xfc8e0..0xfca08
 ```
 
 ```stderr
-xref: load 660.6µs, total 1.5ms
+xref: load 599.0µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -98,5 +98,5 @@ xref: load 660.6µs, total 1.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

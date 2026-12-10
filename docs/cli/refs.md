@@ -63,7 +63,7 @@ text 0x492c1a  "searches_with_match"
 ```
 
 ```stderr
-xref: load 2.5ms, total 7.2ms
+xref: load 2.2ms, total 7.0ms
 ```
 <!-- /xref -->
 
@@ -97,7 +97,7 @@ text 0x492c48  "matched_lines"
 ```
 
 ```stderr
-xref: load 2.5ms, total 9.6ms
+xref: load 2.4ms, total 9.9ms
 ```
 <!-- /xref -->
 
@@ -129,7 +129,7 @@ $ xref -b xref.stripped refs 0x162bb0
 ```
 
 ```stderr
-xref: load 629.9µs, total 1.9ms
+xref: load 606.5µs, total 1.7ms
 ```
 <!-- /xref -->
 
@@ -152,7 +152,7 @@ $ xref -b xref.stripped refs --inline "while ("
 ```
 
 ```stderr
-xref: load 598.7µs, total 1.4ms
+xref: load 611.0µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -187,7 +187,7 @@ text 0x150e7  "goto L_"
 *Output cut here: lines 1–16 of 27 shown.*
 
 ```stderr
-xref: load 655.7µs, total 3.1ms
+xref: load 590.0µs, total 3.3ms
 ```
 <!-- /xref -->
 
@@ -237,7 +237,7 @@ text 0x1464c  "overflow("
 *Output cut here: lines 1–14 of 15 shown.*
 
 ```stderr
-xref: load 628.0µs, total 3.2ms
+xref: load 585.3µs, total 3.2ms
 ```
 <!-- /xref -->
 
@@ -273,5 +273,5 @@ note are direct references, the others were found through their template.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

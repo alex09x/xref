@@ -59,7 +59,7 @@ $ xref -b xref.stripped path 0xc7fc0 0x160bb0
 ```
 
 ```stderr
-xref: load 670.0µs, total 3.2ms
+xref: load 676.9µs, total 3.3ms
 ```
 <!-- /xref -->
 
@@ -79,7 +79,7 @@ $ xref -b rg path 0x1918d0 --to-any 0x1949ee,0x196325 --depth 3
 ```
 
 ```stderr
-xref: load 2.4ms, total 9.7ms
+xref: load 2.5ms, total 10.2ms
 ```
 <!-- /xref -->
 
@@ -100,7 +100,7 @@ $ xref -b callsite path main memcpy
 ```
 
 ```stderr
-xref: load 96.5µs, total 556.4µs
+xref: load 66.2µs, total 475.9µs
 ```
 <!-- /xref -->
 
@@ -143,7 +143,7 @@ via vtables: 1459 vtable methods at 17 slot offsets, 411 dyn call sites `call [r
 ```
 
 ```stderr
-xref: load 2.3ms, total 13.6ms
+xref: load 2.5ms, total 15.1ms
 ```
 <!-- /xref -->
 
@@ -161,5 +161,5 @@ it to find where to look, then confirm the type that reaches the call (`c`, `ori
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

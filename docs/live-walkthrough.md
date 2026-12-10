@@ -3,7 +3,7 @@
 # Live Analysis walkthrough
 
 > [!NOTE]
-> Recorded with `xref 0.13.3`. `xref live` and the opt-in `xref_live` MCP tool exist since v0.3.0; Linux x86-64 only.
+> Recorded with `xref 0.13.4`. `xref live` and the opt-in `xref_live` MCP tool exist since v0.3.0; Linux x86-64 only.
 
 One stripped program, examined from outside while it runs: a value we know, where it sits in memory, which static function owns it, how often that code runs and who calls it, which instruction writes the field, and the same field after its buffer moves. Every command below ran exactly as shown, and the output under it is what that run printed.
 
@@ -25,11 +25,11 @@ Also on the site: [xrefcode.com/live-walkthrough](https://xrefcode.com/live-walk
 
 ## Provenance
 
-- **xref:** `xref 0.13.3 built from main at 8a745644cd1baf9c7608290fa4be2faf094d6648 (release), sha256 6cde9f47f945a49ee90ecee6cb60de54e7c7696e478aedae1bd3ffc01b74a696`
+- **xref:** `xref 0.13.4 built from main at 1f91429621c1c30eb28c2d1992de5bdacb04b4b7 (release), sha256 abf2d090596ba3183ce9967085ca53d3b27442eef8be2300be53366b37b3637d`
 - **Toolchain:** `rustc 1.100.0 (0ef1bc386 2026-11-09)`
-- **Host:** `development Linux 6.8.0-111-generic x86_64 host, recorded 2026-12-10T21:30:10Z`
-- **Fixture:** `rustc --edition=2021 -O -C strip=symbols -o vault-daemon tests/fixtures/live_daemon_app.rs; source sha256 febf7570f2130801942216a8ec216c32dffe0f806f64b35431cc6157e891fdc3; binary sha256 6f94ae64528408610f34aa823983a9e40efa48170d1c61c242bd036b005cae0d`
-- **Run:** daemon PID 3662137. PIDs and runtime addresses belong to this run; ASLR changes them on every start.
+- **Host:** `development Linux 6.8.0-111-generic x86_64 host, recorded 2026-12-10T22:03:21Z`
+- **Fixture:** `rustc --edition=2021 -O -C strip=symbols -o vault-daemon tests/fixtures/live_daemon_app.rs; source sha256 febf7570f2130801942216a8ec216c32dffe0f806f64b35431cc6157e891fdc3; binary sha256 b53362d2125186a835f76276356ba0a8d6d8bcc0e5951c6d9fb0de813dc3aa4c`
+- **Run:** daemon PID 3750384. PIDs and runtime addresses belong to this run; ASLR changes them on every start.
 - **Output:** stdout and stderr are copied unchanged except that spaces at line ends are trimmed; scripts/live_walkthrough/transcript.json keeps the raw capture.
 
 ## Privileges
@@ -52,7 +52,7 @@ Daemon session:
 
 ```text
 $ ./vault-daemon
-DAEMON_READY pid=3662137
+DAEMON_READY pid=3750384
 > DEPOSIT 777 500000
 ACK op=DEPOSIT seq=1
 ```
@@ -62,49 +62,49 @@ ACK op=DEPOSIT seq=1
 `xref live maps` reads `/proc/<pid>/maps` and `smaps`, checks that the file passed with `-b` is the executable that is running, and computes the PIE slide that links runtime addresses to static ones.
 
 ```console
-$ ./xref -b vault-daemon live maps --pid 3662137
+$ ./xref -b vault-daemon live maps --pid 3750384
 ```
 
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
-0x57f5230f6000..0x57f523110000  r--p  off 0x00000000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon
-0x57f523110000..0x57f52315c000  r-xp  off 0x00019000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon
-0x57f52315c000..0x57f523160000  r--p  off 0x00064000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon
-0x57f523160000..0x57f523162000  rw-p  off 0x00067000  scannable_rwp               target  /tmp/xref-walkthrough/vault-daemon
-0x57f53e17c000..0x57f53e19d000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x73360b800000..0x73360b828000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
-0x73360b828000..0x73360b9b0000  r-xp  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
-0x73360b9b0000..0x73360b9ff000  r--p  off 0x001b0000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
-0x73360b9ff000..0x73360ba03000  r--p  off 0x001fe000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
-0x73360ba03000..0x73360ba05000  rw-p  off 0x00202000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libc.so.6
-0x73360ba05000..0x73360ba12000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x73360bb6f000..0x73360bb72000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x73360bb72000..0x73360bb76000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
-0x73360bb76000..0x73360bb9a000  r-xp  off 0x00004000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
-0x73360bb9a000..0x73360bb9e000  r--p  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
-0x73360bb9e000..0x73360bb9f000  r--p  off 0x0002b000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
-0x73360bb9f000..0x73360bba0000  rw-p  off 0x0002c000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
-0x73360bba8000..0x73360bba9000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x73360bba9000..0x73360bbab000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x73360bbab000..0x73360bbad000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x73360bbad000..0x73360bbae000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-0x73360bbae000..0x73360bbd9000  r-xp  off 0x00001000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-0x73360bbd9000..0x73360bbe3000  r--p  off 0x0002c000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-0x73360bbe3000..0x73360bbe5000  r--p  off 0x00036000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-0x73360bbe5000..0x73360bbe7000  rw-p  off 0x00038000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-0x7fffa8d68000..0x7fffa8d89000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7fffa8de8000..0x7fffa8dec000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7fffa8dec000..0x7fffa8dee000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
+0x599949420000..0x59994943a000  r--p  off 0x00000000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon
+0x59994943a000..0x599949486000  r-xp  off 0x00019000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon
+0x599949486000..0x59994948a000  r--p  off 0x00064000  skipped_non_writable        target  /tmp/xref-walkthrough/vault-daemon
+0x59994948a000..0x59994948c000  rw-p  off 0x00067000  scannable_rwp               target  /tmp/xref-walkthrough/vault-daemon
+0x59996ad73000..0x59996ad94000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x786919a00000..0x786919a28000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
+0x786919a28000..0x786919bb0000  r-xp  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
+0x786919bb0000..0x786919bff000  r--p  off 0x001b0000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
+0x786919bff000..0x786919c03000  r--p  off 0x001fe000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libc.so.6
+0x786919c03000..0x786919c05000  rw-p  off 0x00202000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libc.so.6
+0x786919c05000..0x786919c12000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x786919d77000..0x786919d7a000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x786919d7a000..0x786919d7e000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+0x786919d7e000..0x786919da2000  r-xp  off 0x00004000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+0x786919da2000..0x786919da6000  r--p  off 0x00028000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+0x786919da6000..0x786919da7000  r--p  off 0x0002b000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+0x786919da7000..0x786919da8000  rw-p  off 0x0002c000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+0x786919db0000..0x786919db1000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x786919db1000..0x786919db3000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x786919db3000..0x786919db5000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x786919db5000..0x786919db6000  r--p  off 0x00000000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+0x786919db6000..0x786919de1000  r-xp  off 0x00001000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+0x786919de1000..0x786919deb000  r--p  off 0x0002c000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+0x786919deb000..0x786919ded000  r--p  off 0x00036000  skipped_non_writable        -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+0x786919ded000..0x786919def000  rw-p  off 0x00038000  skipped_unclassified_file   -       /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+0x7ffe894cc000..0x7ffe894ed000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7ffe895fa000..0x7ffe895fe000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7ffe895fe000..0x7ffe89600000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
 29 regions (7 scannable_rwp)
 ```
 
 What it shows:
 
-- `match verified_build_id`: the ELF given to `-b` has the same GNU build-id as `/proc/3662137/exe`, so static analysis of that file applies to this process.
-- `pie_slide +0x57f5230f6000`: runtime address = static address + slide (for this run only; ASLR changes it every start).
+- `match verified_build_id`: the ELF given to `-b` has the same GNU build-id as `/proc/3750384/exe`, so static analysis of that file applies to this process.
+- `pie_slide +0x599949420000`: runtime address = static address + slide (for this run only; ASLR changes it every start).
 - `29 regions (7 scannable_rwp)`: only private writable mappings are searched later. Shared, device and other file-backed writable mappings are skipped and listed with the reason.
 
 ## 3. Find the structure in memory
@@ -112,46 +112,46 @@ What it shows:
 `xref live memscan` searches the scannable regions for the two signature words and prints a window of 8-byte words around each hit. Every word is classified against the static image: code pointer, pointer to a string, heap pointer, vtable candidate or plain number.
 
 ```console
-$ ./xref -b vault-daemon live memscan --pid 3662137 --after-words 11 0x4441454d4f4e5632 0x778899aabbccddee
+$ ./xref -b vault-daemon live memscan --pid 3750384 --after-words 11 0x4441454d4f4e5632 0x778899aabbccddee
 ```
 
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
 needle 0x32564e4f4d454144eeddccbbaa998877  align 8  elapsed 0ms  regions 7/29  bytes 0x58000  unreadable 0  stop complete  hits 2
-hit 0x57f5231617a8  /tmp/xref-walkthrough/vault-daemon+0x17a8
-   -0x10  0x000057f523161798  0x000057f52315ec50  relro_ptr_candidate  candidates [0x65960, 0x65968, 0x65964]
-    -0x8  0x000057f5231617a0  0x0000000000000000  scalar
-     0x0* 0x000057f5231617a8  0x4441454d4f4e5632  scalar
-    +0x8* 0x000057f5231617b0  0x778899aabbccddee  scalar
-   +0x10  0x000057f5231617b8  0x0000000000000001  scalar
-   +0x18  0x000057f5231617c0  0x0000000000000309  scalar
-   +0x20  0x000057f5231617c8  0x000000000007a120  scalar
-   +0x28  0x000057f5231617d0  0x13579caa196801ee  scalar
-   +0x30  0x000057f5231617d8  0x0000000000000000  scalar
-   +0x38  0x000057f5231617e0  0x0000000000000000  scalar
-   +0x40  0x000057f5231617e8  0x0000000000000000  scalar
-   +0x48  0x000057f5231617f0  0x0000000000000000  scalar
-   +0x50  0x000057f5231617f8  0x0000000000000000  scalar
-   +0x58  0x000057f523161800  0x0000000000000000  scalar
-   +0x60  0x000057f523161808  0x0000000000000000  scalar
-hit 0x57f53e17cda0  [heap]+0xda0
-   -0x10  0x000057f53e17cd90  0x0000000000000000  scalar
-    -0x8  0x000057f53e17cd98  0x0000000000000071  scalar
-     0x0* 0x000057f53e17cda0  0x4441454d4f4e5632  scalar
-    +0x8* 0x000057f53e17cda8  0x778899aabbccddee  scalar
-   +0x10  0x000057f53e17cdb0  0x0000000000000001  scalar
-   +0x18  0x000057f53e17cdb8  0x0000000000000309  scalar
-   +0x20  0x000057f53e17cdc0  0x000000000007a120  scalar
-   +0x28  0x000057f53e17cdc8  0x13579caa196801ee  scalar
-   +0x30  0x000057f53e17cdd0  0x0000000000420042  scalar
-   +0x38  0x000057f53e17cdd8  0x000057f523118110  code_ptr             fn 0x22110+0x0  -
-   +0x40  0x000057f53e17cde0  0x000057f5231015eb  static_data_ptr      "XREF_DAEMON_VAULT_ACTIVE_V2"
-   +0x48  0x000057f53e17cde8  0x000057f53e17cd80  heap_ptr             [heap]+0xd80
-   +0x50  0x000057f53e17cdf0  0x000057f52315cf00  relro_ptr_candidate  candidates [0x21fb0, 0x23eb0]
-   +0x58  0x000057f53e17cdf8  0xe9992ca71d7036cd  scalar
-   +0x60  0x000057f53e17ce00  0x000057f52310289b  static_data_ptr      "DAEMON_OP_DEPOSIT_V2ERR invalid DEPOSIT args"
+hit 0x59994948b7a8  /tmp/xref-walkthrough/vault-daemon+0x17a8
+   -0x10  0x000059994948b798  0x0000599949488c50  relro_ptr_candidate  candidates [0x65960, 0x65968, 0x65964]
+    -0x8  0x000059994948b7a0  0x0000000000000000  scalar
+     0x0* 0x000059994948b7a8  0x4441454d4f4e5632  scalar
+    +0x8* 0x000059994948b7b0  0x778899aabbccddee  scalar
+   +0x10  0x000059994948b7b8  0x0000000000000001  scalar
+   +0x18  0x000059994948b7c0  0x0000000000000309  scalar
+   +0x20  0x000059994948b7c8  0x000000000007a120  scalar
+   +0x28  0x000059994948b7d0  0x13579caa196801ee  scalar
+   +0x30  0x000059994948b7d8  0x0000000000000000  scalar
+   +0x38  0x000059994948b7e0  0x0000000000000000  scalar
+   +0x40  0x000059994948b7e8  0x0000000000000000  scalar
+   +0x48  0x000059994948b7f0  0x0000000000000000  scalar
+   +0x50  0x000059994948b7f8  0x0000000000000000  scalar
+   +0x58  0x000059994948b800  0x0000000000000000  scalar
+   +0x60  0x000059994948b808  0x0000000000000000  scalar
+hit 0x59996ad73da0  [heap]+0xda0
+   -0x10  0x000059996ad73d90  0x0000000000000000  scalar
+    -0x8  0x000059996ad73d98  0x0000000000000071  scalar
+     0x0* 0x000059996ad73da0  0x4441454d4f4e5632  scalar
+    +0x8* 0x000059996ad73da8  0x778899aabbccddee  scalar
+   +0x10  0x000059996ad73db0  0x0000000000000001  scalar
+   +0x18  0x000059996ad73db8  0x0000000000000309  scalar
+   +0x20  0x000059996ad73dc0  0x000000000007a120  scalar
+   +0x28  0x000059996ad73dc8  0x13579caa196801ee  scalar
+   +0x30  0x000059996ad73dd0  0x0000000000420042  scalar
+   +0x38  0x000059996ad73dd8  0x0000599949442110  code_ptr             fn 0x22110+0x0  -
+   +0x40  0x000059996ad73de0  0x000059994942b5eb  static_data_ptr      "XREF_DAEMON_VAULT_ACTIVE_V2"
+   +0x48  0x000059996ad73de8  0x000059996ad73d80  heap_ptr             [heap]+0xd80
+   +0x50  0x000059996ad73df0  0x0000599949486f00  relro_ptr_candidate  candidates [0x21fb0, 0x23eb0]
+   +0x58  0x000059996ad73df8  0xe9992ca71d7036cd  scalar
+   +0x60  0x000059996ad73e00  0x000059994942c89b  static_data_ptr      "DAEMON_OP_DEPOSIT_V2ERR invalid DEPOSIT args"
 ```
 
 What it shows:
@@ -167,15 +167,15 @@ What it shows:
 `xref live resolve` turns runtime addresses into static addresses and file offsets of the verified binary. The static addresses are what every static `xref` command takes.
 
 ```console
-$ ./xref -b vault-daemon live resolve --pid 3662137 0x000057f523118110 0x000057f52310289b
+$ ./xref -b vault-daemon live resolve --pid 3750384 0x0000599949442110 0x000059994942c89b
 ```
 
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
-0x57f523118110  runtime_to_static  static 0x22110  runtime 0x57f523118110  file 0x21110  sym -  /tmp/xref-walkthrough/vault-daemon+0x8110
-0x57f52310289b  runtime_to_static  static 0xc89b  runtime 0x57f52310289b  file 0xc89b  sym -  /tmp/xref-walkthrough/vault-daemon+0xc89b
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
+0x599949442110  runtime_to_static  static 0x22110  runtime 0x599949442110  file 0x21110  sym -  /tmp/xref-walkthrough/vault-daemon+0x8110
+0x59994942c89b  runtime_to_static  static 0xc89b  runtime 0x59994942c89b  file 0xc89b  sym -  /tmp/xref-walkthrough/vault-daemon+0xc89b
 ```
 
 What it shows:
@@ -200,7 +200,7 @@ Recorded stdout:
 stderr:
 
 ```text
-xref: load 204.9µs, total 1.1ms
+xref: load 188.8µs, total 1.1ms
 ```
 
 What it shows:
@@ -268,7 +268,7 @@ unk64 fn_22130(void *arg_0, unk64 arg_1, unk64 arg_2) {
 stderr:
 
 ```text
-xref: load 184.5µs, total 1.7ms
+xref: load 235.4µs, total 1.7ms
 ```
 
 What it shows:
@@ -302,7 +302,7 @@ unk64 fn_22110(unk64 arg_0, usize arg_1) {
 stderr:
 
 ```text
-xref: load 283.2µs, total 1.2ms
+xref: load 192.4µs, total 1.1ms
 ```
 
 What it shows:
@@ -316,7 +316,7 @@ What it shows:
 Recorded with `sudo -n` (privileged perf access), against the fixture only.
 
 ```console
-$ sudo -n ./xref -b vault-daemon live probe --pid 3662137 --callers --regs --duration-ms 1500 0x22130 0x22110
+$ sudo -n ./xref -b vault-daemon live probe --pid 3750384 --callers --regs --duration-ms 1500 0x22130 0x22110
 ```
 
 Sent to the daemon while the observer was armed:
@@ -333,21 +333,21 @@ ACK op=DEPOSIT seq=4
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
 backend perf  pid_isolated_bp true  elapsed 1500ms/1500ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0
-probe static 0x22130  runtime 0x57f523118130  file 0x21130  insn push    cfi entry_rsp+8_ra-8    fn 0x22130 (-)  hits 2
-  caller ra 0x57f523118800 (static 0x22800)  fn 0x22460  call_site 0x227fb  verified true  hits 2  [unwind_evidence_only_tail_call_possible]
-  regs tid 3662137  rdi 0x57f53e17cda0  rsi 0x309  rdx 0x3d090  rcx 0x57f53e17ee40  r8 0x0  r9 0x57f53e17ee32  rax 0x1  rsp 0x7fffa8d87e58  rbp 0x309  [raw_register_bits_do_not_prove_source_types]
-  regs tid 3662137  rdi 0x57f53e17cda0  rsi 0x309  rdx 0x1e848  rcx 0x57f53e17ee40  r8 0x0  r9 0x57f53e17ee32  rax 0x1  rsp 0x7fffa8d87e58  rbp 0x309  [raw_register_bits_do_not_prove_source_types]
-probe static 0x22110  runtime 0x57f523118110  file 0x21110  insn mov     cfi entry_rsp+8_ra-8    fn 0x22110 (-)  hits 1
-  caller ra 0x57f5231181ba (static 0x221ba)  fn 0x22130  call_site 0x221b6  verified true  hits 1  [unwind_evidence_only_tail_call_possible]
-  regs tid 3662137  rdi 0xb71b0  rsi 0x420042  rdx 0x3d090  rcx 0x309  r8 0x0  r9 0x57f53e17ee32  rax 0x7fffa8d87e10  rsp 0x7fffa8d87e08  rbp 0x309  [raw_register_bits_do_not_prove_source_types]
+probe static 0x22130  runtime 0x599949442130  file 0x21130  insn push    cfi entry_rsp+8_ra-8    fn 0x22130 (-)  hits 2
+  caller ra 0x599949442800 (static 0x22800)  fn 0x22460  call_site 0x227fb  verified true  hits 2  [unwind_evidence_only_tail_call_possible]
+  regs tid 3750384  rdi 0x59996ad73da0  rsi 0x309  rdx 0x3d090  rcx 0x59996ad75e40  r8 0x0  r9 0x59996ad75e32  rax 0x1  rsp 0x7ffe894eab68  rbp 0x309  [raw_register_bits_do_not_prove_source_types]
+  regs tid 3750384  rdi 0x59996ad73da0  rsi 0x309  rdx 0x1e848  rcx 0x59996ad75e40  r8 0x0  r9 0x59996ad75e32  rax 0x1  rsp 0x7ffe894eab68  rbp 0x309  [raw_register_bits_do_not_prove_source_types]
+probe static 0x22110  runtime 0x599949442110  file 0x21110  insn mov     cfi entry_rsp+8_ra-8    fn 0x22110 (-)  hits 1
+  caller ra 0x5999494421ba (static 0x221ba)  fn 0x22130  call_site 0x221b6  verified true  hits 1  [unwind_evidence_only_tail_call_possible]
+  regs tid 3750384  rdi 0xb71b0  rsi 0x420042  rdx 0x3d090  rcx 0x309  r8 0x0  r9 0x59996ad75e32  rax 0x7ffe894eab20  rsp 0x7ffe894eab18  rbp 0x309  [raw_register_bits_do_not_prove_source_types]
 ```
 
 stderr:
 
 ```text
-xref: probe_ready {"backend":"perf","pid":3662137,"attached_tids":[3662137],"probes":["0x22130","0x22110"]}
+xref: probe_ready {"backend":"perf","pid":3750384,"attached_tids":[3750384],"probes":["0x22130","0x22110"]}
 ```
 
 What it shows:
@@ -364,7 +364,7 @@ What it shows:
 Recorded with `sudo -n` (privileged perf access), against the fixture only.
 
 ```console
-$ sudo -n ./xref -b vault-daemon live watch --pid 3662137 --duration-ms 1200 0x000057f53e17cdc8
+$ sudo -n ./xref -b vault-daemon live watch --pid 3750384 --duration-ms 1200 0x000059996ad73dc8
 ```
 
 Sent to the daemon while the observer was armed:
@@ -379,18 +379,18 @@ ACK op=DEPOSIT seq=6
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
 backend perf_breakpoint  pid_isolated_wp true  elapsed 1200ms/1200ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0
-watch runtime 0x57f53e17cdc8  static -  len 8B  access write  region [heap]+0xdc8 (rw-p)  init 0xfedcba99ddb00a59  latest 0xfedcba99db270a59  hits 2
-  writer 0x221bd (trap 0x57f5231181c1 / static 0x221c1)  fn 0x22130 (-)  insn "mov [r15+0x28], rax"  conf candidate_linear_predecessor_store  hits 2  values 0xfedcba99db270a59..=0xfedcba99de2d0a59  [candidate_linear_predecessor_store_operand_assumes_no_indirect_or_cross_fde_entry]
-  sample tid 3662137  writer 0x221bd  trap 0x57f5231181c1  value candidate_reg:rax(8B)=0xfedcba99de2d0a59
-  sample tid 3662137  writer 0x221bd  trap 0x57f5231181c1  value candidate_reg:rax(8B)=0xfedcba99db270a59
+watch runtime 0x59996ad73dc8  static -  len 8B  access write  region [heap]+0xdc8 (rw-p)  init 0xfedcba99ddb00a59  latest 0xfedcba99db270a59  hits 2
+  writer 0x221bd (trap 0x5999494421c1 / static 0x221c1)  fn 0x22130 (-)  insn "mov [r15+0x28], rax"  conf candidate_linear_predecessor_store  hits 2  values 0xfedcba99db270a59..=0xfedcba99de2d0a59  [candidate_linear_predecessor_store_operand_assumes_no_indirect_or_cross_fde_entry]
+  sample tid 3750384  writer 0x221bd  trap 0x5999494421c1  value candidate_reg:rax(8B)=0xfedcba99de2d0a59
+  sample tid 3750384  writer 0x221bd  trap 0x5999494421c1  value candidate_reg:rax(8B)=0xfedcba99db270a59
 ```
 
 stderr:
 
 ```text
-xref: watch_ready {"backend":"perf_breakpoint","pid":3662137,"attached_tids":[3662137],"watches":["0x57f53e17cdc8"],"access":"write","len_bytes":8}
+xref: watch_ready {"backend":"perf_breakpoint","pid":3750384,"attached_tids":[3750384],"watches":["0x59996ad73dc8"],"access":"write","len_bytes":8}
 ```
 
 What it shows:
@@ -403,36 +403,36 @@ What it shows:
 A second structure has its own signature (`XREFTYPE` + `0x1122334455667788`). It mirrors a `Vec<u64>`.
 
 ```console
-$ ./xref -b vault-daemon live memscan --pid 3662137 --after-words 12 0x5852454654595045 0x1122334455667788
+$ ./xref -b vault-daemon live memscan --pid 3750384 --after-words 12 0x5852454654595045 0x1122334455667788
 ```
 
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
 needle 0x45505954464552588877665544332211  align 8  elapsed 0ms  regions 7/30  bytes 0x58000  unreadable 0  stop complete  hits 1
-hit 0x57f53e17c480  [heap]+0x480
-   -0x10  0x000057f53e17c470  0x000073360ba02228  mapped_ptr           /usr/lib/x86_64-linux-gnu/libc.so.6+0x3228
-    -0x8  0x000057f53e17c478  0x0000000000000081  scalar
-     0x0* 0x000057f53e17c480  0x5852454654595045  scalar
-    +0x8* 0x000057f53e17c488  0x1122334455667788  scalar
-   +0x10  0x000057f53e17c490  0x0000000000000001  scalar
-   +0x18  0x000057f53e17c498  0x0000000000000309  scalar
-   +0x20  0x000057f53e17c4a0  0x00000000000007d0  scalar
-   +0x28  0x000057f53e17c4a8  0x8000000100000019  scalar
-   +0x30  0x000057f53e17c4b0  0xff011234ffffffff  scalar
-   +0x38  0x000057f53e17c4b8  0xfffffff6389adc00  scalar
-   +0x40  0x000057f53e17c4c0  0x000000003fc00000  scalar
-   +0x48  0x000057f53e17c4c8  0x4009000000000000  scalar
-   +0x50  0x000057f53e17c4d0  0x000057f53e17ee90  heap_ptr             [heap]+0x2e90
-   +0x58  0x000057f53e17c4d8  0x0000000000000008  scalar
-   +0x60  0x000057f53e17c4e0  0x0000000000000006  scalar
-   +0x68  0x000057f53e17c4e8  0x000057f523160d10  static_data_ptr      "XREF"
+hit 0x59996ad73480  [heap]+0x480
+   -0x10  0x000059996ad73470  0x0000786919c02228  mapped_ptr           /usr/lib/x86_64-linux-gnu/libc.so.6+0x3228
+    -0x8  0x000059996ad73478  0x0000000000000081  scalar
+     0x0* 0x000059996ad73480  0x5852454654595045  scalar
+    +0x8* 0x000059996ad73488  0x1122334455667788  scalar
+   +0x10  0x000059996ad73490  0x0000000000000001  scalar
+   +0x18  0x000059996ad73498  0x0000000000000309  scalar
+   +0x20  0x000059996ad734a0  0x00000000000007d0  scalar
+   +0x28  0x000059996ad734a8  0x8000000100000019  scalar
+   +0x30  0x000059996ad734b0  0xff011234ffffffff  scalar
+   +0x38  0x000059996ad734b8  0xfffffff6389adc00  scalar
+   +0x40  0x000059996ad734c0  0x000000003fc00000  scalar
+   +0x48  0x000059996ad734c8  0x4009000000000000  scalar
+   +0x50  0x000059996ad734d0  0x000059996ad75e90  heap_ptr             [heap]+0x2e90
+   +0x58  0x000059996ad734d8  0x0000000000000008  scalar
+   +0x60  0x000059996ad734e0  0x0000000000000006  scalar
+   +0x68  0x000059996ad734e8  0x000059994948ad10  static_data_ptr      "XREF"
 ```
 
 What it shows:
 
-- `+0x50` is a heap pointer `0x000057f53e17ee90` (the buffer), `+0x58` is the capacity, `+0x60` is the length. When the vector grows the program moves the buffer, so a watchpoint on a fixed address would go silent.
+- `+0x50` is a heap pointer `0x000059996ad75e90` (the buffer), `+0x58` is the capacity, `+0x60` is the length. When the vector grows the program moves the buffer, so a watchpoint on a fixed address would go silent.
 
 ## 11. Follow the buffer after it moves
 
@@ -441,7 +441,7 @@ What it shows:
 Recorded with `sudo -n` (privileged perf access), against the fixture only.
 
 ```console
-$ sudo -n ./xref -b vault-daemon live watch --pid 3662137 --duration-ms 1600 --follow ptr_slot=0x000057f53e17c4d0,offset=0,len_slot=0x000057f53e17c4e0,min_len=1,guard_slot=0x000057f53e17c480,guard_val=0x5852454654595045
+$ sudo -n ./xref -b vault-daemon live watch --pid 3750384 --duration-ms 1600 --follow ptr_slot=0x000059996ad734d0,offset=0,len_slot=0x000059996ad734e0,min_len=1,guard_slot=0x000059996ad73480,guard_val=0x5852454654595045
 ```
 
 Sent to the daemon while the observer was armed:
@@ -458,23 +458,23 @@ ACK op=VEC_WRITE0 len=6
 Recorded stdout:
 
 ```text
-pid 3662137  starttime 1788413479  match verified_build_id  pie_slide +0x57f5230f6000  alive true  changed false
+pid 3750384  starttime 1788612568  match verified_build_id  pie_slide +0x599949420000  alive true  changed false
 backend perf_breakpoint  pid_isolated_wp true  elapsed 1600ms/1600ms  stop duration_elapsed  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 0 (lower_bound)
-follow ptr_slot 0x57f53e17c4d0+0  state bound  gen 2  leaf 0x57f53e17eee0  slots 2  root_hits 1  leaf_hits 2
-  writer 0x232f8 (trap 0x57f5231192fb / static 0x232fb)  fn 0x22460 (-)  insn "mov [rcx], rdx"  conf ambiguous_branch_target  hits 2  [trap_ip_is_intra_function_branch_target_predecessor_not_unique]
-  sample tid 3662137  writer 0x232f8  trap 0x57f5231192fb  value unknown(ambiguous_branch_target_at_trap_ip)
-  sample tid 3662137  writer 0x232f8  trap 0x57f5231192fb  value unknown(ambiguous_branch_target_at_trap_ip)
+follow ptr_slot 0x59996ad734d0+0  state bound  gen 2  leaf 0x59996ad75ee0  slots 2  root_hits 1  leaf_hits 2
+  writer 0x232f8 (trap 0x5999494432fb / static 0x232fb)  fn 0x22460 (-)  insn "mov [rcx], rdx"  conf ambiguous_branch_target  hits 2  [trap_ip_is_intra_function_branch_target_predecessor_not_unique]
+  sample tid 3750384  writer 0x232f8  trap 0x5999494432fb  value unknown(ambiguous_branch_target_at_trap_ip)
+  sample tid 3750384  writer 0x232f8  trap 0x5999494432fb  value unknown(ambiguous_branch_target_at_trap_ip)
 ```
 
 stderr:
 
 ```text
-xref: watch_ready {"backend":"perf_breakpoint","pid":3662137,"attached_tids":[3662137],"watches":["0x57f53e17c4d0","0x57f53e17ee90"],"access":"write","len_bytes":8}
+xref: watch_ready {"backend":"perf_breakpoint","pid":3750384,"attached_tids":[3750384],"watches":["0x59996ad734d0","0x59996ad75e90"],"access":"write","len_bytes":8}
 ```
 
 What it shows:
 
-- At arm time the element was at `0x57f53e17ee90` (second address in the `watch_ready` line). After the move the watch re-armed on the new buffer: `state bound`, `gen 2`, `leaf 0x57f53e17eee0`.
+- At arm time the element was at `0x59996ad75e90` (second address in the `watch_ready` line). After the move the watch re-armed on the new buffer: `state bound`, `gen 2`, `leaf 0x59996ad75ee0`.
 - `root_hits 1` is the write that published the new pointer, `leaf_hits 2` are writes to element 0 that were observed.
 - Here the trap address is a branch target, so xref does not pick a single writer or value (`ambiguous_branch_target`, `unknown`). `(lower_bound)` marks the counts as a lower bound: a write made to the new buffer before its pointer is published happens before the watch can move.
 

@@ -51,7 +51,7 @@ $ xref -b rg data 0x492c0b --as str
 ```
 
 ```stderr
-xref: load 2.7ms, total 2.8ms
+xref: load 2.4ms, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -68,7 +68,7 @@ $ xref -b rg data 0x492c0b --as bytes --count 32
 ```
 
 ```stderr
-xref: load 2.6ms, total 2.6ms
+xref: load 2.3ms, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -134,5 +134,5 @@ xref: VA 0x900000 is outside all segments; nearest segment is 0x785af0..0x896148
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -57,7 +57,7 @@ function 0xa2270..0xa2566
 ```
 
 ```stderr
-xref: load 568.0µs, total 878.2µs
+xref: load 608.8µs, total 933.9µs
 ```
 <!-- /xref -->
 
@@ -78,7 +78,7 @@ function 0xc7d60..0xc7fbf
 ```
 
 ```stderr
-xref: load 579.9µs, total 884.8µs
+xref: load 602.3µs, total 907.9µs
 ```
 <!-- /xref -->
 
@@ -99,7 +99,7 @@ function 0x9a8a0..0x9a97a
 ```
 
 ```stderr
-xref: load 604.2µs, total 859.7µs
+xref: load 589.3µs, total 834.5µs
 ```
 <!-- /xref -->
 
@@ -119,7 +119,7 @@ function 0xfbff0..0xfc159
 ```
 
 ```stderr
-xref: load 736.8µs, total 1.0ms
+xref: load 574.2µs, total 870.0µs
 ```
 <!-- /xref -->
 
@@ -139,7 +139,7 @@ function 0x1000008e8..0x1000008ec
 ```
 
 ```stderr
-xref: load 97.9µs, total 111.9µs
+xref: load 98.0µs, total 109.2µs
 ```
 <!-- /xref -->
 
@@ -160,7 +160,7 @@ function 0x140001030..0x14000108b dispatch
 ```
 
 ```stderr
-xref: load 230.4µs, total 678.3µs
+xref: load 231.0µs, total 681.2µs
 ```
 <!-- /xref -->
 
@@ -201,5 +201,5 @@ shown.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.3 (the remapped Linux x86-64 release build of 8a74564, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.13.4 (the remapped Linux x86-64 release build of 1f91429, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
