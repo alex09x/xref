@@ -170,7 +170,10 @@ fn function_ranges(file: &object::File<'_>, require_eh_frame: bool) -> Result<Un
 impl Image {
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
         let data = std::fs::read(path)?;
-        Self::parse(data)
+        let mut image = Self::parse(data)?;
+        // A .NET assembly's portable PDB sits next to it (#343).
+        crate::dotnet::attach_pdb(&mut image, path);
+        Ok(image)
     }
 
     pub fn parse(data: Vec<u8>) -> Result<Self, Box<dyn Error>> {

@@ -43,6 +43,16 @@ fn optional_magic(data: &[u8]) -> Option<u16> {
 
 /// The image of a PE32+ x86-64 executable or DLL.
 pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
+    // A .NET assembly (PE32 or PE32+): its metadata and IL (#343).
+    if crate::dotnet::is_managed(&data) {
+        return crate::dotnet::image(data);
+    }
+    native_image(data)
+}
+
+/// The image of a PE32+ x86-64 executable or DLL, from its native code; also the native code of a
+/// `ReadyToRun` .NET assembly.
+pub fn native_image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
     let parts = read(&data)?;
     let mut image = Image {
         data,
@@ -90,7 +100,9 @@ fn read(data: &[u8]) -> Result<Parts, Box<dyn Error>> {
         return Err(InputError::unsupported("a 32-bit PE image (PE32); xref reads PE32+ x86-64").into());
     }
     let file = PeFile64::parse(data).map_err(|e| InputError::invalid(e.to_string()))?;
-    if file.nt_headers().file_header.machine.get(LE) != pe::IMAGE_FILE_MACHINE_AMD64 {
+    // A ReadyToRun image keys its machine with its target OS.
+    let machine = file.nt_headers().file_header.machine.get(LE);
+    if crate::dotnet::r2r::machine(machine) != crate::dotnet::r2r::Machine::X64 {
         return Err(InputError::unsupported("a PE32+ image of another machine than x86-64").into());
     }
     let base = file.nt_headers().optional_header().image_base();

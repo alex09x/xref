@@ -125,6 +125,7 @@
           <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
           <a href="/docs/macho">Mach-O input support</a>
           <a href="/docs/pe">PE32+ input support</a>
+          <a href="/docs/dotnet">.NET assemblies</a>
           <a href="/docs/arm64">ARM64 code analysis</a>
           <a href="/docs/dwarf-names">Names from DWARF</a>
           <div class="side-group-lbl"># live &amp; profiles</div>
@@ -218,6 +219,7 @@
             <a href="/docs/advanced-options">Stack displacement searches and label-preserving output</a>
             <a href="/docs/macho">Mach-O input support</a>
             <a href="/docs/pe">PE32+ input support</a>
+            <a href="/docs/dotnet">.NET assemblies</a>
             <a href="/docs/arm64">ARM64 code analysis</a>
             <a href="/docs/dwarf-names">Names from DWARF</a>
             <div class="side-group-lbl"># live &amp; profiles</div>
@@ -252,7 +254,7 @@
 <p>Find every instruction and data slot that names an address or a piece of text. It is the usual first step on a stripped binary: start from a string you can see in the program's output, find the code that uses it, then read that code with <a href="/docs/cli/c"><code>c</code></a> or <a href="https://github.com/alex09x/xref/blob/main/README.md#command-reference"><code>asm</code></a>.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref refs [OPTIONS] &lt;TARGETS&gt;...</pre></div>
-<p>Each target is either an address (<code>0x…</code>) or text (anything else). Several targets are searched in one pass. Starting with v0.13.0, text is also looked for in UTF-16LE, the form Free Pascal and Delphi keep a <code>UnicodeString</code> constant in; such a match is listed with <code>(UTF-16)</code> after the text, and its references follow like the others. The binary comes from <code>-b BIN</code> or the <code>XREF_BIN</code> environment variable.</p>
+<p>Each target is either an address (<code>0x…</code>) or text (anything else). Several targets are searched in one pass. Starting with v0.13.0, text is also looked for in UTF-16LE, the form Free Pascal and Delphi keep a <code>UnicodeString</code> constant in; such a match is listed with <code>(UTF-16)</code> after the text, and its references follow like the others. On a .NET assembly (v0.13.0), text is looked for in the user strings and the <code>ldstr</code> instructions that load them are listed; see <a href="/docs/dotnet">.NET assemblies</a>. The binary comes from <code>-b BIN</code> or the <code>XREF_BIN</code> environment variable.</p>
 <h2 id="arguments-and-options">Arguments and options</h2>
 <p><strong>Arguments</strong></p>
 <div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>&lt;TARGETS&gt;...</code></div><div class="opt-text">Addresses (<code>0x...</code>) or texts to search references to.</div></div></div>

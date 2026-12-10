@@ -37,9 +37,13 @@ pub fn set(abi: Abi) {
     CURRENT.store(u8::from(abi == Abi::Win64), Ordering::Relaxed);
 }
 
-/// The convention of `image`'s code: Microsoft x64 for a PE32+ image, System V otherwise.
+/// The convention of `image`'s code: Microsoft x64 for a PE32+ image, System V otherwise. A
+/// `ReadyToRun` .NET image is a PE image for every OS; code compiled for Linux or macOS follows
+/// System V there (#343).
 pub fn of(image: &crate::image::Image) -> Abi {
-    if image.metadata.kind == crate::image_format::Kind::Pe { Abi::Win64 } else { Abi::SystemV }
+    let windows_code =
+        image.metadata.dotnet.as_ref().is_none_or(|assembly| crate::dotnet::r2r::for_windows(&assembly.layout));
+    if image.metadata.kind == crate::image_format::Kind::Pe && windows_code { Abi::Win64 } else { Abi::SystemV }
 }
 
 /// Bytes between `rsp` at a `call` and the callee's first stack argument in this run.

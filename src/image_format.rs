@@ -72,6 +72,8 @@ pub struct Metadata {
     pub rtti_names: usize,
     /// Which Pascal compiler built it, if one did.
     pub pascal: Pascal,
+    /// The .NET assembly the image holds: its metadata and IL (`crate::dotnet`).
+    pub dotnet: Option<Box<crate::dotnet::Assembly>>,
     /// Its classes, scanned once (`crate::pascal::classes`).
     pub pascal_classes: std::sync::OnceLock<crate::pascal::Classes>,
 }

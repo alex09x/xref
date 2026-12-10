@@ -17,7 +17,7 @@ read too. Its VMT keeps the same entries at negative offsets from the class
 pointer (the self pointer at `-0xc8`, the class name at `-0x88`, the instance
 size at `-0x80`, the parent at `-0x78`), the field table names every field
 the extended RTTI covers, and the method table names the published and the
-extended-RTTI methods. Other binaries have no classes to list.
+extended-RTTI methods. Other binaries have no classes to list. Starting with v0.13.0, on a .NET assembly `classes` lists its types from the metadata; see [.NET assemblies](../dotnet.md).
 
 The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))

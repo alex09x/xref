@@ -4,6 +4,8 @@ Decompile functions to structured, typed pseudo-C. `c` lifts the machine code of
 each function containing the given addresses: arguments, local variables, loops
 and branches, calls with their constant arguments, and string literals.
 
+Starting with v0.13.0, `c` on a .NET assembly prints pseudo-C# lifted from the IL; see [.NET assemblies](../dotnet.md).
+
 Use it to read what a function does after you found it with [`refs`](refs.md),
 `callers` or [`field`](field.md). Alias: `decomp`.
 
