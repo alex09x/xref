@@ -197,7 +197,8 @@ pub fn metadata(
     let base = load_segments.iter().map(|s| s.va).min().or_else(|| segments.iter().map(|s| s.va).min()).unwrap_or(0);
     let code_ranges =
         load_segments.iter().filter(|s| s.executable && s.mem_size > 0).map(|s| s.va..s.va + s.mem_size).collect();
-    let build_id = file.build_id()?.map(<[u8]>::to_vec);
+    // A malformed note costs the build ID only, not the whole binary.
+    let build_id = file.build_id().ok().flatten().map(<[u8]>::to_vec);
     let mut out = Metadata { base, code_ranges, load_segments, build_id, ..Metadata::default() };
     if file.entry() != 0 {
         out.entry = Some(file.entry());

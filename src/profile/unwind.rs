@@ -10,11 +10,15 @@ use super::types::Sample;
 use super::types::remove_slide;
 use crate::image::Image;
 use gimli::{
-    BaseAddresses, CfaRule, EhFrame, EndianSlice, LittleEndian, Register, RegisterRule, UnwindContext, UnwindSection,
+    BaseAddresses, CfaRule, CieOrFde, EhFrame, EndianSlice, FrameDescriptionEntry, LittleEndian, Register,
+    RegisterRule, UnwindContext, UnwindSection,
 };
 use object::{Object, ObjectSection};
 
 const MAX_FRAMES: usize = 512;
+/// The most return addresses whose unwind rules are kept: a large binary has far more than the
+/// first 4096, and each one missing costs a lookup per frame of every sample through it.
+const MAX_CACHED_RULES: usize = 1 << 18;
 /// DWARF numbers of the x86-64 System V callee-saved registers: `rbx`, `rbp`, `r12`..`r15`.
 const CALLEE_SAVED: [usize; 6] = [3, 6, 12, 13, 14, 15];
 const PERF_TO_DWARF: [(usize, usize); 17] = [
@@ -49,6 +53,9 @@ pub struct Unwinder<'a> {
     frame: EhFrame<EndianSlice<'a, LittleEndian>>,
     bases: BaseAddresses,
     slide: i64,
+    /// The FDEs of `.eh_frame`, sorted by their first address: parsed once and found by binary
+    /// search, where gimli's `fde_for_address` walks and parses the whole section per address.
+    fdes: Vec<FrameDescriptionEntry<EndianSlice<'a, LittleEndian>>>,
     rules: std::sync::RwLock<std::collections::HashMap<u64, Result<std::sync::Arc<CachedRules>, &'static str>>>,
 }
 
@@ -75,13 +82,9 @@ impl<'a> Unwinder<'a> {
         if let Some(got) = file.section_by_name(".got") {
             bases = bases.set_got(got.address());
         }
-        Ok(Self {
-            image,
-            frame: EhFrame::new(bytes, LittleEndian),
-            bases,
-            slide,
-            rules: std::sync::RwLock::new(std::collections::HashMap::new()),
-        })
+        let frame = EhFrame::new(bytes, LittleEndian);
+        let fdes = fde_index(&frame, &bases);
+        Ok(Self { image, frame, bases, slide, fdes, rules: std::sync::RwLock::new(std::collections::HashMap::new()) })
     }
 
     fn rules(&self, static_ip: u64) -> Result<std::sync::Arc<CachedRules>, &'static str> {
@@ -89,10 +92,7 @@ impl<'a> Unwinder<'a> {
             return cached.clone();
         }
         let parsed = (|| {
-            let fde = self
-                .frame
-                .fde_for_address(&self.bases, static_ip, EhFrame::cie_from_offset)
-                .map_err(|_| "missing_fde")?;
+            let fde = fde_at(&self.fdes, static_ip).ok_or("missing_fde")?;
             let mut context = UnwindContext::new();
             let row = fde
                 .unwind_info_for_address(&self.frame, &self.bases, &mut context, static_ip)
@@ -110,7 +110,7 @@ impl<'a> Unwinder<'a> {
             }))
         })();
         let mut cache = self.rules.write().map_err(|_| "cfi_cache_poisoned")?;
-        if cache.len() < 4_096 {
+        if cache.len() < MAX_CACHED_RULES {
             cache.insert(static_ip, parsed.clone());
         }
         parsed
@@ -120,6 +120,37 @@ impl<'a> Unwinder<'a> {
     pub fn unwind(&self, sample: &Sample, requested_frames: usize) -> UnwindResult {
         unwind_with(sample, requested_frames, |_, _| Some(self))
     }
+}
+
+/// Every FDE of `frame` that parses, sorted by its first address. An entry that does not parse is
+/// left out, so only the addresses it covers stop with `missing_fde`.
+fn fde_index<'a>(
+    frame: &EhFrame<EndianSlice<'a, LittleEndian>>,
+    bases: &BaseAddresses,
+) -> Vec<FrameDescriptionEntry<EndianSlice<'a, LittleEndian>>> {
+    let mut fdes = Vec::new();
+    let mut entries = frame.entries(bases);
+    while let Ok(Some(entry)) = entries.next() {
+        if let CieOrFde::Fde(partial) = entry
+            && let Ok(fde) = partial.parse(EhFrame::cie_from_offset)
+            && fde.len() > 0
+        {
+            fdes.push(fde);
+        }
+    }
+    fdes.sort_by_key(FrameDescriptionEntry::initial_address);
+    fdes
+}
+
+/// The FDE of `fdes` (sorted by [`fde_index`]) covering `address`. FDEs do not overlap in a linked
+/// binary; the few before the binary search's answer are tried too, so a nested one cannot hide
+/// the one around it.
+fn fde_at<'f, 'a>(
+    fdes: &'f [FrameDescriptionEntry<EndianSlice<'a, LittleEndian>>],
+    address: u64,
+) -> Option<&'f FrameDescriptionEntry<EndianSlice<'a, LittleEndian>>> {
+    let after = fdes.partition_point(|fde| fde.initial_address() <= address);
+    fdes[..after].iter().rev().take(4).find(|fde| fde.contains(address))
 }
 
 pub fn unwind_with<'a, 'image: 'a>(
@@ -247,5 +278,50 @@ fn recover<T: gimli::ReaderOffset>(
             Some(u64::from_le_bytes(stack.get(start..end)?.try_into().ok()?))
         }
         _ => None,
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::{fde_at, fde_index};
+    use gimli::{BaseAddresses, CieOrFde, EhFrame, FrameDescriptionEntry, LittleEndian, UnwindSection};
+    use object::{Object, ObjectSection};
+
+    #[test]
+    fn the_sorted_fde_index_finds_what_the_linear_walk_finds() -> Result<(), Box<dyn std::error::Error>> {
+        // The test binary itself: thousands of FDEs from Rust code and the C runtime.
+        let bytes = std::fs::read(std::env::current_exe()?)?;
+        let file = object::File::parse(bytes.as_slice())?;
+        let section = file.section_by_name(".eh_frame").ok_or("no .eh_frame")?;
+        let frame = EhFrame::new(section.data()?, LittleEndian);
+        let bases = BaseAddresses::default().set_eh_frame(section.address());
+        let fdes = fde_index(&frame, &bases);
+        assert!(fdes.len() > 1_000, "{} FDEs", fdes.len());
+        // The FDEs in file order, as gimli's walk meets them: the first that covers an address wins.
+        let mut in_order = Vec::new();
+        let mut entries = frame.entries(&bases);
+        while let Some(entry) = entries.next()? {
+            if let CieOrFde::Fde(partial) = entry {
+                in_order.push(partial.parse(EhFrame::cie_from_offset)?);
+            }
+        }
+        let found = |address: u64| fde_at(&fdes, address).map(FrameDescriptionEntry::initial_address);
+        let first = |address: u64| {
+            in_order.iter().find(|fde| fde.contains(address)).map(FrameDescriptionEntry::initial_address)
+        };
+        let step = (fdes.len() / 400).max(1);
+        for fde in fdes.iter().step_by(step) {
+            let (start, end) = (fde.initial_address(), fde.initial_address() + fde.len());
+            for address in [start, start + fde.len() / 2, end - 1, end, start.wrapping_sub(1)] {
+                assert_eq!(found(address), first(address), "{address:#x}");
+            }
+        }
+        // And gimli's own walk itself, slow on a binary this size, on a few addresses.
+        for fde in fdes.iter().step_by(fdes.len() / 4) {
+            let address = fde.initial_address() + fde.len() / 2;
+            let walked = frame.fde_for_address(&bases, address, EhFrame::cie_from_offset)?;
+            assert_eq!(found(address), Some(walked.initial_address()), "{address:#x}");
+        }
+        Ok(())
     }
 }

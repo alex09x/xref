@@ -86,6 +86,8 @@ pub struct Assembly {
     pub pdb: Option<super::pdb::Pdb>,
     /// The native code of a `ReadyToRun` image.
     pub r2r: Option<super::r2r::ReadyToRun>,
+    /// The obfuscated name each member with a generated name had, by token (#387).
+    pub renamed: HashMap<u32, String>,
 }
 
 impl Assembly {
@@ -188,6 +190,27 @@ impl Assembly {
             })
             .collect();
         self.bodies.sort_by_key(|(range, _)| range.start);
+    }
+
+    /// Give the members of `names` (method and field tokens) their generated names, keeping the
+    /// obfuscated ones in `renamed`.
+    pub fn apply_generated(&mut self, names: HashMap<u32, String>) {
+        for (token, name) in names {
+            let slot = match table_of(token) {
+                METHOD_DEF => self.methods.get_mut(row_of(token).wrapping_sub(1) as usize).map(|m| &mut m.name),
+                FIELD => self.fields.get_mut(row_of(token).wrapping_sub(1) as usize).map(|f| &mut f.name),
+                _ => None,
+            };
+            if let Some(slot) = slot {
+                let old = std::mem::replace(slot, name);
+                self.renamed.insert(token, old);
+            }
+        }
+    }
+
+    /// The name an obfuscator gave a member that now has a generated one.
+    pub fn obfuscated_name(&self, token: u32) -> Option<&str> {
+        self.renamed.get(&token).map(String::as_str)
     }
 
     /// The address of the native code `ReadyToRun` compiled `MethodDef` row `row` to.

@@ -51,11 +51,47 @@ pub enum Value {
     Local(usize),
     /// A floating-point value (`conv.r8`, `conv.r.un`), by its bits.
     Float(u64),
+    /// A method by its token: a delegate to it, or a `MethodBase` reflection returns.
+    Method(u32),
+    /// A `List<T>`, by its index in the machine's lists.
+    List(usize),
+    /// A `System.Type` known by its C# name, as a signature gives it (`int`, `ref string`).
+    Named(String),
+    /// A `FieldInfo` of a field token.
+    Field(u32),
+    /// A `ParameterInfo`: the method's token and the parameter's position.
+    Param(u32, usize),
+    /// A delegate bound to a target object (null for a static method) and a method.
+    Delegate(Box<Self>, u32),
+    /// The address of an instance field (`ldflda`): the object and the field token.
+    FieldAddr(usize, u32),
+    /// The address of a static field (`ldsflda`).
+    StaticAddr(u32),
+    /// The address of an array element (`ldelema`).
+    ElemAddr(usize, usize),
+    /// A cryptography object, by its index in the machine's `crypto`.
+    Crypto(usize),
+    /// An enumerator over a list or an array, by its index in the machine's enumerators.
+    Enumerator(usize),
+    /// A boxed number with the C# name of the type `box` gave it, which `GetType` returns.
+    Boxed(Box<Self>, String),
 }
 
 impl Value {
-    pub const fn int(&self) -> Option<Const> {
-        if let Self::Int(value) = self { Some(*value) } else { None }
+    pub fn int(&self) -> Option<Const> {
+        match self {
+            Self::Int(value) => Some(*value),
+            Self::Boxed(inner, _) => inner.int(),
+            _ => None,
+        }
+    }
+
+    /// The value a box holds; any other value as it is.
+    pub fn unboxed(self) -> Self {
+        match self {
+            Self::Boxed(inner, _) => *inner,
+            other => other,
+        }
     }
 
     /// The value as an index or a count.
@@ -139,13 +175,15 @@ impl Machine<'_, '_> {
     /// A library call `name` (`Type::Method`) with `args` (the receiver first), null for a void
     /// one; `None` for a call it does not model.
     pub(super) fn library(&mut self, name: &str, args: &[Value]) -> Option<Value> {
-        let name = name.strip_prefix("System.String::").map_or_else(|| name.to_owned(), |m| format!("string::{m}"));
+        let name: std::borrow::Cow<str> = name
+            .strip_prefix("System.String::")
+            .map_or_else(|| name.into(), |member| format!("string::{member}").into());
         let text = |value: &Value| match value {
             Value::Str(text) => Some(text.clone()),
             Value::Null => Some(String::new()),
             _ => None,
         };
-        let result = match (name.as_str(), args) {
+        let result = match (&*name, args) {
             ("string::Concat", [Value::Array(_)]) => {
                 let Value::Array(index) = &args[0] else { return None };
                 let items = self.arrays.get(*index)?.items.clone();

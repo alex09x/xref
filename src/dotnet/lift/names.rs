@@ -10,7 +10,7 @@
 //! The lifter builds expressions as text. Literal operands of an operator fold into one literal;
 //! a static field holding one constant reads as that constant; a call of a proxy stub names the
 //! method the stub reaches (`Calc.Add(2, 3) /* via Stubs.P0 */`); a decryptor call with constant
-//! arguments carries the text it returns (`Strings.S(14) /* "connect failed" */`).
+//! arguments reads as the text it returns (`"connect failed" /* decrypted */`).
 
 use super::Lifter;
 use crate::dotnet::deobf::fold;
@@ -31,7 +31,7 @@ impl Lifter<'_> {
     /// field loaded last and that struct field holds one.
     pub(super) fn struct_constant(&self, object: &str, field: u32) -> Option<String> {
         let (owner, text) = self.last_static.as_ref()?;
-        (text == object).then(|| self.deobf.fields.get(&(*owner, field)).map(|value| value.text()))?
+        (text == object).then(|| self.deobf.known_fields().get(&(*owner, field)).map(|value| value.text()))?
     }
 
     /// The method a call of `token` at the current offset reaches, and the note for the stub it
@@ -43,13 +43,12 @@ impl Lifter<'_> {
         }
     }
 
-    /// The note with the text a decryptor call returns, when its arguments are literals.
+    /// The text a decryptor call returns, when its arguments are literals.
     pub(super) fn decrypted(&self, name: &str, token: u32, args: &[String]) -> Option<String> {
         if name != "call" {
             return None;
         }
         let args: Vec<fold::Const> = args.iter().map(|arg| fold::literal(arg)).collect::<Option<_>>()?;
-        let text = self.deobf.decrypt(token, &args)?;
-        Some(format!("/* {text:?} */"))
+        self.deobf.decrypt(token, &args)
     }
 }

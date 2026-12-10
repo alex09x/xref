@@ -16,6 +16,7 @@
 pub mod assembly;
 pub mod cli;
 mod deobf;
+mod generated;
 mod heaps;
 pub mod il;
 mod layout;
@@ -70,15 +71,28 @@ pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
         })
         .collect();
     let functions = assembly.bodies.iter().map(|(range, _)| range.clone()).collect();
-    let mut symbols: Vec<(u64, String)> = assembly
-        .bodies
-        .iter()
-        .map(|(range, row)| (range.start, assembly.method_name(assembly.methods[*row as usize - 1].token)))
-        .collect();
-    symbols.sort();
     let entry = assembly.method(assembly.cli.entry_point).and_then(|method| method.body.as_ref()).map(|(va, _)| *va);
     let metadata = Metadata { kind: Kind::Pe, base, entry, dotnet: Some(Box::new(assembly)), ..Metadata::default() };
-    Ok(Image { data, segments, functions, symbols, metadata, ..Image::default() })
+    let mut image = Image { data, segments, functions, metadata, ..Image::default() };
+    // The members an obfuscator renamed take names generated from their roles, read once (#387).
+    let names = image
+        .metadata
+        .dotnet
+        .as_deref()
+        .map(|assembly| deobf::rename::generate(&deobf::Analysis::new(&image, assembly)));
+    if let (Some(names), Some(assembly)) = (names, image.metadata.dotnet.as_deref_mut()) {
+        assembly.apply_generated(names);
+    }
+    if let Some(assembly) = image.metadata.dotnet.as_deref() {
+        let mut symbols: Vec<(u64, String)> = assembly
+            .bodies
+            .iter()
+            .map(|(range, row)| (range.start, assembly.method_name(assembly.methods[*row as usize - 1].token)))
+            .collect();
+        symbols.sort();
+        image.symbols = symbols;
+    }
+    Ok(image)
 }
 
 /// The assembly an image was read from, if it is one.
