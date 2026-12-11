@@ -22,7 +22,25 @@ pub(super) fn finish(lines: Vec<String>) -> Vec<String> {
     ternaries(&mut lines);
     else_ifs(&mut lines);
     super::loops::read_back(&mut lines);
+    unreachable_returns(&mut lines);
     lines
+}
+
+/// Drops a `return;` right after a `return value;` at the same depth: an async method's
+/// `SetResult(v)` reads as `return v;` before the `ret` that ends `MoveNext` (#415).
+fn unreachable_returns(lines: &mut Vec<String>) {
+    let mut index = 1;
+    while index < lines.len() {
+        let previous = &lines[index - 1];
+        if lines[index].trim() == "return;"
+            && previous.trim_start().starts_with("return ")
+            && pad(previous) == pad(&lines[index])
+        {
+            lines.remove(index);
+        } else {
+            index += 1;
+        }
+    }
 }
 
 pub(super) fn pad(line: &str) -> usize {

@@ -46,6 +46,9 @@ fn move_next(name: &str, awaited: &[&str]) -> Result<String, Box<dyn Error>> {
     for machine in ["<>1__state", "AwaitUnsafeOnCompleted", "<>u__", "<>t__builder", "goto"] {
         assert!(!text.contains(machine), "{machine}: {text}");
     }
+    // `return v;` is not followed by the `return;` of the `ret` that ends MoveNext.
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    assert!(!lines.windows(2).any(|w| w[0].starts_with("return ") && w[1] == "return;"), "{text}");
     Ok(text)
 }
 
