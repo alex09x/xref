@@ -491,6 +491,10 @@ pub enum Command {
     ///
     /// Reads the JSON files only and needs no `--bin`.
     Stat(crate::profile::stat::StatCommand),
+    /// The members of a .NET single-file bundle: name, kind, size, and deflate size when compressed.
+    ///
+    /// Reads the bundle manifest of the apphost `--bin`; open a member with `-b APP!MEMBER`.
+    Members,
     /// Every variant of the enum whose `Display` arm names a text: index, message template and placeholder count.
     Errors {
         /// Text (or part of it) one variant's message contains, or a `0x` address inside the `Display` function.

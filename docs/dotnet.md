@@ -129,6 +129,25 @@ local `<i>5__2` as `i`. An iterator whose state machine has another shape, such
 as the try/fault and the state -3 a `foreach` or `using` inside it adds, prints
 as before.
 
+## Single-file bundles
+
+A .NET app published with `PublishSingleFile` keeps its assemblies inside the
+apphost, after a bundle manifest the host finds by a 32-byte signature. The
+apphost itself still reads as the native PE, ELF or Mach-O it is. `members`
+lists the bundle: its version and ID, then each member's relative path, kind
+(`assembly`, `native`, `deps-json`, `runtimeconfig-json`, `symbols` or
+`unknown`), size, and `stored` or `deflate` with the compressed size:
+
+```
+xref -b app members
+```
+
+`-b APP!MEMBER` opens a member as the target (by its relative path or its file
+name), inflating a compressed one in memory, so every .NET command works on it
+as on a plain assembly: `xref -b app!App.dll sym Program::`. A bundle whose
+header offset, member count or member ranges do not fit in the file is reported
+as malformed and the command fails.
+
 ## ReadyToRun
 
 A ReadyToRun image carries native code beside the IL. xref reads its `RTR`
@@ -397,3 +416,9 @@ is the PDB made for it. The tests read these files and never run them.
 .NET 7 SDK, with source paths mapped to `/src` and no PDB: one iterator per
 shape the `yield return` rewrite reads, and one with a `foreach` it leaves as
 it is.
+
+`Greeter` is built from `Greeter.cs` by `build_greeter.sh` with the .NET 7 SDK
+(7.0.317): a framework-dependent single-file publish for osx-arm64, so a Mach-O
+apphost whose bundle holds `Greeter.dll`, its deps json and its runtimeconfig
+json stored as is. The bundle with deflated members is written by the test
+`dotnet_bundle` itself, from `Plain.dll` and the native `pe/app.exe`.

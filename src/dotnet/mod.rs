@@ -14,6 +14,7 @@
 //! assembly adds source lines and local names.
 
 pub mod assembly;
+pub mod bundle;
 pub mod cli;
 mod deobf;
 mod enums;
