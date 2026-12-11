@@ -21,7 +21,9 @@ pub fn rewrite(image: &Image, start: u64, text: String) -> String {
         .and_then(|name| super::method_class(classes, name))
         .filter(|_| crate::il2cpp::il2cpp(image).is_none_or(|il2cpp| !il2cpp.is_static_at(start)));
     // Outside a method, the objects a cast with `as` gives still read their fields by name.
-    let mut text = super::typed::name_fields(&text, classes, method.map(|class| class.vmt));
+    // A call to a function whose DWARF returns an object gives an object of its class (#408).
+    let results = super::results::by_name(image, classes);
+    let mut text = super::typed::name_typed(&text, classes, method.map(|class| class.vmt), &results);
     if let Some(class) = method {
         let source = if crate::il2cpp::il2cpp(image).is_some() { "the IL2CPP metadata" } else { "its RTTI" };
         text = note_self(&text, &class.name, source);

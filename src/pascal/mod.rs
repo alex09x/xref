@@ -18,10 +18,12 @@ pub mod cli;
 pub mod delphi;
 pub mod delphi_rtl;
 mod delphi_vmt;
+mod dwarf_types;
 mod flow;
 pub mod names;
 pub mod pe_resources;
 pub mod resources;
+mod results;
 mod rtti;
 pub mod strings;
 pub mod symtab;
@@ -75,6 +77,8 @@ pub struct Member<'a> {
     pub class: Option<u64>,
     pub record: Option<u64>,
     pub points_to: Option<u64>,
+    /// The class of the objects a dynamic array it holds points to, by VMT (from DWARF).
+    pub elements: Option<u64>,
 }
 
 /// One class: where its VMT is and what its RTTI says.
@@ -108,6 +112,11 @@ pub struct Classes {
     records: HashMap<u64, rtti::Record>,
     /// The record a typed pointer type (`^TOrder`) points to, both by their RTTI.
     pointers: HashMap<u64, u64>,
+    /// The fields the DWARF of a class names, with the VMT of the elements of a dynamic array of
+    /// objects, by the class's VMT.
+    dwarf_fields: HashMap<u64, Vec<(Field, Option<u64>)>>,
+    /// The class each function with code returns an object of, by VMT, by the function's start.
+    results: HashMap<u64, u64>,
 }
 
 impl Classes {
@@ -160,7 +169,9 @@ impl Classes {
         }
         let (records, pointers) = records(image, &by_vmt, &class_of);
         let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
-        Self { all: by_vmt, by_name, by_type: class_of, records, pointers }
+        let mut classes = Self { all: by_vmt, by_name, by_type: class_of, records, pointers, ..Self::default() };
+        classes.add_dwarf(&dwarf_types::read(image));
+        classes
     }
 
     pub fn is_empty(&self) -> bool {
@@ -211,6 +222,7 @@ impl Classes {
                     class: field.class,
                     record,
                     points_to,
+                    elements: None,
                 });
             }
             for property in &class.properties {
@@ -221,8 +233,22 @@ impl Classes {
                         class,
                         record: None,
                         points_to: None,
+                        elements: None,
                     });
                 }
+            }
+        }
+        // The DWARF names what the RTTI does not (`FList`, a public `Price`), and its element types.
+        for class in self.lineage(vmt) {
+            for (field, elements) in self.dwarf_fields.get(&class.vmt).into_iter().flatten() {
+                let member = fields.entry(field.offset).or_insert(Member {
+                    name: field.name.as_str(),
+                    class: field.class,
+                    record: None,
+                    points_to: None,
+                    elements: None,
+                });
+                member.elements = member.elements.or(*elements);
             }
         }
         fields

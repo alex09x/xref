@@ -53,11 +53,19 @@ pub fn deref(text: &str) -> Option<(&str, u64, usize)> {
     (base_len > 0).then(|| (&inner[..base_len], offset, end))
 }
 
-/// The length of a chain `name((->|.)name)*` at the start of `text`.
+/// The length of a chain `name([index])?((->|.)name([index])?)*` at the start of `text`, an index
+/// being a name or a number.
 pub fn chain_len(text: &str) -> usize {
     let bytes = text.as_bytes();
     let word = |from: usize| bytes.get(from..).map_or(0, |rest| rest.iter().take_while(|&&b| is_word(b)).count());
+    let index = |from: usize| {
+        let inner = if bytes.get(from) == Some(&b'[') { word(from + 1) } else { 0 };
+        if inner > 0 && bytes.get(from + 1 + inner) == Some(&b']') { inner + 2 } else { 0 }
+    };
     let mut at = word(0);
+    if at > 0 {
+        at += index(at);
+    }
     while at > 0 {
         let link = if bytes.get(at..at + 2) == Some(b"->".as_slice()) {
             2
@@ -71,6 +79,7 @@ pub fn chain_len(text: &str) -> usize {
             break;
         }
         at += link + next;
+        at += index(at);
     }
     at
 }
@@ -88,6 +97,8 @@ mod tests {
         assert_eq!(chain_len("arg_0->Market + 8"), 13);
         assert_eq!(chain_len("v_3)"), 3);
         assert_eq!(chain_len("->x"), 0);
+        assert_eq!(chain_len("arg_0->FList[v_2] + 8"), 17);
+        assert_eq!(chain_len("a[v_2"), 1);
         assert_eq!(deref("*(f64 *)(arg_0->Market + 0x10) * 2"), Some(("arg_0->Market", 0x10, 30)));
         assert_eq!(deref("*(u64 *)(*(u64 *)(arg_0 + 8) + 16)"), None);
         assert_eq!(deref("*(const u8 *)(arg_0 + 8)"), None);

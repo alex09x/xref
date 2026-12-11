@@ -43,13 +43,7 @@ fn class(
 fn classes(list: Vec<Class>) -> Classes {
     let by_name = list.iter().map(|class| (class.name.clone(), class.vmt)).collect();
     let by_type: HashMap<u64, u64> = list.iter().map(|class| (class.type_info, class.vmt)).collect();
-    Classes {
-        all: list.into_iter().map(|class| (class.vmt, class)).collect(),
-        by_name,
-        by_type,
-        records: HashMap::new(),
-        pointers: HashMap::new(),
-    }
+    Classes { all: list.into_iter().map(|class| (class.vmt, class)).collect(), by_name, by_type, ..Classes::default() }
 }
 
 #[test]

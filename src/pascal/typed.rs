@@ -41,6 +41,8 @@ pub enum Value {
 enum At {
     Value(Value),
     Inline(u64),
+    /// A dynamic array of objects of the class at a VMT.
+    Array(u64),
 }
 
 /// The values of expressions in one function.
@@ -49,6 +51,8 @@ struct Types<'a> {
     /// Temporaries every assignment of which gives the same value, and `arg_0` in a method.
     vars: HashMap<String, Value>,
     fields: HashMap<u64, BTreeMap<u64, Member<'a>>>,
+    /// The class of the object each function named returns, by VMT.
+    results: &'a HashMap<String, u64>,
 }
 
 impl<'a> Types<'a> {
@@ -77,6 +81,13 @@ impl<'a> Types<'a> {
         let (var, mut rest) = chain.split_at(word(chain));
         let mut at = At::Value(local(var).or_else(|| self.vars.get(var).copied())?);
         while !rest.is_empty() {
+            // `[index]` takes an element of a dynamic array of objects.
+            if let Some(after) = rest.strip_prefix('[') {
+                let At::Array(class) = at else { return None };
+                rest = after.split_once(']')?.1;
+                at = At::Value(Value::Object(class));
+                continue;
+            }
             let (arrow, after) = match rest.strip_prefix("->") {
                 Some(after) => (true, after),
                 None => (false, rest.strip_prefix('.')?),
@@ -86,6 +97,10 @@ impl<'a> Types<'a> {
             at = match (at, arrow) {
                 (At::Value(Value::Object(class)), true) => {
                     let member = self.fields(class).values().find(|member| member.name == name).copied()?;
+                    if let Some(elements) = member.elements {
+                        at = At::Array(elements);
+                        continue;
+                    }
                     match (member.record, member.class, member.points_to) {
                         (Some(record), _, _) => At::Inline(record),
                         (None, Some(class), _) => At::Value(Value::Object(class)),
@@ -109,16 +124,18 @@ impl<'a> Types<'a> {
         if let Some(chain) = expression.strip_prefix('&').filter(|chain| chain_len(chain) == chain.len()) {
             return match self.place(chain, local)? {
                 At::Inline(record) => Some(Value::Record(record)),
-                At::Value(_) => None,
+                At::Value(_) | At::Array(_) => None,
             };
         }
         if chain_len(expression) == expression.len() {
             return match self.place(expression, local)? {
                 At::Value(value) => Some(value),
-                At::Inline(_) => None,
+                At::Inline(_) | At::Array(_) => None,
             };
         }
-        as_cast(expression, self.classes).map(Value::Object)
+        as_cast(expression, self.classes)
+            .or_else(|| super::results::call_result(expression, self.results))
+            .map(Value::Object)
     }
 
     /// What `offset` read through a base holding `value` names: a field, through records held in
@@ -160,9 +177,16 @@ impl<'a> Types<'a> {
 
 /// `text` with the fields of `arg_0`, an object of the class at `vmt` in a method, and of
 /// everything reached from it, cast with `as` or pointed to by a typed pointer, named.
+#[cfg(test)]
 pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
+    name_typed(text, classes, vmt, &HashMap::new())
+}
+
+/// The fields of `text` named as `name_fields` names them; the result of a call to a function
+/// `results` names is an object of its class too, and the temporary declared with it its type.
+pub fn name_typed(text: &str, classes: &Classes, vmt: Option<u64>, results: &HashMap<String, u64>) -> String {
     let vars = vmt.map(|vmt| ("arg_0".to_owned(), Value::Object(vmt))).into_iter().collect();
-    let mut types = Types { classes, vars, fields: HashMap::new() };
+    let mut types = Types { classes, vars, fields: HashMap::new(), results };
     let mut text = text.to_owned();
     for _ in 0..ROUNDS {
         // Each pass names the innermost access of a nested one: repeat until nothing changes.
@@ -176,7 +200,7 @@ pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
         }
         types.vars.extend(found);
     }
-    text
+    super::results::declare(&text, |value| super::results::call_result(value, results), classes)
 }
 
 /// One pass over the lines, each temporary taking the value of the assignment that reaches the
@@ -197,6 +221,10 @@ fn flow_pass(text: &str, types: &mut Types<'_>) -> Option<String> {
                 .map(|(value, _)| value)
         };
         let text = rewrite_line(line.text, types, &local);
+        let indexed = super::results::index_elements(text.as_deref().unwrap_or(line.text), |chain| {
+            matches!(types.place(chain, &local), Some(At::Array(_)))
+        });
+        let text = indexed.or(text);
         changed |= text.is_some();
         let text = text.unwrap_or_else(|| line.text.to_owned());
         let assigned_here = flow::assignment(line.text).map(|(var, value)| {

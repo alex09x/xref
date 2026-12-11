@@ -83,7 +83,7 @@ pub fn scan(image: &Image) -> Classes {
         }
     }
     let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
-    Classes { all: by_vmt, by_name, by_type: class_of, records: HashMap::new(), pointers: HashMap::new() }
+    Classes { all: by_vmt, by_name, by_type: class_of, ..Classes::default() }
 }
 
 /// The class whose VMT is at `vmt`, when its name, size and type information agree.
