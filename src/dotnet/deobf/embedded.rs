@@ -129,12 +129,22 @@ pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
         .into_iter()
         .filter(|(name, _)| wanted(name))
         .map(|(name, display)| {
-            let machine = kept.get_or_insert_with(|| Machine::runtime(analysis));
+            let machine = kept.get_or_insert_with(|| {
+                let mut machine = Machine::runtime(analysis);
+                // The object whose constructor registers a `ResourceResolve` handler, made at
+                // start-up in the app.
+                machine.register_resource_handler();
+                machine
+            });
             machine.steps = 0;
             machine.depth = 0;
             let (capture, finished, stopped) = run(machine, handler, &display);
             let resource = capture.resource.as_ref().map(|(resource, _)| resource.clone());
             let bytes = match (capture.loaded, capture.resource) {
+                (None, Some((resource, false))) if capture.unserved.is_some() => Err(format!(
+                    "no resource {resource}: the ResourceResolve handler {} did not serve it (the run stopped in {stopped})",
+                    capture.unserved.unwrap_or_default()
+                )),
                 (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
                 (Some(bytes), _) => Err(format!("the {} bytes loaded are not a .NET assembly", bytes.len())),
                 (None, Some((resource, false))) => {

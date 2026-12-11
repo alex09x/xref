@@ -117,6 +117,18 @@ impl Machine<'_, '_> {
                 self.lists.get_mut(index)?.push(value.clone());
                 Value::Null
             }
+            ("AddRange", [Value::Array(source)]) => {
+                let items = self.arrays.get(*source)?.items.clone();
+                self.allocate(items.len())?;
+                self.lists.get_mut(index)?.extend(items);
+                Value::Null
+            }
+            ("AddRange", [Value::List(source)]) => {
+                let items = self.lists.get(*source)?.clone();
+                self.allocate(items.len())?;
+                self.lists.get_mut(index)?.extend(items);
+                Value::Null
+            }
             ("get_Count", []) => Value::Int(Const::I32(i32::try_from(self.lists.get(index)?.len()).ok()?)),
             ("get_Item", [at]) => self.lists.get(index)?.get(at.index()?)?.clone(),
             ("set_Item", [at, value]) => {

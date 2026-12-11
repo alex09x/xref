@@ -32,18 +32,33 @@ pub struct Stream {
 
 /// The bytes of the manifest resource `name` held in the file.
 pub fn manifest_resource(image: &Image, assembly: &Assembly, name: &str) -> Option<Vec<u8>> {
+    resource_in(&image.data, assembly, name)
+}
+
+/// The names of the manifest resources held in the assembly's own file, in table order: what
+/// `Assembly.GetManifestResourceNames` lists.
+pub fn manifest_names(assembly: &Assembly) -> Vec<String> {
+    let t = &assembly.md.tables;
+    // A resource of another file or assembly has a non-zero implementation.
+    (1..=t.rows[MANIFEST_RESOURCE])
+        .filter(|&row| t.get(MANIFEST_RESOURCE, row, 3) == 0)
+        .map(|row| assembly.md.heaps.string(t.get(MANIFEST_RESOURCE, row, 2)).to_owned())
+        .collect()
+}
+
+/// The bytes of the manifest resource `name` of `assembly`, read from its file's bytes `data`.
+pub fn resource_in(data: &[u8], assembly: &Assembly, name: &str) -> Option<Vec<u8>> {
     let t = &assembly.md.tables;
     let (base, _) = assembly.cli.resources;
     if base == 0 {
         return None;
     }
     let row = (1..=t.rows[MANIFEST_RESOURCE]).find(|&row| {
-        // A resource of another file or assembly has a non-zero implementation.
         assembly.md.heaps.string(t.get(MANIFEST_RESOURCE, row, 2)) == name && t.get(MANIFEST_RESOURCE, row, 3) == 0
     })?;
     let rva = base.checked_add(t.get(MANIFEST_RESOURCE, row, 0))?;
-    let size = u32::from_le_bytes(assembly.layout.bytes(&image.data, (rva, 4))?.try_into().ok()?);
-    assembly.layout.bytes(&image.data, (rva.checked_add(4)?, size)).map(<[u8]>::to_vec)
+    let size = u32::from_le_bytes(assembly.layout.bytes(data, (rva, 4))?.try_into().ok()?);
+    assembly.layout.bytes(data, (rva.checked_add(4)?, size)).map(<[u8]>::to_vec)
 }
 
 /// The method part of `Owner::Method` when the owner is one of `owners`.

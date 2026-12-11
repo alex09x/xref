@@ -42,6 +42,8 @@ gimli = { version = "0.31", default-features = false, features = ["read", "std",
 libc = "0.2"
 linux-perf-data = { version = "0.13", default-features = false, features = ["zstd"] }
 miniz_oxide = "0.8"
+# Brotli, for the `BrotliStream` the .NET evaluator models (#412).
+brotli-decompressor = "5"
 iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "intel", "instr_info"] }
 rustc-demangle = "0.1"
 # `unaligned`: headers are read at any file offset, as in a note section a post-link tool left at

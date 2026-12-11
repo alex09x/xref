@@ -45,6 +45,8 @@ pub enum Value {
     Type(u32),
     /// The running assembly, as `typeof(X).Assembly` returns it.
     Assembly,
+    /// An assembly a `ResourceResolve` handler loaded, by its index in the machine's containers.
+    Loaded(usize),
     /// The running module, as `typeof(X).Module` returns it.
     Module,
     /// The address of a local (`ldloca`), which an `out` argument writes.

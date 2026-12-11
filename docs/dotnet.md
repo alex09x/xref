@@ -439,6 +439,27 @@ its bytes, which `LoadFile` of that path returns as the loaded assembly. These
 models apply only inside a handler run; the decryptor's calls are decrypted by
 the run-time pass, so `c` prints the literals and `stats` counts them.
 
+The resource the handler asks the running assembly for may not be in it at all,
+but in a container: an assembly with no code, encrypted and Brotli-compressed
+into one large resource of the main assembly. The CLR raises
+`AppDomain.ResourceResolve` when `GetManifestResourceStream` misses, and a
+handler an object registered at start-up (`new ResolveEventHandler(this,
+Handler)` in its constructor) checks the name against its list, decrypts and
+decompresses the container through `BrotliStream`, loads it with
+`Assembly.Load(byte[])` and returns it; the CLR reads the resource from that
+assembly. xref does the same: before the first handler run it makes one object
+of the type whose instance constructor calls `add_ResourceResolve`, by running
+that constructor, and on a miss calls the handler it registered with a
+`ResolveEventArgs` named by the resource, under the same budget. The assembly
+the handler returns is parsed and kept, and its own manifest resources answer
+`GetManifestResourceStream` and `GetManifestResourceNames`, so the next miss
+reads from it without decrypting it again. A resource the handler does not
+serve is reported with the handler's name and where the run stopped:
+
+```
+embedded assembly Quill not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve did not serve it (the run stopped in ...)
+```
+
 A handler that decrypts with a cipher other than AES, or calls a library member
 the evaluator does not model, stops; its references are listed with the reason
 and the call where the run stopped.

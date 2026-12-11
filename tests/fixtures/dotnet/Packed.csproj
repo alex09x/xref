@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- XRef: the .NET fixture Packed.dll, an app with its libraries in a packed container assembly; build_packed.sh builds it. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net7.0</TargetFramework>
+    <AssemblyName>Packed</AssemblyName>
+    <RootNamespace>Xref.Packed</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="PackedLibraries.cs" />
+    <Reference Include="Lathe"><HintPath>libs/Lathe.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Prism"><HintPath>libs/Prism.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Quill"><HintPath>libs/Quill.dll</HintPath><Private>false</Private></Reference>
+    <EmbeddedResource Include="packed/vault.bin" LogicalName="Xref.Packed.vault" />
+  </ItemGroup>
+</Project>

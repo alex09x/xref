@@ -74,6 +74,11 @@ pub struct Machine<'a, 'b> {
     pub(super) captured: Option<usize>,
     /// What a run of an `AssemblyResolve` handler reached (#412), while one runs.
     pub(super) resolving: Option<super::resolve::Capture>,
+    /// The `ResourceResolve` handler an object registered, the containers it loaded, and whether
+    /// it runs now (#412).
+    pub(super) resource_handler: Option<Value>,
+    pub(super) containers: Vec<super::container::Container>,
+    pub(super) serving: bool,
     /// The loaded image a module initializer writes method bodies into (#413), while one runs.
     pub(super) memory: Option<Box<super::bodies::Memory>>,
     /// Signatures, names and local types already read, by token or row, and the answers of
@@ -130,6 +135,9 @@ impl<'a, 'b> Machine<'a, 'b> {
             free: false,
             captured: None,
             resolving: None,
+            resource_handler: None,
+            containers: Vec::new(),
+            serving: false,
             memory: None,
         }
     }

@@ -34,6 +34,8 @@ pub struct Capture {
     pub resource: Option<(String, bool)>,
     /// The stream each `FileStream` the handler opened writes, by its path.
     pub files: std::collections::HashMap<String, usize>,
+    /// The `ResourceResolve` handler that was asked for a resource and did not serve it.
+    pub unserved: Option<String>,
 }
 
 /// A call the handler makes that this models.
@@ -55,6 +57,9 @@ impl Machine<'_, '_> {
     /// A call the handler makes: its value, or `Handled::Loaded` where the run ends; `None` for
     /// one this does not model.
     pub(super) fn resolve_call(&mut self, name: &str, args: &[Value]) -> Option<Handled> {
+        if let Some(value) = self.container_call(name, args) {
+            return Some(Handled::Value(value));
+        }
         let result = match (name, args) {
             ("System.Reflection.Assembly::Load", [bytes @ Value::Array(_), ..])
             | ("System.IO.File::WriteAllBytes", [_, bytes @ Value::Array(_)]) => {
@@ -65,7 +70,10 @@ impl Machine<'_, '_> {
                 return Some(Handled::Loaded);
             }
             ("System.Reflection.Assembly::GetManifestResourceStream", [Value::Assembly, Value::Str(resource)]) => {
-                let bytes = manifest_resource(self.analysis.image, self.analysis.assembly, resource);
+                // A miss raises `ResourceResolve`, whose handler runs first: what it opens is
+                // recorded before this resource is.
+                let bytes = manifest_resource(self.analysis.image, self.analysis.assembly, resource)
+                    .or_else(|| self.serve(resource));
                 if let Some(capture) = self.resolving.as_mut() {
                     capture.resource = Some((resource.clone(), bytes.is_some()));
                 }
@@ -137,7 +145,7 @@ impl Machine<'_, '_> {
 
     /// Every byte left in the stream `source`: a stream over bytes, or an object of the assembly
     /// whose `Read(byte[], int, int)` runs until it returns 0.
-    fn drain(&mut self, source: &Value) -> Option<Vec<u8>> {
+    pub(super) fn drain(&mut self, source: &Value) -> Option<Vec<u8>> {
         match source {
             Value::Stream(index) => {
                 let stream = self.streams.get_mut(*index)?;
