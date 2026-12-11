@@ -12,13 +12,13 @@
 //! A Free Pascal string constant has a 24-byte header (code page, element size, reference count,
 //! length) in front of its characters; an immediate pointing at the header counts for the text.
 
+use rayon::prelude::*;
+
 use crate::image::Image;
-use crate::scan::{self, Hit, Query};
+use crate::scan::{self, Hit};
 
 /// Bytes of a 64-bit Free Pascal string header in front of the characters.
 const PASCAL_HEADER: u64 = 24;
-/// A text found more often than this is not searched by immediates (each is a full code scan).
-const MAX_TARGETS: usize = 64;
 
 /// The addresses an immediate may name for text found at `at` with `units` characters: the text
 /// itself and, when a Free Pascal header with that length precedes it, the header start.
@@ -47,15 +47,33 @@ pub fn search(image: &Image, targets: &[u64]) -> Vec<Hit> {
     let mut targets: Vec<u64> = targets.iter().copied().filter(|&t| t != 0 && mapped(image, t)).collect();
     targets.sort_unstable();
     targets.dedup();
-    if targets.len() > MAX_TARGETS {
+    if targets.is_empty() {
         return Vec::new();
     }
-    let mut hits: Vec<Hit> = targets
-        .iter()
-        .flat_map(|&value| {
-            scan::search(image, &Query::Imm { value, store: false, cmp: false })
-                .into_iter()
-                .map(move |hit| Hit { memory: Some(value), ..hit })
+    // One pass over the code for every target: a text with many copies costs no more scans.
+    let mut hits: Vec<Hit> = image
+        .functions
+        .par_iter()
+        .flat_map_iter(|function| {
+            let mut found = Vec::new();
+            if let Some(bytes) = image.code(function) {
+                scan::decode(bytes, function.start, |instruction| {
+                    if scan::branch_target(instruction).is_some() {
+                        return;
+                    }
+                    if let Some(value) =
+                        scan::immediates(instruction).find(|value| targets.binary_search(value).is_ok())
+                    {
+                        found.push(Hit {
+                            ip: instruction.ip(),
+                            function: function.clone(),
+                            memory: Some(value),
+                            text: scan::format(instruction),
+                        });
+                    }
+                });
+            }
+            found
         })
         .collect();
     hits.sort_by_key(|hit| hit.ip);

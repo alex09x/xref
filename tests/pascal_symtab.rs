@@ -51,5 +51,10 @@ fn free_pascal_symbols_read_as_routine_and_method_names() -> Result<(), Box<dyn 
     let c = xref(&bare, &["c", "0x401290"])?;
     assert!(c.contains("SETPRICE — 0x401290") && c.contains("Free Pascal symbol"), "{c}");
     assert!(c.contains("TITEMS.ITEMBYNAME(") && !c.contains("raw symbol"), "{c}");
+    // Unit variables read the same way: `U_$P$STOCK_$$_VERBOSE` is VERBOSE (#409).
+    let data = xref(&bare, &["sym", "--data", "0x4302e0"])?;
+    assert!(data.contains("0x4302e0  VERBOSE"), "{data}");
+    let report = xref(&bare, &["c", "0x4011c0"])?;
+    assert!(report.contains("if (VERBOSE != 0)"), "{report}");
     Ok(())
 }

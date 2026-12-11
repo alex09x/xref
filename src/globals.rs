@@ -79,7 +79,12 @@ fn read(image: &Image) -> Vec<Global> {
     }
     let Ok(file) = object::File::parse(image.data.as_slice()) else { return Vec::new() };
     let mut by_addr: BTreeMap<u64, Global> = BTreeMap::new();
-    for global in symtab_objects(&file) {
+    let fpc = image.metadata.pascal == crate::image_format::Pascal::Fpc;
+    for mut global in symtab_objects(&file) {
+        // A Free Pascal unit variable reads as its name: `U_$P$STOCK_$$_VERBOSE` is `VERBOSE`.
+        if fpc && let Some(name) = crate::pascal::symtab::demangle(&global.name) {
+            global.name = name;
+        }
         by_addr.insert(global.addr, global);
     }
     // DWARF names the same address better: its own name, a size and a type.
