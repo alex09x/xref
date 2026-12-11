@@ -39,9 +39,8 @@ impl Names {
         }
         let named = assembly.param_names(method);
         for (index, ty) in sig.params.iter().enumerate() {
-            args.push(
-                named.get(index).cloned().filter(|name| !name.is_empty()).unwrap_or_else(|| format!("arg_{index}")),
-            );
+            let name = named.get(index).filter(|name| readable(name));
+            args.push(name.cloned().unwrap_or_else(|| format!("arg_{index}")));
             arg_types.push(ty.clone());
         }
         let local_types = assembly.locals(method);
@@ -63,6 +62,31 @@ impl Names {
 
     pub fn local(&self, index: usize) -> String {
         self.locals.get(index).cloned().unwrap_or_else(|| format!("V_{index}"))
+    }
+}
+
+/// Whether a parameter name prints as something: an obfuscator leaves parameters nameless, or
+/// names them with spaces or invisible characters.
+fn readable(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(|c| !c.is_whitespace() && !c.is_control() && !invisible(c))
+}
+
+/// A character that takes no room when printed: zero-width spaces and joiners, the byte-order
+/// mark, bidirectional controls.
+const fn invisible(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}')
+}
+
+#[cfg(test)]
+mod readable_tests {
+    use super::readable;
+
+    #[test]
+    fn blank_and_invisible_parameter_names_are_not_names() {
+        assert!(readable("count") && readable("_x1"));
+        for name in ["", " ", "\u{2000}", "\u{200B}", "a\u{FEFF}", "\t"] {
+            assert!(!readable(name), "{name:?}");
+        }
     }
 }
 
