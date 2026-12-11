@@ -65,10 +65,10 @@ impl Global {
     /// Bytes of what [`Global::describe`] names at `addr`: the variable or its member, when known.
     pub fn width(&self, addr: u64) -> Option<u64> {
         let offset = addr - self.addr;
-        match self.members.iter().find(|member| member.offset == offset) {
-            Some(member) => member.size,
-            None => self.size.filter(|_| offset == 0),
-        }
+        self.members
+            .iter()
+            .find(|member| member.offset == offset)
+            .map_or_else(|| self.size.filter(|_| offset == 0), |member| member.size)
     }
 }
 

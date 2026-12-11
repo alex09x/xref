@@ -38,7 +38,7 @@ fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>)>
             (b'/', Some(b'*')) => at = text[at + 2..].find("*/").map_or(bytes.len(), |end| at + 2 + end + 2),
             (b'/', Some(b'/')) => at = text[at..].find('\n').map_or(bytes.len(), |end| at + end),
             (b'*', Some(b'(')) => {
-                let Some(((end, ty, addr), (named, width))) =
+                let Some(((end, ty, _), (named, width))) =
                     access(&text[at..]).and_then(|found| Some((found, name(found.2)?)))
                 else {
                     at += 2;
@@ -67,7 +67,7 @@ fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>)>
 
 /// The index after the string or character literal opening at `start` (an escaped quote stays
 /// inside it; a line end closes it).
-fn past_literal(bytes: &[u8], start: usize) -> usize {
+const fn past_literal(bytes: &[u8], start: usize) -> usize {
     let quote = bytes[start];
     let mut at = start + 1;
     while at < bytes.len() {
@@ -85,7 +85,7 @@ fn past_literal(bytes: &[u8], start: usize) -> usize {
 fn type_width(ty: &str) -> Option<u64> {
     let digits = ty.trim_start_matches(|c: char| c.is_ascii_alphabetic());
     let bits: u64 = digits.parse().ok()?;
-    (bits % 8 == 0 && (8..=128).contains(&bits)).then_some(bits / 8)
+    (bits.is_multiple_of(8) && (8..=128).contains(&bits)).then_some(bits / 8)
 }
 
 /// The length, type and address of the access `rest` starts with: `*(T *)(0xADDR)` or
