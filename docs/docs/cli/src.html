@@ -61,6 +61,7 @@
           <a href="/docs/cli/func" class="cmd">func</a>
           <a href="/docs/cli/classes" class="cmd">classes</a>
           <a href="/docs/cli/resources" class="cmd">resources</a>
+          <a href="/docs/cli/members" class="cmd">members</a>
           <a href="/docs/cli/card" class="cmd">card</a>
           <a href="/docs/cli/c" class="cmd">c</a>
           <a href="/docs/cli/asm" class="cmd">asm</a>
@@ -157,6 +158,7 @@
             <a href="/docs/cli/func" class="cmd">func</a>
             <a href="/docs/cli/classes" class="cmd">classes</a>
             <a href="/docs/cli/resources" class="cmd">resources</a>
+            <a href="/docs/cli/members" class="cmd">members</a>
             <a href="/docs/cli/card" class="cmd">card</a>
             <a href="/docs/cli/c" class="cmd">c</a>
             <a href="/docs/cli/asm" class="cmd">asm</a>
@@ -270,27 +272,27 @@
 0xfc120  src/cfg.rs:75:25
 0xfc132  src/cfg.rs:89:107
 0xfc147  src/cfg.rs:95:29
-3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 651.3µs, total 1.1ms</pre></div></div>
+3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 550.4µs, total 979.3µs</pre></div></div>
 <h3 id="src">Src</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped src <span class="tok-num">0xc7d60</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0xc7d60..0xc7fbf
 0xc7faa  src/loops.rs:45:36
-1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 643.4µs, total 1.1ms</pre></div></div>
+1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 534.4µs, total 1.1ms</pre></div></div>
 <h3 id="src-1">Src</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped src <span class="tok-num">0x9a8a0</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0x9a8a0..0x9a97a
 0x9a947  src/cfg.rs:154:22
 0x9a959  src/cfg.rs:75:25
 0x9a96b  src/cfg.rs:154:57
-3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 739.5µs, total 1.1ms</pre></div></div>
+3 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 635.7µs, total 1.3ms</pre></div></div>
 <h3 id="src-2">Src</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped src <span class="tok-num">0xa2270</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">function 0xa2270..0xa2566
 0xa2548  src/image.rs:184:58
-1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 596.2µs, total 1.0ms</pre></div></div>
+1 locations</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 659.2µs, total 1.1ms</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The first line is the function range; each following line is an instruction that passes a panic <code>Location</code> and the <code>file:line:column</code> it names. The last line counts them.</li></ul>
 <h2 id="limits">Limits</h2>
 <ul><li>Only locations passed to panic paths are known; they point to where a bounds check or <code>unwrap</code> was written, which can be inlined code from another file.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/src.md" rel="noopener">docs/cli/src.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

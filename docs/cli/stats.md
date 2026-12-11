@@ -45,7 +45,7 @@ toolchain GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0 | rustc version 1.99.1 (5
 ```
 
 ```stderr
-xref: load 640.1µs, total 2.5ms
+xref: load 563.6µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -64,9 +64,22 @@ $ xref -b JitBodies.dll stats
 ```
 
 ```text output
+functions 17  IL 780 bytes
+format .NET assembly (PE32, machine 0x014c), metadata v4.0.30319, CLI header 2.5, flags 0x1 (ILONLY)
+assembly JitBodies 1.0.0.0, module version id 1d726bed-f143-4769-86e1-1dd656f00716
+types 10  methods 29  fields 13  member references 51  user strings 7
+references System.Runtime 7.0.0.0, System.Security.Cryptography 7.0.0.0, System.Runtime.InteropServices 7.0.0.0
+ReadyToRun no
+portable PDB: none next to the assembly
+code is IL: asm, c, calls, callers and refs read it; the native analyses do not apply
+obfuscation: no signs
+stub bodies: 7 of 17 methods
+stub bodies restored: 6 through the JIT hook table <Module>::.cctor built, 1 left
+stub body Xref.JitBodies.Ledger::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
 ```
 
 ```stderr
+xref: load 935.4µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -84,5 +97,5 @@ $ xref -b JitBodies.dll stats
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `JitBodies.dll` = tests/fixtures/dotnet/JitBodies.dll, `JitBodies.cs` built with the .NET 7 SDK (7.0.317) and its method bodies replaced by stubs by `build_jit_bodies.sh`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

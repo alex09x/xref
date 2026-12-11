@@ -40,11 +40,11 @@ $ xref -b xref.stripped dump --out out-loops --src src/loops.rs
 ```
 
 ```text output
-dumped 4 functions into 1 files (12708 bytes) in out-loops (8.8ms)
+dumped 4 functions into 1 files (12708 bytes) in out-loops (9.1ms)
 ```
 
 ```stderr
-xref: load 644.1µs, total 9.5ms
+xref: load 686.8µs, total 9.8ms
 ```
 <!-- /xref -->
 
@@ -60,5 +60,5 @@ xref: load 644.1µs, total 9.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

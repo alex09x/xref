@@ -61,6 +61,7 @@
           <a href="/docs/cli/func" class="cmd">func</a>
           <a href="/docs/cli/classes" class="cmd">classes</a>
           <a href="/docs/cli/resources" class="cmd">resources</a>
+          <a href="/docs/cli/members" class="cmd">members</a>
           <a href="/docs/cli/card" class="cmd">card</a>
           <a href="/docs/cli/c" class="cmd">c</a>
           <a href="/docs/cli/asm" class="cmd">asm</a>
@@ -157,6 +158,7 @@
             <a href="/docs/cli/func" class="cmd">func</a>
             <a href="/docs/cli/classes" class="cmd">classes</a>
             <a href="/docs/cli/resources" class="cmd">resources</a>
+            <a href="/docs/cli/members" class="cmd">members</a>
             <a href="/docs/cli/card" class="cmd">card</a>
             <a href="/docs/cli/c" class="cmd">c</a>
             <a href="/docs/cli/asm" class="cmd">asm</a>
@@ -274,32 +276,31 @@
 <h3 id="hottest-functions">Hottest functions</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile report rg.xprof <span class="tok-flag">--top</span> 8</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">8004 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  30.25% self   30.25% total       2421 [kernel]:entry_SYSCALL_64
-  18.89% self   26.70% total       1512 target:fn_430060
-  14.89% self   58.61% total       1192 target:unknown
-  13.88% self   13.92% total       1111 target:fn_10b0c0
-   4.46% self    4.46% total        357 [kernel]:ksys_write
-   4.42% self    7.76% total        354 target:fn_4302b0
-   2.79% self    2.79% total        223 [kernel]:__fsnotify_parent
-   2.72% self    2.72% total        218 target:fn_4752a0
+  31.83% self   31.83% total       2548 [kernel]:entry_SYSCALL_64
+  21.18% self   27.56% total       1695 target:fn_430060
+  14.42% self   59.22% total       1154 target:unknown
+  12.24% self   12.29% total        980 target:fn_10b0c0
+   4.05% self    4.05% total        324 [kernel]:ksys_write
+   3.22% self    3.22% total        258 target:fn_4752a0
+   2.90% self    2.90% total        232 [kernel]:vfs_write
+   2.70% self    2.70% total        216 [kernel]:__fsnotify_parent
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
 warning: cfi_unwind_stopped_return_address_unavailable
-warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.4ms, total 119.5ms</pre></div></div>
+warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.4ms, total 121.7ms</pre></div></div>
 <h3 id="hottest-instructions">Hottest instructions</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg profile report rg.xprof <span class="tok-flag">--top</span> 6 <span class="tok-flag">--by</span> instruction</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">8004 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  18.89%       1512 0x43009e
-  13.88%       1111 0x10b1fa
-   8.65%        692 0x469f32
-   6.20%        496 0x467b7d
-   3.70%        296 0x4302c1
-   2.59%        207 0x4752a1
+  21.16%       1694 0x43009e
+  12.23%        979 0x10b1fa
+   7.15%        572 0x469f32
+   7.03%        563 0x467b7d
+   2.94%        235 0x4752a1
+   1.60%        128 0x4302c1
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_cfa_register_unavailable
 warning: cfi_unwind_stopped_outside_mapped_function
-warning: cfi_unwind_stopped_return_address_unavailable</pre></div><div class="sess-note"><em>Output cut here: lines 1–12 of 13 shown.</em></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.4ms, total 120.2ms</pre></div></div>
+warning: cfi_unwind_stopped_return_address_unavailable
+warning: unresolved_frames_preserved_by_module</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.4ms, total 119.2ms</pre></div></div>
 <h3 id="a-time-window">A time window</h3>
 <p>A profile of a whole run mixes start-up, the steady state and teardown. <code>--from</code> and <code>--to</code> keep the samples of one span, in seconds counted from the first sample of the recording; every view (<code>--by</code>, <code>--within</code>, <code>--folded</code>, <code>--json</code>) reads only those samples:</p>
 <div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="sh"># Skip the first 5 seconds of loading and stop before teardown:
@@ -345,23 +346,23 @@ target mapping: [perf MMAP2 target mapping]
                    pump at /srv/xref-docs/callsite.c:26
   47.77%       8796 0x12ef in target:pump (rdx=144)
                    copy_header at /srv/xref-docs/callsite.c:16
-                   pump at /srv/xref-docs/callsite.c:25</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 80.9µs, total 158.4ms</pre></div></div>
+                   pump at /srv/xref-docs/callsite.c:25</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 65.0µs, total 138.3ms</pre></div></div>
 <p>The rows add up to the function's samples. <code>--within</code> keeps the samples whose chain passes through a function, as for the other reports. A caller in a library has no row detail, and a recording without DWARF call chains (<code>--callers fp</code>) can name the caller's caller for a leaf that keeps no frame, which a warning says.</p>
 <h3 id="one-functions-lines-callers-and-the-chains-above-it">One function's lines, callers and the chains above it</h3>
 <p><code>--of FUNCTION</code> (a name, a glob or a regex between slashes; a function of the binary or of a library) reads only the samples whose chain passes through it, inline frames counted from the binary's DWARF, and counts each at the function's innermost frame. <code>focus</code> (<code>tests/fixtures/focus.c</code>) inlines two lookups into <code>scan</code>, calls <code>memcmp</code> from two functions, and reaches <code>hash_block</code> from two paths.</p>
 <p><code>--by line --of</code> gives the function's own source lines, each with the frame it called there (here the helper inlined on that line), so a line that pays for a generic container shows which one:</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> focus profile report focus.xprof <span class="tok-flag">--by</span> line <span class="tok-flag">--of</span> scan</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">2969 samples through the --of function (37.16% of 7990), by its lines (with the frame each called)
   77.13%       2290  /srv/xref-docs/focus.c:29  target:scan  -&gt; target:lookup_large
-  22.87%        679  /srv/xref-docs/focus.c:28  target:scan  -&gt; target:lookup_small</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 635.0µs, total 141.2ms</pre></div></div>
+  22.87%        679  /srv/xref-docs/focus.c:28  target:scan  -&gt; target:lookup_small</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 70.7µs, total 120.8ms</pre></div></div>
 <p><code>--by caller --of</code> gives the frame that called the function, a library function too:</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> focus profile report focus.xprof <span class="tok-flag">--by</span> caller <span class="tok-flag">--of</span> <span class="tok-str">'*memcmp*'</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">418 samples through the --of function (5.23% of 7990), by the frame that called it
   55.74%        233  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe &lt;- target:compare_right
-  44.26%        185  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe &lt;- target:compare_left</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 76.8µs, total 116.7ms</pre></div></div>
+  44.26%        185  /usr/lib/x86_64-linux-gnu/libc.so.6:__memcmp_evex_movbe &lt;- target:compare_left</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 69.3µs, total 116.3ms</pre></div></div>
 <h3 id="the-chains-above-a-function">The chains above a function</h3>
 <p><code>--by caller-path --of ... --depth N</code> gives the chains of up to N frames above the function:</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> focus profile report focus.xprof <span class="tok-flag">--by</span> caller-path <span class="tok-flag">--of</span> hash_block <span class="tok-flag">--depth</span> 2</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">3051 samples through the --of function (38.19% of 7990), by the frames above it
   52.25%       1594  target:hash_block &lt;- target:path_one &lt;- target:main
-  47.75%       1457  target:hash_block &lt;- target:path_two &lt;- target:main</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 83.0µs, total 118.0ms</pre></div></div>
+  47.75%       1457  target:hash_block &lt;- target:path_two &lt;- target:main</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 69.5µs, total 122.6ms</pre></div></div>
 <p>The rows add up to the samples through the function. <code>--within</code> takes the same patterns: a name the binary does not define (<code>'*memcmp*'</code>, a library function) keeps the samples through any frame that matches. A library function matches by the label the report prints, by its name alone, with only its library's file name (<code>libc.so.6:__memcpy_avx512_unaligned_erms</code>), or by the plain function its glibc variant implements (<code>memcpy</code>).</p>
 <h3 id="leaving-out-a-pass">Leaving out a pass</h3>
 <p><code>--exclude PATTERN</code> (repeatable) leaves out the samples a frame of which matches, inline frames counted, and says how many: here a verification pass the measured path does not run. Shares are of the samples left, or with <code>--share total</code> of every sample read. <code>profile diff --exclude</code> and <code>--folded</code> leave them out too.</p>
@@ -374,7 +375,7 @@ target mapping: /srv/xref-docs/focus
    0.06% self    0.06% total          4 [kernel]:asm_sysvec_apic_timer_interrupt
 warning: capture_coverage_is_incomplete
 warning: cfi_unwind_stopped_return_address_unavailable
-warning: module_file_snapshot_not_proof_of_live_memory_bytes</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 56.4µs, total 116.3ms</pre></div></div>
+warning: module_file_snapshot_not_proof_of_live_memory_bytes</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 72.2µs, total 116.4ms</pre></div></div>
 <h3 id="several-events">Several events</h3>
 <p><code>events</code> (<code>tests/fixtures/events.c</code>) alternates <code>walk_list</code>, which follows a random cycle through 256 MiB and misses the caches at nearly every step, with <code>mix_numbers</code>, which multiplies in registers. A recording of cycles, cache misses and instructions ranks its rows by cycles, the first event recorded:</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> events profile report events.xprof <span class="tok-flag">--top</span> 4</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">7976 samples, 0 lost, 0 dropped; partial=true
@@ -388,7 +389,7 @@ columns: self share of cycles, cache-misses, instructions, then ratios of the co
    0.06%    0.00%    0.00%      0.00 cache-miss/kcyc    0.00 IPC  [kernel]:asm_sysvec_irq_work
    0.06%    0.00%    0.00%      0.00 cache-miss/kcyc    0.00 IPC  [kernel]:irq_work_run_list
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_return_address_unavailable</pre></div><div class="sess-note"><em>Output cut here: lines 1–12 of 13 shown.</em></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 642.5µs, total 170.5ms</pre></div></div>
+warning: cfi_unwind_stopped_return_address_unavailable</pre></div><div class="sess-note"><em>Output cut here: lines 1–12 of 13 shown.</em></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 72.4µs, total 130.8ms</pre></div></div>
 <h3 id="ranked-by-another-event">Ranked by another event</h3>
 <p><code>--sort instructions</code> makes instructions lead: their column comes first and the rows rank by them, so the function that executes the most instructions comes first.</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> events profile report events.xprof <span class="tok-flag">--sort</span> instructions <span class="tok-flag">--top</span> 4</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">3444 samples, 0 lost, 0 dropped; partial=true
@@ -402,7 +403,7 @@ columns: self share of instructions, cycles, cache-misses, then ratios of the co
    0.03%    0.03%    0.12%      4.87 cache-miss/kcyc    0.59 IPC  [kernel]:asm_sysvec_apic_timer_interrupt
    0.00%    0.06%    0.00%      0.00 cache-miss/kcyc    0.00 IPC  [kernel]:asm_sysvec_irq_work
 warning: capture_coverage_is_incomplete
-warning: cfi_unwind_stopped_return_address_unavailable</pre></div><div class="sess-note"><em>Output cut here: lines 1–12 of 13 shown.</em></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 54.4µs, total 131.3ms</pre></div></div>
+warning: cfi_unwind_stopped_return_address_unavailable</pre></div><div class="sess-note"><em>Output cut here: lines 1–12 of 13 shown.</em></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 64.6µs, total 131.1ms</pre></div></div>
 <h3 id="source-lines-ranked-by-another-event">Source lines ranked by another event</h3>
 <p><code>--by line</code> gives each line one share per event and ranks the lines the same way. Line 30 is the loop of <code>mix_numbers</code>, which executes nearly all the instructions; line 23 is the loop of <code>walk_list</code>, which takes most of the cycles and nearly all the cache misses:</p>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> events profile report events.xprof <span class="tok-flag">--by</span> line <span class="tok-flag">--sort</span> instructions <span class="tok-flag">--top</span> 4</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">event instructions: 3444 samples, 4826364216 counted, enabled 1.992 s (leads)
@@ -411,11 +412,11 @@ event cache-misses: 4993 samples, 11905354 counted, enabled 1.992 s
 columns: self share of instructions, cycles, cache-misses, then ratios of the counted events; rows ranked by instructions
   96.98%   38.87%    0.02%  /srv/xref-docs/events.c:30
    2.99%   60.91%   99.86%  /srv/xref-docs/events.c:23
-   0.00%    0.01%    0.00%  /srv/xref-docs/events.c:31</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 73.3µs, total 131.4ms</pre></div></div>
+   0.00%    0.01%    0.00%  /srv/xref-docs/events.c:31</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 69.3µs, total 130.2ms</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The first line: samples, lost and dropped samples, and <code>partial=true</code> when some call chains could not be unwound completely.</li><li>Each row: self share (samples in the function itself), total share (samples with the function anywhere on the stack), self sample count, and the frame: <code>target:fn_ADDR</code> for code in the binary, <code>target:unknown</code> for samples in the binary outside any known function, <code>[kernel]</code> or a library for the rest.</li><li>Library frames are named like the binary's (<code>libc.so.6:memset</code>), from the library's own <code>.symtab</code> and <code>.dynsym</code>. A stripped library is also named from its separate debug file (<code>/usr/lib/debug/.build-id/…</code>, <code>.gnu_debuglink</code>, or debuginfod when <code>DEBUGINFOD_URLS</code> is set and <code>debuginfod-find</code> is installed), which has the internal names such as <code>__memset_avx2_unaligned_erms</code>. Without one, an internal implementation that an exported IFUNC resolver selects is named after the IFUNC (<code>memset</code>). Kernel frames are named from <code>/proc/kallsyms</code> (readable as root), except code of loadable modules, whose addresses can be reused within a boot, and <code>[vdso]</code> frames from the vdso. Both get names only when the report runs in the boot the recording was made in, because kernel addresses change with every boot.</li><li>A recording of several events (<code>live profile --event cycles --event cache-misses</code>) adds <code>event</code> lines with each event's samples, count and the time it was counted, and gives each function, caller path, line or call site one share per event, then the ratios two counted events make: cache and branch misses per thousand cycles, instructions per cycle. <code>--json</code> puts these rows in <code>events</code>, and each row of <code>functions</code> and <code>paths</code> also carries every event's counts in its own <code>events</code> (self and total samples and counted periods for a function) and their <code>ratios</code> (of self and of total counts for a function), so a script comparing two runs reads every event from one report.</li><li>Rows rank by the leading event, the one its <code>event</code> line marks <code>(leads)</code>: the first event recorded, or the one <code>--sort EVENT</code> names, whose column then comes first, in the text and in <code>--json</code>. <code>--top</code> keeps the rows that event counts most. The block, instruction and thread views show one event, the leading one, and their <code>rows:</code> line names it. Up to v0.13.1, rows ranked by the largest share of any event, so a row hot in cycles alone could fall below <code>--top</code>.</li><li>Starting with v0.13.0, the rows of <code>--by line</code>, <code>--by caller</code>, <code>--by caller-path</code> and <code>--by callsite</code> with <code>--of FUNCTION</code> carry the same block in <code>--json</code>: <code>event_counts</code> (each event's self and total samples, counted periods and shares, the leading event first) and <code>ratios</code>. Self counts the samples in the function's own code, total every sample through the row; a call site's function is the innermost frame, so both are the same. The cells of a call site's <code>events</code> now carry each event's counted <code>period</code>.</li><li><code>warning:</code> lines name the reasons a chain stopped; they are counted, not hidden.</li><li><code>note:</code> lines say when the report is likely to mislead, and what to do:<ul><li>With frame-pointer callchains (<code>perf record -g</code>, <code>live profile --callers fp</code>), when 10% or more of the samples are in library functions. A library built without frame pointers (glibc's <code>memcmp</code>, <code>memcpy</code>) hides or misnames the direct caller of those functions, so check their callers with a <code>--call-graph dwarf</code> recording.</li><li>For a <a href="/docs/cli/profile-import"><code>profile import</code></a> with a base taken from <code>--base</code>, <code>--maps</code> or <code>perf script</code> text, when fewer than half of the return addresses in the target's call chains follow a call instruction (with 50 or more checked). With a correct base every one does. A base that is off by even one page still names functions, just the wrong ones. The report is then marked partial.</li></ul></li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release); <code>callsite</code> = tests/fixtures/callsite.c built with <code>cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin</code>; <code>focus</code> = tests/fixtures/focus.c built with <code>cc -O2 -g -fno-builtin</code>; <code>events</code> = tests/fixtures/events.c built with <code>cc -O2 -g</code>. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release); <code>callsite</code> = tests/fixtures/callsite.c built with <code>cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin</code>; <code>focus</code> = tests/fixtures/focus.c built with <code>cc -O2 -g -fno-builtin</code>; <code>events</code> = tests/fixtures/events.c built with <code>cc -O2 -g</code>. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/profile-report.md" rel="noopener">docs/cli/profile-report.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

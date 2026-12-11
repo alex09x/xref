@@ -47,7 +47,7 @@ $ xref -b xref.stripped files loops.rs
 ```
 
 ```stderr
-xref: load 712.6µs, total 935.7µs
+xref: load 731.2µs, total 956.4µs
 ```
 <!-- /xref -->
 
@@ -62,5 +62,5 @@ xref: load 712.6µs, total 935.7µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.13.5 (the remapped Linux x86-64 release build of 2624f01, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
