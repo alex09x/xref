@@ -309,7 +309,9 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A multiply by a magic number and shifts that divide by a constant.
     let text = crate::divide::simplify(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.
-    Ok((f.start, crate::pascal::c_names::rewrite(img, f.start, text)))
+    let text = crate::pascal::c_names::rewrite(img, f.start, text);
+    // A load or store at a global variable's address reads as its name (#409).
+    Ok((f.start, crate::globals_c::rewrite(img, &text)))
 }
 
 mod arg_objects;

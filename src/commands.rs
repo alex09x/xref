@@ -67,7 +67,8 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         | Command::Edges { .. } => Err("structured and live modes require the process-level dispatcher".into()),
         Command::Stats => stats(image, out),
         Command::Deps(args) => crate::provenance::cli::run(image, &args, out),
-        Command::Sym { pattern } => {
+        Command::Sym { pattern, data: true } => crate::globals_c::sym(image, &pattern, out),
+        Command::Sym { pattern, data: false } => {
             let matched: Vec<_> = image.symbols.iter().filter(|(_, name)| name.contains(&pattern)).collect();
             for (addr, name) in &matched {
                 writeln!(out, "{addr:#x}  {name}")?;

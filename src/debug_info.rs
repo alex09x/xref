@@ -368,7 +368,7 @@ fn qualify(scope: Option<&str>, name: &str, separator: &str) -> String {
 }
 
 /// A string attribute of `entry`.
-fn text(
+pub fn text(
     dwarf: &Dwarf<'_>,
     unit: &Unit<Reader<'_>>,
     entry: &DebuggingInformationEntry<'_, '_, Reader<'_>>,

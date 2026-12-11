@@ -80,10 +80,14 @@ pub enum Command {
     /// `.symtab`, the names and line table its DWARF gives.
     Stats,
     /// Function names containing a pattern: `.symtab` symbols, or the DWARF subprograms of a binary
-    /// without them.
+    /// without them. With `--data`, global variables (DWARF variables, symtab section objects).
     Sym {
-        /// Substring of the raw (mangled) symbol name.
+        /// Substring of the raw (mangled) symbol name; with `--data`, of a variable's name, or the
+        /// `0x` address of a byte inside the variable.
         pattern: String,
+        /// List global variables: address, name, size and type when known.
+        #[arg(long)]
+        data: bool,
     },
     /// Classes: each Free Pascal or Delphi VMT with its class name, instance size, parent and unit,
     /// the types of a .NET assembly or of a Unity IL2CPP game's metadata, and their fields,

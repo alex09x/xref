@@ -54,6 +54,8 @@ mod float_inline;
 mod fmt_template;
 mod frame_alias;
 mod get_or_compute;
+mod globals;
+mod globals_c;
 mod goto_elim;
 mod graph;
 mod i386;

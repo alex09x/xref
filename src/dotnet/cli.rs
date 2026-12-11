@@ -34,7 +34,7 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
     let il_spec = |spec: &str| crate::cli::hex_address(spec).is_none_or(il);
     Ok(match command {
         Command::Stats => stats(image, assembly, out),
-        Command::Sym { pattern } => super::generated::sym(assembly, &pattern, out),
+        Command::Sym { pattern, data: false } => super::generated::sym(assembly, &pattern, out),
         Command::Func { addrs } if addrs.iter().all(|&va| il(va)) => func(assembly, &addrs, out),
         Command::Classes { pattern, properties, methods, fields } => {
             classes(assembly, pattern.as_deref(), (properties, methods, fields), out)

@@ -62,7 +62,7 @@ fn the_closest_arm_across_tables_wins() {
     assert!(run(&empty, Command::Stats, &mut out).is_ok());
     for cmd in [
         Command::Stats,
-        Command::Sym { pattern: "main".to_owned() },
+        Command::Sym { pattern: "main".to_owned(), data: false },
         Command::Func { addrs: vec![0x1000, 0x9999] },
         Command::Refs {
             targets: vec!["0x1030".to_owned(), "hello".to_owned(), "missing".to_owned()],

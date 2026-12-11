@@ -67,6 +67,8 @@ pub struct Metadata {
     pub subprogram_ranges: Vec<u64>,
     /// The whole line table, read once for commands that place many functions (`c`, `dump`).
     pub line_table: std::sync::OnceLock<Option<crate::debug_lines::LineTable>>,
+    /// The global variables DWARF and the symtab section name, read once (`crate::globals`).
+    pub globals: std::sync::OnceLock<Vec<crate::globals::Global>>,
     /// How many `pointers` were found by scanning data: a position-dependent executable has no
     /// relocations to give them.
     pub scanned_pointers: usize,
