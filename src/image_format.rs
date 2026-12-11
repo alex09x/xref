@@ -74,6 +74,8 @@ pub struct Metadata {
     pub rtti_names: usize,
     /// How many Delphi System helpers were named by the shape of their code (`System.@AsClass`).
     pub rtl_names: usize,
+    /// How many function names were read from Free Pascal `.symtab` symbols (`TITEMS.ITEMBYNAME`).
+    pub fpc_symbols: usize,
     /// Which Pascal compiler built it, if one did.
     pub pascal: Pascal,
     /// The .NET assembly the image holds: its metadata and IL (`crate::dotnet`).

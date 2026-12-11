@@ -319,15 +319,19 @@ impl Image {
             .filter(|symbol| symbol.kind() == SymbolKind::Text && symbol.address() != 0)
             .filter_map(|symbol| Some((symbol.address(), symbol.name().ok()?.to_owned())))
             .collect();
-        // Without `.symtab` function names, the DWARF of an ELF still names and bounds them.
-        if symbols.is_empty() && metadata.kind == crate::image_format::Kind::Elf {
+        // Without `.symtab` function names, the DWARF of an ELF still names and bounds them. A Free
+        // Pascal `.symtab` holds mangled upper-case names: where DWARF names a routine, its name wins.
+        let fpc = metadata.pascal == crate::image_format::Pascal::Fpc;
+        if (symbols.is_empty() || fpc) && metadata.kind == crate::image_format::Kind::Elf {
             match crate::debug_info::subprograms(&file) {
                 Ok(Some((subprograms, summary, expanded))) if !subprograms.is_empty() => {
                     metadata.expanded_debug = expanded;
                     metadata.subprogram_ranges =
                         add_subprogram_ranges(&mut functions, &subprograms, &metadata.code_ranges);
-                    symbols =
-                        subprograms.into_iter().map(|subprogram| (subprogram.range.start, subprogram.name)).collect();
+                    let named: std::collections::BTreeSet<u64> =
+                        subprograms.iter().map(|subprogram| subprogram.range.start).collect();
+                    symbols.retain(|(va, _)| !named.contains(va));
+                    symbols.extend(subprograms.into_iter().map(|subprogram| (subprogram.range.start, subprogram.name)));
                     symbols.sort_unstable();
                     symbols.dedup();
                     if summary.skipped_units > 0 {
@@ -338,6 +342,10 @@ impl Image {
                 Ok(_) => {}
                 Err(_) => metadata.warn("debug_info_malformed_ignored"),
             }
+        }
+        // The rest of a Free Pascal `.symtab` (routines without DWARF) reads as the names it encodes.
+        if fpc {
+            metadata.fpc_symbols = crate::pascal::symtab::readable(&mut symbols);
         }
         bound_by_function_starts(&mut functions, &mut metadata);
         if require_eh_frame && functions.is_empty() && unwind_warning == Some("missing_eh_frame") {

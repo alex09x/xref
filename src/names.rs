@@ -81,8 +81,10 @@ pub fn c_ident_at(image: &Image, start: u64) -> Option<String> {
     if image.metadata.il2cpp.is_some() || image.metadata.dotnet.is_some() {
         return managed_ident(raw);
     }
-    let qualified =
-        image.metadata.debug_info.is_some() || image.metadata.rtti_names > 0 || image.metadata.rtl_names > 0;
+    let qualified = image.metadata.debug_info.is_some()
+        || image.metadata.rtti_names > 0
+        || image.metadata.rtl_names > 0
+        || image.metadata.fpc_symbols > 0;
     c_ident(raw, qualified)
 }
 

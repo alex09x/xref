@@ -24,6 +24,7 @@ pub mod pe_resources;
 pub mod resources;
 mod rtti;
 pub mod strings;
+pub mod symtab;
 mod typed;
 
 use std::collections::{BTreeMap, HashMap};

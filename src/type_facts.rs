@@ -74,7 +74,11 @@ fn with_float_return(
 fn recover_name(image: &Image, runtime: &RuntimeMap, start: u64) -> (String, String) {
     if let Some(sym) = crate::names::at(image, start) {
         if let Some(id) = crate::names::c_ident_at(image, start) {
-            let source = if image.metadata.debug_info.is_some() {
+            // A Free Pascal symbol reads upper-case (`TITEMS.ITEMBYNAME`); DWARF keeps the source's case.
+            let fpc_symbol = image.metadata.fpc_symbols > 0 && !sym.chars().any(|c| c.is_ascii_lowercase());
+            let source = if fpc_symbol {
+                "Free Pascal symbol"
+            } else if image.metadata.debug_info.is_some() {
                 "DWARF debug info"
             } else if image.metadata.il2cpp.is_some() {
                 "IL2CPP metadata"
