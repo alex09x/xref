@@ -62,6 +62,21 @@ impl Machine<'_, '_> {
             ("System.Reflection.Assembly::GetName" | "System.Reflection.Assembly::get_FullName", [Value::Assembly]) => {
                 Value::Str(self.own_display())
             }
+            // The token of the running assembly's public key, from its display name; none when it
+            // is not signed (#413: a protector checks it before it starts).
+            ("System.Reflection.AssemblyName::GetPublicKeyToken", [Value::Str(full)]) => {
+                let token = full.split(',').find_map(|part| part.trim().strip_prefix("PublicKeyToken="));
+                let bytes: Vec<u8> = token
+                    .filter(|token| token.len() == 16)
+                    .map(|token| (0..8).filter_map(|i| u8::from_str_radix(&token[2 * i..2 * i + 2], 16).ok()).collect())
+                    .unwrap_or_default();
+                self.byte_array(&bytes)?
+            }
+            // A module token resolver starts from the assembly's modules: one, the running module.
+            ("System.Reflection.Assembly::GetModules", [Value::Assembly, ..]) => {
+                self.arrays.push(super::runtime::Array { kind: super::runtime::Elem::Ref, items: vec![Value::Module] });
+                Value::Array(self.arrays.len() - 1)
+            }
             ("System.Reflection.AssemblyName::get_Version", [Value::Str(full)]) => {
                 let version = full.split(',').find_map(|part| part.trim().strip_prefix("Version="));
                 version.map_or(Value::Null, |version| Value::Version(version.to_owned()))

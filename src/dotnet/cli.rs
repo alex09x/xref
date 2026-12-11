@@ -151,11 +151,17 @@ fn stub_stats(assembly: &Assembly, out: &mut dyn Write) -> Res {
     let Some(stubs) = assembly.body_stubs.as_deref() else { return Ok(()) };
     writeln!(out, "stub bodies: {} of {} methods", stubs.before, stubs.methods)?;
     if let Some((initializer, restored)) = &stubs.restorer {
-        writeln!(
-            out,
-            "stub bodies restored: {restored} written into the image by {initializer}, {} left",
-            stubs.left.len()
-        )?;
+        let left = stubs.left.len();
+        if *restored > 0 || stubs.hooked == 0 {
+            writeln!(out, "stub bodies restored: {restored} written into the image by {initializer}, {left} left")?;
+        }
+        if stubs.hooked > 0 {
+            writeln!(
+                out,
+                "stub bodies restored: {} through the JIT hook table {initializer} built, {left} left",
+                stubs.hooked
+            )?;
+        }
     }
     for (&row, (shape, reason)) in stubs.left.iter().take(SHOWN) {
         let token = (super::tables::METHOD_DEF as u32) << 24 | row;

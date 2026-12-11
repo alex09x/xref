@@ -85,6 +85,8 @@ pub enum Value {
     Version(String),
     /// An `OSPlatform`, by its upper-case name.
     Platform(String),
+    /// A delegate over a native function pointer (#413).
+    Native(super::native::Native),
 }
 
 impl Value {

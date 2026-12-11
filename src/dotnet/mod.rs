@@ -125,9 +125,15 @@ fn restore_bodies(data: Vec<u8>, assembly: Assembly) -> (Vec<u8>, Assembly) {
     } else {
         format!("{} stopped before writing this body: {}", restored.initializer, restored.stopped)
     };
-    let left = stubs::detect(&assembly, &data);
+    let mut left = stubs::detect(&assembly, &data);
     let count = found.keys().filter(|row| !left.contains_key(row)).count();
-    let report = stubs::BodyStubs { restorer: Some((restored.initializer, count)), ..report };
+    // A JIT hook's table gives the code of stubs the image keeps (#413).
+    let (mut data, mut assembly) = (data, assembly);
+    let hooked = stubs::swap_in(&mut data, &mut assembly, &left, &restored.hooked);
+    for row in &hooked {
+        left.remove(row);
+    }
+    let report = stubs::BodyStubs { restorer: Some((restored.initializer, count)), hooked: hooked.len(), ..report };
     finish(data, assembly, report, &left, &reason)
 }
 

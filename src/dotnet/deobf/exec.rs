@@ -208,6 +208,14 @@ impl Machine<'_, '_> {
                             .get(&(token, inner))
                             .or_else(|| analysis.runtime.get().and_then(|runtime| runtime.fields.get(&(token, inner))))
                     {
+                        // The first access still runs the holder's static constructor, as the CLR
+                        // does: a protector starts its runtime there (#413). If it stops, the value
+                        // read before stands.
+                        if self.free
+                            && let Some(field) = assembly.fields.get(row_of(token).wrapping_sub(1) as usize)
+                        {
+                            self.initialize_type(field.owner);
+                        }
                         stack.push(Value::Int(*value));
                         at += 1;
                         continue;
@@ -376,9 +384,11 @@ impl Machine<'_, '_> {
                         continue;
                     }
                     let mut call_args = call_args;
-                    // A library struct a local holds (an enumerator) is called through its address.
+                    // A library struct a local holds (an enumerator, an `IntPtr`) is called through
+                    // its address.
                     if let Some(Value::Local(local)) = call_args.first()
-                        && let Some(held @ Value::Enumerator(_)) = locals.get(*local)
+                        && let Some(held @ (Value::Enumerator(_) | Value::Int(_))) = locals.get(*local)
+                        && sig.has_this
                     {
                         call_args[0] = held.clone();
                     }

@@ -196,7 +196,7 @@ impl Machine<'_, '_> {
                             )
                     )
             }
-            Value::Delegate(..) => {
+            Value::Delegate(..) | Value::Native(_) => {
                 matches!(target.as_str(), "System.Delegate" | "System.MulticastDelegate") || self.delegate_type(&target)
             }
             Value::Boxed(_, ty) => {

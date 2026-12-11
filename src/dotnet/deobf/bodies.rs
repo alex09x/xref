@@ -13,7 +13,9 @@
 //! `VirtualProtect` P/Invoke and writes through `Marshal.Copy`, `Marshal.WriteByte` and the like,
 //! or through pointer stores. The evaluator runs the initializer, never the CLR, over `Memory`: the
 //! sections of the file at their RVAs, behind the base the PE header gives. `VirtualProtect`
-//! succeeds. The bytes it wrote go back to the file offsets of their RVAs (`restore`).
+//! succeeds. The bytes it wrote go back to the file offsets of their RVAs (`restore`). Addresses
+//! outside the image reach the unmanaged memory of `native`; a JIT hook's table the initializer
+//! left in a static field gives the bodies it swaps in (`hooked`).
 
 // Addresses, bytes and widths are kept in their IL widths: the casts keep them.
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
@@ -29,6 +31,8 @@ pub struct Memory {
     base: u64,
     bytes: Vec<u8>,
     written: Vec<bool>,
+    /// Memory outside the image: allocations and fake native pointers.
+    pub(super) unmanaged: super::native::Unmanaged,
 }
 
 /// The largest image modelled.
@@ -53,7 +57,7 @@ impl Memory {
             bytes.get_mut(to..to + raw)?.copy_from_slice(data.get(from..from + raw)?);
         }
         let written = vec![false; bytes.len()];
-        Some(Self { base: assembly.layout.base, bytes, written })
+        Some(Self { base: assembly.layout.base, bytes, written, unmanaged: super::native::Unmanaged::default() })
     }
 
     /// The RVA of `count` bytes at the address `address`, when the image holds them.
@@ -62,16 +66,20 @@ impl Memory {
         (at.checked_add(count)? <= self.bytes.len()).then_some(at)
     }
 
-    fn write(&mut self, address: &Value, bytes: &[u8]) -> Option<()> {
-        let at = self.rva(address, bytes.len())?;
+    pub(super) fn write(&mut self, address: &Value, bytes: &[u8]) -> Option<()> {
+        let Some(at) = self.rva(address, bytes.len()) else {
+            return self.unmanaged.write(address.int()?.wide().cast_unsigned(), bytes);
+        };
         self.bytes[at..at + bytes.len()].copy_from_slice(bytes);
         self.written[at..at + bytes.len()].fill(true);
         Some(())
     }
 
-    fn read(&self, address: &Value, count: usize) -> Option<&[u8]> {
-        let at = self.rva(address, count)?;
-        Some(&self.bytes[at..at + count])
+    pub(super) fn read(&self, address: &Value, count: usize) -> Option<Vec<u8>> {
+        let Some(at) = self.rva(address, count) else {
+            return self.unmanaged.read(address.int()?.wide().cast_unsigned(), count);
+        };
+        Some(self.bytes[at..at + count].to_vec())
     }
 }
 
@@ -85,6 +93,8 @@ pub struct Restored {
     pub data: Option<Vec<u8>>,
     /// Where a run that did not return stopped.
     pub stopped: String,
+    /// The JIT hook's table: the address of each stub's IL code and the real code there.
+    pub hooked: Vec<(u64, Vec<u8>)>,
 }
 
 /// Run the module initializer of the assembly over its image; `None` when it has none.
@@ -109,6 +119,7 @@ pub fn restore(analysis: &Analysis) -> Option<Restored> {
     if !machine.skipped.is_empty() {
         stopped = format!("{stopped} (after passing over {})", machine.skipped.join(", "));
     }
+    let hooked = machine.hook_table();
     let memory = machine.memory.take()?;
     let mut data = analysis.image.data.clone();
     let mut any = false;
@@ -120,11 +131,11 @@ pub fn restore(analysis: &Analysis) -> Option<Restored> {
             any = true;
         }
     }
-    Some(Restored { initializer: assembly.method_name(cctor), finished, data: any.then_some(data), stopped })
+    Some(Restored { initializer: assembly.method_name(cctor), finished, data: any.then_some(data), stopped, hooked })
 }
 
-const POINTERS: [&str; 6] = ["System.IntPtr", "System.UIntPtr", "nint", "nuint", "IntPtr", "UIntPtr"];
-const MARSHAL: &str = "System.Runtime.InteropServices.Marshal";
+pub(super) const POINTERS: [&str; 6] = ["System.IntPtr", "System.UIntPtr", "nint", "nuint", "IntPtr", "UIntPtr"];
+pub(super) const MARSHAL: &str = "System.Runtime.InteropServices.Marshal";
 
 const fn long(value: i64) -> Value {
     Value::Int(Const::I64(value))
@@ -149,6 +160,9 @@ impl Machine<'_, '_> {
     pub(super) fn image_call(&mut self, name: &str, args: &[Value]) -> Option<Value> {
         self.memory.as_ref()?;
         let (owner, member) = name.rsplit_once("::")?;
+        if let Some(result) = self.native_call(owner, member, args) {
+            return Some(result);
+        }
         if member == "VirtualProtect" {
             // Kernel32's page protection: always granted.
             return Some(Value::Int(Const::I32(1)));
@@ -180,7 +194,7 @@ impl Machine<'_, '_> {
             }
             ("Copy", [address, Value::Array(array), start, count]) => {
                 let (start, count) = (start.index()?, count.index()?);
-                let bytes = self.memory.as_ref()?.read(address, count)?.to_vec();
+                let bytes = self.memory.as_ref()?.read(address, count)?;
                 let items = &mut self.arrays.get_mut(*array)?.items;
                 for (at, byte) in bytes.into_iter().enumerate() {
                     *items.get_mut(start + at)? = Value::Int(Const::I32(i32::from(byte)));
@@ -262,7 +276,7 @@ impl Machine<'_, '_> {
     fn peek(&self, address: &Value, size: usize, signed: bool) -> Option<Value> {
         let bytes = self.memory.as_ref()?.read(address, size)?;
         let mut wide = [0_u8; 8];
-        wide[..size].copy_from_slice(bytes);
+        wide[..size].copy_from_slice(&bytes);
         let raw = i64::from_le_bytes(wide);
         let shift = 64 - 8 * size as u32;
         let value = if signed && shift > 0 { (raw << shift) >> shift } else { raw };

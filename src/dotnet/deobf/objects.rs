@@ -74,7 +74,9 @@ const DICTIONARY: &str = "System.Collections.Generic.Dictionary<int, int>";
 impl Machine<'_, '_> {
     /// A call on the library objects above; `None` for one it does not model.
     pub(super) fn object_call(&mut self, name: &str, args: &[Value]) -> Option<Value> {
-        if self.resolving.is_some()
+        // A run-time pass (a module initializer, a protector's runtime) asks the host what a
+        // resolver run asks: the platform, the assembly's name, its modules.
+        if (self.resolving.is_some() || self.free)
             && let Some(outcome) = self.resolve_call(name, args)
         {
             return match outcome {

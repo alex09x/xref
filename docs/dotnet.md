@@ -501,6 +501,35 @@ stub bodies restored: 6 written into the image by <Module>::.cctor, 1 left
 stub body Xref.Bodies.Tariff::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
 ```
 
+Another protector leaves the stubs in the image and hooks the JIT instead. Its
+initializer decrypts the real IL into memory it allocates through a delegate
+over `VirtualAlloc` (`Marshal.GetDelegateForFunctionPointer` of a
+`GetProcAddress` result), copies each body there with `Marshal.Copy` or a
+`WriteProcessMemory` delegate, and fills a static `Hashtable` keyed by the
+address (as a `long`) of each stub's IL code, whose values are objects with a
+pointer field (the real IL) and an int field (its size). Then it writes
+`Marshal.GetFunctionPointerForDelegate` of its `compileMethod` hook over the
+JIT's vtable slot, and the hook swaps `ILCode` and `ILCodeSize` from the table.
+xref runs such an initializer too (its code asks for `GetHINSTANCE` or
+`GetFunctionPointerForDelegate`). Unmanaged allocations (the `VirtualAlloc`
+delegate, `Marshal.AllocHGlobal`) get regions far above the image, readable and
+writable through `Marshal` and pointer stores. A delegate over a native pointer
+behaves as the function its `Invoke` signature names (`VirtualAlloc`'s or
+`WriteProcessMemory`'s). Module handles, procedure addresses, the JIT's
+interface and a hook's function pointer are fake pointers, and reads and writes
+through them (`ReadIntPtr`, `WriteIntPtr` on the vtable) do nothing but stay
+consistent. After the initializer returns, each table entry whose key is a
+stub's IL address gives that method its code: the method keeps its header (the
+locals and max stack belong to the real body) and `c`, `asm`, `calls`, `refs`
+and the lifter read the swapped-in code. A stub with no entry keeps its reason.
+
+```
+$ xref -b JitBodies.dll stats
+stub bodies: 7 of 17 methods
+stub bodies restored: 6 through the JIT hook table <Module>::.cctor built, 1 left
+stub body Xref.JitBodies.Ledger::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
+```
+
 ## Limits
 
 - Control flow that does not structure (a jump into a loop, a `leave` out of a
@@ -533,6 +562,11 @@ names.
 `Bodies.dll` is built from `Bodies.cs` by `build_bodies.sh`: compiled with a
 placeholder resource, then post-processed in Python, which encrypts the real
 bodies into the resource `bodies.bin` and replaces them with stubs.
+
+`JitBodies.dll` is built from `JitBodies.cs` by `build_jit_bodies.sh` the same
+way: the Python encrypts the real IL code of the protected methods with
+AES-CBC (`openssl`) into the resource `code.bin`, keyed by each stub's IL RVA,
+and replaces only the code with stubs, keeping each method's header.
 
 `RuntimeMap.dll` is built from `RuntimeMap.cs` by `build_runtime_map.sh`, also
 written by hand: an initializer that decrypts the embedded resource `map.bin`

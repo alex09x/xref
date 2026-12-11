@@ -28,6 +28,8 @@ pub struct BodyStubs {
     pub left: BTreeMap<u32, (&'static str, String)>,
     /// The initializer that wrote bodies into the image, and how many stubs it replaced.
     pub restorer: Option<(String, usize)>,
+    /// How many stubs the table of the initializer's JIT hook gave the code of.
+    pub hooked: usize,
 }
 
 impl BodyStubs {
@@ -68,6 +70,33 @@ pub fn detect(assembly: &Assembly, data: &[u8]) -> BTreeMap<u32, &'static str> {
         .collect()
 }
 
+/// Give each stub in `stubs` whose IL code is at an address of `hooked` the code the hook swaps in:
+/// the code goes after the end of `data` and the method's body reads it from there, keeping its
+/// header (locals and max stack belong to the real body). The rows given their code.
+pub fn swap_in(
+    data: &mut Vec<u8>,
+    assembly: &mut Assembly,
+    stubs: &BTreeMap<u32, &'static str>,
+    hooked: &[(u64, Vec<u8>)],
+) -> Vec<u32> {
+    let mut rows = Vec::new();
+    for (address, code) in hooked {
+        let Some(method) = assembly.methods.iter_mut().find(|method| {
+            stubs.contains_key(&row_of(method.token))
+                && method.body.as_ref().is_some_and(|(va, body)| va + body.header_size as u64 == *address)
+        }) else {
+            continue;
+        };
+        let Some((_, body)) = method.body.as_mut() else { continue };
+        let start = data.len().next_multiple_of(4);
+        data.resize(start, 0);
+        data.extend_from_slice(code);
+        body.code = start..data.len();
+        rows.push(row_of(method.token));
+    }
+    rows
+}
+
 /// Whether stubs found with no restorer are many enough to report: clean code has the odd empty
 /// method, a protected assembly has them for a large share of its methods.
 pub const fn significant(stubs: usize, methods: usize) -> bool {
@@ -75,11 +104,16 @@ pub const fn significant(stubs: usize, methods: usize) -> bool {
 }
 
 /// Whether the code of `assembly` asks for the image base of its module, as an initializer that
-/// writes bodies into the loaded image does.
+/// writes bodies into the loaded image does, or makes a function pointer of a delegate, as one
+/// that hooks the JIT does.
 pub fn writes_image(assembly: &Assembly) -> bool {
     let t = &assembly.md.tables;
-    (1..=t.rows[super::tables::MEMBER_REF])
-        .any(|row| assembly.md.heaps.string(t.get(super::tables::MEMBER_REF, row, 1)) == "GetHINSTANCE")
+    (1..=t.rows[super::tables::MEMBER_REF]).any(|row| {
+        matches!(
+            assembly.md.heaps.string(t.get(super::tables::MEMBER_REF, row, 1)),
+            "GetHINSTANCE" | "GetFunctionPointerForDelegate"
+        )
+    })
 }
 
 #[cfg(test)]
