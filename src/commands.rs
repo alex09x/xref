@@ -583,8 +583,11 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
     let mut spans: Vec<RangeInclusive<u64>> = Vec::new();
     // Text (or address) spans a rustc fmt template piece may hold: code loads the template start.
     let mut template_spans: Vec<(u64, u64)> = Vec::new();
+    // Absolute addresses non-PIE code may hold as an immediate (#406).
+    let mut immediates: Vec<u64> = Vec::new();
     for target in targets {
         if let Some(addr) = hex_address(target) {
+            immediates.push(addr);
             spans.push(addr..=addr);
             template_spans.push((addr, addr.saturating_add(1)));
             continue;
@@ -619,6 +622,13 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
             writeln!(out, "text {at:#x}  {target:?} (UTF-16)")?;
         }
         spans.extend(windows(&found_wide, back));
+        let units = target.encode_utf16().count();
+        for &at in &found {
+            immediates.extend(crate::imm_refs::text_targets(image, at, target.len()));
+        }
+        for &at in &found_wide {
+            immediates.extend(crate::imm_refs::text_targets(image, at, units));
+        }
         // A fmt template is recognized from x86-64 code only.
         if found.len() <= MAX_TEXT_MATCHES && !image.metadata.arm64 {
             let len = target.len() as u64;
@@ -646,6 +656,9 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
         })
         .collect();
     rows.extend(verified(image, candidates, &template_spans).into_iter().map(|(hit, t)| (hit, Some(t))));
+    let known: std::collections::HashSet<u64> = rows.iter().map(|(hit, _)| hit.ip).collect();
+    let by_immediate = crate::imm_refs::search(image, &immediates);
+    rows.extend(by_immediate.into_iter().filter(|hit| !known.contains(&hit.ip)).map(|hit| (hit, None)));
     rows.sort_by_key(|(hit, _)| hit.ip);
     for (hit, template) in &rows {
         let pieces = crate::pieces::hit_suffix(&reach.pieces, hit.memory);

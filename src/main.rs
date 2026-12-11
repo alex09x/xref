@@ -60,6 +60,7 @@ mod i386;
 mod il2cpp;
 mod image;
 mod image_format;
+mod imm_refs;
 mod inline;
 mod inline_frames;
 mod layout;
