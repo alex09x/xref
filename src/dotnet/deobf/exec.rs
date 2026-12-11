@@ -10,7 +10,7 @@
 //! One method's instructions run over the evaluator's values: the stack, locals and
 //! arguments, branches, arrays, fields, calls and the type instructions.
 
-use super::eval::{INITIALIZER_STEPS, Machine, STEPS};
+use super::eval::Machine;
 use super::fold::{self, Const};
 use super::runtime::{Array, Elem, Value};
 use super::walk::{ldc, short_value};
@@ -21,7 +21,7 @@ impl Machine<'_, '_> {
     /// Where a run that gave up stopped: `Type::Method at IL_0012: call Type::Member`, or the step
     /// budget.
     pub(super) fn stopped_at(&self) -> String {
-        let budget = if self.free { INITIALIZER_STEPS } else { STEPS };
+        let budget = self.budget;
         if self.steps > budget {
             return format!("the step budget of {budget} ran out");
         }
@@ -54,7 +54,7 @@ impl Machine<'_, '_> {
         let jump = |target: u32| code.binary_search_by_key(&target, |i| i.offset).ok();
         loop {
             self.steps += 1;
-            if self.steps > if self.free { INITIALIZER_STEPS } else { STEPS } {
+            if self.steps > self.budget {
                 return None;
             }
             let instruction = code.get(at)?;
@@ -359,7 +359,10 @@ impl Machine<'_, '_> {
                     {
                         call_args[0] = held.clone();
                     }
-                    let result = self.call(name, token, call_args, constructor)?;
+                    let result = match self.call(name, token, call_args, constructor) {
+                        Some(result) => result,
+                        None => self.pass_over(name, token, &sig.ret)?,
+                    };
                     if sig.ret != "void" || name == "newobj" {
                         stack.push(result);
                     }

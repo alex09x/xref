@@ -194,6 +194,10 @@ impl<'a> Analysis<'a> {
             let statics = statics::evaluate(&analysis);
             analysis.constants.extend(statics.constants);
             analysis.unresolved = statics.unresolved;
+            // `Holder.Instance.Field` over an object a static constructor makes (#414).
+            for (key, value) in statics.fields {
+                analysis.fields.entry(key).or_insert(value);
+            }
         }
         analysis
     }

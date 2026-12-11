@@ -87,6 +87,10 @@ pub struct Machine<'a, 'b> {
     /// The instruction the run reached last: method row, IL offset, opcode and token. After a
     /// run that gave up, the innermost one it could not evaluate.
     pub(super) last: (u32, u32, &'static str, u32),
+    /// The most instructions this run takes: `STEPS`, or `INITIALIZER_STEPS` for a run-time pass.
+    pub(super) budget: u64,
+    /// Library calls returning nothing that a module initializer's run passed over (#413).
+    pub(super) skipped: Vec<String>,
 }
 
 impl<'a, 'b> Machine<'a, 'b> {
@@ -118,6 +122,8 @@ impl<'a, 'b> Machine<'a, 'b> {
             enumerators: Vec::new(),
             crypto: Vec::new(),
             last: (0, 0, "", 0),
+            budget: STEPS,
+            skipped: Vec::new(),
             free: false,
             captured: None,
             resolving: None,
@@ -129,6 +135,7 @@ impl<'a, 'b> Machine<'a, 'b> {
     /// `Dictionary<int, int>` into a static field; that dictionary's entries.
     pub fn initializer_map(mut self, token: u32, handle: u32) -> Option<Vec<(i32, i32)>> {
         self.free = true;
+        self.budget = INITIALIZER_STEPS;
         self.capture_map = true;
         // The run never returns normally: it stops at the store or at what it does not model.
         let _ = self.invoke(token, vec![Value::Handle(handle)]);
@@ -138,6 +145,15 @@ impl<'a, 'b> Machine<'a, 'b> {
     /// A machine for the run-time pass: objects, reflection and an obfuscator's virtual machine,
     /// under the run-time budgets, keeping its heap from one call to the next.
     pub fn runtime(analysis: &'b Analysis<'a>) -> Self {
+        let mut machine = Self::new(analysis);
+        machine.free = true;
+        machine.budget = INITIALIZER_STEPS;
+        machine
+    }
+
+    /// A machine that makes objects of the assembly's types as the run-time pass does, under the
+    /// step budget of one evaluation: for a static constructor whose object a key reads (#414).
+    pub fn objects(analysis: &'b Analysis<'a>) -> Self {
         let mut machine = Self::new(analysis);
         machine.free = true;
         machine

@@ -8,8 +8,9 @@
 // build_bodies.sh copies the bodies of the Tariff methods and of Parcel.Describe into the resource
 // "bodies.bin" (a count, then an RVA, a size and the body's bytes for each), encrypts it with the
 // key schedule of Restorer.Restore and replaces each body in the file with a stub. Tariff.Spare is
-// stubbed too but left out of the table, so nothing restores it. The module initializer decrypts
-// the resource and writes each body back at GetHINSTANCE plus its RVA through Marshal.Copy.
+// stubbed too but left out of the table, so nothing restores it. The module initializer, a
+// flattened dispatcher over Gate.Instance's fields, calls Restorer.Restore, which decrypts the
+// resource and writes each body back at GetHINSTANCE plus its RVA through Marshal.Copy.
 
 using System;
 using System.IO;
@@ -71,12 +72,63 @@ namespace Xref.Bodies
         }
     }
 
+    // The object whose fields the dispatcher's predicates read, made by Gate's static constructor.
+    internal sealed class Gate
+    {
+        internal static readonly Gate Instance;
+        internal bool Open;
+        internal int Next;
+        internal int Done;
+
+        private Gate()
+        {
+            Open = true;
+            Next = 2;
+        }
+
+        static Gate()
+        {
+            Instance = new Gate();
+            Instance.Done = Instance.Next * 3 - 6;
+        }
+    }
+
+    // The module initializer, control-flow flattened: a state variable, a switch over it and the
+    // next state read from Gate.Instance. Case 1 calls a library method the evaluator does not
+    // model and returns nothing; case 2 restores the bodies.
+    internal static class Startup
+    {
+        [ModuleInitializer]
+        internal static void Run()
+        {
+            int state = 1;
+            while (true)
+            {
+                switch (state)
+                {
+                    case 0:
+                        return;
+                    case 1:
+                        GC.KeepAlive(typeof(Startup));
+                        state = Gate.Instance.Open ? Gate.Instance.Next : 3;
+                        break;
+                    case 2:
+                        Restorer.Restore();
+                        state = Gate.Instance.Done == 0 ? Gate.Instance.Done : 1;
+                        break;
+                    default:
+                        state = 0;
+                        break;
+                }
+            }
+        }
+    }
+
     internal static class Restorer
     {
         [DllImport("kernel32.dll")]
         private static extern bool VirtualProtect(IntPtr address, UIntPtr size, uint protect, out uint old);
 
-        [ModuleInitializer]
         internal static void Restore()
         {
             Stream stream = typeof(Restorer).Assembly.GetManifestResourceStream("bodies.bin");

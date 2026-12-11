@@ -199,7 +199,12 @@ needed.
   computes (through locals or other arithmetic the fold does not follow) is
   read by evaluating that constructor once per type in the same bounded
   evaluator as the decryptors, so a string key such as `K ^ Holder.Field`
-  folds and decrypts. When the constructor does not finish (a call the
+  folds and decrypts. A key read as `K ^ X.Instance.Field`, where only X's
+  static constructor stores `Instance` and only it or the holder's
+  constructors store `Field`, folds the same way: that constructor is
+  evaluated once with objects of the assembly's own types, and the integer
+  (or `bool`) the field of the object it left holds is the constant. When the
+  constructor does not finish (a call the
   evaluator does not model, a loop past its step budget), the key stays as it
   is and `stats` names the field on its `deobfuscation: left:` line with the
   reason. Nothing runs outside xref.
@@ -435,9 +440,20 @@ those restored; a method still a stub is listed with the reason, and `c` prints
 it as a one-line comment instead of code. Stubs with no such initializer are
 reported when they are at least three and a quarter of the methods.
 
+A control-flow-flattened initializer (`int state = 1; loop: switch (state)`,
+each case calling one initializer and computing the next state from opaque
+predicates such as `Holder.Instance.Flag ? 4 : 2`) runs as the ordinary IL it
+is. Reading a static field first runs its type's static constructor, as the
+runtime does, so `Holder.Instance` is the object that constructor made and its
+instance fields read as it set them. A library call the evaluator does not
+model and that returns nothing is passed over, as the dispatcher reads nothing
+from it; a call returning a value, a constructor, a call into `Marshal`,
+`Buffer` or `Unsafe` and a call of the assembly's own methods stop the run, and
+the stub lines say where it stopped and which calls it passed over.
+
 ```
 $ xref -b Bodies.dll stats
-stub bodies: 7 of 12 methods
+stub bodies: 7 of 15 methods
 stub bodies restored: 6 written into the image by <Module>::.cctor, 1 left
 stub body Xref.Bodies.Tariff::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
 ```

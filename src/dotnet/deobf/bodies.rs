@@ -100,7 +100,10 @@ pub fn restore(analysis: &Analysis) -> Option<Restored> {
     machine.ran.insert(cctor & 0x00ff_ffff);
     machine.initialized.insert(module as u32 + 1);
     let finished = machine.invoke(cctor, Vec::new()).is_some();
-    let stopped = machine.stopped_at();
+    let mut stopped = machine.stopped_at();
+    if !machine.skipped.is_empty() {
+        stopped = format!("{stopped} (after passing over {})", machine.skipped.join(", "));
+    }
     let memory = machine.memory.take()?;
     let mut data = analysis.image.data.clone();
     let mut any = false;
@@ -195,6 +198,32 @@ impl Machine<'_, '_> {
                 }
             }
         })
+    }
+
+    /// A library call the evaluator does not model, in a module initializer's run that writes
+    /// method bodies: one that returns nothing leaves a flattened dispatcher nothing to read, so
+    /// the run goes on past it and keeps its name. A call of the assembly's own methods (a
+    /// P/Invoke among them), one returning a value, a constructor, a call that may write memory
+    /// (`Marshal`, `Buffer`, `Unsafe`) and a run out of steps stop it.
+    pub(super) fn pass_over(&mut self, opcode: &str, token: u32, ret: &str) -> Option<Value> {
+        let token = self.own_member(self.generic_target(token));
+        if self.memory.is_none()
+            || self.steps > self.budget
+            || opcode == "newobj"
+            || ret != "void"
+            || self.analysis.assembly.method(token).is_some()
+        {
+            return None;
+        }
+        let callee = self.name(token);
+        let writes = ["System.Runtime.InteropServices.", "System.Buffer::", "System.Runtime.CompilerServices.Unsafe::"];
+        if writes.iter().any(|prefix| callee.starts_with(prefix)) || callee.ends_with("::.ctor") {
+            return None;
+        }
+        if self.skipped.len() < 16 && !self.skipped.iter().any(|known| **known == *callee) {
+            self.skipped.push(callee.to_string());
+        }
+        Some(Value::Null)
     }
 
     /// `ldind.X` or `stind.X` through an address into the image, on the top of `stack`.

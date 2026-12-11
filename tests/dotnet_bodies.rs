@@ -32,7 +32,7 @@ fn lifted(name: &str) -> Result<String, Box<dyn Error>> {
 fn stats_counts_the_stubs_and_the_bodies_the_initializer_restores() -> Result<(), Box<dyn Error>> {
     let stats = run(&["stats"])?;
     // Seven stubs in the file, six written back by the module initializer, one left.
-    assert!(stats.contains("stub bodies: 7 of 12 methods"), "{stats}");
+    assert!(stats.contains("stub bodies: 7 of 15 methods"), "{stats}");
     assert!(stats.contains("stub bodies restored: 6 written into the image by <Module>::.cctor, 1 left"), "{stats}");
     let left: Vec<&str> = stats.lines().filter(|line| line.starts_with("stub body ")).collect();
     assert_eq!(left.len(), 1, "{stats}");

@@ -68,8 +68,9 @@ fn calls_and_callers_follow_stubs() -> Result<(), Box<dyn Error>> {
     // The delegate the stub invokes is made from the method in the static constructor.
     assert!(callers.contains("Xref.Obfuscated.Delegates::.cctor  ldftn Xref.Obfuscated.Calc::Add"), "{callers}");
     let print = run(&["callers", "Calc::Print"])?;
-    // Main prints three more strings directly, with keys over static fields (#414).
-    assert!(print.ends_with("6 callers\n"), "{print}");
+    // Main prints six more strings directly, with keys over static fields and over the fields of
+    // the object one holds (#414).
+    assert!(print.ends_with("9 callers\n"), "{print}");
     Ok(())
 }
 
@@ -95,15 +96,29 @@ fn stats_says_the_assembly_looks_obfuscated() -> Result<(), Box<dyn Error>> {
     // The stubs over delegate fields are a sign only an obfuscator leaves; the few user strings
     // follow them.
     assert!(stats.contains("obfuscation: looks obfuscated: 4 proxy stubs over 3 delegate fields"), "{stats}");
-    assert!(stats.contains("0 user strings for 35 methods") && stats.contains("5 calls decrypt"), "{stats}");
+    assert!(stats.contains("0 user strings for 37 methods") && stats.contains("8 calls decrypt"), "{stats}");
     // Two keys over fields of <Module>{GUID}'s nested types fold once their static constructor
-    // is evaluated: Plain, Mixed and Spare join K's five constants (#414).
+    // is evaluated: Plain, Mixed and Spare join K's five constants; three more read the fields of
+    // the object its own static constructor keeps in Instance (#414).
     assert!(
         stats.contains(
-            "deobfuscation: 4 proxy stubs resolved, 5 decryptor calls decrypted by 2 decryptors, 8 constant static fields"
+            "deobfuscation: 4 proxy stubs resolved, 8 decryptor calls decrypted by 2 decryptors, 8 constant static fields"
         ),
         "{stats}"
     );
+    Ok(())
+}
+
+#[test]
+fn keys_over_fields_of_the_object_a_static_constructor_makes_fold() -> Result<(), Box<dyn Error>> {
+    let main = run(&["c", &method("Program::Main")?])?;
+    // Instance.Base is set by Holder's constructor, Instance.Flag by the static constructor
+    // through the instance, Instance.Sum computed from both.
+    for text in ["token expired", "route closed", "batch ready"] {
+        assert!(main.contains(&format!("\"{text}\" /* decrypted */")), "{text}: {main}");
+    }
+    let refs = run(&["refs", "batch ready"])?;
+    assert!(refs.contains("/* decrypted \"batch ready\" */") && refs.ends_with("1 hits\n"), "{refs}");
     Ok(())
 }
 

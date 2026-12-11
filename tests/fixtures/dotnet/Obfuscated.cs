@@ -9,7 +9,8 @@
 // strings are XOR-ed bytes a decryptor turns back into text, and constants are arithmetic over
 // fields a static constructor sets. The tests read Obfuscated.dll and never run it. The classes
 // of #371 are public, so their names stay; Vault holds the members xref gives generated names
-// (#387). Three string keys read static fields of a <Module>{GUID} type's nested types (#414).
+// (#387). Three string keys read static fields of a <Module>{GUID} type's nested types, three more
+// the fields of the object its static constructor keeps in Instance (#414).
 
 using System;
 using System.Text;
@@ -135,7 +136,9 @@ namespace Xref.Obfuscated
             0x2A, 0x2D, 0x19, 0x41, 0x0E, 0x02, 0x10, 0x00, 0x14, 0x2F, 0x38, 0x2A, 0x2B, 0x09, 0x0F, 0x05,
             0x10, 0x4A, 0x0F, 0x15, 0x08, 0x06, 0x3F, 0x3C, 0x3D, 0x37, 0x05, 0x41, 0x0F, 0x0A, 0x17, 0x16,
             0x2D, 0x28, 0x3B, 0x2A, 0x05, 0x41, 0x07, 0x0E, 0x14, 0x11, 0x1F, 0x38, 0x34, 0x2D, 0x34, 0x40,
-            0x07, 0x17, 0x0F, 0x08,
+            0x07, 0x17, 0x0F, 0x08, 0x28, 0x32, 0x35, 0x3A, 0x0E, 0x41, 0x07, 0x1B, 0x14, 0x0C, 0x14, 0x02,
+            0x0C, 0x2E, 0x32, 0x2B, 0x2B, 0x05, 0x41, 0x01, 0x0F, 0x0B, 0x16, 0x03, 0x03, 0x3E, 0x3C, 0x2A,
+            0x3C, 0x08, 0x41, 0x10, 0x06, 0x05, 0x01, 0x1F,
         };
 
         public static string S(int key)
@@ -168,13 +171,13 @@ namespace Xref.Obfuscated
     // constructors (#414).
     internal static class KeyHolderTypeRenamedToModuleGuidInObfuscated01
     {
-        internal static class Holder
+        internal static class Fixed
         {
             internal static int Plain;
             internal static int Mixed;
             internal static int Spare;
 
-            static Holder()
+            static Fixed()
             {
                 Plain = 0x2A51;
                 // A local the symbolic walk does not follow: only the evaluator computes Mixed.
@@ -182,6 +185,31 @@ namespace Xref.Obfuscated
                 Mixed = seed ^ 0x5678;
                 Spare = seed;
             }
+        }
+
+        // The object the static constructor makes and keeps in Instance (#414): Base is set by
+        // its constructor, Flag by the static constructor through the instance, Sum is computed.
+        internal sealed class Holder
+        {
+            internal int Base;
+            internal int Flag;
+            internal int Sum;
+            internal bool Armed;
+
+            internal Holder()
+            {
+                Base = 0x51C3;
+                Armed = true;
+            }
+        }
+
+        internal static Holder Instance;
+
+        static KeyHolderTypeRenamedToModuleGuidInObfuscated01()
+        {
+            Instance = new Holder();
+            Instance.Flag = 0x1C2D;
+            Instance.Sum = Instance.Armed ? Instance.Base * 3 + Instance.Flag : 0;
         }
 
         internal static class Drifting
@@ -222,9 +250,12 @@ namespace Xref.Obfuscated
             int size = Stubs.P1(Strings.S(14));
             Stubs.P2(Strings.S(3595));
             Stubs.P2(Strings.U(6413));
-            Calc.Print(Strings.S(0xC5B ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Holder.Plain));
-            Calc.Print(Strings.S(0x7447 ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Holder.Mixed));
+            Calc.Print(Strings.S(0xC5B ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Fixed.Plain));
+            Calc.Print(Strings.S(0x7447 ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Fixed.Mixed));
             Calc.Print(Strings.S(0x3406 ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Drifting.Seed));
+            Calc.Print(Strings.S(0x15CE ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Instance.Base));
+            Calc.Print(Strings.S(0x4D21 ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Instance.Flag));
+            Calc.Print(Strings.S(0x14C7D ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Instance.Sum));
             Console.WriteLine(Stubs.P3(sum, size) + Mask() + Wide() + Unfolded());
         }
     }
