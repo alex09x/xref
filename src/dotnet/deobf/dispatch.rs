@@ -112,6 +112,7 @@ impl Machine<'_, '_> {
 
     /// Whether `value` is an instance of the type `token` names (`isinst`, `castclass`); `None`
     /// where the evaluator cannot tell.
+    #[allow(clippy::too_many_lines)] // One arm per kind of value.
     pub(super) fn instance_of(&mut self, value: &Value, token: u32) -> Option<bool> {
         let assembly = self.analysis.assembly;
         let target = assembly.type_name(token);
@@ -168,6 +169,15 @@ impl Machine<'_, '_> {
                 matches!(target.as_str(), "System.IO.Stream" | "System.IO.MemoryStream" | "System.IO.FileStream")
             }
             Value::Reader(_) => target == "System.IO.BinaryReader",
+            Value::Assembly | Value::Loaded(_) => {
+                matches!(target.as_str(), "System.Reflection.Assembly" | "System.Reflection.RuntimeAssembly")
+            }
+            Value::Library(_) => {
+                matches!(
+                    target.as_str(),
+                    "System.Reflection.MethodInfo" | "System.Reflection.MethodBase" | "System.Reflection.MemberInfo"
+                )
+            }
             Value::List(_) => {
                 target.starts_with("System.Collections.Generic.List<")
                     || target.starts_with("System.Collections.Generic.IList<")

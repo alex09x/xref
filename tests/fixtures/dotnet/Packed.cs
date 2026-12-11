@@ -9,7 +9,8 @@
 // Quill nowhere. The container is XOR-ed with a key schedule, Brotli-compressed and embedded as
 // one resource, "Xref.Packed.vault". The module initializer registers Loader and makes a Vault, whose constructor
 // registers Vault.Serve on AppDomain.ResourceResolve: given a resource name it knows, Serve
-// decrypts and decompresses the container and loads it. Loader.Find, the AssemblyResolve handler,
+// decrypts and decompresses the container and loads it through reflection (GetMethod("Load")
+// and Invoke). Loader.Find, the AssemblyResolve handler,
 // asks the running assembly for "lib." + Base64(MD5(UTF-16 name + ".x64")), which the CLR then
 // finds in the container. build_packed.sh packs it.
 using System;
@@ -112,7 +113,9 @@ namespace Xref.Packed
             {
                 brotli.CopyTo(output);
             }
-            opened = Assembly.Load(output.ToArray());
+            // Through reflection, as protectors load their containers.
+            MethodInfo load = typeof(Assembly).GetMethod("Load", new[] { typeof(byte[]) });
+            opened = (Assembly)load.Invoke(null, new object[] { output.ToArray() });
             return opened;
         }
     }
@@ -128,6 +131,8 @@ namespace Xref.Packed
         private static Assembly Find(object sender, ResolveEventArgs args)
         {
             string name = new AssemblyName(args.Name).Name;
+            // A library setting the evaluator does not model: the run goes on past it.
+            RSACryptoServiceProvider.UseMachineKeyStore = true;
             byte[] hash = MD5.Create().ComputeHash(Encoding.Unicode.GetBytes(name + ".x64"));
             string resource = "lib." + Convert.ToBase64String(hash);
             Stream stream = typeof(Loader).Assembly.GetManifestResourceStream(resource);

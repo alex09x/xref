@@ -123,13 +123,13 @@ impl Machine<'_, '_> {
         }
         // Decrypting and decompressing a container of megabytes in IL takes far more steps than a
         // resolver run: its own budget, once (the container is kept).
-        let (budget, before) = (self.budget, self.steps);
+        let (budget, before, allocation) = (self.budget, self.steps, self.extra_allocation);
         self.budget = self.steps.saturating_add(CONTAINER_STEPS);
-        self.extra_allocation = CONTAINER_ALLOCATION;
+        self.extra_allocation = allocation.max(CONTAINER_ALLOCATION);
         self.serving = true;
         let returned = self.call_delegate(&handler, vec![Value::Null, Value::Str(name.to_owned())]);
         self.serving = false;
-        self.extra_allocation = 0;
+        self.extra_allocation = allocation;
         let stop = returned.is_none().then(|| self.stopped_at());
         // The resolver run goes on with what it had left.
         self.budget = budget.saturating_add(self.steps - before);

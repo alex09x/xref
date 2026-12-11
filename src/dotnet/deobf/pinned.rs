@@ -12,6 +12,9 @@
 //! it is (`Value::ElemAddr`): arithmetic moves the index by whole elements, and a load or store
 //! wider or narrower than an element reads or writes the bytes of a byte array, little-endian.
 
+// Loads and stores reinterpret bytes as `ldind` and `stind` do: the truncations are the IL's.
+#![allow(clippy::cast_possible_wrap, clippy::cast_sign_loss, clippy::cast_possible_truncation)]
+
 use super::eval::Machine;
 use super::fold::Const;
 use super::runtime::{Elem, Value};

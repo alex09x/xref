@@ -44,6 +44,7 @@ impl Machine<'_, '_> {
     }
 
     /// A call of a resolver this models, while a handler runs; `None` for one it does not.
+    #[allow(clippy::too_many_lines)] // One arm per library member.
     pub(super) fn host_call(&mut self, name: &str, args: &[Value]) -> Option<Handled> {
         let value = match (name, args) {
             ("System.AppDomain::get_CurrentDomain", []) => Value::Domain,

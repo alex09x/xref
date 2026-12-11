@@ -87,6 +87,8 @@ pub enum Value {
     Platform(String),
     /// A delegate over a native function pointer (#413).
     Native(super::native::Native),
+    /// A library method reflection found by name (`GetMethod`), as `Type::Method` (#412).
+    Library(String),
 }
 
 impl Value {

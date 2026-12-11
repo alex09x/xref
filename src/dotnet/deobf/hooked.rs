@@ -38,7 +38,7 @@ impl Machine<'_, '_> {
             let Some(entries) = self.hashtables.get(table) else { continue };
             for (key, value) in entries {
                 let Some(address) = key.int().map(|key| key.wide().cast_unsigned()) else { continue };
-                if let Some(code) = self.entry_code(value) {
+                if let Some(code) = self.entry_code(value, address) {
                     found.push((address, code));
                 }
             }
@@ -46,28 +46,28 @@ impl Machine<'_, '_> {
         found
     }
 
-    /// The code an entry object points at: its one pointer-sized field and its one int field.
-    fn entry_code(&self, entry: &Value) -> Option<Vec<u8>> {
+    /// The code an entry object points at: its int field, the size, and the pointer-sized field
+    /// that is not the stub's own address (`key`) and points at memory that holds that many bytes.
+    fn entry_code(&self, entry: &Value, key: u64) -> Option<Vec<u8>> {
         let Value::Object(object) = entry else { return None };
         let assembly = self.analysis.assembly;
         let (_, fields) = self.objects.get(*object)?;
-        let (mut pointer, mut size) = (None, None);
+        let (mut pointers, mut size) = (Vec::new(), None);
         for (&field, value) in fields {
             let def = assembly.fields.get(row_of(field).checked_sub(1)? as usize)?;
             let ty = assembly.field_type(def);
-            let slot = if POINTERS.contains(&ty.as_str()) {
-                &mut pointer
-            } else if matches!(ty.as_str(), "int" | "uint") {
-                &mut size
-            } else {
-                continue;
-            };
-            if slot.replace(value.clone()).is_some() {
-                // Two of a kind: not an entry of this shape.
+            if POINTERS.contains(&ty.as_str()) {
+                pointers.push(value.clone());
+            } else if matches!(ty.as_str(), "int" | "uint") && size.replace(value.clone()).is_some() {
+                // Two sizes: not an entry of this shape.
                 return None;
             }
         }
         let count = size?.index().filter(|&count| count > 0 && count <= LARGEST)?;
-        self.memory.as_ref()?.read(&pointer?, count)
+        let memory = self.memory.as_ref()?;
+        pointers
+            .iter()
+            .filter(|pointer| pointer.int().is_some_and(|value| value.wide().cast_unsigned() != key))
+            .find_map(|pointer| memory.read(pointer, count))
     }
 }

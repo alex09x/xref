@@ -26,6 +26,11 @@ use crate::dotnet::assembly::Assembly;
 use crate::dotnet::il::Operand;
 use crate::dotnet::tables::{ASSEMBLY_REF, row_of};
 
+/// The most instructions one handler run may take: decrypting an assembly of megabytes.
+const RESOLVE_STEPS: u64 = 6_000_000_000;
+/// The elements a handler run may allocate beyond the run-time budget.
+const RESOLVE_ALLOCATION: usize = 512 << 20;
+
 /// An assembly reference the handler was asked for.
 pub struct Recovered {
     /// The reference's simple name.
@@ -138,6 +143,11 @@ pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
             });
             machine.steps = 0;
             machine.depth = 0;
+            // A handler decrypts and decompresses assemblies of megabytes in IL, and a protector's
+            // runtime asks the host what the evaluator need not answer exactly.
+            machine.budget = RESOLVE_STEPS;
+            machine.extra_allocation = RESOLVE_ALLOCATION;
+            machine.lenient = true;
             let (capture, finished, stopped) = run(machine, handler, &display);
             let resource = capture.resource.as_ref().map(|(resource, _)| resource.clone());
             let bytes = match (capture.loaded, capture.resource) {

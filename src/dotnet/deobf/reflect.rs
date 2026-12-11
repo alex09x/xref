@@ -286,6 +286,28 @@ impl Machine<'_, '_> {
                 let method = *method;
                 self.invoke_reflected(method, None, &args.clone())?
             }
+            // A library method by name, as `typeof(Assembly).GetMethod("Load", ...)` finds it; its
+            // models are by name, so the parameter types need not pick an overload.
+            ("GetMethod", [ty, Value::Str(method), ..])
+                if self.type_text(ty).is_some_and(|text| self.own_type(&text).is_none()) =>
+            {
+                Value::Library(format!("{}::{method}", self.type_text(ty)?))
+            }
+            ("Invoke", [Value::Library(method), target, args]) => {
+                let mut call = match target {
+                    Value::Null => Vec::new(),
+                    target => vec![target.clone()],
+                };
+                match args {
+                    Value::Array(index) => {
+                        call.extend(self.arrays.get(*index)?.items.iter().cloned().map(Value::unboxed));
+                    }
+                    Value::Null => {}
+                    _ => return None,
+                }
+                let method = method.clone();
+                self.library(&method, &call)?
+            }
             ("SetValue", [Value::Field(field), target, value]) => {
                 let (field, target, value) = (*field, target.clone(), value.clone());
                 self.set_field(field, &target, value)?;

@@ -76,9 +76,11 @@ namespace Xref.JitBodies
         }
     }
 
-    // What the table keeps for one method: where its real IL is and how long it is.
+    // What the table keeps for one method: the stub's IL address it is keyed by, where its real IL
+    // is and how long it is.
     internal sealed class Entry
     {
+        internal IntPtr Stub;
         internal IntPtr Code;
         internal int Size;
     }
@@ -139,9 +141,11 @@ namespace Xref.JitBodies
                 IntPtr memory = allocate(IntPtr.Zero, (uint)size, 0x3000, 0x40);
                 Marshal.Copy(code, 0, memory, size);
                 Entry entry = new Entry();
+                entry.Stub = IntPtr.Add(image, rva);
                 entry.Code = memory;
                 entry.Size = size;
-                Table[IntPtr.Add(image, rva).ToInt64()] = entry;
+                // `ToInt64` called on the field's address (`ldflda`).
+                Table[entry.Stub.ToInt64()] = entry;
             }
             Install();
         }

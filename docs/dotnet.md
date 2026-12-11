@@ -446,7 +446,9 @@ into one large resource of the main assembly. The CLR raises
 handler an object registered at start-up (`new ResolveEventHandler(this,
 Handler)` in its constructor) checks the name against its list, decrypts and
 decompresses the container through `BrotliStream`, loads it with
-`Assembly.Load(byte[])` and returns it; the CLR reads the resource from that
+`Assembly.Load(byte[])` (directly or through reflection, as
+`typeof(Assembly).GetMethod("Load", ...).Invoke(null, ...)`) and returns it;
+the CLR reads the resource from that
 assembly. xref does the same: before the first handler run it makes one object
 of the type whose instance constructor calls `add_ResourceResolve`, by running
 that constructor, and on a miss calls the handler it registered with a
@@ -460,9 +462,11 @@ serve is reported with the handler's name and where the run stopped:
 embedded assembly Quill not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve did not serve it (the run stopped in ...)
 ```
 
-A handler that decrypts with a cipher other than AES, or calls a library member
-the evaluator does not model, stops; its references are listed with the reason
-and the call where the run stopped.
+Inside a handler run, a library member the evaluator does not model returns its
+default value (null, zero, false) and the run goes on, as a protector's runtime
+asks the host many things that do not change what it decrypts. A handler that
+decrypts with a cipher other than AES stops; its references are listed with the
+reason and the call where the run stopped.
 
 ### Method bodies restored at run time
 
@@ -489,10 +493,12 @@ predicates such as `Holder.Instance.Flag ? 4 : 2`) runs as the ordinary IL it
 is. Reading a static field first runs its type's static constructor, as the
 runtime does, so `Holder.Instance` is the object that constructor made and its
 instance fields read as it set them. A library call the evaluator does not
-model and that returns nothing is passed over, as the dispatcher reads nothing
-from it; a call returning a value, a constructor, a call into `Marshal`,
-`Buffer` or `Unsafe` and a call of the assembly's own methods stop the run, and
-the stub lines say where it stopped and which calls it passed over.
+model returns its default value (null, zero, false), and a P/Invoke of the
+assembly succeeds (it returns 1, or a fake pointer for a pointer result), so a
+protector's runtime that asks the host about debuggers, modules or the process
+runs to its end. A pointer into a pinned byte array (`fixed (byte* p = a)`)
+moves and reads and writes as the array's bytes. A run that still stops (an
+unmodelled cipher, the step budget) leaves the stub lines saying where.
 
 ```
 $ xref -b Bodies.dll stats
@@ -506,8 +512,10 @@ initializer decrypts the real IL into memory it allocates through a delegate
 over `VirtualAlloc` (`Marshal.GetDelegateForFunctionPointer` of a
 `GetProcAddress` result), copies each body there with `Marshal.Copy` or a
 `WriteProcessMemory` delegate, and fills a static `Hashtable` keyed by the
-address (as a `long`) of each stub's IL code, whose values are objects with a
-pointer field (the real IL) and an int field (its size). Then it writes
+address (as a `long`) of each stub's IL code, whose values are objects with an
+int field (the size) and a pointer field (the real IL); an entry may keep the
+stub's address in a second pointer field, and the code is read from the one
+that is not the key. Then it writes
 `Marshal.GetFunctionPointerForDelegate` of its `compileMethod` hook over the
 JIT's vtable slot, and the hook swaps `ILCode` and `ILCodeSize` from the table.
 xref runs such an initializer too (its code asks for `GetHINSTANCE` or

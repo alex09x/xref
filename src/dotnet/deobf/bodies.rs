@@ -177,6 +177,16 @@ impl Machine<'_, '_> {
             return Some(Value::Int(Const::I32(1)));
         }
         if POINTERS.contains(&owner) {
+            // An instance method of `IntPtr` is called on its address (`ldflda`, `ldsflda`): the
+            // value there.
+            let args = args
+                .iter()
+                .map(|arg| match arg {
+                    Value::FieldAddr(..) | Value::StaticAddr(_) | Value::ElemAddr(..) => self.deref(arg),
+                    other => Some(other.clone()),
+                })
+                .collect::<Option<Vec<Value>>>()?;
+            let args = args.as_slice();
             let number = |value: &Value| value.int().map(Const::wide);
             return Some(match (member, args) {
                 ("Add" | "op_Addition", [left, right]) => long(number(left)?.wrapping_add(number(right)?)),

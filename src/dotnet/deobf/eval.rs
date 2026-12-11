@@ -40,6 +40,7 @@ pub(super) const INITIALIZER_ALLOCATION: usize = 64 << 20;
 /// The deepest call nesting.
 pub(super) const DEPTH: usize = 32;
 
+#[allow(clippy::struct_excessive_bools)] // Independent switches of one run, not a state.
 pub struct Machine<'a, 'b> {
     pub(super) analysis: &'b Analysis<'a>,
     pub(super) steps: u64,
@@ -396,6 +397,10 @@ impl<'a, 'b> Machine<'a, 'b> {
         }
         if !own_body && let Some(result) = self.library(&method_name, &args) {
             return Some(result);
+        }
+        // A resolver run ends where the handler loads its assembly: that is not a call to answer.
+        if self.resolving.as_ref().is_some_and(|capture| capture.loaded.is_some()) {
+            return None;
         }
         if !own_body && self.lenient {
             // A library call answers its default; a P/Invoke of the assembly (no body) succeeds:
