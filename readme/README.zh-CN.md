@@ -546,7 +546,7 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## 学术引用
 
-机器可读的软件元数据见 [`CITATION.cff`](../CITATION.cff)。以下条目为最新的归档快照（`v0.13.5`）；此前 `v0.13.4` 快照：[10.5281/zenodo.25073181](https://doi.org/10.5281/zenodo.25073181); `v0.13.3` 快照：[10.5281/zenodo.25072485](https://doi.org/10.5281/zenodo.25072485); `v0.13.2` 快照：[10.5281/zenodo.25070141](https://doi.org/10.5281/zenodo.25070141); `v0.13.1` 快照：[10.5281/zenodo.25049342](https://doi.org/10.5281/zenodo.25049342); `v0.13.0` 快照：[10.5281/zenodo.25032502](https://doi.org/10.5281/zenodo.25032502); `v0.12.0` 快照：[10.5281/zenodo.25025424](https://doi.org/10.5281/zenodo.25025424); `v0.11.0` 快照：[10.5281/zenodo.25008042](https://doi.org/10.5281/zenodo.25008042); `v0.10.0` 快照：[10.5281/zenodo.24991871](https://doi.org/10.5281/zenodo.24991871); `v0.9.0` 快照：[10.5281/zenodo.24888549](https://doi.org/10.5281/zenodo.24888549); `v0.8.0` 快照：[10.5281/zenodo.24886466](https://doi.org/10.5281/zenodo.24886466); `v0.7.0`: [10.5281/zenodo.24578947](https://doi.org/10.5281/zenodo.24578947); `v0.6.0`: [10.5281/zenodo.24489736](https://doi.org/10.5281/zenodo.24489736); `v0.5.0`: [10.5281/zenodo.24076380](https://doi.org/10.5281/zenodo.24076380)；`v0.4.0` 快照：[10.5281/zenodo.23968336](https://doi.org/10.5281/zenodo.23968336)；`v0.3.0` 快照：[10.5281/zenodo.23932112](https://doi.org/10.5281/zenodo.23932112)；`v0.2.0` 快照：[10.5281/zenodo.23902824](https://doi.org/10.5281/zenodo.23902824)；`v0.1.0` 快照：[10.5281/zenodo.23878790](https://doi.org/10.5281/zenodo.23878790)。
+机器可读的软件元数据见 [`CITATION.cff`](../CITATION.cff)。以下条目为最新的归档快照（`v0.13.5`）。
 
 ```bibtex
 @software{panasenko_2026_25074430,
