@@ -122,7 +122,9 @@ pub fn recover(analysis: &Analysis) -> Option<Embedded> {
             let bytes = match (capture.loaded, capture.resource) {
                 (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
                 (Some(bytes), _) => Err(format!("the {} bytes loaded are not a .NET assembly", bytes.len())),
-                (None, Some((resource, false))) => Err(format!("no resource {resource}")),
+                (None, Some((resource, false))) => {
+                    Err(format!("no resource {resource} (the run stopped in {stopped})"))
+                }
                 (None, _) if finished => Err("the handler returned without loading an assembly".to_owned()),
                 (None, Some((resource, true))) => Err(format!("the evaluator stopped reading {resource}: {stopped}")),
                 (None, None) => Err(format!("the evaluator stopped before the handler opened a resource: {stopped}")),

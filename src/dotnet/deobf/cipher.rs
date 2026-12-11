@@ -203,9 +203,59 @@ pub fn sha1(data: &[u8]) -> [u8; 20] {
     digest
 }
 
+/// The MD5 digest of `data` (RFC 1321), which a resolver hashes an assembly's name with.
+#[allow(clippy::many_single_char_names)] // The RFC's names.
+pub fn md5(data: &[u8]) -> [u8; 16] {
+    const SHIFTS: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    let mut padded = data.to_vec();
+    padded.push(0x80);
+    while padded.len() % 64 != 56 {
+        padded.push(0);
+    }
+    padded.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_le_bytes());
+    let mut h: [u32; 4] = [0x6745_2301, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
+    for block in padded.as_chunks::<64>().0 {
+        let words: Vec<u32> = block.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        let [mut a, mut b, mut c, mut d] = h;
+        for i in 0..64_usize {
+            let (f, g) = match i / 16 {
+                0 => ((b & c) | (!b & d), i),
+                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                2 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            // The sine table: floor(|sin(i + 1)| * 2^32).
+            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let k = (((i + 1) as f64).sin().abs() * 4_294_967_296.0) as u32;
+            let rotated =
+                a.wrapping_add(f).wrapping_add(k).wrapping_add(words[g]).rotate_left(SHIFTS[(i / 16) * 4 + i % 4]);
+            a = d;
+            d = c;
+            c = b;
+            b = b.wrapping_add(rotated);
+        }
+        for (state, value) in h.iter_mut().zip([a, b, c, d]) {
+            *state = state.wrapping_add(value);
+        }
+    }
+    let mut digest = [0_u8; 16];
+    for (chunk, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(h) {
+        chunk.copy_from_slice(&word.to_le_bytes());
+    }
+    digest
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Aes, CBC, NO_PADDING, decrypt, sha1};
+    use super::{Aes, CBC, NO_PADDING, decrypt, md5, sha1};
+
+    #[test]
+    fn md5_digests_the_rfc_1321_examples() {
+        assert_eq!(md5(b"").to_vec(), hex("d41d8cd98f00b204e9800998ecf8427e"));
+        assert_eq!(md5(b"abc").to_vec(), hex("900150983cd24fb0d6963f7d28e17f72"));
+        let long = b"12345678901234567890123456789012345678901234567890123456789012345678901234567890";
+        assert_eq!(md5(long).to_vec(), hex("57edf4a22be3c955ac49da2e2107b67a"));
+    }
 
     fn hex(text: &str) -> Vec<u8> {
         (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap_or(0)).collect()

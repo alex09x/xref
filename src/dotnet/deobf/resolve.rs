@@ -32,6 +32,8 @@ pub struct Capture {
     pub loaded: Option<Vec<u8>>,
     /// The resource the handler opened, and whether the assembly holds it.
     pub resource: Option<(String, bool)>,
+    /// The stream each `FileStream` the handler opened writes, by its path.
+    pub files: std::collections::HashMap<String, usize>,
 }
 
 /// A call the handler makes that this models.
@@ -121,13 +123,13 @@ impl Machine<'_, '_> {
                 stream.position = end;
                 Value::Null
             }
-            _ => return None,
+            _ => return self.host_call(name, args),
         };
         Some(Handled::Value(result))
     }
 
     /// A new stream over `bytes`, counted against the allocation budget.
-    fn stream_over(&mut self, bytes: Vec<u8>) -> Option<Value> {
+    pub(super) fn stream_over(&mut self, bytes: Vec<u8>) -> Option<Value> {
         self.allocate(bytes.len())?;
         self.streams.push(Stream { bytes, position: 0 });
         Some(Value::Stream(self.streams.len() - 1))

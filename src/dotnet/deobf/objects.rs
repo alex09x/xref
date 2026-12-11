@@ -99,7 +99,7 @@ impl Machine<'_, '_> {
                 let bytes = manifest_resource(self.analysis.image, self.analysis.assembly, resource)?;
                 self.stream(bytes)?
             }
-            _ => return None,
+            _ => return super::host::framework_call(name, args),
         })
     }
 
@@ -199,6 +199,10 @@ impl Machine<'_, '_> {
             (".ctor", [Value::Stream(index)] | [Value::Stream(index), _]) => Value::Reader(*index),
             ("get_BaseStream", [Value::Reader(index)]) => Value::Stream(*index),
             ("Close" | "Dispose", [Value::Reader(_)]) => Value::Null,
+            ("Read", [Value::Reader(index), buffer @ Value::Array(_), start, count]) => {
+                let args = [Value::Stream(*index), buffer.clone(), start.clone(), count.clone()];
+                return self.stream_call("Read", &args);
+            }
             ("ReadByte", [Value::Reader(index)]) => Value::Int(Const::I32(i32::from(*self.take(*index, 1)?.first()?))),
             ("ReadInt16", [Value::Reader(index)]) => {
                 Value::Int(Const::I32(i32::from(little(self.take(*index, 2)?) as i16)))

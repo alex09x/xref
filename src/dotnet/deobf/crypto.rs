@@ -29,9 +29,11 @@ pub const LOCATION: &str = "xref:image";
 #[derive(Clone, Debug)]
 pub enum Crypto {
     Rsa,
+    /// SHA-1, or MD5 when `md5` is set.
     Hash {
         data: Vec<u8>,
         digest: Option<Vec<u8>>,
+        md5: bool,
     },
     /// A `SymmetricAlgorithm`, or a decrypting transform made from one.
     Cipher {
@@ -61,6 +63,7 @@ impl Machine<'_, '_> {
     pub(super) fn crypto_type(&self, index: usize) -> Option<&'static str> {
         Some(match self.crypto.get(index)? {
             Crypto::Rsa => "System.Security.Cryptography.RSACryptoServiceProvider",
+            Crypto::Hash { md5: true, .. } => "System.Security.Cryptography.MD5CryptoServiceProvider",
             Crypto::Hash { .. } => "System.Security.Cryptography.SHA1CryptoServiceProvider",
             Crypto::Cipher { .. } => "System.Security.Cryptography.AesCryptoServiceProvider",
             Crypto::Stream { .. } => "System.Security.Cryptography.CryptoStream",
@@ -134,11 +137,13 @@ impl Machine<'_, '_> {
                 }
                 .to_owned(),
             ),
-            // An MD5 object only probes whether FIPS mode forbids it; it does not.
-            (".ctor", []) if owner.starts_with("MD5") => Value::Opaque,
+            // FIPS mode does not forbid MD5; a resolver hashes names with it.
+            (".ctor" | "Create", []) if owner.starts_with("MD5") => {
+                self.crypto_value(Crypto::Hash { data: Vec::new(), digest: None, md5: true })
+            }
             ("get_AllowOnlyFipsAlgorithms", []) => Value::Int(Const::I32(0)),
             ("Create" | ".ctor", []) if owner.starts_with("SHA1") => {
-                self.crypto_value(Crypto::Hash { data: Vec::new(), digest: None })
+                self.crypto_value(Crypto::Hash { data: Vec::new(), digest: None, md5: false })
             }
             ("Create", []) if matches!(owner, "Aes" | "Rijndael") => self.new_cipher(),
             (".ctor", []) if matches!(owner, "AesCryptoServiceProvider" | "AesManaged" | "RijndaelManaged") => {
@@ -160,9 +165,9 @@ impl Machine<'_, '_> {
             ("TransformFinalBlock", [object, input, start, count]) => {
                 let bytes = self.bytes_of(input, Some((start.index()?, count.index()?)))?;
                 match self.crypto.get_mut(index(object)?)? {
-                    Crypto::Hash { data, digest } => {
+                    Crypto::Hash { data, digest, md5 } => {
                         data.extend_from_slice(&bytes);
-                        *digest = Some(cipher::sha1(data).to_vec());
+                        *digest = Some(if *md5 { cipher::md5(data).to_vec() } else { cipher::sha1(data).to_vec() });
                         self.byte_array(&bytes)?
                     }
                     Crypto::Cipher { key, iv, mode, padding } => {
@@ -177,13 +182,16 @@ impl Machine<'_, '_> {
                 let digest = digest.clone();
                 self.byte_array(&digest)?
             }
-            ("ComputeHash", [Value::Crypto(_), input, rest @ ..]) => {
+            ("ComputeHash", [Value::Crypto(hash), input, rest @ ..]) => {
                 let range = match rest {
                     [start, count] => Some((start.index()?, count.index()?)),
                     _ => None,
                 };
                 let bytes = self.bytes_of(input, range)?;
-                self.byte_array(&cipher::sha1(&bytes))?
+                match self.crypto.get(*hash)? {
+                    Crypto::Hash { md5: true, .. } => self.byte_array(&cipher::md5(&bytes))?,
+                    _ => self.byte_array(&cipher::sha1(&bytes))?,
+                }
             }
             (setter @ ("set_Key" | "set_IV"), [object, bytes]) => {
                 let bytes = self.bytes_of(bytes, None)?;

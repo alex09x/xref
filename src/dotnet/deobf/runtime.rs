@@ -75,6 +75,14 @@ pub enum Value {
     Enumerator(usize),
     /// A boxed number with the C# name of the type `box` gave it, which `GetType` returns.
     Boxed(Box<Self>, String),
+    /// `AppDomain.CurrentDomain`.
+    Domain,
+    /// A `Hashtable`, by its index in the machine's hashtables.
+    Hashtable(usize),
+    /// A `System.Version`, as its text.
+    Version(String),
+    /// An `OSPlatform`, by its upper-case name.
+    Platform(String),
 }
 
 impl Value {

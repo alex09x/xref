@@ -31,6 +31,7 @@ pub mod embedded;
 mod eval;
 mod exec;
 pub mod fold;
+mod host;
 mod loader;
 mod memory;
 mod objects;

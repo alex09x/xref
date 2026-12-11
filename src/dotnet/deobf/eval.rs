@@ -62,6 +62,8 @@ pub struct Machine<'a, 'b> {
     pub(super) streams: Vec<Stream>,
     pub(super) dictionaries: Vec<Vec<(i32, i32)>>,
     pub(super) lists: Vec<Vec<Value>>,
+    /// The entries of each `Hashtable` a resolver caches its assemblies in.
+    pub(super) hashtables: Vec<Vec<(Value, Value)>>,
     /// What each enumerator walks and where it is (-1 before the first `MoveNext`).
     pub(super) enumerators: Vec<(Value, isize)>,
     pub(super) crypto: Vec<super::crypto::Crypto>,
@@ -119,6 +121,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             streams: Vec::new(),
             dictionaries: Vec::new(),
             lists: Vec::new(),
+            hashtables: Vec::new(),
             enumerators: Vec::new(),
             crypto: Vec::new(),
             last: (0, 0, "", 0),

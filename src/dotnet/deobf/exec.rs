@@ -352,6 +352,13 @@ impl Machine<'_, '_> {
                         stack.push(found);
                         continue;
                     }
+                    if let [_, Value::Local(local)] = call_args.as_slice()
+                        && &*self.name(token) == "System.Threading.Monitor::Enter"
+                    {
+                        // `lock`: one thread, so the lock is taken and its `ref bool` set.
+                        *locals.get_mut(*local)? = Value::Int(Const::I32(1));
+                        continue;
+                    }
                     let mut call_args = call_args;
                     // A library struct a local holds (an enumerator) is called through its address.
                     if let Some(Value::Local(local)) = call_args.first()

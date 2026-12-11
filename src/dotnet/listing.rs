@@ -77,19 +77,6 @@ const fn invisible(c: char) -> bool {
     matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}')
 }
 
-#[cfg(test)]
-mod readable_tests {
-    use super::readable;
-
-    #[test]
-    fn blank_and_invisible_parameter_names_are_not_names() {
-        assert!(readable("count") && readable("_x1"));
-        for name in ["", " ", "\u{2000}", "\u{200B}", "a\u{FEFF}", "\t"] {
-            assert!(!readable(name), "{name:?}");
-        }
-    }
-}
-
 /// What an instruction's operand names, as text.
 pub fn operand_text(assembly: &Assembly, names: &Names, instruction: &Instruction) -> String {
     let short = |name: &str| name.rsplit('.').next().and_then(|digit| digit.parse::<usize>().ok());
@@ -185,4 +172,17 @@ pub fn asm(image: &Image, assembly: &Assembly, va: u64, range: (Option<u64>, Opt
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod readable_tests {
+    use super::readable;
+
+    #[test]
+    fn blank_and_invisible_parameter_names_are_not_names() {
+        assert!(readable("count") && readable("_x1"));
+        for name in ["", " ", "\u{2000}", "\u{200B}", "a\u{FEFF}", "\t"] {
+            assert!(!readable(name), "{name:?}");
+        }
+    }
 }

@@ -219,7 +219,7 @@ pub fn member_bytes(data: &[u8], name: &str) -> Result<Option<Vec<u8>>, Box<dyn 
 /// Whether the file at `path` is an apphost with a bundle, a malformed one included (`members`
 /// then reports why).
 pub fn has_bundle(path: &Path) -> bool {
-    std::fs::read(path).ok().is_some_and(|data| !matches!(Bundle::find(&data), Ok(None)))
+    std::fs::read(path).is_ok_and(|data| !matches!(Bundle::find(&data), Ok(None)))
 }
 
 /// `members`: every file in the bundle of the apphost at `path`.

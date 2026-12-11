@@ -203,6 +203,11 @@ impl Machine<'_, '_> {
             ("EndsWith", [Value::Str(text), Value::Str(suffix), ..]) => int(i32::from(text.ends_with(suffix.as_str()))),
             ("Contains", [Value::Str(text), Value::Str(part)]) => int(i32::from(text.contains(part.as_str()))),
             ("IndexOf", [Value::Str(text), Value::Str(part), ..]) => int(utf16_index(text, part)),
+            ("IndexOf" | "Contains", [Value::Str(text), Value::Int(unit), ..]) => {
+                let at = text.encode_utf16().position(|known| i64::from(known) == unit.wide());
+                let at = at.map_or(Some(-1), |at| i32::try_from(at).ok())?;
+                if member == "Contains" { int(i32::from(at >= 0)) } else { int(at) }
+            }
             ("Replace", [Value::Str(text), Value::Str(from), Value::Str(to)]) if !from.is_empty() => {
                 let replaced = text.replace(from.as_str(), to);
                 self.allocate(replaced.len())?;

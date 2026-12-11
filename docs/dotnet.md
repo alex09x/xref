@@ -397,11 +397,12 @@ The evaluator models what such a handler uses: `AssemblyName`, SHA-1 and
 the bytes reaching `Assembly.Load` or `File.WriteAllBytes`.
 
 `stats` names the handler and lists the recovered assemblies with their
-resource and size, and each reference it could not recover with the reason:
+resource and size, and each reference it could not recover with the reason and
+where the run stopped (method, IL offset, instruction and callee):
 
 ```text
 embedded assemblies 2 recovered through the AssemblyResolve handler Xref.Embedded.Loader::Resolve: Ledger (asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=, 5120 bytes), Routing (asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=, 5120 bytes)
-embedded assembly Spare not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=
+embedded assembly Spare not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs= (the run stopped in Xref.Embedded.Loader::Resolve at IL_…: ret)
 ```
 
 `members` lists the same as members of the file, and `-b FILE!NAME` opens one
@@ -417,9 +418,30 @@ Spare  resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=  not recovered: no resource asm
 $ xref -b 'Embedded.dll!Ledger' sym Book::Post
 ```
 
-A handler that hashes with MD5, decrypts with a cipher other than AES, or calls
-a library member the evaluator does not model stops; its references are listed
-with the reason.
+A commercial protector's runtime does more around the same steps, and the
+evaluator follows it. Its string decryptor `string Get(int)` reads, on first
+use, an encrypted resource (found through `GetTypeInfo().Assembly` or
+`ModuleHandle.GetRuntimeTypeHandleFromMetadataToken`) through a `BinaryReader`
+into a static `byte[]`, decrypts it in code, and returns the UTF-16 string at
+an offset (`BitConverter.ToInt32`, `Encoding.Unicode.GetString`), cached in a
+`List<string>`. Its handler caches assemblies in a `Hashtable` under `lock`,
+walks `AppDomain.GetAssemblies`, compares `Assembly.GetName()`, its version and
+`Assembly.EntryPoint`, picks the resource by `RuntimeInformation.IsOSPlatform`
+and `IntPtr.Size` with name parts from that decryptor plus
+Base64(MD5(UTF-16 name)), and loads the bytes with `Assembly.Load` or, when
+`CryptoConfig.AllowOnlyFipsAlgorithms` or a flag says so, writes them under
+`Path.GetTempPath()` with a `FileStream` and calls `Assembly.LoadFile`. While a
+handler runs, the evaluator answers as a 64-bit Windows process would: only the
+running assembly is loaded, `IsOSPlatform` holds for Windows alone,
+`IntPtr.Size` is 8, FIPS mode is off, the temporary directory is `/tmp/` and no
+file or directory exists until the handler writes it; a file it writes keeps
+its bytes, which `LoadFile` of that path returns as the loaded assembly. These
+models apply only inside a handler run; the decryptor's calls are decrypted by
+the run-time pass, so `c` prints the literals and `stats` counts them.
+
+A handler that decrypts with a cipher other than AES, or calls a library member
+the evaluator does not model, stops; its references are listed with the reason
+and the call where the run stopped.
 
 ### Method bodies restored at run time
 
