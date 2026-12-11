@@ -27,6 +27,8 @@ type Reader<'a> = gimli::EndianSlice<'a, gimli::LittleEndian>;
 pub struct Member {
     pub offset: u64,
     pub name: String,
+    /// Bytes of the member's type, when its DWARF says.
+    pub size: Option<u64>,
 }
 
 /// A global variable: where it is, its name, and what its DWARF type says.
@@ -59,6 +61,15 @@ impl Global {
             .find(|member| member.offset == offset)
             .map_or_else(|| format!("{} + {offset:#x}", self.name), |member| format!("{}.{}", self.name, member.name))
     }
+
+    /// Bytes of what [`Global::describe`] names at `addr`: the variable or its member, when known.
+    pub fn width(&self, addr: u64) -> Option<u64> {
+        let offset = addr - self.addr;
+        match self.members.iter().find(|member| member.offset == offset) {
+            Some(member) => member.size,
+            None => self.size.filter(|_| offset == 0),
+        }
+    }
 }
 
 /// The global variables of `image`, sorted by address, read on the first call.
@@ -79,12 +90,7 @@ fn read(image: &Image) -> Vec<Global> {
     }
     let Ok(file) = object::File::parse(image.data.as_slice()) else { return Vec::new() };
     let mut by_addr: BTreeMap<u64, Global> = BTreeMap::new();
-    let fpc = image.metadata.pascal == crate::image_format::Pascal::Fpc;
-    for mut global in symtab_objects(&file) {
-        // A Free Pascal unit variable reads as its name: `U_$P$STOCK_$$_VERBOSE` is `VERBOSE`.
-        if fpc && let Some(name) = crate::pascal::symtab::demangle(&global.name) {
-            global.name = name;
-        }
+    for global in symtab_objects(&file) {
         by_addr.insert(global.addr, global);
     }
     // DWARF names the same address better: its own name, a size and a type.
@@ -100,10 +106,15 @@ fn symtab_objects(file: &object::File<'_>) -> Vec<Global> {
         .filter(|symbol| symbol.kind() == object::SymbolKind::Data && symbol.section_index().is_some())
         .filter(|symbol| symbol.address() != 0)
         .filter_map(|symbol| {
-            let name = symbol.name().ok().filter(|name| !name.is_empty())?;
+            let raw = symbol.name().ok().filter(|name| !name.is_empty())?;
+            // A Free Pascal unit variable reads as its name (`U_$P$STOCK_$$_VERBOSE` is VERBOSE); a
+            // C++ name reads demangled; a name that is no identifier (`.L__unnamed_1`, a mangled
+            // Rust static, `completed.0`) names nothing in pseudo-C.
+            let name =
+                crate::names::c_ident(&crate::pascal::symtab::demangle(raw).unwrap_or_else(|| raw.to_owned()), false)?;
             Some(Global {
                 addr: symbol.address(),
-                name: name.to_owned(),
+                name,
                 size: Some(symbol.size()).filter(|size| *size > 0),
                 type_name: None,
                 members: Vec::new(),
@@ -222,9 +233,25 @@ fn members(dwarf: &Dwarf<'_>, unit: &Unit<Reader<'_>>, offset: UnitOffset) -> gi
             None => None,
         };
         if let Some(offset) = offset {
-            found.push(Member { offset, name });
+            let size = type_ref(unit, entry).and_then(|ty| type_size(unit, ty));
+            found.push(Member { offset, name, size });
         }
     }
     found.sort_by_key(|member| member.offset);
     Ok(found)
+}
+
+/// Bytes of the type at `offset`, along typedefs and qualifiers; a pointer is an address.
+fn type_size(unit: &Unit<Reader<'_>>, mut offset: UnitOffset) -> Option<u64> {
+    for _ in 0..16 {
+        let entry = unit.entry(offset).ok()?;
+        if let Ok(Some(value)) = entry.attr_value(gimli::DW_AT_byte_size) {
+            return value.udata_value();
+        }
+        if matches!(entry.tag(), gimli::DW_TAG_pointer_type | gimli::DW_TAG_reference_type) {
+            return Some(u64::from(unit.encoding().address_size));
+        }
+        offset = type_ref(unit, &entry)?;
+    }
+    None
 }

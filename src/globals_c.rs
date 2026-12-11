@@ -20,33 +20,72 @@ pub fn rewrite(image: &Image, text: &str) -> String {
     if !text.contains("*)(0x") || globals::globals(image).is_empty() {
         return text.to_owned();
     }
-    name_accesses(text, |addr| globals::containing(image, addr).map(|global| global.describe(addr)))
+    name_accesses(text, |addr| {
+        globals::containing(image, addr).map(|global| (global.describe(addr), global.width(addr)))
+    })
 }
 
-/// Each `*(T *)(0xADDR)` or `*(T *)(0xADDR + N)` that `name` knows, as the name it gives.
-fn name_accesses(text: &str, name: impl Fn(u64) -> Option<String>) -> String {
+/// Each `*(T *)(0xADDR)` or `*(T *)(0xADDR + N)` in code that `name` knows, as the name it gives
+/// with that name's width in bytes; string and character literals and comments stay as they are.
+fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>)>) -> String {
+    let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
-    let mut from = 0;
-    while let Some(found) = text[from..].find("*(") {
-        let start = from + found;
-        from = start + 2;
-        let Some((end, ty, addr)) = access(&text[start..]) else { continue };
-        let Some(named) = name(addr) else { continue };
-        out.push_str(&text[copied..start]);
-        // Inside a variable at no member's offset, the access keeps its width.
-        if named.contains(" + ") {
-            for part in ["*(", ty, " *)(&", &named, ")"] {
-                out.push_str(part);
+    let mut at = 0;
+    while at < bytes.len() {
+        match (bytes[at], bytes.get(at + 1)) {
+            (b'"' | b'\'', _) => at = past_literal(bytes, at),
+            (b'/', Some(b'*')) => at = text[at + 2..].find("*/").map_or(bytes.len(), |end| at + 2 + end + 2),
+            (b'/', Some(b'/')) => at = text[at..].find('\n').map_or(bytes.len(), |end| at + end),
+            (b'*', Some(b'(')) => {
+                let Some(((end, ty, addr), (named, width))) =
+                    access(&text[at..]).and_then(|found| Some((found, name(found.2)?)))
+                else {
+                    at += 2;
+                    continue;
+                };
+                out.push_str(&text[copied..at]);
+                // Inside a variable at no member's offset, or narrower or wider than what it names,
+                // the access keeps its width.
+                let other_width = matches!((width, type_width(ty)), (Some(named), Some(access)) if named != access);
+                if named.contains(" + ") || other_width {
+                    for part in ["*(", ty, " *)(&", &named, ")"] {
+                        out.push_str(part);
+                    }
+                } else {
+                    out.push_str(&named);
+                }
+                at += end;
+                copied = at;
             }
-        } else {
-            out.push_str(&named);
+            _ => at += 1,
         }
-        copied = start + end;
-        from = copied;
     }
     out.push_str(&text[copied..]);
     out
+}
+
+/// The index after the string or character literal opening at `start` (an escaped quote stays
+/// inside it; a line end closes it).
+fn past_literal(bytes: &[u8], start: usize) -> usize {
+    let quote = bytes[start];
+    let mut at = start + 1;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'\\' => at += 2,
+            b'\n' => return at,
+            byte if byte == quote => return at + 1,
+            _ => at += 1,
+        }
+    }
+    bytes.len()
+}
+
+/// Bytes a pseudo-C scalar type reads: `u8`, `i32`, `unk64`, `f64` by their bit count.
+fn type_width(ty: &str) -> Option<u64> {
+    let digits = ty.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    let bits: u64 = digits.parse().ok()?;
+    (bits % 8 == 0 && (8..=128).contains(&bits)).then_some(bits / 8)
 }
 
 /// The length, type and address of the access `rest` starts with: `*(T *)(0xADDR)` or
@@ -102,14 +141,34 @@ pub fn sym(image: &Image, pattern: &str, out: &mut dyn Write) -> Result<(), Box<
 mod tests {
     use super::name_accesses;
 
+    fn name(addr: u64) -> Option<(String, Option<u64>)> {
+        match addr {
+            0x0043_02e0 => Some(("Verbose".to_owned(), Some(1))),
+            0x0043_02c8 => Some(("Turnover + 0x8".to_owned(), None)),
+            0x0043_02b0 => Some(("Items".to_owned(), Some(8))),
+            _ => None,
+        }
+    }
+
     #[test]
     fn loads_and_stores_at_a_global_read_as_its_name() {
-        let name = |addr: u64| match addr {
-            0x0043_02e0 => Some("Verbose".to_owned()),
-            0x0043_02c8 => Some("Turnover + 0x8".to_owned()),
-            _ => None,
-        };
         let text = "if (*(u8 *)(0x4302e0) != 0) { *(u64 *)(0x4302c0 + 8) = *(u32 *)(0x500000); }";
         assert_eq!(name_accesses(text, name), "if (Verbose != 0) { *(u64 *)(&Turnover + 0x8) = *(u32 *)(0x500000); }");
+    }
+
+    /// A byte of an 8-byte variable is not the variable: the access keeps its width.
+    #[test]
+    fn an_access_of_another_width_keeps_its_cast() {
+        assert_eq!(name_accesses("v_1 = *(u8 *)(0x4302b0);", name), "v_1 = *(u8 *)(&Items);");
+        assert_eq!(name_accesses("v_1 = *(u64 *)(0x4302b0);", name), "v_1 = Items;");
+    }
+
+    /// Text inside string literals and comments is not code.
+    #[test]
+    fn literals_and_comments_are_left_alone() {
+        let text = "puts(\"*(u8 *)(0x4302e0)\"); /* *(u8 *)(0x4302e0) */ // *(u8 *)(0x4302e0)\nx = *(u8 *)(0x4302e0);";
+        let named = name_accesses(text, name);
+        assert_eq!(named.matches("*(u8 *)(0x4302e0)").count(), 3, "{named}");
+        assert!(named.ends_with("x = Verbose;"), "{named}");
     }
 }
