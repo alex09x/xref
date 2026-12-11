@@ -65,7 +65,7 @@ enum Outcome {
 
 /// How an instruction uses a local.
 #[derive(PartialEq, Eq)]
-enum Use {
+pub(super) enum Use {
     Load,
     Store,
     Address,
@@ -211,7 +211,7 @@ fn yield_sites(code: &[Instruction], fields: &[Option<String>]) -> Option<Vec<(u
 
 /// What the fields of the state machine `owner` read as: `<>4__this` as `this`, a parameter's
 /// copy as its name, a hoisted local `<i>5__2` as `i` when no other name is the same.
-fn readable_fields(assembly: &Assembly, owner: &TypeDef, taken: &[String]) -> HashMap<String, String> {
+pub(super) fn readable_fields(assembly: &Assembly, owner: &TypeDef, taken: &[String]) -> HashMap<String, String> {
     let all: Vec<&str> = owner
         .fields
         .clone()
@@ -365,7 +365,7 @@ impl Probe<'_> {
 }
 
 /// The name of the field an `ldfld`, `ldflda` or `stfld` names.
-fn field_name(assembly: &Assembly, instruction: &Instruction) -> Option<String> {
+pub(super) fn field_name(assembly: &Assembly, instruction: &Instruction) -> Option<String> {
     let Operand::Token(token) = instruction.operand else { return None };
     if !matches!(instruction.name, "ldfld" | "ldflda" | "stfld") || !matches!(table_of(token), FIELD | MEMBER_REF) {
         return None;
@@ -374,7 +374,7 @@ fn field_name(assembly: &Assembly, instruction: &Instruction) -> Option<String> 
 }
 
 /// The constant an `ldc.i4` instruction pushes.
-fn int_of(instruction: &Instruction) -> Option<i64> {
+pub(super) fn int_of(instruction: &Instruction) -> Option<i64> {
     match (&instruction.operand, instruction.name) {
         (Operand::None, "ldc.i4.m1") => Some(-1),
         (Operand::None, name) => name.strip_prefix("ldc.i4.")?.parse().ok(),
@@ -384,7 +384,7 @@ fn int_of(instruction: &Instruction) -> Option<i64> {
 }
 
 /// How an instruction uses a local, and which.
-fn local_of(instruction: &Instruction) -> Option<(Use, u16)> {
+pub(super) fn local_of(instruction: &Instruction) -> Option<(Use, u16)> {
     let name = instruction.name;
     let kind = if name.starts_with("ldloca") {
         Use::Address
@@ -412,12 +412,12 @@ fn targets_of(instruction: &Instruction) -> Vec<u32> {
 }
 
 /// `instruction` as another one at the same offset.
-const fn like(instruction: &Instruction, name: &'static str, operand: Operand) -> Instruction {
+pub(super) const fn like(instruction: &Instruction, name: &'static str, operand: Operand) -> Instruction {
     Instruction { offset: instruction.offset, code: instruction.code, name, operand }
 }
 
 /// `value` without the parentheses around all of it.
-fn unwrapped(value: &str) -> &str {
+pub(super) fn unwrapped(value: &str) -> &str {
     let Some(inner) = value.strip_prefix('(').and_then(|value| value.strip_suffix(')')) else { return value };
     let mut depth = 0_usize;
     for c in inner.chars() {

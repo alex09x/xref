@@ -129,6 +129,24 @@ local `<i>5__2` as `i`. An iterator whose state machine has another shape, such
 as the try/fault and the state -3 a `foreach` or `using` inside it adds, prints
 as before.
 
+An async method reads as `await` (#415). The C# compiler turns it into a nested
+struct (a class in Debug builds) `<Name>d__N` with a `<>t__builder` field, and
+the method itself only starts it. `c` of the method that starts it says which
+`MoveNext` holds the body, in a header line such as
+`async: the body is in Xref.Async.Worker.<Sequence>d__6::MoveNext at 0x402850`.
+`c` of that `MoveNext` drops the copy of `<>1__state`, every branch on it and
+every store to `<>1__state`; prints each awaiter round-trip
+(`a = x.GetAwaiter()`, the `IsCompleted` test, the suspension through
+`AwaitUnsafeOnCompleted`, the resume from `<>u__k` and `a.GetResult()`) as
+`await x`; drops the outer `catch (Exception)` that hands the exception to
+`SetException`, and prints `SetResult(v)` as `return v;`. Try/catch and
+try/finally blocks of the source stay. `ConfigureAwait(false)` and a `ValueTask`
+kept in a local before `GetAwaiter` read as `await x.ConfigureAwait(false)` and
+`await x`; `Task`, `Task<T>`, `ValueTask<T>` and `async void` builders all read
+the same way. Fields read as in an iterator. A state machine of another shape
+prints as before with a header line `async: the state machine of NAME, not read
+back`.
+
 ## Single-file bundles
 
 A .NET app published with `PublishSingleFile` keeps its assemblies inside the
@@ -424,6 +442,12 @@ is the PDB made for it. The tests read these files and never run them.
 .NET 7 SDK, with source paths mapped to `/src` and no PDB: one iterator per
 shape the `yield return` rewrite reads, and one with a `foreach` it leaves as
 it is.
+
+`Async.dll` is built from `Async.cs` by `build_async.sh` the same way: one
+async method per shape the `await` rewrite reads (one await, two in sequence, an
+await in a loop, in try/catch, in try/finally, with `ConfigureAwait(false)`, a
+`ValueTask<int>` method, an `async void` method, a string result) and a method
+that is not async.
 
 `Greeter` is built from `Greeter.cs` by `build_greeter.sh` with the .NET 7 SDK
 (7.0.317): a framework-dependent single-file publish for osx-arm64, so a Mach-O

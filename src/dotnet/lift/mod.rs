@@ -13,7 +13,8 @@
 //! v0.13.1 the statements form basic blocks that `crate::cfg` structures into `if`/`else`,
 //! loops and `switch` (see `flow`), and `idioms` reads `for` and `foreach` loops back. Starting
 //! with v0.13.3 the `MoveNext` of an iterator's state machine reads as the iterator, with
-//! `yield return` (see `iterator`). A value still on the stack where control flow joins is kept
+//! `yield return` (see `iterator`), and the `MoveNext` of an async method's state machine reads
+//! as the async method, with `await` (see `async_machine`). A value still on the stack where control flow joins is kept
 //! in one `tN` temporary assigned on each incoming edge. Try blocks print around their handlers,
 //! with the code inside each structured.
 
@@ -33,6 +34,7 @@ use super::xrefs::instructions;
 use crate::commands::Res;
 use crate::image::Image;
 
+mod async_machine;
 mod flow;
 mod idioms;
 mod iterator;
@@ -123,15 +125,29 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
     if let Some(machine) = &machine {
         writeln!(out, " *   iterator: the state machine of {}, read back as yield return", machine.name)?;
     }
+    let awaited = async_machine::rewrite(assembly, method, &code, &body.clauses, &taken);
+    if let Some(awaited) = &awaited {
+        writeln!(out, " *   async: the state machine of {}, read back with await", awaited.name)?;
+    } else if let Some(name) = async_machine::machine_of(assembly, method) {
+        writeln!(out, " *   async: the state machine of {name}, not read back (its shape is not one this reads)")?;
+    } else if let Some(line) = async_machine::kickoff(assembly, &code) {
+        writeln!(out, " *   {line}")?;
+    }
     writeln!(out, " */")?;
     writeln!(out, "{}", declaration(assembly, method, &names))?;
     writeln!(out, "{{")?;
     for (slot, ty) in names.local_types.iter().enumerate() {
-        if !machine.as_ref().is_some_and(|machine| machine.hidden.contains(&slot)) {
+        let hidden =
+            machine.as_ref().map(|machine| &machine.hidden).or_else(|| awaited.as_ref().map(|awaited| &awaited.hidden));
+        if !hidden.is_some_and(|hidden| hidden.contains(&slot)) {
             writeln!(out, "    {ty} {};", names.local(slot))?;
         }
     }
-    let (code, fields) = machine.map_or_else(|| (code, HashMap::new()), |machine| (machine.code, machine.fields));
+    let (code, clauses, fields) = match (machine, awaited) {
+        (Some(machine), _) => (machine.code, body.clauses.clone(), machine.fields),
+        (None, Some(awaited)) => (awaited.code, awaited.clauses, awaited.fields),
+        (None, None) => (code, body.clauses.clone(), HashMap::new()),
+    };
     let mut lifter = Lifter {
         assembly,
         deobf,
@@ -147,7 +163,7 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
         last_static: None,
         fields,
     };
-    let mut lines = idioms::finish(lifter.lift_body(&code, &body.clauses));
+    let mut lines = idioms::finish(lifter.lift_body(&code, &clauses));
     // A void method's closing `return;` says nothing, nor does an iterator's closing `yield break;`.
     if lines.last().is_some_and(|line| line == "    return;" || line == "    yield break;") {
         lines.pop();
@@ -181,6 +197,10 @@ impl Lifter<'_> {
         match (&instruction.operand, name) {
             (_, "nop" | "break" | "volatile." | "tail." | "readonly." | "unaligned." | "no." | "constrained.") => {}
             (_, iterator::YIELD_RETURN) => self.yield_return(indent),
+            (_, async_machine::AWAIT | async_machine::AWAIT_VOID) => {
+                self.await_value(indent, name == async_machine::AWAIT_VOID);
+            }
+            (_, async_machine::RETURN) => self.async_return(indent),
             (Operand::None, _) if name.starts_with("ldarg.") => {
                 let index = short_index(name);
                 self.stack.push(self.names.arg(index));
