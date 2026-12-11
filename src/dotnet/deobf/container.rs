@@ -28,6 +28,12 @@ use super::runtime::{Array, Elem, Value};
 use crate::dotnet::assembly::Assembly;
 use crate::dotnet::il::Operand;
 
+/// The most instructions a `ResourceResolve` handler may take to decrypt and decompress its
+/// container: some billions, a few minutes at worst, once per run.
+const CONTAINER_STEPS: u64 = 6_000_000_000;
+/// The elements that handler may allocate: a container of tens of megabytes and its copies.
+const CONTAINER_ALLOCATION: usize = 512 << 20;
+
 /// An assembly a `ResourceResolve` handler loaded: its manifest resources, by name and in order.
 pub struct Container {
     pub names: Vec<String>,
@@ -115,10 +121,26 @@ impl Machine<'_, '_> {
         if let Some(capture) = self.resolving.as_mut() {
             capture.unserved = handler_name;
         }
+        // Decrypting and decompressing a container of megabytes in IL takes far more steps than a
+        // resolver run: its own budget, once (the container is kept).
+        let (budget, before) = (self.budget, self.steps);
+        self.budget = self.steps.saturating_add(CONTAINER_STEPS);
+        self.extra_allocation = CONTAINER_ALLOCATION;
         self.serving = true;
         let returned = self.call_delegate(&handler, vec![Value::Null, Value::Str(name.to_owned())]);
         self.serving = false;
-        let Some(Value::Loaded(index)) = returned else { return None };
+        self.extra_allocation = 0;
+        let stop = returned.is_none().then(|| self.stopped_at());
+        // The resolver run goes on with what it had left.
+        self.budget = budget.saturating_add(self.steps - before);
+        let Some(Value::Loaded(index)) = returned else {
+            if let Some(capture) = self.resolving.as_mut() {
+                let what =
+                    stop.map_or_else(|| "it returned no container".to_owned(), |stop| format!("it stopped at {stop}"));
+                capture.unserved = capture.unserved.take().map(|handler| format!("{handler} ({what})"));
+            }
+            return None;
+        };
         let bytes = self.containers.get(index)?.resources.get(name)?.clone();
         if let Some(capture) = self.resolving.as_mut() {
             capture.unserved = None;

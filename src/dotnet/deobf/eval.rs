@@ -96,6 +96,8 @@ pub struct Machine<'a, 'b> {
     pub(super) last: (u32, u32, &'static str, u32),
     /// The most instructions this run takes: `STEPS`, or `INITIALIZER_STEPS` for a run-time pass.
     pub(super) budget: u64,
+    /// Elements a run that decrypts a large container may allocate beyond the budget.
+    pub(super) extra_allocation: usize,
     /// Library calls returning nothing that a module initializer's run passed over (#413).
     pub(super) skipped: Vec<String>,
 }
@@ -131,6 +133,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             crypto: Vec::new(),
             last: (0, 0, "", 0),
             budget: STEPS,
+            extra_allocation: 0,
             skipped: Vec::new(),
             free: false,
             captured: None,
@@ -216,7 +219,7 @@ impl<'a, 'b> Machine<'a, 'b> {
 
     /// Count `count` new elements against the allocation budget.
     pub(super) fn allocate(&mut self, count: usize) -> Option<()> {
-        let budget = if self.free { INITIALIZER_ALLOCATION } else { ALLOCATION };
+        let budget = if self.free { INITIALIZER_ALLOCATION } else { ALLOCATION } + self.extra_allocation;
         self.allocated = self.allocated.checked_add(count).filter(|&total| total <= budget)?;
         Some(())
     }

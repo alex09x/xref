@@ -44,7 +44,12 @@ fn a_reference_the_container_lacks_names_the_handler_and_where_the_run_stopped()
     assert!(line.contains("2 recovered through the AssemblyResolve handler Xref.Packed.Loader::Find"), "{stats}");
     let line = stats.lines().find(|line| line.contains("embedded assembly Quill not recovered")).unwrap_or_default();
     assert!(line.contains("no resource lib.bKyeSONHY37+itUet4kd/g=="), "{stats}");
-    assert!(line.contains("the ResourceResolve handler Xref.Packed.Vault::Serve did not serve it"), "{stats}");
+    // The handler, what it did instead (here: returned no container), and that it did not serve it.
+    assert!(
+        line.contains("the ResourceResolve handler Xref.Packed.Vault::Serve (it returned no container)"),
+        "{stats}"
+    );
+    assert!(line.contains("did not serve it"), "{stats}");
     assert!(line.contains("the run stopped in Xref.Packed."), "{stats}");
     Ok(())
 }
