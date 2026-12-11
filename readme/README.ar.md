@@ -35,6 +35,8 @@
 [![Rust](https://img.shields.io/badge/rust-edition_2024-dea584?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 [![Safety](https://img.shields.io/badge/unsafe-forbidden-2ea043?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-alex09x-xref-1ef81235/badge.svg)](https://www.tensorblock.co/mcp/servers/github-alex09x-xref-1ef81235)
+
 <br/>
 
 [**لماذا**](#why) · [**التثبيت**](#installation) · [**البدء السريع**](#quick-start) · [**أمثلة مسجلة**](#recorded-examples) · [**دليل الأوامر**](#command-reference) · [**البنية المعمارية**](#architecture) · [**الأداء**](#recorded-performance) · [**القيود والمدى**](#scope--limitations) · [**الاقتباس**](#citation)
