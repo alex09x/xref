@@ -459,7 +459,7 @@ reads from it without decrypting it again. A resource the handler does not
 serve is reported with the handler's name and where the run stopped:
 
 ```
-embedded assembly Quill not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve did not serve it (the run stopped in ...)
+Quill  resource lib.bKyeSONHY37+itUet4kd/g==  not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve (it returned no container) did not serve it (the run stopped in Xref.Packed.Loader::Find at IL_0062: ret)
 ```
 
 Inside a handler run, a library member the evaluator does not model returns its

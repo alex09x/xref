@@ -461,6 +461,47 @@ xref: load 506.7µs, total 744.2µs
 ```
 <!-- /xref -->
 
+### A .NET async method
+
+An `async` method compiles to a state machine too: its `MoveNext` dispatches on
+`<>1__state` and suspends at each `await` through the method builder. Starting
+with v0.14.0, `c` of that `MoveNext` reads as the async method.
+`Worker.Loop(int count)` in `Async.dll` (`tests/fixtures/dotnet/Async.cs`)
+awaits once per iteration of a loop:
+
+<!-- xref:run max=30 -->
+```console
+$ xref -b Async.dll c 0x40273c
+```
+
+```c output
+/*
+ * Xref.Async.Worker.<Loop>d__7::MoveNext  0x40273c  token 0x0600001c
+ *   async: the state machine of Loop, read back with await
+ */
+virtual void MoveNext()
+{
+    int V_1;
+    int V_2;
+    int V_4;
+    sum = 0;
+    i = 0;
+    while (i < count) {
+        V_2 = await Worker.Fetch(i);
+        sum = (sum + V_2);
+        V_4 = i;
+        i = (V_4 + 1);
+    }
+    V_1 = sum;
+    return V_1;
+}
+```
+
+```stderr
+xref: load 413.7µs, total 714.4µs
+```
+<!-- /xref -->
+
 ### An AArch64 function
 
 On an aarch64 ELF or arm64 Mach-O, `c` lifts the code under AAPCS64: `x0` to

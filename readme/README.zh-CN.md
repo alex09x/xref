@@ -56,8 +56,8 @@
 - **Serde 线上格式与错误枚举（`xref schema`、`xref errors`、`xref route`）。** `schema` 读取 serde 派生宏留在二进制文件中的信息，输出每个类型的结构：按声明顺序排列的字段、短输入可以省略的字段和序列化器会跳过的字段、带索引和标记方式的枚举变体，以及 newtype 变体携带的类型；`--diff` 比较两个构建。`errors` 从错误枚举的一条消息出发，列出它的全部变体及各自的消息模板，并对两个构建的行进行配对。`route` 从变体的线上名称出发，找到包含它的枚举、在这些枚举上分派的跳转表以及该分支的处理函数。
 - **副本、执行与构建间变化（`xref twins`、`xref run`、`xref changes`）。** `twins` 列出同一二进制文件中某个函数的其他单态化副本，并按共享的 panic 位置、字符串、控制流和被调函数打分。`run` 在 x86-64 解释器中以给定的寄存器、内存和桩化的导入执行一个函数，输出其返回值或停止原因；输入的二进制文件本身从不被执行。`changes` 读取两个构建并对差异排序：serde 结构、错误表、常量或控制流发生变化的函数，以及只存在于一个构建中的函数。
 - **ARM64 代码（`xref refs`, `xref asm`, `xref c`, `xref match`）。** 从 v0.9.0 开始，aarch64 ELF 和 arm64 Mach-O 二进制也会被解码：每个 `adrp` 页都会被追踪到补全地址的 `add`、加载或存储指令，经由 stub 和 PLT 条目的调用以其导入名称标出，搜索、调用图、列表和源码行命令给出的答案与同一代码的 x86-64 构建相同。从 v0.13.0 起，`c` 和 `args` 按 AAPCS64 提升 AArch64 代码，`callargs`、`card`、`slice`、`dump`、`diff-c`、`path`、`tree`、`imm`、`disp`、`const`、`istr`、`table`、`match` 和 `twins` 也可处理该代码；`match` 将 arm64 构建的函数与相同源码的 x86-64 构建中的函数配对。从 v0.13.1 起，AArch64 上的 `c` 不再显示寄存器名：值会声明并标注类型，先读取后写入的寄存器成为参数（`x8` 作为 `sret`），栈槽根据访问确定类型，C++ 名称也会被还原。 参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。
-- **Free Pascal, Delphi、调试名称与 Windows 输入(`xref classes`, `xref resources`)。** 从 v0.10.0 起，保留了 DWARF 但丢失符号表的二进制也会从 DWARF 中取得函数名、函数范围和源码行。在 Free Pascal 二进制中，`classes` 根据 VMT 列出各个类及其字段、属性和虚函数槽；`c` 为方法所属对象的字段命名（`arg_0->Market->Price`），把字符串常量读作字面量，并在二进制完全没有符号时从 RTTI 取得方法名；`resources` 列出 `fpc.resources` 中的窗体和文件。也会读取 PE32+ x86-64 可执行文件和 DLL。伪 C 把符号掩码和绝对值掩码读作 `-x` 和 `fabs(x)`，把乘以魔数读作 `/` 或 `%`，并读取 x87 代码。从 v0.11.0 起，`c` 还会为记录类型字段内部的字段（`arg_0->Content.Price`）以及经 `as` 转换的对象的字段命名。从 v0.12.0 起，它还会跟随类型化指针字段（`arg_0->Order->Price`），为字段地址命名（`&arg_0->Content`），并按到达每一行的赋值确定临时变量的类型。从 v0.13.0 起，Delphi Win64 可执行文件也以同样方式读取：`classes` 读取 Delphi VMT，无符号二进制的方法从类方法表取得名称，字符串常量读作字面量，`resources` 列出资源目录及其中的窗体，`refs` 查找 UTF-16 文本，RTTI 地址读作 `TypeInfo(Name)`。从 v0.13.1 起，System 单元的辅助函数按其代码的功能命名（`@AsClass`、`@GetMem`、`@UStrClr` 等），`as` 转换结果按其类确定类型，浮点常量输出为数值，`classes` 列出虚方法和已发布属性。从 v0.13.3 起，当类的 VMT 在声明所规定的位置持有抽象存根时，运行时库声明的虚方法会被命名（`TThread.Execute` 及工作线程类中的重写），`System.ErrorAt` 和 `System.Error` 会被命名，用 `pxor` 取反的 double 读作 `-x`。 参见 [来自 DWARF 的名称](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) 和 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。
-- **.NET 程序集与 Unity IL2CPP (`xref classes`, `xref c`).** 从 v0.13.0 起，通过元数据和 IL 读取 .NET 程序集：按名称读取类型、方法和字段，`refs` 查询用户字符串及加载每个字符串的 `ldstr`，`callers` 和 `calls` 通过调用令牌查询，`asm` 输出操作数已解析的 IL，`c` 输出伪 C#。程序集旁的 portable PDB 提供源码行和局部名称，ReadyToRun 映像的本机代码则以其编译来源的方法命名。Unity IL2CPP 游戏的 `GameAssembly.dll`、`GameAssembly.dylib` 或 `libil2cpp.so` 从 `global-metadata.dat` 获取方法名、泛型实例、字段偏移和字符串字面量，因此 `classes --fields` 列出布局，`c` 为字段命名。从 v0.13.1 起，`c` 输出结构化 C#（`if`/`else`、循环、`foreach`、`switch`），并且无需运行程序集即可还原常见混淆：折叠常量，将代理桩读作它们转发到的方法，通过求值解密函数解密字符串，并还原混淆器在运行时从加密资源构建的委托映射。当混淆器通过自己的虚拟机解密字符串时，xref 在其 IL 求值器中静态执行该运行时，从而提取密钥和字符串，并根据被混淆器重命名的成员的作用生成名称（`set_Price`、`add_Changed`），标记为生成的名称；`stats` 会提示程序集是否看起来经过混淆以及还剩下哪些混淆。从 v0.13.3 起，只有仅混淆器才会留下的迹象才会触发成员重命名，程序集旁的 portable PDB 会保留真实名称；迭代器的状态机读作 `yield return`；常量读作 `true`、`false` 和枚举成员；库类型的静态属性读作属性；`c --out DIR` 和 `dump --out DIR` 将每个方法写入各自的文件，字符串只为全部方法解密一次。参见 [.NET 程序集](https://github.com/alex09x/xref/blob/main/docs/dotnet.md) / [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md).
+- **Free Pascal, Delphi、调试名称与 Windows 输入(`xref classes`, `xref resources`)。** 从 v0.10.0 起，保留了 DWARF 但丢失符号表的二进制也会从 DWARF 中取得函数名、函数范围和源码行。在 Free Pascal 二进制中，`classes` 根据 VMT 列出各个类及其字段、属性和虚函数槽；`c` 为方法所属对象的字段命名（`arg_0->Market->Price`），把字符串常量读作字面量，并在二进制完全没有符号时从 RTTI 取得方法名；`resources` 列出 `fpc.resources` 中的窗体和文件。也会读取 PE32+ x86-64 可执行文件和 DLL。伪 C 把符号掩码和绝对值掩码读作 `-x` 和 `fabs(x)`，把乘以魔数读作 `/` 或 `%`，并读取 x87 代码。从 v0.11.0 起，`c` 还会为记录类型字段内部的字段（`arg_0->Content.Price`）以及经 `as` 转换的对象的字段命名。从 v0.12.0 起，它还会跟随类型化指针字段（`arg_0->Order->Price`），为字段地址命名（`&arg_0->Content`），并按到达每一行的赋值确定临时变量的类型。从 v0.13.0 起，Delphi Win64 可执行文件也以同样方式读取：`classes` 读取 Delphi VMT，无符号二进制的方法从类方法表取得名称，字符串常量读作字面量，`resources` 列出资源目录及其中的窗体，`refs` 查找 UTF-16 文本，RTTI 地址读作 `TypeInfo(Name)`。从 v0.13.1 起，System 单元的辅助函数按其代码的功能命名（`@AsClass`、`@GetMem`、`@UStrClr` 等），`as` 转换结果按其类确定类型，浮点常量输出为数值，`classes` 列出虚方法和已发布属性。从 v0.13.3 起，当类的 VMT 在声明所规定的位置持有抽象存根时，运行时库声明的虚方法会被命名（`TThread.Execute` 及工作线程类中的重写），`System.ErrorAt` 和 `System.Error` 会被命名，用 `pxor` 取反的 double 读作 `-x`。 从 v0.14.0 起，`.symtab` 中经过修饰的 Free Pascal 符号读作单元、类和方法名（两者都有时以 DWARF 名称为准），`refs` 也会找出以立即数形式持有文本或地址值的指令，`sym --data` 列出全局变量，伪 C 在其地址处用名称表示它们，函数返回的对象或动态数组保存的对象按 DWARF 定型。参见 [来自 DWARF 的名称](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) 和 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。
+- **.NET 程序集与 Unity IL2CPP (`xref classes`, `xref c`).** 从 v0.13.0 起，通过元数据和 IL 读取 .NET 程序集：按名称读取类型、方法和字段，`refs` 查询用户字符串及加载每个字符串的 `ldstr`，`callers` 和 `calls` 通过调用令牌查询，`asm` 输出操作数已解析的 IL，`c` 输出伪 C#。程序集旁的 portable PDB 提供源码行和局部名称，ReadyToRun 映像的本机代码则以其编译来源的方法命名。Unity IL2CPP 游戏的 `GameAssembly.dll`、`GameAssembly.dylib` 或 `libil2cpp.so` 从 `global-metadata.dat` 获取方法名、泛型实例、字段偏移和字符串字面量，因此 `classes --fields` 列出布局，`c` 为字段命名。从 v0.13.1 起，`c` 输出结构化 C#（`if`/`else`、循环、`foreach`、`switch`），并且无需运行程序集即可还原常见混淆：折叠常量，将代理桩读作它们转发到的方法，通过求值解密函数解密字符串，并还原混淆器在运行时从加密资源构建的委托映射。当混淆器通过自己的虚拟机解密字符串时，xref 在其 IL 求值器中静态执行该运行时，从而提取密钥和字符串，并根据被混淆器重命名的成员的作用生成名称（`set_Price`、`add_Changed`），标记为生成的名称；`stats` 会提示程序集是否看起来经过混淆以及还剩下哪些混淆。从 v0.13.3 起，只有仅混淆器才会留下的迹象才会触发成员重命名，程序集旁的 portable PDB 会保留真实名称；迭代器的状态机读作 `yield return`；常量读作 `true`、`false` 和枚举成员；库类型的静态属性读作属性；`c --out DIR` 和 `dump --out DIR` 将每个方法写入各自的文件，字符串只为全部方法解密一次。从 v0.14.0 起，`members` 列出映像携带的程序集：.NET 单文件包中的文件，以及解析器从资源中解密的程序集，包括 `AppDomain.ResourceResolve` 处理程序解密并解压的容器中的程序集；每个都可以用 `-b APP!NAME` 作为目标打开。保护器保持加密的方法体通过在求值器中运行其模块初始化器来还原，无论它把方法体写回存根，还是从 `compileMethod` 钩子交给 JIT；静态构造函数设置的解密密钥会被折叠；async 方法的状态机读作 `await`。参见 [.NET 程序集](https://github.com/alex09x/xref/blob/main/docs/dotnet.md) / [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md).
 - **32 位 x86 与通用二进制文件 (`xref c`, `xref args`, `--arch`).** 从 v0.13.0 起，可加载 PE32 和 ELF32 i386 映像：搜索、调用图和列表命令解码 32 位代码，`c` 和 `args` 读取 cdecl、stdcall、fastcall 和 thiscall 函数，通过 `ret N` 和函数最先读取的寄存器区分它们。通用（fat）Mach-O 每次读取一个由 `--arch` 选择的切片，仅有 compact unwind 的 x86-64 Mach-O 从函数起点取得函数范围。从 v0.13.1 起，PE32 导入 thunk 是独立函数，通过它的调用会输出导入项及其参数。 参见 [32 位 x86 输入](https://github.com/alex09x/xref/blob/main/docs/i386.md) / [通用二进制文件](https://github.com/alex09x/xref/blob/main/docs/macho.md#universal-binaries).
 - **面向代理的结构化输出（`xref query`、`xref mcp`）。** 为一个不可变映像提供版本化 JSON：`info` 从初步诊断开始（语言、工具链、嵌入的依赖、可直接运行的后续查询），每个答案包含置信等级（`observed`、`derived`、`inferred`）和确定性的证据 ID，二进制内容标记为不可信数据。`--compact` 缩短 MCP 响应。
 - **运行中 Linux 进程检查（`xref live`）。** 将静态视图连接到正在运行的 x86-64 Linux 进程：在其内存中查找值，把运行时指针解析为静态函数，用有界 uprobe 统计调用次数和调用者，用硬件观察点指出写入某个字段的指令，并记录按线程排序的调用窗口（`live trace`）、有界 CPU 剖析（`live profile`，还可以跟随 fork 出的子进程以及以给定名称启动的每个进程）、进程在何处等待（`live sched`：带阻塞栈的 off-CPU 时间、上下文切换、唤醒以及每个系统调用及其延迟）、按调用点统计的内存分配（`live alloc`：次数、字节数以及结束时仍存活的字节数），以及持有匿名内存的调用栈（`live heap`）——每个结果都会说明其覆盖范围和限制。在 Apple Silicon macOS 上，`live profile` 通过系统的 `sample` 工具对进程采样。
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.13.5` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
+脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.0` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
 ### Homebrew（macOS Apple Silicon 与 Linux `x86_64`）
 
@@ -94,10 +94,10 @@ xref --version
 预构建归档包（`x86_64-unknown-linux-gnu`，需要 `glibc >= 2.34`，以及 `aarch64-apple-darwin`）打包了 `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE` 和 `CITATION.cff`：
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.5/xref-v0.13.5-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.13.5/xref-v0.13.5-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.13.5-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.13.5-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -110,7 +110,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.13.5 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.0 --locked
 ```
 
 ---
@@ -393,6 +393,8 @@ xref -b BIN find --src src/loops.rs --calls 0x160bb0 # single-pass multi-predica
 xref -b BIN find --insn 'divsd xmm*' --size 0x10..0x400 # functions containing matching instructions
 xref -b BIN classes TShape --fields                  # Pascal and Delphi VMTs, .NET and IL2CPP types (--properties, --methods)
 xref -b BIN resources                                # Free Pascal fpc.resources: forms, images, text
+xref -b BIN sym Price --data                         # global variables: DWARF variables and .symtab objects
+xref -b App.exe members                              # files a .NET bundle or resolver carries; open one with -b App.exe!NAME
 ```
 
 ### 结构体布局、位移与调用图

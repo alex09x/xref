@@ -49,6 +49,27 @@ xref: load 640.1µs, total 2.5ms
 ```
 <!-- /xref -->
 
+### Method bodies restored from a JIT hook
+
+`JitBodies.dll` (`tests/fixtures/dotnet/JitBodies.cs`) keeps seven method
+bodies as stubs. Its module initializer decrypts the real IL into unmanaged
+memory, records each body in a table under its stub's address and hooks the
+JIT's `compileMethod`. Starting with v0.14.0, xref runs that initializer in
+its IL evaluator, reads the table and gives six of the methods their code; the
+seventh has no entry:
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b JitBodies.dll stats
+```
+
+```text output
+```
+
+```stderr
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - `functions` and `code`: number of functions from `.eh_frame` and the bytes of code they cover.

@@ -12,7 +12,7 @@ import json
 # Guide groups in sidebar order; each name is docs/<name>.md.
 GROUPS = [
     ("Search", ["cli/refs", "cli/istr", "cli/imm", "cli/const", "cli/disp", "cli/find", "cli/sym", "cli/field", "cli/data"]),
-    ("Functions", ["cli/stats", "cli/deps", "cli/func", "cli/classes", "cli/resources", "cli/card", "cli/c", "cli/asm", "cli/slice", "cli/layout",
+    ("Functions", ["cli/stats", "cli/deps", "cli/func", "cli/classes", "cli/resources", "cli/members", "cli/card", "cli/c", "cli/asm", "cli/slice", "cli/layout",
                    "cli/dump", "cli/twins", "cli/route", "cli/run"]),
     ("Call graph", ["cli/callers", "cli/calls", "cli/table", "cli/args", "cli/callargs", "cli/path", "cli/tree"]),
     ("Rust source & enums", ["cli/where", "cli/src", "cli/files", "cli/error", "cli/errors", "cli/origin", "cli/variant",

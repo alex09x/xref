@@ -1,0 +1,11 @@
+{
+  "version": "0.14.0",
+  "new": [
+    "async reads as await",
+    "encrypted bodies restored"
+  ],
+  "headline": "A .NET async method reads as await",
+  "subline": "Bundled and encrypted assemblies open as targets, protected method bodies come back, Free Pascal globals get names.",
+  "page": "c",
+  "example": "A .NET async method"
+}

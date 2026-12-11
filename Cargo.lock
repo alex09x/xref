@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "xref-code"
-version = "0.13.5"
+version = "0.14.0"
 dependencies = [
  "addr2line",
  "brotli-decompressor",
