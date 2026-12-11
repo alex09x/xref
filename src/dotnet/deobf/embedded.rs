@@ -109,15 +109,30 @@ fn references(assembly: &Assembly, location: Option<&Path>) -> Vec<(String, Stri
         .collect()
 }
 
-/// The assemblies the `AssemblyResolve` handler loads, one run per reference; `None` when the
-/// assembly registers no handler.
-pub fn recover(analysis: &Analysis) -> Option<Embedded> {
+/// The assemblies the `AssemblyResolve` handler loads, one run per reference (only the one named
+/// `only`, when given); `None` when the assembly registers no handler.
+pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
     let assembly = analysis.assembly;
     let handler = handler(analysis)?;
+    // The keys the module initializers leave in objects, which the handler reads too.
+    analysis.runtime();
+    // One machine for every reference, as the process the handler runs in: what the handler set
+    // up for one (a decrypted string table, a cache) serves the next, also after a run that stopped.
+    let mut kept: Option<Machine> = None;
+    let wanted = |name: &str| {
+        only.is_none_or(|only| {
+            let plain = only.strip_suffix(".dll").or_else(|| only.strip_suffix(".exe")).unwrap_or(only);
+            name.eq_ignore_ascii_case(only) || name.eq_ignore_ascii_case(plain)
+        })
+    };
     let members = references(assembly, assembly.location.as_deref())
         .into_iter()
+        .filter(|(name, _)| wanted(name))
         .map(|(name, display)| {
-            let (capture, finished, stopped) = run(analysis, handler, &display);
+            let machine = kept.get_or_insert_with(|| Machine::runtime(analysis));
+            machine.steps = 0;
+            machine.depth = 0;
+            let (capture, finished, stopped) = run(machine, handler, &display);
             let resource = capture.resource.as_ref().map(|(resource, _)| resource.clone());
             let bytes = match (capture.loaded, capture.resource) {
                 (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
@@ -135,10 +150,10 @@ pub fn recover(analysis: &Analysis) -> Option<Embedded> {
     Some(Embedded { handler: assembly.method_name(handler), members })
 }
 
-/// Call the handler for `display` on a fresh machine: what it reached, whether it returned, and
-/// where it stopped when it did not.
-fn run(analysis: &Analysis, handler: u32, display: &str) -> (Capture, bool, String) {
-    let mut machine = Machine::runtime(analysis);
+/// Call the handler for `display` on `machine`: what it reached, whether it returned, and where it
+/// stopped when it did not.
+fn run(machine: &mut Machine, handler: u32, display: &str) -> (Capture, bool, String) {
+    let analysis = machine.analysis;
     machine.resolving = Some(Capture::default());
     let mut args = vec![Value::Null, Value::Str(display.to_owned())];
     let has_this = analysis.assembly.method_sig(handler).is_some_and(|sig| sig.has_this);

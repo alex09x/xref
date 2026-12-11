@@ -67,6 +67,8 @@ impl Machine<'_, '_> {
                 version.map_or(Value::Null, |version| Value::Version(version.to_owned()))
             }
             ("System.Version::ToString" | "object::ToString", [Value::Version(text)]) => Value::Str(text.clone()),
+            // `string.ToString()` through `callvirt object::ToString` is the string itself.
+            ("object::ToString", [value @ Value::Str(_)]) => value.clone(),
             ("System.Reflection.Assembly::get_EntryPoint", [Value::Assembly]) => {
                 let entry = self.analysis.assembly.cli.entry_point;
                 if self.analysis.assembly.method(entry).is_some() { Value::Method(entry) } else { Value::Null }

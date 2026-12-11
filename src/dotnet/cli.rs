@@ -140,7 +140,7 @@ fn stats(image: &Image, assembly: &Assembly, out: &mut dyn Write) -> Res {
     let analysis = super::deobf::Analysis::new(image, assembly);
     super::deobf::report::stats(&analysis, out)?;
     stub_stats(assembly, out)?;
-    embedded_stats(super::deobf::embedded::recover(&analysis).as_ref(), out)
+    embedded_stats(super::deobf::embedded::recover(&analysis, None).as_ref(), out)
 }
 
 /// The stub bodies of methods restored at run time, those the module initializer wrote back and

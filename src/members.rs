@@ -37,7 +37,7 @@ pub struct Member {
 
 /// Every member of `image`.
 pub fn list(image: &Image) -> Vec<Member> {
-    crate::dotnet::embedded_members(image)
+    crate::dotnet::embedded_members(image, None)
 }
 
 /// The bytes of the target `path`: the file, or the member `NAME` of the file `FILE` for a path
@@ -74,7 +74,7 @@ fn member(file: &Path, name: &str) -> Result<Vec<u8>, Box<dyn Error>> {
     }
     let image = Image::load(file)?;
     let shown = file.display();
-    let found = list(&image).into_iter().find(|member| named(member, name));
+    let found = crate::dotnet::embedded_members(&image, Some(name)).into_iter().find(|member| named(member, name));
     match found {
         Some(Member { bytes: Ok(bytes), .. }) => Ok(bytes),
         Some(Member { bytes: Err(reason), .. }) => Err(format!("{shown}!{name}: not recovered: {reason}").into()),

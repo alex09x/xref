@@ -157,11 +157,12 @@ fn method_symbols(assembly: &Assembly) -> Vec<(u64, String)> {
 
 /// The assemblies an `AssemblyResolve` handler of the assembly in `image` loads from its
 /// resources, as members: each with the resource it came from and its bytes or why there are none
-/// (#412). Empty for an image that is not an assembly or registers no handler.
-pub fn embedded_members(image: &Image) -> Vec<crate::members::Member> {
+/// (#412); with `only`, the one reference of that name (with or without `.dll`, in any case).
+/// Empty for an image that is not an assembly or registers no handler.
+pub fn embedded_members(image: &Image, only: Option<&str>) -> Vec<crate::members::Member> {
     let Some(assembly) = assembly(image) else { return Vec::new() };
     let analysis = deobf::Analysis::new(image, assembly);
-    deobf::embedded::recover(&analysis).map_or_else(Vec::new, |embedded| {
+    deobf::embedded::recover(&analysis, only).map_or_else(Vec::new, |embedded| {
         embedded
             .members
             .into_iter()

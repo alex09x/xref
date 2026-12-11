@@ -196,6 +196,22 @@ impl Machine<'_, '_> {
                 }
                 "ldsfld" => {
                     let token = if self.free { self.own_member(token) } else { token };
+                    // `Holder.Instance.Field` the key folding already read from the object a
+                    // static constructor built (#414): its value, without running that constructor.
+                    // The run-time keys count once a module initializer run computed them (never
+                    // computed here: this run may be that one).
+                    if let Some(next) = code.get(at)
+                        && next.name == "ldfld"
+                        && let Operand::Token(inner) = next.operand
+                        && let Some(value) = analysis
+                            .fields
+                            .get(&(token, inner))
+                            .or_else(|| analysis.runtime.get().and_then(|runtime| runtime.fields.get(&(token, inner))))
+                    {
+                        stack.push(Value::Int(*value));
+                        at += 1;
+                        continue;
+                    }
                     let value = self.load_static(token)?;
                     let value = if self.free { self.by_value(value)? } else { value };
                     stack.push(value);
