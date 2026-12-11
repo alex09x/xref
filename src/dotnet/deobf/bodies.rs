@@ -37,6 +37,10 @@ pub struct Memory {
 
 /// The largest image modelled.
 const IMAGE: u32 = 256 << 20;
+/// The most instructions the module initializer's run may take when it restores bodies.
+const BODY_STEPS: u64 = 6_000_000_000;
+/// The elements it may allocate beyond the run-time budget: a body table of megabytes and copies.
+const BODY_ALLOCATION: usize = 512 << 20;
 
 impl Memory {
     /// The sections of `data` at their RVAs, with the headers before them.
@@ -112,6 +116,11 @@ pub fn restore(analysis: &Analysis) -> Option<Restored> {
     machine.memory = Some(Box::new(Memory::new(assembly, &analysis.image.data)?));
     // The initializer registers resolvers and asks the host what a resolver run asks (#412).
     machine.resolving = Some(super::resolve::Capture::default());
+    // A protector's runtime decrypts its whole body table in IL: billions of steps, once.
+    machine.budget = BODY_STEPS;
+    machine.extra_allocation = BODY_ALLOCATION;
+    // The hook set-up reflects into the runtime's internals: what it asks may stay unanswered.
+    machine.lenient = true;
     machine.ran.insert(cctor & 0x00ff_ffff);
     machine.initialized.insert(module as u32 + 1);
     let finished = machine.invoke(cctor, Vec::new()).is_some();

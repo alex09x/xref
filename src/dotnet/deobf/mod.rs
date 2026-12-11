@@ -38,6 +38,7 @@ mod loader;
 mod memory;
 mod native;
 mod objects;
+mod pinned;
 mod proxy;
 mod reflect;
 pub mod rename;

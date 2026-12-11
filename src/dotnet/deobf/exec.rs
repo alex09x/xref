@@ -74,10 +74,22 @@ impl Machine<'_, '_> {
             match name {
                 "nop" => {}
                 "conv.i" | "conv.u" | "conv.ovf.i" | "conv.ovf.u" => {
-                    // A native-size index: kept as the value it is when it is not negative.
+                    // A native-size index: kept as the value it is when it is not negative; a
+                    // pointer into a pinned array (`fixed`) stays that pointer.
                     let value = stack.pop()?;
-                    value.index()?;
+                    if !matches!(value, Value::ElemAddr(..)) {
+                        value.index()?;
+                    }
                     stack.push(value);
+                }
+                "add" | "sub"
+                    if self.free
+                        && stack.len() >= 2
+                        && stack[stack.len() - 2..].iter().any(|v| matches!(v, Value::ElemAddr(..))) =>
+                {
+                    let right = stack.pop()?;
+                    let left = stack.pop()?;
+                    stack.push(self.pinned_arith(name, &left, &right)?);
                 }
                 // An integer through a double and back is an obfuscator's no-op the run keeps exact.
                 "conv.r.un" | "conv.r8" | "conv.r4" => {
@@ -325,7 +337,10 @@ impl Machine<'_, '_> {
                     let address = stack.pop()?;
                     let value = match address {
                         Value::Local(local) => locals.get(local)?.clone(),
-                        other => self.deref(&other)?,
+                        other => match self.pinned_load(&other, name) {
+                            Some(value) => value,
+                            None => self.deref(&other)?,
+                        },
                     };
                     stack.push(value);
                 }
@@ -333,7 +348,11 @@ impl Machine<'_, '_> {
                     let value = stack.pop()?;
                     match stack.pop()? {
                         Value::Local(local) => *locals.get_mut(local)? = value,
-                        other => self.store_at(&other, value)?,
+                        other => {
+                            if self.pinned_store(&other, name, &value).is_none() {
+                                self.store_at(&other, value)?;
+                            }
+                        }
                     }
                 }
                 "ldtoken" => stack.push(Value::Handle(token)),

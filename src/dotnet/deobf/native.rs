@@ -173,6 +173,11 @@ impl Machine<'_, '_> {
         Some(long(self.memory.as_mut()?.unmanaged.fake_pointer()))
     }
 
+    /// A fake native pointer for a call that returns one (a P/Invoke no model answers).
+    pub(super) fn native_pointer(&mut self) -> Option<Value> {
+        self.fake_pointer()
+    }
+
     /// What a delegate of the type `ty` is over a native function, by its `Invoke` signature.
     fn native_kind(&mut self, ty: u32) -> Option<Native> {
         let assembly = self.analysis.assembly;

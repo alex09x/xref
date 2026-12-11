@@ -98,6 +98,9 @@ pub struct Machine<'a, 'b> {
     pub(super) budget: u64,
     /// Elements a run that decrypts a large container may allocate beyond the budget.
     pub(super) extra_allocation: usize,
+    /// Whether a library call no model answers returns its type's default instead of stopping the
+    /// run: for a protector's runtime, whose JIT hook set-up the evaluator need not follow.
+    pub(super) lenient: bool,
     /// Library calls returning nothing that a module initializer's run passed over (#413).
     pub(super) skipped: Vec<String>,
 }
@@ -134,6 +137,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             last: (0, 0, "", 0),
             budget: STEPS,
             extra_allocation: 0,
+            lenient: false,
             skipped: Vec::new(),
             free: false,
             captured: None,
@@ -393,6 +397,22 @@ impl<'a, 'b> Machine<'a, 'b> {
         if !own_body && let Some(result) = self.library(&method_name, &args) {
             return Some(result);
         }
+        if !own_body && self.lenient {
+            // A library call answers its default; a P/Invoke of the assembly (no body) succeeds:
+            // a non-zero number or a fake pointer, as `VirtualProtect` or `GetModuleHandle` would.
+            if assembly.method(token).is_none() {
+                return Some(default_of(&sig.ret));
+            }
+            return match sig.ret.as_str() {
+                "nint" | "nuint" | "System.IntPtr" | "System.UIntPtr" => self.native_pointer(),
+                "void" => Some(Value::Null),
+                ret => Some(match default_of(ret) {
+                    Value::Int(Const::I64(_)) => Value::Int(Const::I64(1)),
+                    Value::Int(_) => Value::Int(Const::I32(1)),
+                    other => other,
+                }),
+            };
+        }
         let token = if name == "callvirt" { self.dispatch(token, args.first()) } else { token };
         let own = assembly.method(token).filter(|method| method.body.is_some());
         if self.free
@@ -426,5 +446,14 @@ impl<'a, 'b> Machine<'a, 'b> {
             return self.invoke(token, args);
         }
         None
+    }
+}
+
+/// The default value of a return type a signature names: zero for a number, null otherwise.
+fn default_of(ty: &str) -> Value {
+    match ty {
+        "bool" | "byte" | "sbyte" | "char" | "short" | "ushort" | "int" | "uint" => Value::Int(Const::I32(0)),
+        "long" | "ulong" | "nint" | "nuint" | "System.IntPtr" | "System.UIntPtr" => Value::Int(Const::I64(0)),
+        _ => Value::Null,
     }
 }
