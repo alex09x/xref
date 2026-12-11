@@ -95,8 +95,13 @@ pub fn restore(analysis: &Analysis) -> Option<Restored> {
         let method = assembly.methods.get(row.checked_sub(1)? as usize)?;
         (method.name == ".cctor" && method.body.is_some()).then_some(method.token)
     })?;
+    // The keys and flags module initializers leave in objects (`Holder.Instance.Field`), which the
+    // flattened initializer reads too.
+    analysis.runtime();
     let mut machine = Machine::runtime(analysis);
     machine.memory = Some(Box::new(Memory::new(assembly, &analysis.image.data)?));
+    // The initializer registers resolvers and asks the host what a resolver run asks (#412).
+    machine.resolving = Some(super::resolve::Capture::default());
     machine.ran.insert(cctor & 0x00ff_ffff);
     machine.initialized.insert(module as u32 + 1);
     let finished = machine.invoke(cctor, Vec::new()).is_some();
