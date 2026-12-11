@@ -82,6 +82,9 @@ pub struct Machine<'a, 'b> {
     pub(super) struct_fields: HashMap<u32, Option<u32>>,
     /// The types whose static constructor ran or needs none.
     pub(super) initialized: HashSet<u32>,
+    /// The instruction the run reached last: method row, IL offset, opcode and token. After a
+    /// run that gave up, the innermost one it could not evaluate.
+    pub(super) last: (u32, u32, &'static str, u32),
 }
 
 impl<'a, 'b> Machine<'a, 'b> {
@@ -112,6 +115,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             lists: Vec::new(),
             enumerators: Vec::new(),
             crypto: Vec::new(),
+            last: (0, 0, "", 0),
             free: false,
             captured: None,
             resolving: None,

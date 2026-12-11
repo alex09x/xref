@@ -18,6 +18,27 @@ use crate::dotnet::il::Operand;
 use crate::dotnet::tables::{FIELD, row_of, table_of};
 
 impl Machine<'_, '_> {
+    /// Where a run that gave up stopped: `Type::Method at IL_0012: call Type::Member`, or the step
+    /// budget.
+    pub(super) fn stopped_at(&self) -> String {
+        let budget = if self.free { INITIALIZER_STEPS } else { STEPS };
+        if self.steps > budget {
+            return format!("the step budget of {budget} ran out");
+        }
+        let (row, offset, name, token) = self.last;
+        if row == 0 {
+            return "before its first instruction".to_owned();
+        }
+        let assembly = self.analysis.assembly;
+        let method = assembly.method_name(0x0600_0000 | row);
+        let operand = match table_of(token) {
+            0x06 | 0x0a | 0x2b => format!(" {}", assembly.method_name(token)),
+            _ if token != 0 => format!(" {token:#010x}"),
+            _ => String::new(),
+        };
+        format!("{method} at IL_{offset:04x}: {name}{operand}")
+    }
+
     #[allow(clippy::too_many_lines)] // One arm per family of IL instructions.
     pub(super) fn run(&mut self, row: u32, mut args: Vec<Value>) -> Option<Value> {
         let analysis = self.analysis;
@@ -44,6 +65,7 @@ impl Machine<'_, '_> {
                 continue;
             }
             let token = if let Operand::Token(token) = instruction.operand { token } else { 0 };
+            self.last = (row, instruction.offset, name, token);
             let var = match instruction.operand {
                 Operand::Var(index) => Some(usize::from(index)),
                 Operand::None => short_value(name).and_then(|v| usize::try_from(v).ok()),

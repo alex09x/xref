@@ -189,9 +189,41 @@ impl Machine<'_, '_> {
                 Value::Str(String::from_utf16_lossy(units.get(start..end)?))
             }
             ("Intern" | "IsInterned" | "ToString", [value @ Value::Str(_)]) => value.clone(),
+            // What a resolver does with an assembly name before it looks it up (#412).
+            ("Trim", [Value::Str(text)]) => Value::Str(text.trim().to_owned()),
+            ("ToUpper" | "ToUpperInvariant", [Value::Str(text), ..]) => Value::Str(text.to_uppercase()),
+            ("ToLower" | "ToLowerInvariant", [Value::Str(text), ..]) => Value::Str(text.to_lowercase()),
+            ("get_Length", [Value::Str(text)]) => int(i32::try_from(text.encode_utf16().count()).ok()?),
+            ("get_Chars", [Value::Str(text), index]) => {
+                int(i32::from(*text.encode_utf16().collect::<Vec<u16>>().get(index.index()?)?))
+            }
+            ("StartsWith", [Value::Str(text), Value::Str(prefix), ..]) => {
+                int(i32::from(text.starts_with(prefix.as_str())))
+            }
+            ("EndsWith", [Value::Str(text), Value::Str(suffix), ..]) => int(i32::from(text.ends_with(suffix.as_str()))),
+            ("Contains", [Value::Str(text), Value::Str(part)]) => int(i32::from(text.contains(part.as_str()))),
+            ("IndexOf", [Value::Str(text), Value::Str(part), ..]) => int(utf16_index(text, part)),
+            ("Replace", [Value::Str(text), Value::Str(from), Value::Str(to)]) if !from.is_empty() => {
+                let replaced = text.replace(from.as_str(), to);
+                self.allocate(replaced.len())?;
+                Value::Str(replaced)
+            }
+            ("Concat", parts) if !parts.is_empty() && parts.len() <= 4 => {
+                let mut joined = String::new();
+                for part in parts {
+                    joined.push_str(&text(part)?.unwrap_or_default());
+                }
+                self.allocate(joined.len())?;
+                Value::Str(joined)
+            }
             _ => return None,
         })
     }
+}
+
+/// Where `part` starts in `text`, in UTF-16 units as .NET counts them; -1 when it does not occur.
+fn utf16_index(text: &str, part: &str) -> i32 {
+    text.find(part).and_then(|at| i32::try_from(text[..at].encode_utf16().count()).ok()).unwrap_or(-1)
 }
 
 /// `Math.Min`, `Math.Max` and `Math.Abs` over integers of one width.

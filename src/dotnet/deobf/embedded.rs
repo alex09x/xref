@@ -117,17 +117,15 @@ pub fn recover(analysis: &Analysis) -> Option<Embedded> {
     let members = references(assembly, assembly.location.as_deref())
         .into_iter()
         .map(|(name, display)| {
-            let (capture, finished) = run(analysis, handler, &display);
+            let (capture, finished, stopped) = run(analysis, handler, &display);
             let resource = capture.resource.as_ref().map(|(resource, _)| resource.clone());
             let bytes = match (capture.loaded, capture.resource) {
                 (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
                 (Some(bytes), _) => Err(format!("the {} bytes loaded are not a .NET assembly", bytes.len())),
                 (None, Some((resource, false))) => Err(format!("no resource {resource}")),
                 (None, _) if finished => Err("the handler returned without loading an assembly".to_owned()),
-                (None, Some((resource, true))) => {
-                    Err(format!("the evaluator stopped reading {resource} at a call or instruction it does not model"))
-                }
-                (None, None) => Err("the evaluator stopped before the handler opened a resource".to_owned()),
+                (None, Some((resource, true))) => Err(format!("the evaluator stopped reading {resource}: {stopped}")),
+                (None, None) => Err(format!("the evaluator stopped before the handler opened a resource: {stopped}")),
             };
             Recovered { name, resource, bytes }
         })
@@ -135,8 +133,9 @@ pub fn recover(analysis: &Analysis) -> Option<Embedded> {
     Some(Embedded { handler: assembly.method_name(handler), members })
 }
 
-/// Call the handler for `display` on a fresh machine: what it reached, and whether it returned.
-fn run(analysis: &Analysis, handler: u32, display: &str) -> (Capture, bool) {
+/// Call the handler for `display` on a fresh machine: what it reached, whether it returned, and
+/// where it stopped when it did not.
+fn run(analysis: &Analysis, handler: u32, display: &str) -> (Capture, bool, String) {
     let mut machine = Machine::runtime(analysis);
     machine.resolving = Some(Capture::default());
     let mut args = vec![Value::Null, Value::Str(display.to_owned())];
@@ -147,5 +146,6 @@ fn run(analysis: &Analysis, handler: u32, display: &str) -> (Capture, bool) {
         args.insert(0, Value::Object(machine.objects.len() - 1));
     }
     let finished = machine.invoke(handler, args).is_some();
-    (machine.resolving.take().unwrap_or_default(), finished)
+    let stopped = machine.stopped_at();
+    (machine.resolving.take().unwrap_or_default(), finished, stopped)
 }
