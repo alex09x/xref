@@ -88,6 +88,7 @@ Instala el binario precompilado de `xref` directamente desde el tap [`alex09x/ho
 
 ```bash
 brew tap alex09x/apps
+brew trust alex09x/apps   # Homebrew 7 and later trust a third-party tap first
 brew install xref
 xref --version
 ```
