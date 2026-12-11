@@ -296,6 +296,7 @@ impl Machine<'_, '_> {
                     self.arrays.get(array)?.items.get(index)?;
                     stack.push(Value::ElemAddr(array, index));
                 }
+                _ if self.through_pointer(name, &stack) => self.pointer_op(name, &mut stack)?,
                 _ if self.free && (name.starts_with("ldind.") || name == "ldobj") => {
                     let address = stack.pop()?;
                     let value = match address {

@@ -67,6 +67,9 @@ impl Machine<'_, '_> {
                 super::resolve::Handled::Loaded => None,
             };
         }
+        if let Some(result) = self.image_call(name, args) {
+            return Some(result);
+        }
         if let Some(result) = self.crypto_call(name, args) {
             return Some(result);
         }

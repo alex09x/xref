@@ -1,0 +1,237 @@
+/*
+ * XRef — method bodies a module initializer writes into the loaded image, restored statically (#413)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! A protector that keeps method bodies encrypted decrypts them in the module initializer (the
+//! static constructor of `<Module>`) and writes each over its stub in the loaded image: it takes
+//! the image base from `Marshal.GetHINSTANCE(typeof(X).Module)`, makes the page writable with a
+//! `VirtualProtect` P/Invoke and writes through `Marshal.Copy`, `Marshal.WriteByte` and the like,
+//! or through pointer stores. The evaluator runs the initializer, never the CLR, over `Memory`: the
+//! sections of the file at their RVAs, behind the base the PE header gives. `VirtualProtect`
+//! succeeds. The bytes it wrote go back to the file offsets of their RVAs (`restore`).
+
+// Addresses, bytes and widths are kept in their IL widths: the casts keep them.
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
+
+use super::Analysis;
+use super::eval::Machine;
+use super::fold::Const;
+use super::runtime::Value;
+use crate::dotnet::assembly::Assembly;
+
+/// The loaded image the initializer writes into.
+pub struct Memory {
+    base: u64,
+    bytes: Vec<u8>,
+    written: Vec<bool>,
+}
+
+/// The largest image modelled.
+const IMAGE: u32 = 256 << 20;
+
+impl Memory {
+    /// The sections of `data` at their RVAs, with the headers before them.
+    fn new(assembly: &Assembly, data: &[u8]) -> Option<Self> {
+        let sections = &assembly.layout.sections;
+        let size = sections.iter().map(|s| s.rva.saturating_add(s.virtual_size.max(s.raw_size))).max()?;
+        if size > IMAGE {
+            return None;
+        }
+        let mut bytes = vec![0; size as usize];
+        let headers = sections.iter().map(|s| s.offset as usize).min()?.min(data.len()).min(bytes.len());
+        bytes[..headers].copy_from_slice(&data[..headers]);
+        for section in sections {
+            let raw = section.raw_size.min(if section.virtual_size == 0 { u32::MAX } else { section.virtual_size });
+            let from = section.offset as usize;
+            let raw = (raw as usize).min(data.len().saturating_sub(from));
+            let to = section.rva as usize;
+            bytes.get_mut(to..to + raw)?.copy_from_slice(data.get(from..from + raw)?);
+        }
+        let written = vec![false; bytes.len()];
+        Some(Self { base: assembly.layout.base, bytes, written })
+    }
+
+    /// The RVA of `count` bytes at the address `address`, when the image holds them.
+    fn rva(&self, address: &Value, count: usize) -> Option<usize> {
+        let at = usize::try_from(address.int()?.wide().cast_unsigned().checked_sub(self.base)?).ok()?;
+        (at.checked_add(count)? <= self.bytes.len()).then_some(at)
+    }
+
+    fn write(&mut self, address: &Value, bytes: &[u8]) -> Option<()> {
+        let at = self.rva(address, bytes.len())?;
+        self.bytes[at..at + bytes.len()].copy_from_slice(bytes);
+        self.written[at..at + bytes.len()].fill(true);
+        Some(())
+    }
+
+    fn read(&self, address: &Value, count: usize) -> Option<&[u8]> {
+        let at = self.rva(address, count)?;
+        Some(&self.bytes[at..at + count])
+    }
+}
+
+/// What running the module initializer wrote.
+pub struct Restored {
+    /// `Type::Method` of the initializer.
+    pub initializer: String,
+    /// Whether it returned; one that stops part-way keeps what it wrote.
+    pub finished: bool,
+    /// The file with the bytes written into the image at their file offsets, when any were.
+    pub data: Option<Vec<u8>>,
+    /// Where a run that did not return stopped.
+    pub stopped: String,
+}
+
+/// Run the module initializer of the assembly over its image; `None` when it has none.
+pub fn restore(analysis: &Analysis) -> Option<Restored> {
+    let assembly = analysis.assembly;
+    let module = assembly.types.iter().position(|ty| ty.name == "<Module>")?;
+    let cctor = assembly.type_def(module as u32 + 1)?.methods.clone().find_map(|row| {
+        let method = assembly.methods.get(row.checked_sub(1)? as usize)?;
+        (method.name == ".cctor" && method.body.is_some()).then_some(method.token)
+    })?;
+    let mut machine = Machine::runtime(analysis);
+    machine.memory = Some(Box::new(Memory::new(assembly, &analysis.image.data)?));
+    machine.ran.insert(cctor & 0x00ff_ffff);
+    machine.initialized.insert(module as u32 + 1);
+    let finished = machine.invoke(cctor, Vec::new()).is_some();
+    let stopped = machine.stopped_at();
+    let memory = machine.memory.take()?;
+    let mut data = analysis.image.data.clone();
+    let mut any = false;
+    for (rva, _) in memory.written.iter().enumerate().filter(|(_, written)| **written) {
+        if let Some(at) = u32::try_from(rva).ok().and_then(|rva| assembly.layout.offset(rva))
+            && let Some(byte) = data.get_mut(at)
+        {
+            *byte = memory.bytes[rva];
+            any = true;
+        }
+    }
+    Some(Restored { initializer: assembly.method_name(cctor), finished, data: any.then_some(data), stopped })
+}
+
+const POINTERS: [&str; 6] = ["System.IntPtr", "System.UIntPtr", "nint", "nuint", "IntPtr", "UIntPtr"];
+const MARSHAL: &str = "System.Runtime.InteropServices.Marshal";
+
+const fn long(value: i64) -> Value {
+    Value::Int(Const::I64(value))
+}
+
+/// The width and signedness of the integer `Marshal.ReadX`, `WriteX`, `ldind.X` or `stind.X` moves.
+fn width(kind: &str) -> Option<(usize, bool)> {
+    Some(match kind {
+        "i1" => (1, true),
+        "Byte" | "u1" => (1, false),
+        "Int16" | "i2" => (2, true),
+        "u2" => (2, false),
+        "Int32" | "i4" => (4, true),
+        "u4" => (4, false),
+        "Int64" | "IntPtr" | "i8" | "i" => (8, true),
+        _ => return None,
+    })
+}
+
+impl Machine<'_, '_> {
+    /// A call on the image or a pointer to it; `None` for one this does not model.
+    pub(super) fn image_call(&mut self, name: &str, args: &[Value]) -> Option<Value> {
+        self.memory.as_ref()?;
+        let (owner, member) = name.rsplit_once("::")?;
+        if member == "VirtualProtect" {
+            // Kernel32's page protection: always granted.
+            return Some(Value::Int(Const::I32(1)));
+        }
+        if POINTERS.contains(&owner) {
+            let number = |value: &Value| value.int().map(Const::wide);
+            return Some(match (member, args) {
+                ("Add" | "op_Addition", [left, right]) => long(number(left)?.wrapping_add(number(right)?)),
+                ("Subtract" | "op_Subtraction", [left, right]) => long(number(left)?.wrapping_sub(number(right)?)),
+                ("ToInt32", [value]) => Value::Int(Const::I32(number(value)? as i32)),
+                ("ToInt64" | "ToUInt64" | "ToPointer" | "op_Explicit" | "op_Implicit" | ".ctor", [value]) => {
+                    long(number(value)?)
+                }
+                _ => return None,
+            });
+        }
+        if owner != MARSHAL {
+            return None;
+        }
+        let base = self.memory.as_ref()?.base;
+        let offset =
+            |address: &Value, offset: &Value| Some(long(address.int()?.wide().wrapping_add(offset.int()?.wide())));
+        Some(match (member, args) {
+            ("GetHINSTANCE", [_]) => long(base as i64),
+            ("Copy", [array @ Value::Array(_), start, address, count]) => {
+                let bytes = self.bytes_of(array, Some((start.index()?, count.index()?)))?;
+                self.memory.as_mut()?.write(address, &bytes)?;
+                Value::Null
+            }
+            ("Copy", [address, Value::Array(array), start, count]) => {
+                let (start, count) = (start.index()?, count.index()?);
+                let bytes = self.memory.as_ref()?.read(address, count)?.to_vec();
+                let items = &mut self.arrays.get_mut(*array)?.items;
+                for (at, byte) in bytes.into_iter().enumerate() {
+                    *items.get_mut(start + at)? = Value::Int(Const::I32(i32::from(byte)));
+                }
+                Value::Null
+            }
+            _ => {
+                let (kind, write) = match (member.strip_prefix("Write"), member.strip_prefix("Read")) {
+                    (Some(kind), _) => (kind, true),
+                    (_, Some(kind)) => (kind, false),
+                    _ => return None,
+                };
+                let (size, signed) = width(kind)?;
+                match (write, args) {
+                    (true, [address, value]) => self.poke(address, size, value)?,
+                    (true, [address, at, value]) => self.poke(&offset(address, at)?, size, value)?,
+                    (false, [address]) => self.peek(address, size, signed)?,
+                    (false, [address, at]) => self.peek(&offset(address, at)?, size, signed)?,
+                    _ => return None,
+                }
+            }
+        })
+    }
+
+    /// `ldind.X` or `stind.X` through an address into the image, on the top of `stack`.
+    pub(super) fn pointer_op(&mut self, name: &str, stack: &mut Vec<Value>) -> Option<()> {
+        let (size, signed) = width(name.split_once('.')?.1)?;
+        if name.starts_with("st") {
+            let value = stack.pop()?;
+            let address = stack.pop()?;
+            self.poke(&address, size, &value)?;
+        } else {
+            let address = stack.pop()?;
+            stack.push(self.peek(&address, size, signed)?);
+        }
+        Some(())
+    }
+
+    /// Whether the instruction `name` loads or stores through an integer address.
+    pub(super) fn through_pointer(&self, name: &str, stack: &[Value]) -> bool {
+        let depth = if name.starts_with("st") { 2 } else { 1 };
+        self.memory.is_some()
+            && (name.starts_with("stind.") || name.starts_with("ldind."))
+            && matches!(stack.len().checked_sub(depth).and_then(|at| stack.get(at)), Some(Value::Int(_)))
+    }
+
+    fn poke(&mut self, address: &Value, size: usize, value: &Value) -> Option<Value> {
+        let bytes = value.int()?.wide().to_le_bytes();
+        self.memory.as_mut()?.write(address, &bytes[..size])?;
+        Some(Value::Null)
+    }
+
+    fn peek(&self, address: &Value, size: usize, signed: bool) -> Option<Value> {
+        let bytes = self.memory.as_ref()?.read(address, size)?;
+        let mut wide = [0_u8; 8];
+        wide[..size].copy_from_slice(bytes);
+        let raw = i64::from_le_bytes(wide);
+        let shift = 64 - 8 * size as u32;
+        let value = if signed && shift > 0 { (raw << shift) >> shift } else { raw };
+        Some(if size == 8 { long(value) } else { Value::Int(Const::I32(value as i32)) })
+    }
+}

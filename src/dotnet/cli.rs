@@ -139,7 +139,32 @@ fn stats(image: &Image, assembly: &Assembly, out: &mut dyn Write) -> Res {
     }
     let analysis = super::deobf::Analysis::new(image, assembly);
     super::deobf::report::stats(&analysis, out)?;
+    stub_stats(assembly, out)?;
     embedded_stats(super::deobf::embedded::recover(&analysis).as_ref(), out)
+}
+
+/// The stub bodies of methods restored at run time, those the module initializer wrote back and
+/// those still stubs (#413).
+fn stub_stats(assembly: &Assembly, out: &mut dyn Write) -> Res {
+    let Some(stubs) = assembly.body_stubs.as_deref() else { return Ok(()) };
+    writeln!(out, "stub bodies: {} of {} methods", stubs.before, stubs.methods)?;
+    if let Some((initializer, restored)) = &stubs.restorer {
+        writeln!(
+            out,
+            "stub bodies restored: {restored} written into the image by {initializer}, {} left",
+            stubs.left.len()
+        )?;
+    }
+    // A protected assembly has tens of thousands: the first few say why, `c` marks each.
+    const SHOWN: usize = 10;
+    for (&row, (shape, reason)) in stubs.left.iter().take(SHOWN) {
+        let token = (super::tables::METHOD_DEF as u32) << 24 | row;
+        writeln!(out, "stub body {} ({shape}): {reason}", assembly.method_name(token))?;
+    }
+    if stubs.left.len() > SHOWN {
+        writeln!(out, "stub bodies: {} more, each marked in `c`", stubs.left.len() - SHOWN)?;
+    }
+    Ok(())
 }
 
 /// The assemblies an `AssemblyResolve` handler loads from resources, and those it could not (#412).

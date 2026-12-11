@@ -416,6 +416,32 @@ A handler that hashes with MD5, decrypts with a cipher other than AES, or calls
 a library member the evaluator does not model stops; its references are listed
 with the reason.
 
+### Method bodies restored at run time
+
+A protector that encrypts method bodies leaves a stub in the file for each: a
+body of a few bytes that is `ret`, `ldnull; ret`, `ldc.i4.0; ret` or another
+return of a default value. Its module initializer (the static constructor of
+`<Module>`) decrypts the real bodies and writes each over its stub in the loaded
+image, at `Marshal.GetHINSTANCE(typeof(X).Module)` plus the method's RVA,
+through `Marshal.Copy`, `Marshal.WriteByte`/`WriteInt32` or pointer stores,
+after a `VirtualProtect` P/Invoke.
+
+When an assembly has stubs and its code asks for `GetHINSTANCE`, xref runs the
+module initializer in its evaluator over a copy of the image (the sections at
+their RVAs; `VirtualProtect` succeeds), copies the bytes it wrote back to their
+file offsets and reads every method from the patched copy, so `c`, `asm`,
+`calls` and `refs` see the real bodies. `stats` counts the stubs in the file and
+those restored; a method still a stub is listed with the reason, and `c` prints
+it as a one-line comment instead of code. Stubs with no such initializer are
+reported when they are at least three and a quarter of the methods.
+
+```
+$ xref -b Bodies.dll stats
+stub bodies: 7 of 12 methods
+stub bodies restored: 6 written into the image by <Module>::.cctor, 1 left
+stub body Xref.Bodies.Tariff::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
+```
+
 ## Limits
 
 - Control flow that does not structure (a jump into a loop, a `leave` out of a
@@ -444,6 +470,10 @@ an XOR-ed byte array, and constants spelled as arithmetic over fields a static
 constructor sets. Those classes are public, so their names stay; the class
 `Vault` holds private members with dictionary-word names for the generated
 names.
+
+`Bodies.dll` is built from `Bodies.cs` by `build_bodies.sh`: compiled with a
+placeholder resource, then post-processed in Python, which encrypts the real
+bodies into the resource `bodies.bin` and replaces them with stubs.
 
 `RuntimeMap.dll` is built from `RuntimeMap.cs` by `build_runtime_map.sh`, also
 written by hand: an initializer that decrypts the embedded resource `map.bin`

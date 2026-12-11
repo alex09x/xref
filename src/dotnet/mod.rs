@@ -30,6 +30,7 @@ pub mod pdb;
 pub mod r2r;
 mod r2r_instances;
 mod signature;
+pub mod stubs;
 mod tables;
 mod xrefs;
 
@@ -58,6 +59,8 @@ pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
         image.metadata.dotnet = Some(Box::new(assembly));
         return Ok(image);
     }
+    // Bodies a module initializer writes into the loaded image read as written (#413).
+    let (data, assembly) = restore_bodies(data, assembly);
     let base = assembly.layout.base;
     let segments = assembly
         .layout
@@ -89,6 +92,56 @@ pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
         image.symbols = method_symbols(assembly);
     }
     Ok(image)
+}
+
+/// The file with the method bodies its module initializer writes into the image, and the assembly
+/// read from it with its stubs: the bodies still stubs, and why (#413). The initializer runs only
+/// when the file has stubs and its code asks for the module's image base.
+fn restore_bodies(data: Vec<u8>, assembly: Assembly) -> (Vec<u8>, Assembly) {
+    let found = stubs::detect(&assembly, &data);
+    let methods = assembly.bodies.len();
+    if found.is_empty() {
+        return (data, assembly);
+    }
+    let report = stubs::BodyStubs { before: found.len(), methods, ..stubs::BodyStubs::default() };
+    let unrestored =
+        "the real body is written at run time, and no module initializer writing it into the image was found";
+    if !stubs::writes_image(&assembly) {
+        if !stubs::significant(found.len(), methods) {
+            return (data, assembly);
+        }
+        return finish(data, assembly, report, &found, unrestored);
+    }
+    let image = Image { data, ..Image::default() };
+    let restored = deobf::bodies::restore(&deobf::Analysis::new(&image, &assembly));
+    let data = image.data;
+    let Some(restored) = restored else { return finish(data, assembly, report, &found, unrestored) };
+    let (data, assembly) = restored
+        .data
+        .and_then(|patched| Assembly::parse(&patched).map(|reparsed| (patched, reparsed)))
+        .unwrap_or((data, assembly));
+    let reason = if restored.finished {
+        format!("{} returned without writing this body", restored.initializer)
+    } else {
+        format!("{} stopped before writing this body: {}", restored.initializer, restored.stopped)
+    };
+    let left = stubs::detect(&assembly, &data);
+    let count = found.keys().filter(|row| !left.contains_key(row)).count();
+    let report = stubs::BodyStubs { restorer: Some((restored.initializer, count)), ..report };
+    finish(data, assembly, report, &left, &reason)
+}
+
+/// `assembly` with `report` holding the stubs `left`, each with `reason`.
+fn finish(
+    data: Vec<u8>,
+    mut assembly: Assembly,
+    mut report: stubs::BodyStubs,
+    left: &std::collections::BTreeMap<u32, &'static str>,
+    reason: &str,
+) -> (Vec<u8>, Assembly) {
+    report.left = left.iter().map(|(&row, &shape)| (row, (shape, reason.to_owned()))).collect();
+    assembly.body_stubs = Some(Box::new(report));
+    (data, assembly)
 }
 
 /// Each method body's address with the method's name, by address.

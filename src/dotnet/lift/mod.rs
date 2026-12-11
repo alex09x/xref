@@ -136,6 +136,14 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
     writeln!(out, " */")?;
     writeln!(out, "{}", declaration(assembly, method, &names))?;
     writeln!(out, "{{")?;
+    if let Some((shape, reason)) =
+        assembly.body_stubs.as_ref().and_then(|stubs| stubs.of(super::tables::row_of(method.token)))
+    {
+        // A stub of a body restored at run time is no code of the method (#413).
+        writeln!(out, "    // stub body ({shape}), not the method's code: {reason}")?;
+        writeln!(out, "}}")?;
+        return Ok(());
+    }
     for (slot, ty) in names.local_types.iter().enumerate() {
         let hidden =
             machine.as_ref().map(|machine| &machine.hidden).or_else(|| awaited.as_ref().map(|awaited| &awaited.hidden));
