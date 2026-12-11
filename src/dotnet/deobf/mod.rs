@@ -38,6 +38,7 @@ pub mod rename;
 pub mod report;
 mod runtime;
 mod session;
+mod statics;
 mod structs;
 mod values;
 mod walk;
@@ -78,6 +79,9 @@ pub struct Analysis<'a> {
     address_taken: HashSet<u32>,
     /// The static fields holding one constant.
     pub constants: HashMap<u32, Const>,
+    /// The static fields whose static constructor the evaluator could not finish, with the
+    /// reason: a string key reading one does not fold (#414).
+    unresolved: statics::Unresolved,
     /// The delegate fields made from one method: field token to method token.
     pub delegates: HashMap<u32, u32>,
     /// The stubs: method token to the method it forwards to. A stub calling its target directly
@@ -140,6 +144,7 @@ impl<'a> Analysis<'a> {
             stores,
             address_taken,
             constants: HashMap::new(),
+            unresolved: HashMap::new(),
             delegates: HashMap::new(),
             stubs: HashMap::new(),
             fields: HashMap::new(),
@@ -180,6 +185,12 @@ impl<'a> Analysis<'a> {
         if !analysis.strong {
             let direct = &analysis.direct;
             analysis.stubs.retain(|stub, _| !direct.contains(stub));
+        }
+        if analysis.decrypts() {
+            // Keys over static fields a static constructor computes (#414).
+            let statics = statics::evaluate(&analysis);
+            analysis.constants.extend(statics.constants);
+            analysis.unresolved = statics.unresolved;
         }
         analysis
     }

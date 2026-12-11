@@ -143,20 +143,41 @@ fn write_left(analysis: &Analysis, out: &mut dyn Write) -> Res {
     let calls = analysis.decryptor_calls(analysis.known_fields());
     // A method counts as a decryptor when nearly all of its calls pass constants: one that takes
     // and returns the same kinds but is called with variable arguments is an ordinary method.
+    // A call whose key reads a static field the evaluator could not settle counts as constant:
+    // its key is one, only unknown to xref (#414).
+    let blocked: std::collections::HashMap<(u32, u32), u32> = calls
+        .iter()
+        .filter(|call| call.args.is_none())
+        .filter_map(|call| Some(((call.method, call.offset), analysis.blocking_field(call.method, call.offset)?)))
+        .collect();
     let mut totals: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::new();
     for call in &calls {
         let entry = totals.entry(call.callee).or_default();
         entry.0 += 1;
-        entry.1 += usize::from(call.args.is_some());
+        entry.1 += usize::from(call.args.is_some() || blocked.contains_key(&(call.method, call.offset)));
     }
     let decryptor =
         |callee: u32| totals.get(&callee).is_some_and(|&(all, constant)| constant >= 3 && constant * 10 >= all * 9);
-    let mut left: Vec<(u32, u32, u32, &str)> = Vec::new();
+    let mut left: Vec<(u32, u32, u32, &str, String)> = Vec::new();
     for call in calls.iter().filter(|call| decryptor(call.callee)) {
+        let site = (call.method, call.offset, call.callee);
         match &call.args {
-            None => left.push((call.method, call.offset, call.callee, "decryptor call: its arguments do not fold")),
+            None => match blocked.get(&(call.method, call.offset)) {
+                Some(&field) => left.push((
+                    site.0,
+                    site.1,
+                    site.2,
+                    "decryptor call: its key reads a static field xref could not resolve",
+                    format!(
+                        "; {}: {}",
+                        analysis.assembly.field_name(field),
+                        analysis.unresolved.get(&field).copied().unwrap_or_default()
+                    ),
+                )),
+                None => left.push((site.0, site.1, site.2, "decryptor call: its arguments do not fold", String::new())),
+            },
             Some(args) if analysis.decrypt(call.callee, args).is_none() => {
-                left.push((call.method, call.offset, call.callee, "decryptor call: the evaluator did not finish it"));
+                left.push((site.0, site.1, site.2, "decryptor call: the evaluator did not finish it", String::new()));
             }
             Some(_) => {}
         }
@@ -168,7 +189,13 @@ fn write_left(analysis: &Analysis, out: &mut dyn Write) -> Res {
                 && analysis.dynamic.contains(stub)
                 && analysis.forward_at(*stub, row, instruction.offset).is_none()
             {
-                left.push((row, instruction.offset, *stub, "stub call: its delegate field is not bound"));
+                left.push((
+                    row,
+                    instruction.offset,
+                    *stub,
+                    "stub call: its delegate field is not bound",
+                    String::new(),
+                ));
             }
         }
     }
@@ -177,19 +204,19 @@ fn write_left(analysis: &Analysis, out: &mut dyn Write) -> Res {
         return Ok(());
     }
     let mut reasons: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
-    for (_, _, _, reason) in &left {
+    for (_, _, _, reason, _) in &left {
         *reasons.entry(reason).or_default() += 1;
     }
     let counts: Vec<String> = reasons.iter().map(|(reason, count)| format!("{count} {reason}")).collect();
     writeln!(out, "deobfuscation: left: {}", counts.join("; "))?;
     let assembly = analysis.assembly;
-    for (row, offset, callee, reason) in left.iter().take(LEFT_SHOWN) {
+    for (row, offset, callee, reason, detail) in left.iter().take(LEFT_SHOWN) {
         let Some(method) = assembly.methods.get(*row as usize - 1) else { continue };
         let Some((start, body)) = &method.body else { continue };
         let va = start + body.header_size as u64 + u64::from(*offset);
         writeln!(
             out,
-            "  {va:#x}  in {}  {reason} ({})",
+            "  {va:#x}  in {}  {reason} ({}{detail})",
             assembly.method_name(method.token),
             short_method(analysis, *callee)
         )?;

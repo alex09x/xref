@@ -9,7 +9,7 @@
 // strings are XOR-ed bytes a decryptor turns back into text, and constants are arithmetic over
 // fields a static constructor sets. The tests read Obfuscated.dll and never run it. The classes
 // of #371 are public, so their names stay; Vault holds the members xref gives generated names
-// (#387).
+// (#387). Three string keys read static fields of a <Module>{GUID} type's nested types (#414).
 
 using System;
 using System.Text;
@@ -133,7 +133,9 @@ namespace Xref.Obfuscated
         static readonly byte[] Data = {
             0x3F, 0x32, 0x30, 0x31, 0x05, 0x02, 0x16, 0x43, 0x02, 0x04, 0x0F, 0x0B, 0x0D, 0x0D, 0x2E, 0x38,
             0x2A, 0x2D, 0x19, 0x41, 0x0E, 0x02, 0x10, 0x00, 0x14, 0x2F, 0x38, 0x2A, 0x2B, 0x09, 0x0F, 0x05,
-            0x10, 0x4A, 0x0F, 0x15, 0x08, 0x06,
+            0x10, 0x4A, 0x0F, 0x15, 0x08, 0x06, 0x3F, 0x3C, 0x3D, 0x37, 0x05, 0x41, 0x0F, 0x0A, 0x17, 0x16,
+            0x2D, 0x28, 0x3B, 0x2A, 0x05, 0x41, 0x07, 0x0E, 0x14, 0x11, 0x1F, 0x38, 0x34, 0x2D, 0x34, 0x40,
+            0x07, 0x17, 0x0F, 0x08,
         };
 
         public static string S(int key)
@@ -158,6 +160,39 @@ namespace Xref.Obfuscated
                 bytes[i] = (byte)(Data[offset + i] ^ (0x5C + i));
             }
             return Encoding.UTF8.GetString(bytes);
+        }
+    }
+
+    // Renamed in place to <Module>{GUID} by build_obfuscated.sh, as obfuscators name the types
+    // they add. Its nested types hold the fields string keys read, set by their static
+    // constructors (#414).
+    internal static class KeyHolderTypeRenamedToModuleGuidInObfuscated01
+    {
+        internal static class Holder
+        {
+            internal static int Plain;
+            internal static int Mixed;
+            internal static int Spare;
+
+            static Holder()
+            {
+                Plain = 0x2A51;
+                // A local the symbolic walk does not follow: only the evaluator computes Mixed.
+                int seed = 0x1234;
+                Mixed = seed ^ 0x5678;
+                Spare = seed;
+            }
+        }
+
+        internal static class Drifting
+        {
+            internal static int Seed;
+
+            // A call the evaluator does not model: Seed stays unknown and its key does not fold.
+            static Drifting()
+            {
+                Seed = Environment.TickCount & 0x0F0F;
+            }
         }
     }
 
@@ -187,6 +222,9 @@ namespace Xref.Obfuscated
             int size = Stubs.P1(Strings.S(14));
             Stubs.P2(Strings.S(3595));
             Stubs.P2(Strings.U(6413));
+            Calc.Print(Strings.S(0xC5B ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Holder.Plain));
+            Calc.Print(Strings.S(0x7447 ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Holder.Mixed));
+            Calc.Print(Strings.S(0x3406 ^ KeyHolderTypeRenamedToModuleGuidInObfuscated01.Drifting.Seed));
             Console.WriteLine(Stubs.P3(sum, size) + Mask() + Wide() + Unfolded());
         }
     }

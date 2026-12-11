@@ -176,7 +176,15 @@ needed.
   64-bit width with its wrapping rules (a 64-bit literal prints as `5L`). A
   static field read folds too when the only store of that field anywhere in the
   assembly is a constant in its type's static constructor or the module
-  initializer (the `<Module>` type's static constructor).
+  initializer (the `<Module>` type's static constructor). In an assembly whose
+  strings look encrypted, a static field its own type's static constructor
+  computes (through locals or other arithmetic the fold does not follow) is
+  read by evaluating that constructor once per type in the same bounded
+  evaluator as the decryptors, so a string key such as `K ^ Holder.Field`
+  folds and decrypts. When the constructor does not finish (a call the
+  evaluator does not model, a loop past its step budget), the key stays as it
+  is and `stats` names the field on its `deobfuscation: left:` line with the
+  reason. Nothing runs outside xref.
 - Proxy calls. A delegate field a static constructor assigns from `ldftn
   TARGET` (or `ldnull; ldftn TARGET; newobj`) stands for TARGET. A static stub
   whose body loads its arguments, loads such a field or not, calls `Invoke` or a

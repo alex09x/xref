@@ -68,7 +68,8 @@ fn calls_and_callers_follow_stubs() -> Result<(), Box<dyn Error>> {
     // The delegate the stub invokes is made from the method in the static constructor.
     assert!(callers.contains("Xref.Obfuscated.Delegates::.cctor  ldftn Xref.Obfuscated.Calc::Add"), "{callers}");
     let print = run(&["callers", "Calc::Print"])?;
-    assert!(print.ends_with("3 callers\n"), "{print}");
+    // Main prints three more strings directly, with keys over static fields (#414).
+    assert!(print.ends_with("6 callers\n"), "{print}");
     Ok(())
 }
 
@@ -94,11 +95,36 @@ fn stats_says_the_assembly_looks_obfuscated() -> Result<(), Box<dyn Error>> {
     // The stubs over delegate fields are a sign only an obfuscator leaves; the few user strings
     // follow them.
     assert!(stats.contains("obfuscation: looks obfuscated: 4 proxy stubs over 3 delegate fields"), "{stats}");
-    assert!(stats.contains("0 user strings for 33 methods") && stats.contains("3 calls decrypt"), "{stats}");
+    assert!(stats.contains("0 user strings for 35 methods") && stats.contains("5 calls decrypt"), "{stats}");
+    // Two keys over fields of <Module>{GUID}'s nested types fold once their static constructor
+    // is evaluated: Plain, Mixed and Spare join K's five constants (#414).
     assert!(
         stats.contains(
-            "deobfuscation: 4 proxy stubs resolved, 3 decryptor calls decrypted by 2 decryptors, 5 constant static fields"
+            "deobfuscation: 4 proxy stubs resolved, 5 decryptor calls decrypted by 2 decryptors, 8 constant static fields"
         ),
+        "{stats}"
+    );
+    Ok(())
+}
+
+#[test]
+fn keys_over_static_fields_fold_after_their_static_constructor() -> Result<(), Box<dyn Error>> {
+    let main = run(&["c", &method("Program::Main")?])?;
+    // Holder.Plain is a literal store; Holder.Mixed is computed through a local the evaluator runs.
+    assert!(main.contains("\"cache miss\" /* decrypted */"), "{main}");
+    assert!(main.contains("\"queue empty\" /* decrypted */"), "{main}");
+    // Drifting's static constructor calls Environment.TickCount: its key stays a call.
+    assert!(!main.contains("disk full") && main.contains("Seed"), "{main}");
+    let stats = run(&["stats"])?;
+    assert!(
+        stats.contains("deobfuscation: left: 1 decryptor call: its key reads a static field xref could not resolve"),
+        "{stats}"
+    );
+    let left = stats.lines().find(|line| line.contains("Drifting::Seed")).unwrap_or_default();
+    assert!(
+        left.contains("in Xref.Obfuscated.Program::Main")
+            && left.contains("(Strings.S; ")
+            && left.ends_with(": its static constructor does what the evaluator does not model)"),
         "{stats}"
     );
     Ok(())
