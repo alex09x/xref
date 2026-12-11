@@ -16,7 +16,7 @@
 
 use std::error::Error;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The 32 bytes the .NET host looks for in an apphost to find its bundle.
 pub const SIGNATURE: [u8; 32] = [
@@ -209,32 +209,17 @@ impl Member {
     }
 }
 
-/// The bytes of the target at `path`: a file, or `APP!MEMBER`, a member of the bundle in the
-/// apphost APP when no file has the whole name.
-pub fn read_target(path: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
-    match split_member(path) {
-        Some((app, name)) => {
-            let data = std::fs::read(&app)?;
-            let bundle =
-                Bundle::find(&data)?.ok_or_else(|| format!("{}: no .NET single-file bundle", app.display()))?;
-            let member = bundle
-                .member(&name)
-                .ok_or_else(|| format!("{}: the bundle has no member {name} (see `members`)", app.display()))?;
-            member.bytes(&data)
-        }
-        None => Ok(std::fs::read(path)?),
-    }
+/// The bytes of the member `name` of the bundle in the apphost bytes `data`: `None` when `data`
+/// holds no bundle or the bundle has no such member.
+pub fn member_bytes(data: &[u8], name: &str) -> Result<Option<Vec<u8>>, Box<dyn Error>> {
+    let Some(bundle) = Bundle::find(data)? else { return Ok(None) };
+    bundle.member(name).map(|member| member.bytes(data)).transpose()
 }
 
-/// `APP!MEMBER` split in two, when no file is named `path` but APP is one.
-fn split_member(path: &Path) -> Option<(PathBuf, String)> {
-    if path.exists() {
-        return None;
-    }
-    let text = path.to_str()?;
-    let (app, name) = text.rsplit_once('!')?;
-    let app = PathBuf::from(app);
-    (app.is_file() && !name.is_empty()).then(|| (app, name.to_owned()))
+/// Whether the file at `path` is an apphost with a bundle, a malformed one included (`members`
+/// then reports why).
+pub fn has_bundle(path: &Path) -> bool {
+    std::fs::read(path).ok().is_some_and(|data| !matches!(Bundle::find(&data), Ok(None)))
 }
 
 /// `members`: every file in the bundle of the apphost at `path`.

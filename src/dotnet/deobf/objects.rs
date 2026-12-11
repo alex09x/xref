@@ -59,6 +59,14 @@ const DICTIONARY: &str = "System.Collections.Generic.Dictionary<int, int>";
 impl Machine<'_, '_> {
     /// A call on the library objects above; `None` for one it does not model.
     pub(super) fn object_call(&mut self, name: &str, args: &[Value]) -> Option<Value> {
+        if self.resolving.is_some()
+            && let Some(outcome) = self.resolve_call(name, args)
+        {
+            return match outcome {
+                super::resolve::Handled::Value(value) => Some(value),
+                super::resolve::Handled::Loaded => None,
+            };
+        }
         if let Some(result) = self.crypto_call(name, args) {
             return Some(result);
         }

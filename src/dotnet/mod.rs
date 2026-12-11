@@ -102,6 +102,25 @@ fn method_symbols(assembly: &Assembly) -> Vec<(u64, String)> {
     symbols
 }
 
+/// The assemblies an `AssemblyResolve` handler of the assembly in `image` loads from its
+/// resources, as members: each with the resource it came from and its bytes or why there are none
+/// (#412). Empty for an image that is not an assembly or registers no handler.
+pub fn embedded_members(image: &Image) -> Vec<crate::members::Member> {
+    let Some(assembly) = assembly(image) else { return Vec::new() };
+    let analysis = deobf::Analysis::new(image, assembly);
+    deobf::embedded::recover(&analysis).map_or_else(Vec::new, |embedded| {
+        embedded
+            .members
+            .into_iter()
+            .map(|member| crate::members::Member {
+                name: member.name,
+                source: member.resource.map(crate::members::Source::Resource),
+                bytes: member.bytes,
+            })
+            .collect()
+    })
+}
+
 /// The assembly an image was read from, if it is one.
 pub fn assembly(image: &Image) -> Option<&Assembly> {
     image.metadata.dotnet.as_deref()
@@ -111,6 +130,7 @@ pub fn assembly(image: &Image) -> Option<&Assembly> {
 /// made for it. Its names are the real ones, so members renamed from their roles get theirs back.
 pub fn attach_pdb(image: &mut Image, path: &Path) {
     if let Some(assembly) = image.metadata.dotnet.as_deref_mut() {
+        assembly.location = Some(path.to_path_buf());
         let methods = assembly.md.tables.rows[tables::METHOD_DEF];
         let guid = layout::pdb_guid(&assembly.layout, &image.data);
         assembly.pdb = pdb::Pdb::load(&path.with_extension("pdb"), methods, guid);

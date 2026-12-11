@@ -70,6 +70,8 @@ pub struct Machine<'a, 'b> {
     pub(super) free: bool,
     /// The dictionary the initializer stored into a static field, where the run stopped.
     pub(super) captured: Option<usize>,
+    /// What a run of an `AssemblyResolve` handler reached (#412), while one runs.
+    pub(super) resolving: Option<super::resolve::Capture>,
     /// Signatures, names and local types already read, by token or row, and the answers of
     /// dispatch and type tests already given: the hot paths of a long run.
     pub(super) sigs: HashMap<u32, Option<Rc<MethodSig>>>,
@@ -112,6 +114,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             crypto: Vec::new(),
             free: false,
             captured: None,
+            resolving: None,
         }
     }
 

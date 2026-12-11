@@ -57,6 +57,7 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
             let starts: Vec<u64> = assembly.bodies.iter().map(|(range, _)| range.start).collect();
             super::lift::methods(image, assembly, &starts, Some(&dir), out)
         }
+        command @ Command::Members => return Err(Box::new(command)),
         command if native => return Err(Box::new(command)),
         Command::Resources { pattern } => resources(image, assembly, pattern.as_deref(), out),
         command @ (Command::Data { .. } | Command::Deps(_)) => return Err(Box::new(command)),
@@ -136,7 +137,39 @@ fn stats(image: &Image, assembly: &Assembly, out: &mut dyn Write) -> Res {
     } else {
         writeln!(out, "native functions {}", image.functions.len())?;
     }
-    super::deobf::report::stats(&super::deobf::Analysis::new(image, assembly), out)
+    let analysis = super::deobf::Analysis::new(image, assembly);
+    super::deobf::report::stats(&analysis, out)?;
+    embedded_stats(super::deobf::embedded::recover(&analysis).as_ref(), out)
+}
+
+/// The assemblies an `AssemblyResolve` handler loads from resources, and those it could not (#412).
+fn embedded_stats(embedded: Option<&super::deobf::embedded::Embedded>, out: &mut dyn Write) -> Res {
+    let Some(embedded) = embedded else { return Ok(()) };
+    let (found, failed): (Vec<_>, Vec<_>) = embedded.members.iter().partition(|member| member.bytes.is_ok());
+    let list: Vec<String> = found
+        .iter()
+        .map(|member| {
+            let size = member.bytes.as_ref().map_or(0, Vec::len);
+            format!("{} ({}, {size} bytes)", member.name, member.resource.as_deref().unwrap_or("?"))
+        })
+        .collect();
+    writeln!(
+        out,
+        "embedded assemblies {} recovered through the AssemblyResolve handler {}{}{}",
+        found.len(),
+        embedded.handler,
+        if list.is_empty() { "" } else { ": " },
+        list.join(", ")
+    )?;
+    for member in failed {
+        if let Err(reason) = &member.bytes {
+            writeln!(out, "embedded assembly {} not recovered: {reason}", member.name)?;
+        }
+    }
+    if !found.is_empty() {
+        writeln!(out, "`members` lists them; `-b FILE!NAME` opens one")?;
+    }
+    Ok(())
 }
 
 /// A GUID as text, its first three fields little-endian.

@@ -111,6 +111,11 @@ pub enum Command {
         /// Substring of the resource name; all resources when omitted.
         pattern: Option<String>,
     },
+    /// Members: the files an image carries inside it that open as targets with `-b FILE!NAME`: the
+    /// members of a .NET single-file bundle (name, kind, size, deflate size when compressed), or
+    /// the assemblies a .NET resolver loads from encrypted resources, each with where it comes
+    /// from and its size, or why it could not be recovered.
+    Members,
     /// The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its
     /// name, and its source line when the names come from DWARF.
     Func {
@@ -491,10 +496,6 @@ pub enum Command {
     ///
     /// Reads the JSON files only and needs no `--bin`.
     Stat(crate::profile::stat::StatCommand),
-    /// The members of a .NET single-file bundle: name, kind, size, and deflate size when compressed.
-    ///
-    /// Reads the bundle manifest of the apphost `--bin`; open a member with `-b APP!MEMBER`.
-    Members,
     /// Every variant of the enum whose `Display` arm names a text: index, message template and placeholder count.
     Errors {
         /// Text (or part of it) one variant's message contains, or a `0x` address inside the `Display` function.

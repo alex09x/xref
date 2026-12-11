@@ -86,6 +86,7 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         }
         Command::Func { addrs } => func(image, &addrs, out),
         Command::Resources { pattern } => crate::pascal::resources::run(image, pattern.as_deref(), out),
+        Command::Members => crate::members::run(image, out),
         Command::Classes { pattern, methods, fields, .. } if crate::il2cpp::il2cpp(image).is_some() => {
             let il2cpp = crate::il2cpp::il2cpp(image).ok_or("no IL2CPP metadata")?;
             crate::il2cpp::cli::classes(il2cpp, pattern.as_deref(), (methods, fields), out)
@@ -253,7 +254,6 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Error { text, back } => error(image, &text, back, out),
         Command::Changes(args) => crate::changes::run(&args, out),
         Command::Stat(command) => crate::profile::stat::run_offline(&command, out),
-        Command::Members => Err("members reads the apphost itself: run it with -b APP".into()),
         Command::Errors { target, table, back, diff, json } => {
             crate::errors_table::run(image, &crate::errors_table::Options { target, table, back, diff, json }, out)
         }

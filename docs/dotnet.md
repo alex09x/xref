@@ -375,6 +375,47 @@ $ xref -b Obfuscated.dll c 0x40210c
  */
 ```
 
+### Assemblies loaded from encrypted resources
+
+Some protectors move an app's own libraries into encrypted manifest resources
+of the main assembly. A handler on `AppDomain.AssemblyResolve` picks the
+resource by a hashed name, decrypts and inflates it through stream wrappers
+and calls `Assembly.Load(byte[])`. xref finds that handler (the method whose
+delegate is passed to `add_AssemblyResolve`) and, for each assembly reference
+that is not a framework assembly and has no file next to the main one, calls it
+in the IL evaluator with a `ResolveEventArgs` named by the reference. Nothing
+is loaded or run outside xref, and each run has the evaluator's step budget.
+The evaluator models what such a handler uses: `AssemblyName`, SHA-1 and
+`Convert.ToBase64String` for the name, `GetManifestResourceStream`,
+`MemoryStream`, a `Stream` subclass of the assembly (its `Read` runs),
+`CryptoStream` over AES, `DeflateStream` and `GZipStream`, `Stream.CopyTo`, and
+the bytes reaching `Assembly.Load` or `File.WriteAllBytes`.
+
+`stats` names the handler and lists the recovered assemblies with their
+resource and size, and each reference it could not recover with the reason:
+
+```text
+embedded assemblies 2 recovered through the AssemblyResolve handler Xref.Embedded.Loader::Resolve: Ledger (asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=, 5120 bytes), Routing (asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=, 5120 bytes)
+embedded assembly Spare not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=
+```
+
+`members` lists the same as members of the file, and `-b FILE!NAME` opens one
+as a target (the name with or without `.dll`), so every .NET command works on
+it. `FILE!NAME` is read this way only when no file has that path.
+
+```text
+$ xref -b Embedded.dll members
+Ledger  resource asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=  5120 bytes  -b Embedded.dll!Ledger
+Routing  resource asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=  5120 bytes  -b Embedded.dll!Routing
+Spare  resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=  not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=
+3 members, 2 recovered
+$ xref -b 'Embedded.dll!Ledger' sym Book::Post
+```
+
+A handler that hashes with MD5, decrypts with a cipher other than AES, or calls
+a library member the evaluator does not model stops; its references are listed
+with the reason.
+
 ## Limits
 
 - Control flow that does not structure (a jump into a loop, a `leave` out of a
@@ -454,3 +495,14 @@ that is not async.
 apphost whose bundle holds `Greeter.dll`, its deps json and its runtimeconfig
 json stored as is. The bundle with deflated members is written by the test
 `dotnet_bundle` itself, from `Plain.dll` and the native `pe/app.exe`.
+
+`Embedded.dll` is built from `Embedded.cs` by `build_embedded.sh` with the .NET
+7 SDK (7.0.317), source paths mapped to `/src` and no PDB. The script first
+compiles three small libraries, Ledger, Routing and Spare, from
+`EmbeddedLibraries.cs`. Python deflates Ledger and Routing and encrypts them,
+Ledger with the XOR mask of the app's `MaskStream` and Routing with AES-128-CBC
+under the app's key and IV, each after a method byte, and names each resource
+`asm.` plus the Base64 of the SHA-1 of its UTF-16 name. The app references all
+three; Spare is packed nowhere. Only `Embedded.dll` is committed, so the
+libraries exist only inside its resources. The build is deterministic, and the
+tests read the file and never run it.

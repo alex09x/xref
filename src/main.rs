@@ -76,6 +76,7 @@ mod macho;
 mod matching;
 mod matching_cli;
 mod mcp;
+mod members;
 mod names;
 mod only_paths;
 mod origin;
@@ -215,7 +216,8 @@ fn run() -> ExitCode {
     // A cached or served `field` answer was read from the default slice; `--arch` reads afresh.
     let is_field = matches!(cli.command, cli::Command::Field { .. }) && cli.arch.is_none();
     let result_cache = is_field.then(|| field_result_cache::path_for(bin)).flatten();
-    if matches!(cli.command, cli::Command::Members) {
+    // An apphost's bundle is listed from its manifest; other members need the image (#411, #412).
+    if matches!(cli.command, cli::Command::Members) && dotnet::bundle::has_bundle(bin) {
         return finish(|out| dotnet::bundle::run_members(bin, out));
     }
     if let Some(code) = field_shortcut(&cli.command, bin, result_cache.as_deref(), started) {

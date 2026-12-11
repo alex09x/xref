@@ -88,6 +88,8 @@ pub struct Assembly {
     pub r2r: Option<super::r2r::ReadyToRun>,
     /// The obfuscated name each member with a generated name had, by token (#387).
     pub renamed: HashMap<u32, String>,
+    /// The path the assembly was read from, when it was read from a file (#412).
+    pub location: Option<std::path::PathBuf>,
 }
 
 impl Assembly {

@@ -221,7 +221,8 @@ fn bound_by_function_starts(functions: &mut Vec<Range<u64>>, metadata: &mut crat
 
 impl Image {
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
-        let (data, universal) = crate::macho::fat::thin(crate::dotnet::bundle::read_target(path)?)?;
+        // `FILE!NAME` opens a member FILE carries: a bundle entry (#411) or a recovered assembly (#412).
+        let (data, universal) = crate::macho::fat::thin(crate::members::read(path)?)?;
         let mut image = Self::with_slice(Self::parse(data)?, universal)?;
         // A .NET assembly's portable PDB sits next to it (#343).
         crate::dotnet::attach_pdb(&mut image, path);
@@ -249,7 +250,7 @@ impl Image {
 
     /// The image for profile commands: an arm64 Mach-O too, read for attribution only.
     pub fn load_for_profile(path: &Path) -> Result<Self, Box<dyn Error>> {
-        let (data, universal) = crate::macho::fat::thin(crate::dotnet::bundle::read_target(path)?)?;
+        let (data, universal) = crate::macho::fat::thin(crate::members::read(path)?)?;
         let image = if crate::macho::arm64::is_arm64(&data) {
             crate::macho::arm64::profile_image(data)?
         } else {
@@ -263,7 +264,7 @@ impl Image {
     /// The image without requiring `.eh_frame`, for commands that read only segments and sections
     /// (`deps`, `data`): a static Go binary has no unwind tables, and then no function ranges.
     pub fn load_without_functions(path: &Path) -> Result<Self, Box<dyn Error>> {
-        let (data, universal) = crate::macho::fat::thin(crate::dotnet::bundle::read_target(path)?)?;
+        let (data, universal) = crate::macho::fat::thin(crate::members::read(path)?)?;
         Self::with_slice(Self::parse_inner(data, false)?, universal)
     }
 
