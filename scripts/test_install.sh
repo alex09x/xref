@@ -15,10 +15,23 @@ FAILED=0
 ok() { printf 'ok   %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; FAILED=1; }
 
+# Windows shells should be directed to the native archive instead of a Unix tarball.
+mkdir -p "$WORK/windows-uname"
+printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$WORK/windows-uname/uname"
+chmod 755 "$WORK/windows-uname/uname"
+if PATH="$WORK/windows-uname:$PATH" sh "$SCRIPT" > "$WORK/windows-out" 2>&1; then
+    bad "Windows installer exits successfully"
+elif grep -q 'x86_64-pc-windows-msvc ZIP' "$WORK/windows-out"; then
+    ok "Windows shell points to the native ZIP"
+else
+    bad "Windows installer does not mention the native ZIP"
+    cat "$WORK/windows-out"
+fi
+
 case "$(uname -s)/$(uname -m)" in
     Linux/x86_64) TARGET=x86_64-unknown-linux-gnu ;;
     Darwin/arm64) TARGET=aarch64-apple-darwin ;;
-    *) echo "skip: no release target for this host"; exit 0 ;;
+    *) echo "skip: no release target for this host"; exit "$FAILED" ;;
 esac
 sha() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
 

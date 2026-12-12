@@ -111,11 +111,26 @@ impl MarkTracker {
 
     /// Reopen from the start when PATH was rotated (new inode) or truncated in place
     /// (`copytruncate`: shorter than what was read); the previous mark stays until a new one.
+    #[cfg(unix)]
     fn follow_rotation(&mut self) {
         use std::os::unix::fs::MetadataExt;
         let (Some(file), Ok(current)) = (&self.file, std::fs::metadata(&self.path)) else { return };
         let Ok(open) = file.metadata() else { return };
         if (open.dev(), open.ino()) != (current.dev(), current.ino()) || current.len() < self.offset {
+            self.file = None;
+            self.offset = 0;
+            self.partial.clear();
+            self.skip_partial_line = false;
+        }
+    }
+
+    // Live probing is not exposed on Windows. Keep the platform-neutral tracker tests buildable;
+    // creation time distinguishes replacement files in the test fixture.
+    #[cfg(windows)]
+    fn follow_rotation(&mut self) {
+        let (Some(file), Ok(current)) = (&self.file, std::fs::metadata(&self.path)) else { return };
+        let Ok(open) = file.metadata() else { return };
+        if open.created().ok() != current.created().ok() || current.len() < self.offset {
             self.file = None;
             self.offset = 0;
             self.partial.clear();

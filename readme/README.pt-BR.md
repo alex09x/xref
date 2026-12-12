@@ -105,7 +105,9 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-### Cargo & `crates.io` (Linux & macOS)
+No Windows x86-64, baixe o arquivo `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` da [versão mais recente](https://github.com/alex09x/xref/releases/latest), confira seu SHA-256 e extraia `xref.exe`.
+
+### Cargo & `crates.io` (Linux, macOS & Windows)
 
 Publicado no [`crates.io` como `xref-code`](https://crates.io/crates/xref-code), que instala o binário CLI `xref` (requer `rustc 1.88+` para encadeamento `let` da Edição 2024; binários pré-compilados também funcionam via [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall)):
 

@@ -122,6 +122,10 @@ install_cargo() {
 }
 
 main() {
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*)
+            die "on Windows, download the x86_64-pc-windows-msvc ZIP from https://github.com/$REPO/releases/latest" ;;
+    esac
     method=${XREF_METHOD:-auto}
     t=$(target)
     case "$method" in

@@ -65,6 +65,7 @@ pub enum Command {
     /// Serve read-only MCP over stdio for this one immutable binary snapshot (or opt-in live PID inspection).
     Mcp {
         /// Explicitly enable the PID-bound `xref_live` MCP tool for this single verified Linux process.
+        #[cfg(not(windows))]
         #[arg(long, value_name = "PID")]
         allow_live_pid: Option<u32>,
         /// Omit verbose JSON outputSchema from tools/list and emit concise text summaries alongside structuredContent.
@@ -75,6 +76,7 @@ pub enum Command {
     Deps(crate::provenance::cli::DepsArgs),
     /// Internal: background `field` server for one binary, started by `xref field` (see `XREF_NO_DAEMON`).
     #[command(hide = true)]
+    #[cfg(unix)]
     FieldDaemon,
     /// Functions, code size, data pointers, imports and panic locations; for a binary without
     /// `.symtab`, the names and line table its DWARF gives.
@@ -685,6 +687,7 @@ pub enum Command {
         json: bool,
     },
     /// Inspect a live Linux process via procfs (maps, address translation, and xref memory scan).
+    #[cfg(not(windows))]
     Live(crate::live::cli::LiveCommand),
     /// Read typed data at a virtual address.
     Data {

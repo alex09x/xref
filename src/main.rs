@@ -171,6 +171,7 @@ fn main() -> ExitCode {
 fn run() -> ExitCode {
     let cli = Cli::parse();
     macho::fat::set_arch(cli.arch.clone());
+    #[cfg(not(windows))]
     if let cli::Command::Live(cmd) = &cli.command {
         return finish(|out| live::run(cli.bin.as_deref(), cmd, out));
     }
@@ -188,17 +189,8 @@ fn run() -> ExitCode {
             )
             .exit();
     };
-    if let cli::Command::Mcp { allow_live_pid, compact } = &cli.command {
-        return match mcp::serve_with_options(bin, *allow_live_pid, *compact) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) if error.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == ErrorKind::BrokenPipe) => {
-                ExitCode::SUCCESS
-            }
-            Err(error) => {
-                eprintln!("xref: {error}");
-                ExitCode::FAILURE
-            }
-        };
+    if let Some(code) = run_mcp(&cli.command, bin) {
+        return code;
     }
     if let cli::Command::Query { request } = &cli.command {
         let mut out = BufWriter::new(io::stdout().lock());
@@ -274,6 +266,27 @@ fn run() -> ExitCode {
     }
 }
 
+fn run_mcp(command: &cli::Command, bin: &std::path::Path) -> Option<ExitCode> {
+    let cli::Command::Mcp { compact, .. } = command else { return None };
+    #[cfg(not(windows))]
+    let allow_live_pid = match command {
+        cli::Command::Mcp { allow_live_pid, .. } => *allow_live_pid,
+        _ => None,
+    };
+    #[cfg(windows)]
+    let allow_live_pid = None;
+    Some(match mcp::serve_with_options(bin, allow_live_pid, *compact) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.downcast_ref::<io::Error>().is_some_and(|e| e.kind() == ErrorKind::BrokenPipe) => {
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("xref: {error}");
+            ExitCode::FAILURE
+        }
+    })
+}
+
 /// Answer without loading the image when possible: run the hidden field daemon, replay a stored
 /// report for an identical `field` command, or let a running field daemon answer it.
 fn field_shortcut(
@@ -282,6 +295,7 @@ fn field_shortcut(
     result_cache: Option<&std::path::Path>,
     started: Instant,
 ) -> Option<ExitCode> {
+    #[cfg(unix)]
     if matches!(command, cli::Command::FieldDaemon) {
         return Some(match field_daemon::run(bin) {
             Ok(()) => ExitCode::SUCCESS,

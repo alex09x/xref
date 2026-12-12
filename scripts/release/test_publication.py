@@ -20,6 +20,23 @@ SHA = "a" * 40
 
 
 class PublicationTests(unittest.TestCase):
+    def test_windows_archive_is_part_of_new_releases(self):
+        tag = "v0.14.1"
+        names = release.archive_names(tag)
+        windows = f"xref-{tag}-x86_64-pc-windows-msvc.zip"
+        self.assertIn(windows, names)
+        self.assertNotIn("xref-v0.14.0-x86_64-pc-windows-msvc.zip", release.archive_names("v0.14.0"))
+        for name in names:
+            path = self.root / name
+            path.write_bytes(name.encode())
+            (self.root / f"{name}.sha256").write_text(f"{release.digest(path)}  {name}\n")
+        manifest = release.prepare(self.root, tag, SHA)
+        self.assertEqual({entry["name"] for entry in manifest["archives"]}, set(names))
+        release.verify_files(self.root, tag, SHA)
+        (self.root / windows).write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "archive mismatch"):
+            release.verify_files(self.root, tag, SHA)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

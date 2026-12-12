@@ -117,9 +117,11 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
+على Windows x86-64، نزّل الأرشيف `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` من [أحدث إصدار](https://github.com/alex09x/xref/releases/latest)، وتحقق من SHA-256 ثم استخرج `xref.exe`.
+
 </div>
 
-### عبر Cargo و `crates.io` (لينكس و macOS)
+### عبر Cargo و `crates.io` (لينكس و macOS و Windows)
 
 منشور على [`crates.io` باسم `xref-code`](https://crates.io/crates/xref-code)، ويثبت ملف CLI الثنائي `xref` (يتطلب `rustc 1.88+` لدعم سلاسل `let` في إصدار 2024؛ كما تعمل الثنائيات المترجمة مسبقًا عبر [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall)):
 

@@ -101,7 +101,9 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-### Cargo 및 `crates.io` (Linux 및 macOS)
+Windows x86-64에서는 [최신 릴리스](https://github.com/alex09x/xref/releases/latest)에서 `xref-v<VERSION>-x86_64-pc-windows-msvc.zip`을 내려받아 SHA-256을 확인한 뒤 `xref.exe`를 압축 해제하세요.
+
+### Cargo 및 `crates.io` (Linux, macOS 및 Windows)
 
 [`crates.io`에 `xref-code`](https://crates.io/crates/xref-code)로 등록되어 있어 `xref` CLI 바이너리를 설치할 수 있습니다 (Edition 2024의 `let` 체인 지원을 위해 `rustc 1.88+` 필요; 사전 빌드된 바이너리는 [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall)을 통해서도 설치 가능):
 

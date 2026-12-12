@@ -71,6 +71,7 @@ fn setup_fake_tracefs_and_proc(
     Ok((tracefs_root, proc_root, inst_dir))
 }
 
+#[cfg(not(windows))]
 #[test]
 fn cli_parser_and_validation_enforce_trace_contracts() -> TestResult {
     let cli = Cli::try_parse_from([

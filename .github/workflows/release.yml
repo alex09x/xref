@@ -28,6 +28,7 @@ jobs:
       tag: ${{ steps.source.outputs.tag }}
       sha: ${{ steps.source.outputs.sha }}
       publish: ${{ steps.source.outputs.publish }}
+      windows: ${{ steps.source.outputs.windows }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -67,6 +68,11 @@ jobs:
             echo "tag=$RELEASE_TAG"
             echo "sha=$RELEASE_SHA"
             echo "publish=$PUBLISH"
+            if [[ "$(printf '%s\n' v0.14.0 "$RELEASE_TAG" | sort -V | tail -n 1)" != v0.14.0 ]]; then
+              echo 'windows=true'
+            else
+              echo 'windows=false'
+            fi
           } >> "$GITHUB_OUTPUT"
 
   validate:
@@ -109,9 +115,76 @@ jobs:
             dist/xref-*.tar.gz
             dist/xref-*.tar.gz.sha256
 
+  package-windows:
+    needs: [preflight, validate]
+    if: needs.preflight.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Install Mitts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh release view --repo alex09x/mitts --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $asset = "mitts-$($release.tagName)-x86_64-pc-windows-msvc.tar.gz"
+          gh release download $release.tagName --repo alex09x/mitts --pattern $asset --pattern "$asset.sha256"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = (Get-Content "$asset.sha256" -Raw).Split(' ')[0].Trim()
+          if ((Get-FileHash $asset -Algorithm SHA256).Hash -ne $expected) { throw 'Mitts checksum mismatch' }
+          tar -xzf $asset
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $mitts = Get-ChildItem -Recurse -Filter mitts.exe | Select-Object -First 1
+          if (-not $mitts) { throw 'Mitts executable not found' }
+          $mitts.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Build and package Windows archive
+        shell: pwsh
+        env:
+          XREF_BUILD_COMMIT: ${{ needs.preflight.outputs.sha }}
+          RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          $target = 'x86_64-pc-windows-msvc'
+          $env:CARGO_INCREMENTAL = '0'
+          $sysroot = (rustc --print sysroot).Trim()
+          $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+          $env:RUSTFLAGS = "--remap-path-prefix=$PWD=. --remap-path-prefix=$cargoHome=/cargo --remap-path-prefix=$sysroot=/rustc --remap-path-prefix=$HOME=/build"
+          mitts build --release --locked --target $target
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $binary = "target/$target/release/xref.exe"
+          $actual = & $binary --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($actual -ne "xref $($env:RELEASE_TAG.Substring(1))") { throw "Unexpected binary version: $actual" }
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $binary))
+          if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw 'Not a PE binary' }
+          $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+          if ($pe -lt 0 -or $pe + 6 -gt $bytes.Length -or [BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550 -or [BitConverter]::ToUInt16($bytes, $pe + 4) -ne 0x8664) { throw 'Not an x86-64 PE binary' }
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          if ($text -match '[A-Za-z]:[\\/][Uu]sers[\\/][^\\/\x00]+[\\/]') { throw 'Binary contains an unmapped Windows user path' }
+          New-Item -ItemType Directory -Force dist, bundle | Out-Null
+          Copy-Item $binary, README.md, LICENSE-MIT, LICENSE-APACHE, CITATION.cff bundle/
+          $archive = "xref-$env:RELEASE_TAG-$target.zip"
+          Compress-Archive -Path bundle/* -DestinationPath "dist/$archive"
+          $hash = (Get-FileHash "dist/$archive" -Algorithm SHA256).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText("$PWD/dist/$archive.sha256", "$hash  $archive`n", [System.Text.UTF8Encoding]::new($false))
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-x86_64-pc-windows-msvc
+          if-no-files-found: error
+          path: |
+            dist/xref-*.zip
+            dist/xref-*.zip.sha256
+
   publish-crate:
-    needs: [preflight, package]
-    if: needs.preflight.outputs.publish == 'true'
+    needs: [preflight, package, package-windows]
+    if: always() && needs.preflight.result == 'success' && needs.package.result == 'success' && (needs.package-windows.result == 'success' || needs.package-windows.result == 'skipped') && needs.preflight.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: crates-io
@@ -187,6 +260,15 @@ jobs:
       - name: Validate archive hashes and prepare the release manifest
         run: python3 scripts/release/github_release.py prepare --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --artifacts artifacts
       - name: Attest the archives and source manifest
+        if: needs.preflight.outputs.windows == 'true'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/xref-*.tar.gz
+            artifacts/xref-*.zip
+            artifacts/release-manifest.json
+      - name: Attest the historical archives and source manifest
+        if: needs.preflight.outputs.windows != 'true'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |

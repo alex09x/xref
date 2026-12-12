@@ -184,6 +184,7 @@ fn a_report_reads_back_from_its_json() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(not(windows))]
 #[test]
 fn the_command_line_gives_default_events_threads_and_sides() {
     use crate::cli::{Cli, Command};

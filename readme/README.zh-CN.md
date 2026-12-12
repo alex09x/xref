@@ -101,7 +101,9 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-### Cargo 与 `crates.io`（Linux 与 macOS）
+在 Windows x86-64 上，从[最新版本](https://github.com/alex09x/xref/releases/latest)下载 `xref-v<VERSION>-x86_64-pc-windows-msvc.zip`，验证 SHA-256 后解压 `xref.exe`。
+
+### Cargo 与 `crates.io`（Linux、macOS 与 Windows）
 
 已发布至 [`crates.io`，包名为 `xref-code`](https://crates.io/crates/xref-code)，用于安装 `xref` CLI 二进制程序（因 Edition 2024 `let` chains 语法需要 `rustc 1.88+`；预构建二进制也可通过 [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall) 安装）：
 

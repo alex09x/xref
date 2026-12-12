@@ -19,7 +19,7 @@ import tempfile
 import time
 
 REPO = "alex09x/xref"
-TARGETS = ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu")
+TARGETS = ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu")
 # Lookups of a draft just created, and the pause between them in seconds.
 DRAFT_LOOKUPS = 10
 DRAFT_LOOKUP_DELAY = 3
@@ -42,7 +42,9 @@ def identity(tag, sha):
 
 
 def archive_names(tag):
-    return [f"xref-{tag}-{target}.tar.gz" for target in TARGETS]
+    version = tuple(int(part) for part in tag.removeprefix("v").split("."))
+    targets = TARGETS if version > (0, 14, 0) else tuple(t for t in TARGETS if t != "x86_64-pc-windows-msvc")
+    return [f"xref-{tag}-{target}.{'zip' if target == 'x86_64-pc-windows-msvc' else 'tar.gz'}" for target in targets]
 
 
 def digest(path):
@@ -104,7 +106,7 @@ def verify_files(root, tag, sha):
         raise ValueError("published release manifest has a different source identity")
     identity(tag, manifest.get("workflow_sha", ""))
     entries = manifest.get("archives", [])
-    if len(entries) != 2 or {f.get("name") for f in entries} != set(archive_names(tag)):
+    if len(entries) != len(archive_names(tag)) or {f.get("name") for f in entries} != set(archive_names(tag)):
         raise ValueError("published manifest has an unexpected archive set")
     sums = []
     for entry in sorted(entries, key=lambda x: x["name"]):

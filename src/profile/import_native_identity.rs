@@ -68,8 +68,18 @@ pub fn verified_module(path: &str, expected: Expected<'_>, remaining: u64) -> Op
         return None;
     }
     if let Expected::Inode { major, minor, inode } = expected {
-        use std::os::unix::fs::MetadataExt;
-        if device(before.dev()) != (u64::from(major), u64::from(minor)) || before.ino() != inode {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if device(before.dev()) != (u64::from(major), u64::from(minor)) || before.ino() != inode {
+                return None;
+            }
+        }
+        // A Unix device and inode cannot authenticate a Windows file. Build-ID verification
+        // remains available for recordings that carry one.
+        #[cfg(not(unix))]
+        {
+            let _ = (major, minor, inode);
             return None;
         }
     }
@@ -128,6 +138,7 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_module_without_a_recorded_build_id_is_verified_by_its_device_and_inode()
     -> Result<(), Box<dyn std::error::Error>> {

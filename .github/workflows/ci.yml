@@ -77,6 +77,39 @@ jobs:
       - name: Verify dependency manifests were preserved
         run: git diff --exit-code -- Cargo.toml Cargo.lock
 
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Mitts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $release = gh release view --repo alex09x/mitts --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $asset = "mitts-$($release.tagName)-x86_64-pc-windows-msvc.tar.gz"
+          gh release download $release.tagName --repo alex09x/mitts --pattern $asset --pattern "$asset.sha256"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = (Get-Content "$asset.sha256" -Raw).Split(' ')[0].Trim()
+          if ((Get-FileHash $asset -Algorithm SHA256).Hash -ne $expected) { throw 'Mitts checksum mismatch' }
+          tar -xzf $asset
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $mitts = Get-ChildItem -Recurse -Filter mitts.exe | Select-Object -First 1
+          if (-not $mitts) { throw 'Mitts executable not found' }
+          $mitts.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Check Windows build
+        run: mitts check --all-targets
+      - name: Windows tests
+        env:
+          XREF_TEST_RUST_BUILDER: mitts
+        run: mitts test --workspace
+      - name: Verify dependency manifests were preserved
+        run: git diff --exit-code -- Cargo.toml Cargo.lock
+
   msrv:
     runs-on: ubuntu-latest
     steps:

@@ -61,7 +61,6 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
     match command {
         Command::Query { .. }
         | Command::Mcp { .. }
-        | Command::Live(_)
         | Command::Symbolize(_)
         | Command::Profile { .. }
         | Command::Edges { .. } => Err("structured and live modes require the process-level dispatcher".into()),
@@ -290,7 +289,10 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
             let options = crate::schema::Options { root: root.as_deref(), diff: diff.as_deref(), json };
             crate::schema::schema(image, &options, out)
         }
+        #[cfg(unix)]
         Command::FieldDaemon => Err("field-daemon is started by `xref field`; it is not a query".into()),
+        #[cfg(not(windows))]
+        Command::Live(_) => Err("structured and live modes require the process-level dispatcher".into()),
         Command::Data { va, as_type, count, max_len } => crate::data::run(image, va, as_type, count, max_len, out),
     }
 }
