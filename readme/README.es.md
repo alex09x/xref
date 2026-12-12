@@ -1,5 +1,5 @@
-<!-- translation-source: 4a299b2c5793d7f2b9100c9b1c8e8a376ab009cb -->
-> Este documento es una traducción de la versión en inglés disponible en el commit [`4a299b2`](https://github.com/alex09x/xref/blob/4a299b2c5793d7f2b9100c9b1c8e8a376ab009cb/README.md). La versión canónica y más actualizada siempre se encuentra en el [README en inglés](https://github.com/alex09x/xref/blob/main/README.md).
+<!-- translation-source: 245b1fcd19deb816dc9cf705e8ae14d99d40ce4d -->
+> Este documento es una traducción de la versión en inglés disponible en el commit [`245b1fc`](https://github.com/alex09x/xref/blob/245b1fcd19deb816dc9cf705e8ae14d99d40ce4d/README.md). La versión canónica y más actualizada siempre se encuentra en el [README en inglés](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 
