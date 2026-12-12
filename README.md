@@ -65,7 +65,7 @@ Explore **114 verbatim recorded CLI runs** against stripped `xref` itself in the
 
 ## Installation
 
-### One line (macOS Apple Silicon & Linux `x86_64`)
+### One line (Linux & macOS)
 
 ```bash
 curl -fsSL https://xrefcode.com/install.sh | sh
@@ -73,7 +73,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.14.0` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
 
-### Homebrew (macOS Apple Silicon & Linux `x86_64`)
+### Homebrew (Linux & macOS)
 
 Installs the prebuilt `xref` binary directly from the [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) tap (no Cargo compilation required):
 
@@ -84,7 +84,7 @@ brew install xref
 xref --version
 ```
 
-### Prebuilt Release Tarballs (Linux `x86_64` & macOS `arm64`)
+### Prebuilt release archives
 
 Prebuilt archives (`x86_64-unknown-linux-gnu`, requiring `glibc >= 2.34`, and `aarch64-apple-darwin`) bundle `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and `CITATION.cff`:
 
@@ -96,7 +96,15 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-Starting with the release after v0.14.0, on Windows x86-64, download the `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` archive from the [latest release](https://github.com/alex09x/xref/releases/latest), verify its SHA-256, and extract `xref.exe`.
+From v0.14.0, prebuilt archives also cover macOS Intel, Linux ARM64, Linux x86-64 musl and Windows x86-64/ARM64. On Windows, run:
+
+`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+Windows ZIPs and checksums are on the [latest release](https://github.com/alex09x/xref/releases/latest).
 
 ### Cargo & `crates.io` (Linux, macOS & Windows)
 
@@ -502,6 +510,8 @@ Single-run CLI wall times reported by `xref 0.0.5` (`stderr`) on `AMD Ryzen 9 99
 ---
 
 ## Scope & Limitations
+
+- **Supported hosts:** Static commands run on Linux, macOS and Windows on x86-64 and ARM64. `live ...` and recording profiles are available only on Linux or macOS and are absent from the Windows CLI.
 
 - **Supported input:** `x86-64` ELF binaries/shared objects (`ET_EXEC`, `ET_DYN`). Starting with v0.2.0, xref also supports thin little-endian x86-64 Mach-O executables, dylibs and bundles with DWARF unwind metadata; see [Mach-O inputs](https://github.com/alex09x/xref/blob/main/docs/macho.md). Published v0.1.0 remains ELF-only. Starting with v0.7.0, a thin arm64 Mach-O is read for profiles (symbols and `LC_FUNCTION_STARTS`, for `live profile` on macOS, `profile report` and `profile diff`). Starting with v0.9.0, the code of little-endian aarch64 ELF and thin arm64 Mach-O binaries is decoded for `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`, `where`, `files`, `stats`, `deps` and `data`; see [ARM64 code analysis](https://github.com/alex09x/xref/blob/main/docs/arm64.md). Starting with v0.10.0, PE32+ x86-64 executables and DLLs are read, with functions from `.pdata`, imports, base relocations and exports; starting with v0.12.0 their code is read with the Microsoft x64 calling convention. See [PE32+ inputs](https://github.com/alex09x/xref/blob/main/docs/pe.md). Starting with v0.13.0, PE32 and ELF32 i386 images, .NET assemblies, Unity IL2CPP binaries with their `global-metadata.dat`, universal (fat) Mach-O binaries (one slice at a time, chosen with `--arch`) and x86-64 Mach-O binaries with compact unwind only are read too; see [32-bit x86 input](https://github.com/alex09x/xref/blob/main/docs/i386.md), [.NET assemblies](https://github.com/alex09x/xref/blob/main/docs/dotnet.md) and [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md). On i386, `card`, `callargs` and the other commands that lift code still read x86-64 only, and a .NET method an obfuscator virtualized is run when it computes keys or strings but is not lifted back to C#. Mach-O i386, 32-bit ARM and big-endian inputs are unsupported.
 - **Function boundary discovery:** Exact function spans come from `.eh_frame` unwind tables (emitted by default by `rustc`, `clang`, and `gcc` on `x86-64` even after `strip --strip-all`), with gap/call-target span fallback when unwind entries are absent. Binaries stripped of `.eh_frame` (`strip -R .eh_frame`) rely on heuristic span boundaries.

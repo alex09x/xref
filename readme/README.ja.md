@@ -70,7 +70,7 @@
 <a name="installation"></a>
 ## インストール
 
-### ワンライナー（macOS Apple Silicon & Linux `x86_64`）
+### ワンライナー（Linux & macOS）
 
 ```bash
 curl -fsSL https://xrefcode.com/install.sh | sh
@@ -78,7 +78,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.14.0` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
-### Homebrew（macOS Apple Silicon & Linux `x86_64`）
+### Homebrew（Linux & macOS）
 
 [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) タップからビルド済みの `xref` バイナリを直接インストールできます（Cargo によるコンパイルは不要です）：
 
@@ -89,7 +89,7 @@ brew install xref
 xref --version
 ```
 
-### ビルド済みリリースターボール（Linux `x86_64` & macOS `arm64`）
+### ビルド済みリリースアーカイブ
 
 ビルド済みアーカイブ（`x86_64-unknown-linux-gnu` は `glibc >= 2.34` が必要、および `aarch64-apple-darwin`）には `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE`、`CITATION.cff` がバンドルされています：
 
@@ -101,7 +101,15 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-v0.14.0 の次のリリースから、Windows x86-64 では、[最新リリース](https://github.com/alex09x/xref/releases/latest)から `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` をダウンロードし、SHA-256 を検証して `xref.exe` を展開してください。
+v0.14.0 以降は macOS Intel、Linux ARM64、Linux x86-64 musl、Windows x86-64/ARM64 のビルド済みアーカイブもあります。Windows では次を実行します。
+
+`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+Windows ZIP とチェックサムは[最新リリース](https://github.com/alex09x/xref/releases/latest)にあります。
 
 ### Cargo & `crates.io`（Linux、macOS & Windows）
 
@@ -518,6 +526,8 @@ flowchart LR
 
 <a name="scope--limitations"></a>
 ## 制約事項
+
+- **対応ホスト:** 静的コマンドは x86-64 と ARM64 の Linux、macOS、Windows で動作します。`live ...` とプロファイル記録は Linux または macOS のみで、Windows CLI にはありません。
 
 - **対応入力:** `x86-64` ELF バイナリと共有オブジェクト（`ET_EXEC`、`ET_DYN`）。v0.2.0 以降では、DWARF unwind 情報を持つ thin リトルエンディアン x86-64 Mach-O の実行ファイル、dylib、bundle にも対応します。[Mach-O 入力](https://github.com/alex09x/xref/blob/main/docs/macho.md)を参照してください。公開済み v0.1.0 は ELF のみです。v0.7.0 以降、thin arm64 Mach-O はプロファイル用に読み込まれます（シンボルと `LC_FUNCTION_STARTS`。macOS の `live profile`、`profile report`、`profile diff` 用）。v0.9.0 以降、little-endian aarch64 ELF と thin arm64 Mach-O バイナリのコードは `func`、`sym`、`refs`、`callers`、`calls`、`asm`、`src`、`where`、`files`、`stats`、`deps`、`data` のためにデコードされます。[ARM64 コード解析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)を参照してください。v0.10.0 からは PE32+ x86-64 の実行ファイルと DLL も読み込み、関数を `.pdata` から、さらにインポート、ベース再配置、エクスポートを読みます。v0.12.0 からはコードを Microsoft x64 の呼び出し規約で読みます。[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。v0.13.0 からは PE32 と ELF32 i386 イメージ、.NET アセンブリ、`global-metadata.dat` を伴う Unity IL2CPP バイナリ、ユニバーサル（fat）Mach-O バイナリ（`--arch` で選んだスライスを一度に一つ）、compact unwind のみを持つ x86-64 Mach-O バイナリも読みます。 参照: [32 ビット x86 入力](https://github.com/alex09x/xref/blob/main/docs/i386.md), [.NET アセンブリ](https://github.com/alex09x/xref/blob/main/docs/dotnet.md), [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md).i386 では `card`、`callargs` などコードをリフトするコマンドは引き続き x86-64 のみを読み、難読化ツールが仮想化した .NET メソッドはキーや文字列を計算する場合に実行されますが、C# に戻すリフトは行われません。Mach-O i386、32 ビット ARM、ビッグエンディアン入力は未対応です。
 - **関数境界の検出:** 正確な関数スパンは `.eh_frame` アンワインドテーブルから取得されます（`x86-64` では `strip --strip-all` 後であっても `rustc`、`clang`、`gcc` によってデフォルトで生成されます）。アンワインドエントリが存在しない場合は、ギャップ／呼び出しターゲットに基づくスパンフォールバックが適用されます。`.eh_frame` が完全に除去されたバイナリ（`strip -R .eh_frame`）ではヒューリスティックなスパン境界判定に依存します。

@@ -76,7 +76,7 @@
 <a name="installation"></a>
 ## التثبيت
 
-### بسطر واحد (لأجهزة macOS مع معالجات Apple Silicon ولينكس `x86_64`)
+### بسطر واحد (لينكس و macOS)
 
 <div dir="ltr">
 
@@ -88,7 +88,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.14.0` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
 
-### عبر Homebrew (لأجهزة macOS مع معالجات Apple Silicon ولينكس `x86_64`)
+### عبر Homebrew (لينكس و macOS)
 
 يثبت الملف الثنائي المترجم مسبقًا لـ `xref` مباشرة من مستودع [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) (دون البناء من المصدر باستخدام Cargo):
 
@@ -103,7 +103,7 @@ xref --version
 
 </div>
 
-### الأرشيفات المترجمة مسبقًا للإصدارات (لينكس `x86_64` و macOS `arm64`)
+### الأرشيفات المترجمة مسبقًا للإصدارات
 
 تتضمن الأرشيفات الجاهزة (`x86_64-unknown-linux-gnu`، التي تتطلب `glibc >= 2.34`، و `aarch64-apple-darwin`) كلاً من `xref` و `README.md` و `LICENSE-MIT` و `LICENSE-APACHE` و `CITATION.cff`:
 
@@ -117,9 +117,21 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-بدءًا من الإصدار التالي لـ v0.14.0، على Windows x86-64، نزّل الأرشيف `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` من [أحدث إصدار](https://github.com/alex09x/xref/releases/latest)، وتحقق من SHA-256 ثم استخرج `xref.exe`.
+</div>
+
+ابتداءً من v0.14.0، تتوفر أيضًا أرشيفات جاهزة لـ macOS Intel وLinux ARM64 وLinux x86-64 musl وWindows x86-64/ARM64. على Windows شغّل:
+
+`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
+
+<div dir="ltr">
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
 
 </div>
+
+تتوفر ملفات ZIP الخاصة بـ Windows ومجاميع التحقق في [أحدث إصدار](https://github.com/alex09x/xref/releases/latest).
 
 ### عبر Cargo و `crates.io` (لينكس و macOS و Windows)
 
@@ -602,6 +614,8 @@ flowchart LR
 
 <a name="scope--limitations"></a>
 ## النطاق والقيود
+
+- **الأنظمة المضيفة المدعومة:** تعمل الأوامر الثابتة على Linux وmacOS وWindows بمعماريتي x86-64 وARM64. يتوفر `live ...` وتسجيل ملفات التعريف على Linux أو macOS فقط، ولا يظهران في واجهة Windows.
 
 - **المدخلات المدعومة:** ملفات ELF الثنائية والمكتبات المشتركة `x86-64` (`ET_EXEC` و `ET_DYN`). يدعم الإصدار v0.2.0 وما بعده أيضًا ملفات Mach-O التنفيذية وdylib وbundle من نوع thin little-endian x86-64 مع DWARF unwind؛ راجع [مدخلات Mach-O](https://github.com/alex09x/xref/blob/main/docs/macho.md). الإصدار المنشور v0.1.0 يدعم ELF فقط. اعتبارًا من v0.7.0، يُقرأ Mach-O رفيع لـ arm64 لملفات التعريف (الرموز و`LC_FUNCTION_STARTS`، من أجل `live profile` على macOS و`profile report` و`profile diff`). اعتبارًا من v0.9.0، تُفكّ شيفرة ملفات aarch64 ELF ذات ترتيب little-endian وملفات Mach-O الرفيعة لـ arm64 من أجل `func` و`sym` و`refs` و`callers` و`calls` و`asm` و`src` و`where` و`files` و`stats` و`deps` و`data`؛ راجع [تحليل شيفرة ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md). بدءًا من v0.10.0 تُقرأ ملفات PE32+ x86-64 التنفيذية ومكتبات DLL، مع الدوال من `.pdata` والاستيرادات وإعادة التوطين الأساسية والتصديرات؛ وابتداءً من v0.12.0 تُقرأ شيفرتها باصطلاح استدعاء Microsoft x64. انظر [مدخلات PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md). ابتداءً من v0.13.0 تُقرأ أيضًا صور PE32 وELF32 i386، وتجميعات .NET، وملفات Unity IL2CPP الثنائية مع `global-metadata.dat`، وملفات Mach-O الشاملة (fat) (شريحة واحدة في كل مرة يختارها `--arch`)، وملفات Mach-O بمعمارية x86-64 التي تحوي compact unwind فقط. راجع [مدخلات x86 ذات 32 بت](https://github.com/alex09x/xref/blob/main/docs/i386.md), [تجميعات .NET](https://github.com/alex09x/xref/blob/main/docs/dotnet.md), [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md). في i386، لا يزال `card` و`callargs` والأوامر الأخرى التي ترفع الشيفرة تقرأ x86-64 فقط، وتُنفّذ دالة .NET التي جعلها المعمّي افتراضية عندما تحسب مفاتيح أو سلاسل، لكنها لا تُرفع مجددًا إلى C#. لا تُدعم مدخلات Mach-O i386 أو ARM ذات 32 بت أو big-endian.
 - **تحديد حدود الدوال:** تُستخرج نطاقات الدوال الدقيقة من جداول تتبع المكدس `.eh_frame` (المولدة افتراضيًا بواسطة `rustc` و `clang` و `gcc` على معماريات `x86-64` حتى بعد تنفيذ `strip --strip-all`)، مع الرجوع التلقائي إلى الفجوات وعناوين أهداف الاستدعاء عند غياب سجلات التتبع. وتعتمد الملفات الثنائية التي حُذفت منها سجلات `.eh_frame` تمامًا (`strip -R .eh_frame`) على حدود النطاقات الاستدلالية.

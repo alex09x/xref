@@ -24,7 +24,7 @@
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS","softwareVersion":"0.14.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.14.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","softwareVersion":"0.14.0","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.14.0","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -77,11 +77,11 @@
           </div>
           <div class="install-grid">
             <div class="install-card install-card-wide">
-              <div class="install-lbl"><strong>One line (macOS Apple Silicon &amp; Linux x86-64)</strong> <span>picks the method itself: verified release binary, or cargo when none fits · <a href="/install.sh">read the script</a></span></div>
+              <div class="install-lbl"><strong>One line (Linux &amp; macOS)</strong> <span>picks the method itself: verified release binary, or cargo when none fits · <a href="/install.sh">read the script</a></span></div>
               <pre class="install-pre">curl -fsSL https://xrefcode.com/install.sh | sh</pre>
             </div>
             <div class="install-card">
-              <div class="install-lbl"><strong>Homebrew (macOS Apple Silicon &amp; Linux x86-64)</strong> <span>prebuilt binary</span></div>
+              <div class="install-lbl"><strong>Homebrew (Linux &amp; macOS)</strong> <span>prebuilt binary</span></div>
               <pre class="install-pre">brew tap alex09x/apps
 brew trust alex09x/apps
 brew install xref &amp;&amp; xref --version</pre>
@@ -92,10 +92,11 @@ brew install xref &amp;&amp; xref --version</pre>
 # or prebuilt via cargo-binstall: cargo binstall xref-code -y</pre>
             </div>
             <div class="install-card install-card-wide">
-              <div class="install-lbl"><strong>Windows x86-64</strong> <span>Starting with the release after v0.14.0, download the ZIP and its SHA-256 file from <a href="https://github.com/alex09x/xref/releases/latest">the latest release</a>, verify the hash, and extract <code>xref.exe</code>.</span></div>
+              <div class="install-lbl"><strong>Windows x86-64 &amp; ARM64</strong> <span>Starting with v0.14.0, install the verified ZIP or download it from <a href="https://github.com/alex09x/xref/releases/latest">the latest release</a>.</span></div>
+              <pre class="install-pre">irm https://xrefcode.com/install.ps1 | iex</pre>
             </div>
             <div class="install-card install-card-wide">
-              <div class="install-lbl"><strong>Direct Release Tarball (Linux x86-64 · glibc &gt;= 2.34)</strong> <span>macOS arm64 tarball also on Releases · verified SHA-256</span></div>
+              <div class="install-lbl"><strong>Direct release archives</strong> <span>Linux x86-64 and ARM64 (glibc &gt;= 2.34), Linux x86-64 musl, macOS Intel and ARM64, Windows x86-64 and ARM64 · SHA-256 checksums on Releases</span></div>
               <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
 sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz</pre>

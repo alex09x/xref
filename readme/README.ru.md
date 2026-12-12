@@ -74,7 +74,7 @@
 <a name="installation"></a>
 ## Установка
 
-### Одной командой (macOS Apple Silicon и Linux `x86_64`)
+### Одной командой (Linux и macOS)
 
 ```bash
 curl -fsSL https://xrefcode.com/install.sh | sh
@@ -82,7 +82,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 Скрипт сам выбирает способ: готовый бинарь для вашей платформы с проверкой опубликованного SHA-256 или `cargo install xref-code --locked`, если готового бинаря нет. `XREF_VERSION=v0.14.0` фиксирует релиз; `XREF_INSTALL_DIR` задаёт каталог (по умолчанию `/usr/local/bin`, если он доступен на запись, иначе `~/.local/bin`). При желании [прочитайте скрипт](https://xrefcode.com/install.sh) заранее.
 
-### Homebrew (macOS Apple Silicon и Linux `x86_64`)
+### Homebrew (Linux и macOS)
 
 Устанавливает предварительно скомпилированный бинарный файл `xref` напрямую из tap-репозитория [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) (компиляция через Cargo не требуется):
 
@@ -93,7 +93,7 @@ brew install xref
 xref --version
 ```
 
-### Предварительно собранные архивы релизов (Linux `x86_64` и macOS `arm64`)
+### Готовые архивы релизов
 
 Готовые архивы (`x86_64-unknown-linux-gnu`, требующий `glibc >= 2.34`, и `aarch64-apple-darwin`) содержат `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE` и `CITATION.cff`:
 
@@ -105,7 +105,15 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-Начиная с выпуска после v0.14.0, в Windows x86-64 скачайте архив `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` со [страницы последнего выпуска](https://github.com/alex09x/xref/releases/latest), проверьте его SHA-256 и извлеките `xref.exe`.
+Начиная с v0.14.0 готовые архивы также доступны для macOS Intel, Linux ARM64, Linux x86-64 musl и Windows x86-64/ARM64. В Windows выполните:
+
+`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+Windows ZIP и контрольные суммы доступны на [странице последнего выпуска](https://github.com/alex09x/xref/releases/latest).
 
 ### Cargo и `crates.io` (Linux, macOS и Windows)
 
@@ -518,6 +526,8 @@ flowchart LR
 
 <a name="scope--limitations"></a>
 ## Область применения и ограничения
+
+- **Поддерживаемые системы:** Статические команды работают в Linux, macOS и Windows на x86-64 и ARM64. `live ...` и запись профилей доступны только в Linux или macOS и отсутствуют в Windows CLI.
 
 - **Поддерживаемый вход:** исполняемые файлы и библиотеки `x86-64` ELF (`ET_EXEC`, `ET_DYN`). Начиная с v0.2.0 поддерживаются тонкие little-endian x86-64 Mach-O: executables, dylibs и bundles с DWARF unwind; см. [входы Mach-O](https://github.com/alex09x/xref/blob/main/docs/macho.md). Опубликованная v0.1.0 поддерживает только ELF. Начиная с v0.7.0 тонкий arm64 Mach-O читается для профилей (символы и `LC_FUNCTION_STARTS`, для `live profile` на macOS, `profile report` и `profile diff`). Начиная с v0.9.0 код little-endian aarch64 ELF и тонких arm64 Mach-O декодируется для `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`, `where`, `files`, `stats`, `deps` и `data`; см. [анализ кода ARM64](https://github.com/alex09x/xref/blob/main/docs/arm64.md). Начиная с v0.10.0 читаются исполняемые файлы и DLL PE32+ x86-64: функции из `.pdata`, импорты, базовые релокации и экспорты; начиная с v0.12.0 их код читается по соглашению о вызовах Microsoft x64. См. [входы PE32+](https://github.com/alex09x/xref/blob/main/docs/pe.md). Начиная с v0.13.0 также читаются образы PE32 и ELF32 i386, сборки .NET, бинарники Unity IL2CPP с `global-metadata.dat`, универсальные (fat) Mach-O (по одному срезу, выбранному через `--arch`) и x86-64 Mach-O только с compact unwind. См. [32-битный x86](https://github.com/alex09x/xref/blob/main/docs/i386.md), [сборки .NET](https://github.com/alex09x/xref/blob/main/docs/dotnet.md), [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md). На i386 `card`, `callargs` и другие команды преобразования кода по-прежнему читают только x86-64, а метод .NET, виртуализированный обфускатором, выполняется, если он вычисляет ключи или строки, но не преобразуется обратно в C#. Mach-O i386, 32-битный ARM и big-endian не поддерживаются.
 - **Определение границ функций:** точные границы функций извлекаются из таблиц раскрутки стека `.eh_frame` (генерируются по умолчанию компиляторами `rustc`, `clang` и `gcc` под `x86-64` даже при запуске `strip --strip-all`), с переходом на эвристический расчёт интервалов по промежуткам и адресам вызовов при их отсутствии. Для бинарников, из которых секция `.eh_frame` удалена принудительно (`strip -R .eh_frame`), границы определяются эвристически.

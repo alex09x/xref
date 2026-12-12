@@ -70,7 +70,7 @@
 <a name="installation"></a>
 ## 설치
 
-### 한 줄 설치 (macOS Apple Silicon 및 Linux `x86_64`)
+### 한 줄 설치 (Linux 및 macOS)
 
 ```bash
 curl -fsSL https://xrefcode.com/install.sh | sh
@@ -78,7 +78,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.14.0`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
 
-### Homebrew (macOS Apple Silicon 및 Linux `x86_64`)
+### Homebrew (Linux 및 macOS)
 
 [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) 탭에서 사전 빌드된 `xref` 바이너리를 직접 설치합니다 (Cargo 컴파일 불필요):
 
@@ -89,7 +89,7 @@ brew install xref
 xref --version
 ```
 
-### 사전 빌드 릴리스 압축 파일 (Linux `x86_64` 및 macOS `arm64`)
+### 사전 빌드 릴리스 압축 파일
 
 사전 빌드된 아카이브(`x86_64-unknown-linux-gnu`는 `glibc >= 2.34` 필요, 및 `aarch64-apple-darwin`)는 `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`를 함께 제공합니다:
 
@@ -101,7 +101,15 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-v0.14.0 다음 릴리스부터 Windows x86-64에서는 [최신 릴리스](https://github.com/alex09x/xref/releases/latest)에서 `xref-v<VERSION>-x86_64-pc-windows-msvc.zip`을 내려받아 SHA-256을 확인한 뒤 `xref.exe`를 압축 해제하세요.
+v0.14.0부터 macOS Intel, Linux ARM64, Linux x86-64 musl, Windows x86-64/ARM64용 사전 빌드 아카이브도 제공합니다. Windows에서 실행하세요:
+
+`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+Windows ZIP과 체크섬은 [최신 릴리스](https://github.com/alex09x/xref/releases/latest)에 있습니다.
 
 ### Cargo 및 `crates.io` (Linux, macOS 및 Windows)
 
@@ -518,6 +526,8 @@ flowchart LR
 
 <a name="scope--limitations"></a>
 ## 적용 범위 및 한계
+
+- **지원 호스트:** 정적 명령은 x86-64와 ARM64의 Linux, macOS, Windows에서 작동합니다. `live ...` 및 프로필 기록은 Linux 또는 macOS에서만 제공되며 Windows CLI에는 없습니다.
 
 - **지원 입력:** `x86-64` ELF 바이너리와 공유 객체(`ET_EXEC`, `ET_DYN`). v0.2.0부터 DWARF unwind 정보가 있는 thin little-endian x86-64 Mach-O 실행 파일, dylib, bundle도 지원합니다. [Mach-O 입력](https://github.com/alex09x/xref/blob/main/docs/macho.md)을 참조하세요. 배포된 v0.1.0은 ELF만 지원합니다. v0.7.0부터 thin arm64 Mach-O는 프로파일 용도로 읽습니다(심볼과 `LC_FUNCTION_STARTS`, macOS의 `live profile`, `profile report`, `profile diff`용). v0.9.0부터 little-endian aarch64 ELF와 thin arm64 Mach-O 바이너리의 코드는 `func`, `sym`, `refs`, `callers`, `calls`, `asm`, `src`, `where`, `files`, `stats`, `deps`, `data`를 위해 디코딩됩니다. [ARM64 코드 분석](https://github.com/alex09x/xref/blob/main/docs/arm64.md)을 참고하세요. v0.10.0부터 PE32+ x86-64 실행 파일과 DLL도 읽으며, 함수는 `.pdata`에서, 그리고 임포트, 베이스 재배치, 익스포트를 읽습니다. v0.12.0부터는 코드를 Microsoft x64 호출 규약으로 읽습니다. [PE32+ 입력](https://github.com/alex09x/xref/blob/main/docs/pe.md)을 참고하세요. v0.13.0부터 PE32와 ELF32 i386 이미지, .NET 어셈블리, `global-metadata.dat`가 있는 Unity IL2CPP 바이너리, 유니버설(fat) Mach-O 바이너리(`--arch`로 선택한 슬라이스를 한 번에 하나씩), compact unwind만 있는 x86-64 Mach-O 바이너리도 읽습니다. 참고: [32비트 x86 입력](https://github.com/alex09x/xref/blob/main/docs/i386.md), [.NET 어셈블리](https://github.com/alex09x/xref/blob/main/docs/dotnet.md), [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md). i386에서 `card`, `callargs` 및 코드를 리프트하는 다른 명령은 여전히 x86-64만 읽으며, 난독화 도구가 가상화한 .NET 메서드는 키나 문자열을 계산할 때 실행하지만 C#으로 다시 리프트하지는 않습니다. Mach-O i386, 32비트 ARM, big-endian 입력은 지원하지 않습니다.
 - **함수 경계 탐색:** 정확한 함수 범위는 `.eh_frame` 언와인드 테이블에서 가져옵니다(`x86-64`에서는 `strip --strip-all` 이후에도 `rustc`, `clang`, `gcc`가 기본적으로 생성함). 언와인드 항목이 없는 경우 갭/호출 대상 스팬 대체 기능이 작동합니다. `.eh_frame`까지 제거된 바이너리(`strip -R .eh_frame`)는 휴리스틱 스팬 경계에 의존합니다.

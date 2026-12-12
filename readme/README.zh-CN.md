@@ -70,7 +70,7 @@
 <a name="installation"></a>
 ## 安装指南
 
-### 一行安装（macOS Apple Silicon 与 Linux `x86_64`）
+### 一行安装（Linux 与 macOS）
 
 ```bash
 curl -fsSL https://xrefcode.com/install.sh | sh
@@ -78,7 +78,7 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.0` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
-### Homebrew（macOS Apple Silicon 与 Linux `x86_64`）
+### Homebrew（Linux 与 macOS）
 
 直接从 [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) tap 安装预构建的 `xref` 二进制程序（无需 Cargo 编译）：
 
@@ -89,7 +89,7 @@ brew install xref
 xref --version
 ```
 
-### 预构建发布包（Linux `x86_64` 与 macOS `arm64`）
+### 预构建发布包
 
 预构建归档包（`x86_64-unknown-linux-gnu`，需要 `glibc >= 2.34`，以及 `aarch64-apple-darwin`）打包了 `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE` 和 `CITATION.cff`：
 
@@ -101,7 +101,15 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-从 v0.14.0 之后的版本开始，在 Windows x86-64 上，从[最新版本](https://github.com/alex09x/xref/releases/latest)下载 `xref-v<VERSION>-x86_64-pc-windows-msvc.zip`，验证 SHA-256 后解压 `xref.exe`。
+从 v0.14.0 起，也提供 macOS Intel、Linux ARM64、Linux x86-64 musl 和 Windows x86-64/ARM64 的预编译归档。在 Windows 上运行：
+
+`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+Windows ZIP 和校验和可从[最新版本](https://github.com/alex09x/xref/releases/latest)获取。
 
 ### Cargo 与 `crates.io`（Linux、macOS 与 Windows）
 
@@ -518,6 +526,8 @@ flowchart LR
 
 <a name="scope--limitations"></a>
 ## 局限说明
+
+- **支持的主机：** 静态命令可在 x86-64 和 ARM64 的 Linux、macOS、Windows 上运行。`live ...` 和性能分析录制仅适用于 Linux 或 macOS，不会出现在 Windows CLI 中。
 
 - **支持的输入：** `x86-64` ELF 二进制和共享目标文件（`ET_EXEC`、`ET_DYN`）。从 v0.2.0 起还支持带 DWARF 展开信息的 thin 小端 x86-64 Mach-O 可执行文件、dylib 和 bundle；见 [Mach-O 输入](https://github.com/alex09x/xref/blob/main/docs/macho.md)。已发布的 v0.1.0 仅支持 ELF。从 v0.7.0 开始，thin arm64 Mach-O 为剖析而读取（符号和 `LC_FUNCTION_STARTS`，供 macOS 上的 `live profile`、`profile report` 和 `profile diff` 使用）。从 v0.9.0 开始，little-endian aarch64 ELF 和 thin arm64 Mach-O 二进制的代码会被解码，用于 `func`、`sym`、`refs`、`callers`、`calls`、`asm`、`src`、`where`、`files`、`stats`、`deps` 和 `data`；参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。从 v0.10.0 起也读取 PE32+ x86-64 可执行文件和 DLL：函数来自 `.pdata`，并读取导入、基址重定位和导出；从 v0.12.0 起按 Microsoft x64 调用约定读取其代码。参见 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。从 v0.13.0 起，还读取 PE32 和 ELF32 i386 映像、.NET 程序集、带有 `global-metadata.dat` 的 Unity IL2CPP 二进制、通用（fat）Mach-O 二进制（每次读取一个通过 `--arch` 选择的切片）以及仅有 compact unwind 的 x86-64 Mach-O 二进制。 参见 [32 位 x86 输入](https://github.com/alex09x/xref/blob/main/docs/i386.md), [.NET 程序集](https://github.com/alex09x/xref/blob/main/docs/dotnet.md), [Unity IL2CPP](https://github.com/alex09x/xref/blob/main/docs/il2cpp.md).在 i386 上，`card`、`callargs` 和其他提升代码的命令仍只读取 x86-64，被混淆器虚拟化的 .NET 方法在计算密钥或字符串时会被执行，但不会被还原为 C#。不支持 Mach-O i386、32 位 ARM 和大端输入。
 - **函数边界发现：** 精确的函数跨度直接来源于 `.eh_frame` 栈展开表（在 `x86-64` 平台上，即使执行 `strip --strip-all`，`rustc`、`clang` 与 `gcc` 默认仍会生成该表），在缺失展开项时提供间隙/调用目标跨度回退机制。被完全剥离 `.eh_frame` 的二进制文件（`strip -R .eh_frame`）则依赖启发式跨度边界分析。

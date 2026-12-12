@@ -1,5 +1,5 @@
 /*
- * xref — Ultra blazing fast cross-references of an x86-64 ELF binary
+ * xref — Ultra blazing fast binary analysis
  * Copyright (c) 2026 Alexander Panasenko
  *
  * Contact: alex@prod.codes
