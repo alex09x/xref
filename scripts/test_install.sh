@@ -21,12 +21,39 @@ printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$WORK/windows-uname/uname"
 chmod 755 "$WORK/windows-uname/uname"
 if PATH="$WORK/windows-uname:$PATH" sh "$SCRIPT" > "$WORK/windows-out" 2>&1; then
     bad "Windows installer exits successfully"
-elif grep -q 'x86_64-pc-windows-msvc ZIP' "$WORK/windows-out"; then
-    ok "Windows shell points to the native ZIP"
+elif grep -q 'https://xrefcode.com/install.ps1' "$WORK/windows-out"; then
+    ok "Windows shell points to the PowerShell installer"
 else
     bad "Windows installer does not mention the native ZIP"
     cat "$WORK/windows-out"
 fi
+
+MOCK="$WORK/platform"; mkdir -p "$MOCK"
+cat > "$MOCK/uname" <<'EOF'
+#!/bin/sh
+case "$1" in -s) echo "$FAKE_OS";; -m) echo "$FAKE_ARCH";; esac
+EOF
+cat > "$MOCK/ldd" <<'EOF'
+#!/bin/sh
+echo "$FAKE_LDD"
+EOF
+cat > "$MOCK/sysctl" <<'EOF'
+#!/bin/sh
+echo "$FAKE_ARM"
+EOF
+chmod 755 "$MOCK/uname" "$MOCK/ldd" "$MOCK/sysctl"
+check_target() {
+    expected=$1; shift
+    actual=$(env PATH="$MOCK:$PATH" XREF_INSTALL_TEST_SOURCE=1 "$@" sh -c '. "$1"; target' sh "$SCRIPT")
+    if [ "$actual" = "$expected" ]; then ok "platform selects $expected"; else bad "platform selects $actual, expected $expected"; fi
+}
+check_target x86_64-unknown-linux-gnu FAKE_OS=Linux FAKE_ARCH=x86_64 'FAKE_LDD=ldd (GNU libc) 2.34'
+check_target x86_64-unknown-linux-musl FAKE_OS=Linux FAKE_ARCH=x86_64 'FAKE_LDD=ldd (GNU libc) 2.31'
+check_target x86_64-unknown-linux-musl FAKE_OS=Linux FAKE_ARCH=x86_64 'FAKE_LDD=musl libc'
+check_target aarch64-unknown-linux-gnu FAKE_OS=Linux FAKE_ARCH=aarch64 'FAKE_LDD=ldd (GNU libc) 2.39'
+check_target aarch64-apple-darwin FAKE_OS=Darwin FAKE_ARCH=arm64
+check_target aarch64-apple-darwin FAKE_OS=Darwin FAKE_ARCH=x86_64 FAKE_ARM=1
+check_target x86_64-apple-darwin FAKE_OS=Darwin FAKE_ARCH=x86_64 FAKE_ARM=0
 
 case "$(uname -s)/$(uname -m)" in
     Linux/x86_64) TARGET=x86_64-unknown-linux-gnu ;;

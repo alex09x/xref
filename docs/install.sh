@@ -59,10 +59,15 @@ glibc_ok() { # glibc >= 2.34 (the release binary's newest symbol version)
 target() { # prints the release target triple, or nothing when no prebuilt binary fits
     os=$(uname -s); arch=$(uname -m)
     case "$os/$arch" in
-        Linux/x86_64) glibc_ok && echo x86_64-unknown-linux-gnu || true ;;
+        Linux/x86_64) if glibc_ok; then echo x86_64-unknown-linux-gnu; else echo x86_64-unknown-linux-musl; fi ;;
+        Linux/aarch64|Linux/arm64) glibc_ok && echo aarch64-unknown-linux-gnu || true ;;
         Darwin/arm64) echo aarch64-apple-darwin ;;
         Darwin/x86_64) # Rosetta shell on Apple Silicon still runs arm64 binaries natively
-            [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ] && echo aarch64-apple-darwin || true ;;
+            if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then
+                echo aarch64-apple-darwin
+            else
+                echo x86_64-apple-darwin
+            fi ;;
     esac
 }
 
@@ -124,12 +129,12 @@ install_cargo() {
 main() {
     case "$(uname -s)" in
         MINGW*|MSYS*|CYGWIN*)
-            die "on Windows, download the x86_64-pc-windows-msvc ZIP from https://github.com/$REPO/releases/latest (available after v0.14.0)" ;;
+            die "on Windows, use https://xrefcode.com/install.ps1 or download a Windows ZIP from https://github.com/$REPO/releases/latest" ;;
     esac
     method=${XREF_METHOD:-auto}
     t=$(target)
     case "$method" in
-        binary) [ -n "$t" ] || die "no prebuilt binary for $(uname -s) $(uname -m)$( [ "$(uname -s)" = Linux ] && echo ' (needs x86-64 and glibc >= 2.34)')"
+        binary) [ -n "$t" ] || die "no prebuilt binary for $(uname -s) $(uname -m)$( [ "$(uname -s)" = Linux ] && echo ' (ARM64 needs glibc >= 2.34)')"
                 install_binary "$t" ;;
         cargo) install_cargo ;;
         auto)

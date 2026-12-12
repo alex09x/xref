@@ -227,6 +227,7 @@ jobs:
           if (Compare-Object $expectedFiles $actualFiles) { throw "Unexpected archive contents: $actualFiles" }
           $actual = & ./archive-check/xref.exe --version
           if (($actual | Select-Object -First 1) -ne "xref $($tag.Substring(1))") { throw "Unexpected extracted binary version: $actual" }
+          ./scripts/test_install_windows.ps1 -Archive $archive -Tag $tag
       - name: Verify dependency manifests were preserved
         if: steps.windows_source.outputs.run == 'true'
         run: git diff --exit-code -- Cargo.toml Cargo.lock
