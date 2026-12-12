@@ -78,7 +78,8 @@ if leaks:
     categories = sorted({(part.decode("ascii") if part in roots else "other")
                          for match in leaks
                          for part in [data[match.end():].split(b"/", 1)[0]]})
-    sys.exit(f"ERROR: binary contains {len(leaks)} leaked host path(s); root categories: {categories}")
+    suffixes = sorted({data[m.end():m.end()+180].split(b"\0", 1)[0].decode("ascii", "replace") for m in leaks})
+    sys.exit(f"ERROR: binary contains {len(leaks)} leaked host path(s); root categories: {categories}; sanitized suffixes: {suffixes}")
 print(f"OK: verified {target} binary with 0 leaked build paths.")
 PY
 
