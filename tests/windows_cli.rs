@@ -25,7 +25,9 @@ fn windows_cli_omits_live_commands_and_rejects_them() -> Result<(), Box<dyn std:
     assert!(String::from_utf8(live.stderr)?.contains("unrecognized subcommand"));
     let mcp = Command::new(xref).args(["mcp", "--help"]).output()?;
     assert!(mcp.status.success());
-    assert!(!String::from_utf8(mcp.stdout)?.contains("--allow-live-pid"));
+    let mcp_help = String::from_utf8(mcp.stdout)?;
+    assert!(!mcp_help.contains("--allow-live-pid"));
+    assert!(!mcp_help.contains("live PID"));
     let option = Command::new(xref).args(["-b", xref, "mcp", "--allow-live-pid", "1"]).output()?;
     assert!(!option.status.success());
     assert!(String::from_utf8(option.stderr)?.contains("unexpected argument"));

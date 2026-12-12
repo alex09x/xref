@@ -63,6 +63,7 @@ pub enum Command {
         command: crate::trace_frontend::cli::EdgeCommand,
     },
     /// Serve read-only MCP over stdio for this one immutable binary snapshot (or opt-in live PID inspection).
+    #[cfg_attr(windows, command(about = "Serve read-only MCP over stdio for this one immutable binary snapshot."))]
     Mcp {
         /// Explicitly enable the PID-bound `xref_live` MCP tool for this single verified Linux process.
         #[cfg(not(windows))]

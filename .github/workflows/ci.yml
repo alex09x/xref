@@ -157,5 +157,13 @@ jobs:
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - uses: dtolnay/rust-toolchain@1.88.0
+      - name: Install Mitts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL https://mittsbuild.com/install.sh | sh
+          mitts_bin_dir="${CARGO_HOME:-$HOME/.cargo}/bin"
+          echo "$mitts_bin_dir" >> "$GITHUB_PATH"
       - name: Check runtime at the declared minimum Rust version
-        run: cargo +1.88.0 check --locked --bin xref
+        run: mitts +1.88.0 check --locked --bin xref
