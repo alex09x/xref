@@ -117,7 +117,7 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-على Windows x86-64، نزّل الأرشيف `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` من [أحدث إصدار](https://github.com/alex09x/xref/releases/latest)، وتحقق من SHA-256 ثم استخرج `xref.exe`.
+بدءًا من الإصدار التالي لـ v0.14.0، على Windows x86-64، نزّل الأرشيف `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` من [أحدث إصدار](https://github.com/alex09x/xref/releases/latest)، وتحقق من SHA-256 ثم استخرج `xref.exe`.
 
 </div>
 

@@ -101,7 +101,7 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-在 Windows x86-64 上，从[最新版本](https://github.com/alex09x/xref/releases/latest)下载 `xref-v<VERSION>-x86_64-pc-windows-msvc.zip`，验证 SHA-256 后解压 `xref.exe`。
+从 v0.14.0 之后的版本开始，在 Windows x86-64 上，从[最新版本](https://github.com/alex09x/xref/releases/latest)下载 `xref-v<VERSION>-x86_64-pc-windows-msvc.zip`，验证 SHA-256 后解压 `xref.exe`。
 
 ### Cargo 与 `crates.io`（Linux、macOS 与 Windows）
 

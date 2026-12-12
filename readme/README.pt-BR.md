@@ -105,7 +105,7 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
-No Windows x86-64, baixe o arquivo `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` da [versão mais recente](https://github.com/alex09x/xref/releases/latest), confira seu SHA-256 e extraia `xref.exe`.
+A partir da versão após a v0.14.0, no Windows x86-64, baixe o arquivo `xref-v<VERSION>-x86_64-pc-windows-msvc.zip` da [versão mais recente](https://github.com/alex09x/xref/releases/latest), confira seu SHA-256 e extraia `xref.exe`.
 
 ### Cargo & `crates.io` (Linux, macOS & Windows)
 
