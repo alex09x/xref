@@ -22,9 +22,9 @@ OUT_DIR="${1:-dist}"
 TARGET="${2:-$HOST_TARGET}"
 
 case "$TARGET" in
-  x86_64-unknown-linux-gnu|aarch64-apple-darwin) ;;
+  x86_64-unknown-linux-gnu|aarch64-unknown-linux-gnu|x86_64-unknown-linux-musl|aarch64-apple-darwin|x86_64-apple-darwin) ;;
   *)
-    echo "ERROR: unsupported release target '$TARGET' (expected x86_64-unknown-linux-gnu or aarch64-apple-darwin)" >&2
+    echo "ERROR: unsupported release target '$TARGET'" >&2
     exit 1
     ;;
 esac
@@ -37,11 +37,14 @@ REMAP_FLAGS=(
 )
 
 echo "==> Building clean remapped release binary xref v${VER} (${TARGET})..."
-CARGO_INCREMENTAL=0 RUSTFLAGS="${REMAP_FLAGS[*]}" cargo build --release --locked --target "$TARGET"
+CARGO_INCREMENTAL=0 RUSTFLAGS="${REMAP_FLAGS[*]}" mitts build --release --locked --target "$TARGET"
 
 BIN="target/${TARGET}/release/xref"
 if [[ "$TARGET" == "$HOST_TARGET" ]]; then
   "$BIN" --version
+elif [[ "$TARGET" == "x86_64-apple-darwin" && "$HOST_TARGET" == "aarch64-apple-darwin" ]]; then
+  # GitHub's Apple Silicon runner executes the Intel build with Rosetta.
+  arch -x86_64 "$BIN" --version
 fi
 
 echo "==> Auditing binary target format and leaked host/home build paths..."
@@ -51,18 +54,20 @@ import re, sys
 data = open(sys.argv[1], "rb").read()
 target = sys.argv[2]
 
-if target == "x86_64-unknown-linux-gnu":
+if target.endswith("-unknown-linux-gnu") or target.endswith("-unknown-linux-musl"):
     if len(data) < 20 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
         sys.exit("ERROR: built binary is not 64-bit little-endian ELF")
     e_machine = int.from_bytes(data[18:20], "little")
-    if e_machine != 0x3E:
-        sys.exit(f"ERROR: built ELF e_machine=0x{e_machine:x}, expected 0x3e (EM_X86_64)")
-elif target == "aarch64-apple-darwin":
+    expected = 0xB7 if target.startswith("aarch64-") else 0x3E
+    if e_machine != expected:
+        sys.exit(f"ERROR: built ELF e_machine=0x{e_machine:x}, expected 0x{expected:x}")
+elif target.endswith("-apple-darwin"):
     if len(data) < 8 or data[:4] != b"\xcf\xfa\xed\xfe":
         sys.exit("ERROR: built binary is not 64-bit Mach-O (MH_MAGIC_64)")
     cputype = int.from_bytes(data[4:8], "little")
-    if cputype != 0x0100000C:
-        sys.exit(f"ERROR: built Mach-O cputype=0x{cputype:x}, expected 0x0100000c (CPU_TYPE_ARM64)")
+    expected = 0x0100000C if target.startswith("aarch64-") else 0x01000007
+    if cputype != expected:
+        sys.exit(f"ERROR: built Mach-O cputype=0x{cputype:x}, expected 0x{expected:x}")
 
 leaks = re.findall(rb"/(?:home|Users)/[A-Za-z0-9_.-]{2,}/", data)
 if leaks:
@@ -71,9 +76,19 @@ if leaks:
 print(f"OK: verified {target} binary with 0 leaked build paths.")
 PY
 
-if [[ "$TARGET" == "x86_64-unknown-linux-gnu" ]] && command -v readelf >/dev/null 2>&1; then
+if [[ "$TARGET" == *-unknown-linux-gnu ]] && command -v readelf >/dev/null 2>&1; then
   MAX_GLIBC="$(readelf -V "$BIN" | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -n 1 || true)"
   echo "==> Maximum required GLIBC symbol version: ${MAX_GLIBC:-unknown}"
+  if [[ -z "$MAX_GLIBC" || "$(printf '%s\n' GLIBC_2.34 "$MAX_GLIBC" | sort -V | tail -n 1)" != GLIBC_2.34 ]]; then
+    echo "ERROR: release requires a glibc newer than 2.34 or its version could not be verified" >&2
+    exit 1
+  fi
+fi
+if [[ "$TARGET" == *-unknown-linux-musl ]]; then
+  if readelf -l "$BIN" | grep -q 'INTERP'; then
+    echo "ERROR: musl release has a dynamic interpreter" >&2
+    exit 1
+  fi
 fi
 
 mkdir -p "$OUT_DIR"
@@ -83,7 +98,7 @@ mkdir -p "$STAGE_DIR/bundle"
 
 cp "$BIN" "$STAGE_DIR/bundle/xref"
 chmod 755 "$STAGE_DIR/bundle/xref"
-if [[ "$TARGET" == "aarch64-apple-darwin" ]] && command -v codesign >/dev/null 2>&1; then
+if [[ "$TARGET" == *-apple-darwin ]] && command -v codesign >/dev/null 2>&1; then
   codesign --force --sign - "$STAGE_DIR/bundle/xref"
 fi
 cp README.md LICENSE-MIT LICENSE-APACHE CITATION.cff "$STAGE_DIR/bundle/"

@@ -19,7 +19,11 @@ import tempfile
 import time
 
 REPO = "alex09x/xref"
-TARGETS = ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu")
+TARGETS = (
+    "aarch64-apple-darwin", "aarch64-pc-windows-msvc", "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+)
 # Lookups of a draft just created, and the pause between them in seconds.
 DRAFT_LOOKUPS = 10
 DRAFT_LOOKUP_DELAY = 3
@@ -43,8 +47,8 @@ def identity(tag, sha):
 
 def archive_names(tag):
     version = tuple(int(part) for part in tag.removeprefix("v").split("."))
-    targets = TARGETS if version > (0, 14, 0) else tuple(t for t in TARGETS if t != "x86_64-pc-windows-msvc")
-    return [f"xref-{tag}-{target}.{'zip' if target == 'x86_64-pc-windows-msvc' else 'tar.gz'}" for target in targets]
+    targets = TARGETS if version >= (0, 14, 0) else ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu")
+    return [f"xref-{tag}-{target}.{'zip' if target.endswith('-pc-windows-msvc') else 'tar.gz'}" for target in targets]
 
 
 def digest(path):

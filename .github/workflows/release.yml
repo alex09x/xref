@@ -68,7 +68,7 @@ jobs:
             echo "tag=$RELEASE_TAG"
             echo "sha=$RELEASE_SHA"
             echo "publish=$PUBLISH"
-            if [[ "$(printf '%s\n' v0.14.0 "$RELEASE_TAG" | sort -V | tail -n 1)" != v0.14.0 ]]; then
+            if [[ "$RELEASE_TAG" == v0.14.0 || "$(printf '%s\n' v0.14.0 "$RELEASE_TAG" | sort -V | tail -n 1)" != v0.14.0 ]]; then
               echo 'windows=true'
             else
               echo 'windows=false'
@@ -91,6 +91,12 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - os: macos-15
             target: aarch64-apple-darwin
+          - os: macos-15
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -99,15 +105,45 @@ jobs:
           ref: ${{ needs.preflight.outputs.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+        if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
+      - name: Install Mitts and musl toolchain
+        if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'aarch64-unknown-linux-gnu'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ '${{ matrix.target }}' == x86_64-unknown-linux-musl ]]; then
+            sudo apt-get update
+            sudo apt-get install -y musl-tools
+          fi
+          curl -fsSL https://mittsbuild.com/install.sh | sh
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
       - name: Build verified remapped archive from the tagged tree
+        if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'aarch64-unknown-linux-gnu'
         env:
           XREF_BUILD_COMMIT: ${{ needs.preflight.outputs.sha }}
           RELEASE_TARGET: ${{ matrix.target }}
         run: bash scripts/package-release.sh dist "$RELEASE_TARGET"
+      - name: Build ARM64 Linux in the glibc 2.35 baseline container
+        if: needs.preflight.outputs.windows == 'true' && matrix.target == 'aarch64-unknown-linux-gnu'
+        env:
+          XREF_BUILD_COMMIT: ${{ needs.preflight.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e XREF_BUILD_COMMIT -e GITHUB_TOKEN="$GH_TOKEN" ubuntu:22.04 bash -euc '
+            apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates build-essential python3 git pkg-config
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+            curl -fsSL https://mittsbuild.com/install.sh | sh
+            git config --global --add safe.directory /work
+            bash scripts/package-release.sh dist aarch64-unknown-linux-gnu
+          '
       - uses: actions/upload-artifact@v4
+        if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
         with:
           name: release-${{ matrix.target }}
           if-no-files-found: error
@@ -118,7 +154,15 @@ jobs:
   package-windows:
     needs: [preflight, validate]
     if: needs.preflight.outputs.windows == 'true'
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -127,7 +171,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc
+          targets: ${{ matrix.target }}
       - name: Install Mitts
         shell: pwsh
         env:
@@ -150,10 +194,11 @@ jobs:
         env:
           XREF_BUILD_COMMIT: ${{ needs.preflight.outputs.sha }}
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
-        run: ./scripts/package-windows.ps1 -ReleaseTag $env:RELEASE_TAG
+          RELEASE_TARGET: ${{ matrix.target }}
+        run: ./scripts/package-windows.ps1 -ReleaseTag $env:RELEASE_TAG -Target $env:RELEASE_TARGET
       - uses: actions/upload-artifact@v4
         with:
-          name: release-x86_64-pc-windows-msvc
+          name: release-${{ matrix.target }}
           if-no-files-found: error
           path: |
             dist/xref-*.zip

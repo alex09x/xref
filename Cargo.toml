@@ -37,6 +37,10 @@ bin-dir = "{ bin }{ binary-ext }"
 pkg-url = "{ repo }/releases/download/v{ version }/xref-v{ version }-{ target }.zip"
 pkg-fmt = "zip"
 
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/xref-v{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
 [dependencies]
 clap = { version = "4.5", features = ["derive", "env"] }
 # C++ (Itanium ABI) symbol names as text; Rust symbols keep rustc-demangle.

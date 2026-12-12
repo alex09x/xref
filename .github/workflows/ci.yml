@@ -77,8 +77,86 @@ jobs:
       - name: Verify dependency manifests were preserved
         run: git diff --exit-code -- Cargo.toml Cargo.lock
 
+  additional-unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+          - os: macos-15
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - name: Select additional targets for this source
+        id: additional_source
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          if [[ -z "$SOURCE_REF" ]]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            python3 -c 'import re; v=re.search(r"(?m)^version\s*=\s*\"(\d+)\.(\d+)\.(\d+)\"", open("Cargo.toml").read()); assert v; print("run=" + str(tuple(map(int, v.groups())) >= (0, 14, 0)).lower())' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.additional_source.outputs.run == 'true'
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install Mitts and musl toolchain
+        if: steps.additional_source.outputs.run == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ '${{ matrix.target }}' == x86_64-unknown-linux-musl ]]; then
+            sudo apt-get update
+            sudo apt-get install -y musl-tools
+          fi
+          curl -fsSL https://mittsbuild.com/install.sh | sh
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+      - name: Run tests for target
+        if: steps.additional_source.outputs.run == 'true'
+        env:
+          XREF_TEST_RUST_BUILDER: mitts
+        run: mitts test --workspace --target '${{ matrix.target }}' --keep-going --no-fail-fast
+      - name: Build remapped release archive
+        if: steps.additional_source.outputs.run == 'true' && matrix.target != 'aarch64-unknown-linux-gnu'
+        env:
+          XREF_BUILD_COMMIT: ${{ github.sha }}
+        run: bash scripts/package-release.sh dist '${{ matrix.target }}'
+      - name: Build ARM64 Linux archive against the 2.34 glibc floor
+        if: steps.additional_source.outputs.run == 'true' && matrix.target == 'aarch64-unknown-linux-gnu'
+        env:
+          XREF_BUILD_COMMIT: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e XREF_BUILD_COMMIT -e GITHUB_TOKEN="$GH_TOKEN" ubuntu:22.04 bash -euc '
+            apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates build-essential python3 git pkg-config
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+            curl -fsSL https://mittsbuild.com/install.sh | sh
+            git config --global --add safe.directory /work
+            bash scripts/package-release.sh dist aarch64-unknown-linux-gnu
+          '
+      - name: Verify musl binary in an older glibc container
+        if: steps.additional_source.outputs.run == 'true' && matrix.target == 'x86_64-unknown-linux-musl'
+        run: docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work ubuntu:20.04 target/x86_64-unknown-linux-musl/release/xref -V
+
   windows:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,11 +172,13 @@ jobs:
           if (-not $run) {
             $manifest = Get-Content Cargo.toml -Raw
             if ($manifest -notmatch '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"') { throw 'Package version not found' }
-            $run = [version]$Matches[1] -gt [version]'0.14.0'
+            $run = [version]$Matches[1] -ge [version]'0.14.0'
           }
           "run=$($run.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - uses: dtolnay/rust-toolchain@stable
         if: steps.windows_source.outputs.run == 'true'
+        with:
+          targets: ${{ matrix.target }}
       - name: Install Mitts
         if: steps.windows_source.outputs.run == 'true'
         shell: pwsh
@@ -120,24 +200,25 @@ jobs:
       - name: Check Windows build
         id: windows_build
         if: steps.windows_source.outputs.run == 'true'
-        run: mitts check --all-targets
+        run: mitts check --all-targets --target ${{ matrix.target }}
       - name: Windows tests
         if: steps.windows_source.outputs.run == 'true'
         env:
           XREF_TEST_RUST_BUILDER: mitts
-        run: mitts test --workspace --keep-going --no-fail-fast
+        run: mitts test --workspace --target ${{ matrix.target }} --keep-going --no-fail-fast
       - name: Build and verify the Windows release archive
         if: always() && steps.windows_source.outputs.run == 'true' && steps.windows_build.outcome == 'success'
         shell: pwsh
         env:
           XREF_BUILD_COMMIT: ${{ github.sha }}
+          RELEASE_TARGET: ${{ matrix.target }}
         run: |
           $manifest = Get-Content Cargo.toml -Raw
           if ($manifest -notmatch '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"') { throw 'Package version not found' }
           $tag = "v$($Matches[1])"
-          ./scripts/package-windows.ps1 -ReleaseTag $tag
+          ./scripts/package-windows.ps1 -ReleaseTag $tag -Target $env:RELEASE_TARGET
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $archive = "dist/xref-$tag-x86_64-pc-windows-msvc.zip"
+          $archive = "dist/xref-$tag-$($env:RELEASE_TARGET).zip"
           $expected = (Get-Content "$archive.sha256" -Raw).Split(' ')[0].Trim()
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Archive checksum mismatch' }
           Expand-Archive $archive -DestinationPath archive-check

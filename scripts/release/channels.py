@@ -61,7 +61,7 @@ def check_homebrew(tag):
     if len(entries) != len(archive_names(tag)) or {f["name"] for f in entries} != set(archive_names(tag)):
         raise ValueError("release manifest archive set mismatch")
     for entry in entries:
-        if entry["name"].endswith("-x86_64-pc-windows-msvc.zip"):
+        if entry["name"].endswith(("-pc-windows-msvc.zip", "-unknown-linux-musl.tar.gz")):
             continue  # Homebrew ships only the macOS and Linux archives.
         url = f"https://github.com/alex09x/xref/releases/download/{tag}/{entry['name']}"
         # Match each URL to its own checksum instead of accepting hashes elsewhere.

@@ -21,11 +21,15 @@ SHA = "a" * 40
 
 class PublicationTests(unittest.TestCase):
     def test_windows_archive_is_part_of_new_releases(self):
-        tag = "v0.14.1"
+        tag = "v0.14.0"
         names = release.archive_names(tag)
         windows = f"xref-{tag}-x86_64-pc-windows-msvc.zip"
         self.assertIn(windows, names)
-        self.assertNotIn("xref-v0.14.0-x86_64-pc-windows-msvc.zip", release.archive_names("v0.14.0"))
+        self.assertIn(f"xref-{tag}-aarch64-pc-windows-msvc.zip", names)
+        self.assertIn(f"xref-{tag}-aarch64-unknown-linux-gnu.tar.gz", names)
+        self.assertIn(f"xref-{tag}-x86_64-unknown-linux-musl.tar.gz", names)
+        self.assertIn(f"xref-{tag}-x86_64-apple-darwin.tar.gz", names)
+        self.assertNotIn("xref-v0.13.5-x86_64-pc-windows-msvc.zip", release.archive_names("v0.13.5"))
         for name in names:
             path = self.root / name
             path.write_bytes(name.encode())
