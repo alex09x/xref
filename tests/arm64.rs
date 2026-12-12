@@ -190,6 +190,7 @@ fn an_arm64_image_is_refused_where_x86_64_code_is_read() -> Result<(), Error> {
         assert!(
             stderr.contains("x86-64 code only")
                 || stderr.contains("requires an x86-64 ELF binary")
+                || (cfg!(windows) && args[0] == "live" && stderr.contains("unrecognized subcommand"))
                 || stderr.contains("unsupported_platform"),
             "{args:?}: {stderr}"
         );

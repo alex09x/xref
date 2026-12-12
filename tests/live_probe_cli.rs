@@ -7,6 +7,8 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
+#![cfg(not(windows))]
+
 use std::error::Error;
 #[cfg(target_os = "linux")]
 use std::path::PathBuf;

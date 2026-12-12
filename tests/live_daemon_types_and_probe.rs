@@ -13,6 +13,8 @@
 //! - `Vec<u64>` (`empty -> nonempty -> growth`) + following `vec_ptr` into the heap buffer,
 //! - `&[u8]` slice with embedded NUL + UTF-8 (`b"XREF\0UTF8_\xF0\x9F\x94\xA5_END!"`).
 
+#![cfg(not(windows))]
+
 use std::error::Error;
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;

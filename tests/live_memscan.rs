@@ -37,6 +37,7 @@ fn static_cli_still_requires_bin_argument() -> TestResult {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn live_cli_help_lists_subcommands_and_flags() -> TestResult {
     let top = run_xref(&["live", "--help"])?;
@@ -81,6 +82,7 @@ fn live_cli_help_lists_subcommands_and_flags() -> TestResult {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn live_cli_maps_without_bin_uses_proc_exe_auto_on_linux() -> TestResult {
     let pid_str = std::process::id().to_string();
@@ -109,6 +111,7 @@ fn live_cli_maps_without_bin_uses_proc_exe_auto_on_linux() -> TestResult {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn live_cli_rejects_invalid_align_three() -> TestResult {
     let out = run_xref(&["--bin", xref_bin(), "live", "memscan", "--pid", "1", "--align", "3", "0xdeadbeef"])?;
@@ -118,6 +121,7 @@ fn live_cli_rejects_invalid_align_three() -> TestResult {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn live_cli_rejects_macho_binary_input() -> TestResult {
     let macho = macho_fixture("basic");
@@ -133,6 +137,7 @@ fn live_cli_rejects_macho_binary_input() -> TestResult {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn live_cli_rejects_binary_mismatch_without_force_bin() -> TestResult {
     let pid_str = std::process::id().to_string();
@@ -173,6 +178,7 @@ fn live_cli_rejects_binary_mismatch_without_force_bin() -> TestResult {
     Ok(())
 }
 
+#[cfg(not(windows))]
 #[test]
 fn live_cli_reports_nonexistent_pid_error() -> TestResult {
     let missing_pid = u32::MAX.to_string();

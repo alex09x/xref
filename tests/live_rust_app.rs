@@ -12,6 +12,8 @@
 //! `xref live {maps, memscan, resolve}`, and feeds the discovered stripped function & vtable
 //! addresses straight into `xref c` (pseudo-C decompiler) and `xref strings`.
 
+#![cfg(not(windows))]
+
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::io::{BufRead, BufReader};
