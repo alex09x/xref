@@ -73,6 +73,14 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.14.0` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
 
+### Windows (x86-64 & ARM64)
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+The installer uses `%LOCALAPPDATA%\Programs\xref` by default and adds it to the user PATH. Set `XREF_VERSION` to choose a release or `XREF_INSTALL_DIR` to change the directory. The Windows [ZIP](https://github.com/alex09x/xref/releases/latest) and checksums are on the latest release page.
+
 ### Homebrew (Linux & macOS)
 
 Installs the prebuilt `xref` binary directly from the [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) tap (no Cargo compilation required):
@@ -86,7 +94,7 @@ xref --version
 
 ### Prebuilt release archives
 
-Prebuilt archives (`x86_64-unknown-linux-gnu`, requiring `glibc >= 2.34`, and `aarch64-apple-darwin`) bundle `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, and `CITATION.cff`:
+Prebuilt archives for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` contain `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` in Unix `.tar.gz` and Windows `.zip` files; both GNU targets require `glibc >= 2.34`, musl supports older Linux, and macOS Intel, Linux ARM64, musl and Windows archives begin with v0.14.0.
 
 ```bash
 curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
@@ -95,16 +103,6 @@ sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
 tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
-
-From v0.14.0, prebuilt archives also cover macOS Intel, Linux ARM64, Linux x86-64 musl and Windows x86-64/ARM64. On Windows, run:
-
-`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
-
-```powershell
-irm https://xrefcode.com/install.ps1 | iex
-```
-
-Windows ZIPs and checksums are on the [latest release](https://github.com/alex09x/xref/releases/latest).
 
 ### Cargo & `crates.io` (Linux, macOS & Windows)
 
