@@ -40,7 +40,7 @@ def formula_version(text):
 
 
 def render(tag, manifest, template):
-    parse_tag(tag)
+    version = parse_tag(tag)
     if manifest.get("tag") != tag or manifest.get("version") != tag[1:]:
         raise ValueError("release manifest version mismatch")
     sha = {entry["name"]: entry["sha256"] for entry in manifest.get("archives", [])}
@@ -48,12 +48,28 @@ def render(tag, manifest, template):
     linux = f"xref-{tag}-x86_64-unknown-linux-gnu.tar.gz"
     if mac not in sha or linux not in sha:
         raise ValueError("release manifest lacks a platform archive")
+    mac_intel = f"xref-{tag}-x86_64-apple-darwin.tar.gz"
+    linux_arm = f"xref-{tag}-aarch64-unknown-linux-gnu.tar.gz"
+    expanded = version >= (0, 14, 0)
+    if expanded and (mac_intel not in sha or linux_arm not in sha):
+        raise ValueError("release manifest lacks a platform archive")
+
+    def block(architecture, name):
+        return (f'    on_{architecture} do\n'
+                f'      url "{BASE}{tag}/{name}"\n'
+                f'      sha256 "{sha[name]}"\n'
+                '    end')
+
     values = {
         "@@XREF_VERSION@@": tag[1:],
         "@@XREF_MACOS_ARM64_URL@@": f"{BASE}{tag}/{mac}",
         "@@XREF_MACOS_ARM64_SHA256@@": sha[mac],
         "@@XREF_LINUX_X86_64_URL@@": f"{BASE}{tag}/{linux}",
         "@@XREF_LINUX_X86_64_SHA256@@": sha[linux],
+        "@@XREF_MACOS_ARCH_GUARD@@": "" if expanded else "    depends_on arch: :arm64\n",
+        "@@XREF_LINUX_ARCH_GUARD@@": "" if expanded else "    depends_on arch: :x86_64\n",
+        "@@XREF_MACOS_INTEL_BLOCK@@": block("intel", mac_intel) if expanded else "",
+        "@@XREF_LINUX_ARM_BLOCK@@": block("arm", linux_arm) if expanded else "",
     }
     for key, value in values.items():
         template = template.replace(key, value)

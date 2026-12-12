@@ -7,7 +7,7 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
 # Rendered and pushed to the tap by .github/workflows/update-homebrew.yml from the published
-# prebuilt macOS Apple Silicon and Linux x86_64 release archives. Never builds
+# prebuilt macOS and Linux release archives. Never builds
 # from source, declares no Rust dependency, and never invokes cargo.
 class Xref < Formula
   desc "Ultra blazing fast ELF, Mach-O, PE and .NET analysis, pseudo-C, live inspection"
@@ -16,15 +16,19 @@ class Xref < Formula
   license any_of: ["MIT", "Apache-2.0"]
 
   on_macos do
-    depends_on arch: :arm64
-    url "@@XREF_MACOS_ARM64_URL@@"
-    sha256 "@@XREF_MACOS_ARM64_SHA256@@"
+@@XREF_MACOS_ARCH_GUARD@@    on_arm do
+      url "@@XREF_MACOS_ARM64_URL@@"
+      sha256 "@@XREF_MACOS_ARM64_SHA256@@"
+    end
+@@XREF_MACOS_INTEL_BLOCK@@
   end
 
   on_linux do
-    depends_on arch: :x86_64
-    url "@@XREF_LINUX_X86_64_URL@@"
-    sha256 "@@XREF_LINUX_X86_64_SHA256@@"
+@@XREF_LINUX_ARCH_GUARD@@    on_intel do
+      url "@@XREF_LINUX_X86_64_URL@@"
+      sha256 "@@XREF_LINUX_X86_64_SHA256@@"
+    end
+@@XREF_LINUX_ARM_BLOCK@@
   end
 
   def install

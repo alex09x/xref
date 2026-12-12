@@ -24,6 +24,23 @@ def manifest(tag):
 
 
 class HomebrewFormulaTests(unittest.TestCase):
+    def test_current_release_renders_four_native_platforms(self):
+        tag = "v0.14.0"
+        data = manifest(tag)
+        data["archives"].extend([
+            {"name": f"xref-{tag}-x86_64-apple-darwin.tar.gz", "sha256": "c" * 64},
+            {"name": f"xref-{tag}-aarch64-unknown-linux-gnu.tar.gz", "sha256": "d" * 64},
+        ])
+        text = hf.render(tag, data, TEMPLATE)
+        self.assertEqual(text.count("on_arm do"), 2)
+        self.assertEqual(text.count("on_intel do"), 2)
+        for entry in data["archives"]:
+            self.assertIn(entry["name"], text)
+            self.assertIn(entry["sha256"], text)
+        data["archives"].pop()
+        with self.assertRaisesRegex(ValueError, "lacks a platform archive"):
+            hf.render(tag, data, TEMPLATE)
+
     def test_renders_version_urls_and_hashes(self):
         text = hf.render("v0.4.0", manifest("v0.4.0"), TEMPLATE)
         self.assertEqual(hf.formula_version(text), (0, 4, 0))
