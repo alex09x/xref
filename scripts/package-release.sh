@@ -85,8 +85,8 @@ if [[ "$TARGET" == *-unknown-linux-gnu ]] && command -v readelf >/dev/null 2>&1;
   fi
 fi
 if [[ "$TARGET" == *-unknown-linux-musl ]]; then
-  if readelf -l "$BIN" | grep -q 'INTERP'; then
-    echo "ERROR: musl release has a dynamic interpreter" >&2
+  if readelf -l "$BIN" | grep -q 'INTERP' || readelf -d "$BIN" | grep -q '(NEEDED)'; then
+    echo "ERROR: musl release has a dynamic interpreter or shared-library dependency" >&2
     exit 1
   fi
 fi

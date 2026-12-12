@@ -13,7 +13,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 archive_dir=$(cd "$(dirname "$archive")" && pwd)
 archive="$archive_dir/$(basename "$archive")"
 command -v brew >/dev/null || { echo 'Homebrew is not available on this runner' >&2; exit 1; }
-export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_FROM_API=1 HOMEBREW_NO_ANALYTICS=1
+export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1
 tmp=$(mktemp -d)
 tap="$(brew --repository)/Library/Taps/xref-ci/homebrew-test"
 trap 'rm -rf "$tmp" "$tap"' EXIT
