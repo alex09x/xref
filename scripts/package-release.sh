@@ -36,6 +36,9 @@ REMAP_FLAGS=(
   "--remap-path-prefix=${HOME}=/build"
 )
 
+# Native dependencies can embed their C source paths independently of rustc's remapping.
+export CFLAGS="${CFLAGS:-} -ffile-prefix-map=${ROOT}=. -ffile-prefix-map=${CARGO_HOME_DIR}=/cargo -ffile-prefix-map=${HOME}=/build"
+
 echo "==> Building clean remapped release binary xref v${VER} (${TARGET})..."
 CARGO_INCREMENTAL=0 RUSTFLAGS="${REMAP_FLAGS[*]}" mitts build --release --locked --target "$TARGET"
 
@@ -69,10 +72,13 @@ elif target.endswith("-apple-darwin"):
     if cputype != expected:
         sys.exit(f"ERROR: built Mach-O cputype=0x{cputype:x}, expected 0x{expected:x}")
 
-leaks = re.findall(rb"/(?:home|Users)/[A-Za-z0-9_.-]{2,}/", data)
+leaks = list(re.finditer(rb"/(?:home|Users)/[A-Za-z0-9_.-]{2,}/", data))
 if leaks:
-    sample = sorted({m.decode("ascii", "replace") for m in leaks})[:5]
-    sys.exit(f"ERROR: binary contains {len(leaks)} leaked host path(s): {sample}")
+    roots = {b".cargo", b".rustup", b"Library", b"work", b".cache"}
+    categories = sorted({(part.decode("ascii") if part in roots else "other")
+                         for match in leaks
+                         for part in [data[match.end():].split(b"/", 1)[0]]})
+    sys.exit(f"ERROR: binary contains {len(leaks)} leaked host path(s); root categories: {categories}")
 print(f"OK: verified {target} binary with 0 leaked build paths.")
 PY
 
