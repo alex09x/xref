@@ -58,9 +58,11 @@ def check_homebrew(tag):
     if not re.search(r'\bversion\s+"' + re.escape(tag[1:]) + '"', formula):
         raise ValueError("Homebrew main formula has not updated")
     entries = manifest.get("archives", [])
-    if len(entries) != 2 or {f["name"] for f in entries} != set(archive_names(tag)):
+    if len(entries) != len(archive_names(tag)) or {f["name"] for f in entries} != set(archive_names(tag)):
         raise ValueError("release manifest archive set mismatch")
     for entry in entries:
+        if entry["name"].endswith("-x86_64-pc-windows-msvc.zip"):
+            continue  # Homebrew ships only the macOS and Linux archives.
         url = f"https://github.com/alex09x/xref/releases/download/{tag}/{entry['name']}"
         # Match each URL to its own checksum instead of accepting hashes elsewhere.
         pattern = r'url\s+"' + re.escape(url) + r'"\s+sha256\s+"' + re.escape(entry["sha256"]) + '"'

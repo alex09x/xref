@@ -37,6 +37,24 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "archive mismatch"):
             release.verify_files(self.root, tag, SHA)
 
+    @patch.object(channels, "fetch")
+    def test_homebrew_accepts_a_windows_archive_without_requiring_it_in_the_formula(self, fetch):
+        tag = "v0.14.1"
+        entries = [{"name": name, "sha256": str(index) * 64}
+                   for index, name in enumerate(release.archive_names(tag), 1)]
+        manifest = {"tag": tag, "version": tag[1:], "archives": entries}
+        formula = 'class Xref < Formula\n  version "0.14.1"\n'
+        for entry in entries:
+            if entry["name"].endswith(".tar.gz"):
+                formula += f'  url "https://github.com/alex09x/xref/releases/download/{tag}/{entry["name"]}"\n'
+                formula += f'  sha256 "{entry["sha256"]}"\n'
+        fetch.side_effect = [(json.dumps(manifest).encode(), {}), (formula.encode(), {})]
+        self.assertEqual(channels.check_homebrew(tag)["tag"], tag)
+        manifest["archives"] = entries[:-1]
+        fetch.side_effect = [(json.dumps(manifest).encode(), {}), (formula.encode(), {})]
+        with self.assertRaisesRegex(ValueError, "archive set mismatch"):
+            channels.check_homebrew(tag)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
