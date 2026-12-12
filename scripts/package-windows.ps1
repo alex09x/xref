@@ -22,7 +22,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $binary = "target/$target/release/xref.exe"
 $actual = & $binary --version
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-if ($actual -ne "xref $($ReleaseTag.Substring(1))") { throw "Unexpected binary version: $actual" }
+if (($actual | Select-Object -First 1) -ne "xref $($ReleaseTag.Substring(1))") { throw "Unexpected binary version: $actual" }
 $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $binary))
 if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a) { throw 'Not a PE binary' }
 $pe = [BitConverter]::ToInt32($bytes, 0x3c)

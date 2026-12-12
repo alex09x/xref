@@ -145,7 +145,7 @@ jobs:
           $actualFiles = @(Get-ChildItem archive-check -Name | Sort-Object)
           if (Compare-Object $expectedFiles $actualFiles) { throw "Unexpected archive contents: $actualFiles" }
           $actual = & ./archive-check/xref.exe --version
-          if ($actual -ne "xref $($tag.Substring(1))") { throw "Unexpected extracted binary version: $actual" }
+          if (($actual | Select-Object -First 1) -ne "xref $($tag.Substring(1))") { throw "Unexpected extracted binary version: $actual" }
       - name: Verify dependency manifests were preserved
         if: steps.windows_source.outputs.run == 'true'
         run: git diff --exit-code -- Cargo.toml Cargo.lock
