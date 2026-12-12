@@ -56,10 +56,10 @@ function Add-UserPath([string]$Directory) {
     $current = [Environment]::GetEnvironmentVariable('Path', 'User')
     $items = @($current -split ';' | Where-Object { $_ })
     $normalized = $Directory.TrimEnd('\', '/')
-    if (-not ($items | Where-Object { $_.TrimEnd('\', '/') -ieq $normalized })) {
+    if (-not ($items | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\', '/') -ieq $normalized })) {
         [Environment]::SetEnvironmentVariable('Path', (($items + $Directory) -join ';'), 'User')
     }
-    if (-not (($env:Path -split ';') | Where-Object { $_.TrimEnd('\', '/') -ieq $normalized })) {
+    if (-not (($env:Path -split ';') | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\', '/') -ieq $normalized })) {
         $env:Path = "$Directory;$env:Path"
     }
 }

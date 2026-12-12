@@ -18,7 +18,6 @@ if (-not $refused) { throw 'HTTP URL was accepted' }
 $script:ArchivePath = (Resolve-Path $Archive).Path
 $script:ExpectedTag = $Tag
 $script:BadChecksum = $false
-$script:PathAdded = $null
 function Download-Https([string]$Url, [string]$Destination) {
     if ($Url.EndsWith('.sha256')) {
         $name = [System.IO.Path]::GetFileName($Url.Substring(0, $Url.Length - 7))
@@ -29,17 +28,20 @@ function Download-Https([string]$Url, [string]$Destination) {
     }
     return $Url
 }
-function Add-UserPath([string]$Directory) { $script:PathAdded = $Directory }
 function Get-LatestTag { return $script:ExpectedTag }
 
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ("xref-installer-test-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory $temp | Out-Null
+$oldUserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+$oldProcessPath = $env:Path
 try {
     $env:XREF_INSTALL_DIR = Join-Path $temp 'install'
     $env:XREF_VERSION = $Tag
     Install-Xref
     $exe = Join-Path $env:XREF_INSTALL_DIR 'xref.exe'
-    if (-not (Test-Path $exe) -or $script:PathAdded -ne $env:XREF_INSTALL_DIR) { throw 'Installer did not install and add the directory to PATH' }
+    if (-not (Test-Path $exe)) { throw 'Installer did not install xref.exe' }
+    $pathItems = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -ieq $env:XREF_INSTALL_DIR })
+    if ($pathItems.Count -ne 1) { throw 'Installer did not add the directory to user PATH exactly once' }
     & $exe -b "$PSScriptRoot/../tests/fixtures/pe/app.exe" stats
     if ($LASTEXITCODE -ne 0) { throw 'Installed xref could not inspect the PE fixture' }
     $before = (Get-FileHash $exe -Algorithm SHA256).Hash
@@ -51,7 +53,11 @@ try {
     Remove-Item Env:XREF_VERSION
     Install-Xref
     if (-not (Test-Path $exe)) { throw 'Latest release selection did not install xref' }
+    $pathItems = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -ieq $env:XREF_INSTALL_DIR })
+    if ($pathItems.Count -ne 1) { throw 'Reinstall duplicated the directory in user PATH' }
 } finally {
+    [Environment]::SetEnvironmentVariable('Path', $oldUserPath, 'User')
+    $env:Path = $oldProcessPath
     Remove-Item Env:XREF_INSTALL_TEST_SOURCE -ErrorAction SilentlyContinue
     Remove-Item Env:XREF_INSTALL_DIR -ErrorAction SilentlyContinue
     Remove-Item Env:XREF_VERSION -ErrorAction SilentlyContinue

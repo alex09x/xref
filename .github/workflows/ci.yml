@@ -223,6 +223,11 @@ jobs:
         run: |
           archive=$(find dist -name "xref-*-$RELEASE_TARGET.tar.gz" -print -quit)
           bash scripts/test-install-archive.sh "$archive" "$RELEASE_TARGET"
+      - uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+        if: steps.additional_source.outputs.run == 'true' && matrix.target != 'x86_64-unknown-linux-musl'
+        with:
+          core: false
+          cask: false
       - name: Install the archive with Homebrew
         if: steps.additional_source.outputs.run == 'true' && matrix.target != 'x86_64-unknown-linux-musl'
         env:
@@ -261,6 +266,13 @@ jobs:
           bash scripts/package-release.sh dist x86_64-apple-darwin
           archive=$(find dist -name 'xref-*-x86_64-apple-darwin.tar.gz' -print -quit)
           bash scripts/test-install-archive.sh "$archive" x86_64-apple-darwin
+      - uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+        with:
+          core: false
+          cask: false
+      - name: Install the Intel archive with Homebrew
+        run: |
+          archive=$(find dist -name 'xref-*-x86_64-apple-darwin.tar.gz' -print -quit)
           bash scripts/test-homebrew-archive.sh "$archive" x86_64-apple-darwin
 
   windows:

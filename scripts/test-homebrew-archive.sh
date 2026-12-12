@@ -12,9 +12,6 @@ target=${2:?target required}
 root=$(cd "$(dirname "$0")/.." && pwd)
 archive_dir=$(cd "$(dirname "$archive")" && pwd)
 archive="$archive_dir/$(basename "$archive")"
-if ! command -v brew >/dev/null && [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
-  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-fi
 command -v brew >/dev/null || { echo 'Homebrew is not available on this runner' >&2; exit 1; }
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_FROM_API=1 HOMEBREW_NO_ANALYTICS=1
 tmp=$(mktemp -d)
