@@ -1,5 +1,5 @@
-<!-- translation-source: 8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7 -->
-> **참고**: 이 문서는 영어 원본 커밋 [8c8880b](https://github.com/alex09x/xref/blob/8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
+<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
+> **참고**: 이 문서는 영어 원본 커밋 [fb36060](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | **[한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md)** | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -78,6 +78,14 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.14.0`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
 
+### Windows (x86-64 & ARM64)
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+설치 프로그램은 기본적으로 `%LOCALAPPDATA%\Programs\xref`를 사용하고 사용자 PATH에 추가합니다. `XREF_VERSION`로 릴리스를 선택하고 `XREF_INSTALL_DIR`로 디렉터리를 바꿀 수 있습니다. Windows [ZIP](https://github.com/alex09x/xref/releases/latest)과 체크섬은 최신 릴리스 페이지에 있습니다.
+
 ### Homebrew (Linux 및 macOS)
 
 [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) 탭에서 사전 빌드된 `xref` 바이너리를 직접 설치합니다 (Cargo 컴파일 불필요):
@@ -91,7 +99,7 @@ xref --version
 
 ### 사전 빌드 릴리스 압축 파일
 
-사전 빌드된 아카이브(`x86_64-unknown-linux-gnu`는 `glibc >= 2.34` 필요, 및 `aarch64-apple-darwin`)는 `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`를 함께 제공합니다:
+`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`용 Unix `.tar.gz`와 Windows `.zip`에는 `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`가 들어 있습니다. 두 GNU 대상에는 `glibc >= 2.34`가 필요하고 musl은 이전 Linux를 지원하며 macOS Intel, Linux ARM64, musl, Windows 아카이브는 v0.14.0부터 제공됩니다.
 
 ```bash
 curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
@@ -100,16 +108,6 @@ sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
 tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
-
-v0.14.0부터 macOS Intel, Linux ARM64, Linux x86-64 musl, Windows x86-64/ARM64용 사전 빌드 아카이브도 제공합니다. Windows에서 실행하세요:
-
-`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
-
-```powershell
-irm https://xrefcode.com/install.ps1 | iex
-```
-
-Windows ZIP과 체크섬은 [최신 릴리스](https://github.com/alex09x/xref/releases/latest)에 있습니다.
 
 ### Cargo 및 `crates.io` (Linux, macOS 및 Windows)
 

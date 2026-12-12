@@ -1,5 +1,5 @@
-<!-- translation-source: 8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7 -->
-> **注意**：本文档翻译自英文源提交 [8c8880b](https://github.com/alex09x/xref/blob/8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
+<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
+> **注意**：本文档翻译自英文源提交 [fb36060](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | **[简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md)** | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -78,6 +78,14 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.0` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
+### Windows (x86-64 & ARM64)
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+安装程序默认使用 `%LOCALAPPDATA%\Programs\xref` 并将其加入用户 PATH。使用 `XREF_VERSION` 选择版本，使用 `XREF_INSTALL_DIR` 更改目录。Windows [ZIP](https://github.com/alex09x/xref/releases/latest) 和校验和可在最新版本页面获取。
+
 ### Homebrew（Linux 与 macOS）
 
 直接从 [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) tap 安装预构建的 `xref` 二进制程序（无需 Cargo 编译）：
@@ -91,7 +99,7 @@ xref --version
 
 ### 预构建发布包
 
-预构建归档包（`x86_64-unknown-linux-gnu`，需要 `glibc >= 2.34`，以及 `aarch64-apple-darwin`）打包了 `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE` 和 `CITATION.cff`：
+`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` 的 Unix `.tar.gz` 和 Windows `.zip` 归档包含 `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`；两个 GNU 目标均需要 `glibc >= 2.34`，musl 支持较旧的 Linux，macOS Intel、Linux ARM64、musl 和 Windows 归档从 v0.14.0 开始提供。
 
 ```bash
 curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
@@ -100,16 +108,6 @@ sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
 tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
-
-从 v0.14.0 起，也提供 macOS Intel、Linux ARM64、Linux x86-64 musl 和 Windows x86-64/ARM64 的预编译归档。在 Windows 上运行：
-
-`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
-
-```powershell
-irm https://xrefcode.com/install.ps1 | iex
-```
-
-Windows ZIP 和校验和可从[最新版本](https://github.com/alex09x/xref/releases/latest)获取。
 
 ### Cargo 与 `crates.io`（Linux、macOS 与 Windows）
 

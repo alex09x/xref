@@ -1,5 +1,5 @@
-<!-- translation-source: 8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7 -->
-> **注意**: このドキュメントは英語版コミット [8c8880b](https://github.com/alex09x/xref/blob/8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
+<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
+> **注意**: このドキュメントは英語版コミット [fb36060](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md) からの翻訳です。最新の公式ドキュメントは [英語の README](https://github.com/alex09x/xref/blob/main/README.md) を参照してください。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | **[日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md)** | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -78,6 +78,14 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.14.0` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
+### Windows (x86-64 & ARM64)
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+インストーラーは既定で `%LOCALAPPDATA%\Programs\xref` を使い、ユーザーの PATH に追加します。`XREF_VERSION` でバージョンを、`XREF_INSTALL_DIR` でディレクトリを指定できます。Windows の [ZIP](https://github.com/alex09x/xref/releases/latest) とチェックサムは最新リリースのページにあります。
+
 ### Homebrew（Linux & macOS）
 
 [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) タップからビルド済みの `xref` バイナリを直接インストールできます（Cargo によるコンパイルは不要です）：
@@ -91,7 +99,7 @@ xref --version
 
 ### ビルド済みリリースアーカイブ
 
-ビルド済みアーカイブ（`x86_64-unknown-linux-gnu` は `glibc >= 2.34` が必要、および `aarch64-apple-darwin`）には `xref`、`README.md`、`LICENSE-MIT`、`LICENSE-APACHE`、`CITATION.cff` がバンドルされています：
+`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` 向けの Unix `.tar.gz` と Windows `.zip` には `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` が含まれます。両方の GNU ターゲットには `glibc >= 2.34` が必要で、musl は古い Linux に対応し、macOS Intel、Linux ARM64、musl、Windows のアーカイブは v0.14.0 から提供されます。
 
 ```bash
 curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
@@ -100,16 +108,6 @@ sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
 tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
-
-v0.14.0 以降は macOS Intel、Linux ARM64、Linux x86-64 musl、Windows x86-64/ARM64 のビルド済みアーカイブもあります。Windows では次を実行します。
-
-`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
-
-```powershell
-irm https://xrefcode.com/install.ps1 | iex
-```
-
-Windows ZIP とチェックサムは[最新リリース](https://github.com/alex09x/xref/releases/latest)にあります。
 
 ### Cargo & `crates.io`（Linux、macOS & Windows）
 

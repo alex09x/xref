@@ -1,7 +1,7 @@
-<!-- translation-source: 8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7 -->
+<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
 
 > [!NOTE]
-> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 8c8880b](https://github.com/alex09x/xref/blob/8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
+> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع fb36060](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div dir="rtl">
 
@@ -88,6 +88,18 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 يختار السكربت طريقة التثبيت بنفسه: الملف الثنائي المنشور لمنصتك بعد التحقق من قيمة SHA-256 المنشورة، أو `cargo install xref-code --locked` عندما لا يتوفر ملف ثنائي مناسب. يثبّت `XREF_VERSION=v0.14.0` إصدارًا محددًا، ويحدد `XREF_INSTALL_DIR` مجلد التثبيت (افتراضيًا `/usr/local/bin` إن كان قابلًا للكتابة، وإلا `~/.local/bin`). ويمكنك [قراءة السكربت](https://xrefcode.com/install.sh) أولًا إن أردت.
 
+### Windows (x86-64 & ARM64)
+
+<div dir="ltr">
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+</div>
+
+يستخدم المثبت `%LOCALAPPDATA%\Programs\xref` افتراضيًا ويضيفه إلى PATH الخاص بالمستخدم. يحدد `XREF_VERSION` الإصدار ويغير `XREF_INSTALL_DIR` المجلد. يتوفر [ZIP](https://github.com/alex09x/xref/releases/latest) الخاص بـ Windows ومجاميع التحقق في صفحة أحدث إصدار.
+
 ### عبر Homebrew (لينكس و macOS)
 
 يثبت الملف الثنائي المترجم مسبقًا لـ `xref` مباشرة من مستودع [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) (دون البناء من المصدر باستخدام Cargo):
@@ -105,7 +117,7 @@ xref --version
 
 ### الأرشيفات المترجمة مسبقًا للإصدارات
 
-تتضمن الأرشيفات الجاهزة (`x86_64-unknown-linux-gnu`، التي تتطلب `glibc >= 2.34`، و `aarch64-apple-darwin`) كلاً من `xref` و `README.md` و `LICENSE-MIT` و `LICENSE-APACHE` و `CITATION.cff`:
+تحتوي أرشيفات Unix بصيغة `.tar.gz` وWindows بصيغة `.zip` للمنصات `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` على `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`؛ يتطلب هدفا GNU الإصدار `glibc >= 2.34`، ويدعم musl إصدارات Linux الأقدم، وتتوفر أرشيفات macOS Intel وLinux ARM64 وmusl وWindows بدءًا من v0.14.0.
 
 <div dir="ltr">
 
@@ -118,20 +130,6 @@ tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ```
 
 </div>
-
-ابتداءً من v0.14.0، تتوفر أيضًا أرشيفات جاهزة لـ macOS Intel وLinux ARM64 وLinux x86-64 musl وWindows x86-64/ARM64. على Windows شغّل:
-
-`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
-
-<div dir="ltr">
-
-```powershell
-irm https://xrefcode.com/install.ps1 | iex
-```
-
-</div>
-
-تتوفر ملفات ZIP الخاصة بـ Windows ومجاميع التحقق في [أحدث إصدار](https://github.com/alex09x/xref/releases/latest).
 
 ### عبر Cargo و `crates.io` (لينكس و macOS و Windows)
 

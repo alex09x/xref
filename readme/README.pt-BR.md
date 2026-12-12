@@ -1,5 +1,5 @@
-<!-- translation-source: 8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7 -->
-> Este documento é uma tradução da versão em inglês disponível no commit [`8c8880b`](https://github.com/alex09x/xref/blob/8c8880bb4e52b44c97fbb8180ca0eb5d4d07d7b7/README.md). A versão canônica e mais atualizada está sempre no [README em inglês](https://github.com/alex09x/xref/blob/main/README.md).
+<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
+> Este documento é uma tradução da versão em inglês disponível no commit [`fb36060`](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md). A versão canônica e mais atualizada está sempre no [README em inglês](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 
@@ -82,6 +82,14 @@ curl -fsSL https://xrefcode.com/install.sh | sh
 
 O script escolhe o método sozinho: o binário publicado para a sua plataforma, conferido com o SHA-256 publicado, ou `cargo install xref-code --locked` quando nenhum binário pré-compilado serve. `XREF_VERSION=v0.14.0` fixa uma versão; `XREF_INSTALL_DIR` define o diretório (padrão `/usr/local/bin` quando gravável, senão `~/.local/bin`). Se preferir, [leia o script](https://xrefcode.com/install.sh) antes.
 
+### Windows (x86-64 & ARM64)
+
+```powershell
+irm https://xrefcode.com/install.ps1 | iex
+```
+
+O instalador usa `%LOCALAPPDATA%\Programs\xref` por padrão e o adiciona ao PATH do usuário. `XREF_VERSION` escolhe a versão e `XREF_INSTALL_DIR` altera o diretório. O [ZIP](https://github.com/alex09x/xref/releases/latest) do Windows e as somas estão na página da versão mais recente.
+
 ### Homebrew (Linux & macOS)
 
 Instala o binário pré-compilado do `xref` diretamente do tap [`alex09x/homebrew-apps`](https://github.com/alex09x/homebrew-apps) (sem necessidade de compilação pelo Cargo):
@@ -95,7 +103,7 @@ xref --version
 
 ### Arquivos pré-compilados
 
-Arquivos pré-compilados (`x86_64-unknown-linux-gnu`, exigindo `glibc >= 2.34`, e `aarch64-apple-darwin`) incluem `xref`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE` e `CITATION.cff`:
+Os arquivos para `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` contêm `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` em pacotes Unix `.tar.gz` e Windows `.zip`; ambos os destinos GNU exigem `glibc >= 2.34`, musl atende versões antigas do Linux e os arquivos para macOS Intel, Linux ARM64, musl e Windows estão disponíveis desde v0.14.0.
 
 ```bash
 curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
@@ -104,16 +112,6 @@ sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
 tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
-
-A partir da v0.14.0, também há arquivos pré-compilados para macOS Intel, Linux ARM64, Linux x86-64 com musl e Windows x86-64/ARM64. No Windows, execute:
-
-`x86_64-unknown-linux-gnu` · `aarch64-unknown-linux-gnu` · `x86_64-unknown-linux-musl` · `aarch64-apple-darwin` · `x86_64-apple-darwin` · `x86_64-pc-windows-msvc` · `aarch64-pc-windows-msvc`
-
-```powershell
-irm https://xrefcode.com/install.ps1 | iex
-```
-
-Os ZIPs do Windows e suas somas estão na [versão mais recente](https://github.com/alex09x/xref/releases/latest).
 
 ### Cargo & `crates.io` (Linux, macOS & Windows)
 
