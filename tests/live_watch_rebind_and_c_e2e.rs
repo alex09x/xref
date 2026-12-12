@@ -17,6 +17,8 @@
 //! 2. Cross-language against a stripped native C binary compiled with `cc -O2 -g0 -s` (`malloc`,
 //!    `realloc` relocation, `free` + chunk reuse).
 
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
 #[path = "fixtures/live_daemon_harness.rs"]
 mod live_daemon_harness;
 

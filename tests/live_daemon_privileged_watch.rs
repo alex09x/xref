@@ -19,6 +19,8 @@
 //!   `/proc/<pid>/mem` snapshots.
 //! - Verifies CLI preflight rejections (`>4` watchpoints, unaligned addresses, non-writable region).
 
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
 #[path = "fixtures/live_daemon_harness.rs"]
 mod live_daemon_harness;
 

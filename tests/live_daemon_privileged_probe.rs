@@ -16,6 +16,8 @@
 //!   `WORKER_SHORT`, `FORK_CHILD`).
 //! - Session-owned cleanup receipts (`tracefs_instance` and `uprobe_events` from `probe_ready`).
 
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
 #[path = "fixtures/live_daemon_harness.rs"]
 mod live_daemon_harness;
 
