@@ -29,6 +29,8 @@
 [![Rust](https://img.shields.io/badge/rust-edition_2024-dea584?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 [![Safety](https://img.shields.io/badge/unsafe-forbidden-2ea043?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-alex09x-xref-1ef81235/badge.svg)](https://www.tensorblock.co/mcp/servers/github-alex09x-xref-1ef81235)
+
 <br/>
 
 [**为何选择**](#why) · [**安装指南**](#installation) · [**快速上手**](#quick-start) · [**实录示例**](#recorded-examples) · [**命令参考**](#command-reference) · [**架构设计**](#architecture) · [**基准测试**](#recorded-performance) · [**局限说明**](#scope--limitations) · [**学术引用**](#citation)

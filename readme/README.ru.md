@@ -33,6 +33,8 @@
 [![Rust](https://img.shields.io/badge/rust-edition_2024-dea584?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 [![Safety](https://img.shields.io/badge/unsafe-forbidden-2ea043?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-alex09x-xref-1ef81235/badge.svg)](https://www.tensorblock.co/mcp/servers/github-alex09x-xref-1ef81235)
+
 <br/>
 
 [**Почему**](#why) · [**Установка**](#installation) · [**Быстрый старт**](#quick-start) · [**Записанные примеры**](#recorded-examples) · [**Справочник CLI**](#command-reference) · [**Архитектура**](#architecture) · [**Производительность**](#recorded-performance) · [**Ограничения**](#scope--limitations) · [**Цитирование**](#citation)
