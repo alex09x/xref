@@ -124,7 +124,7 @@ jobs:
         if: steps.windows_source.outputs.run == 'true'
         env:
           XREF_TEST_RUST_BUILDER: mitts
-        run: mitts test --workspace --keep-going
+        run: mitts test --workspace --keep-going --no-fail-fast
       - name: Verify dependency manifests were preserved
         if: steps.windows_source.outputs.run == 'true'
         run: git diff --exit-code -- Cargo.toml Cargo.lock
