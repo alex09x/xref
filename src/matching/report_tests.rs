@@ -9,9 +9,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::float_cmp)] // Exact deterministic test oracles.
 use super::ambiguity_status;
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 use super::{MatchOptions, match_images_report};
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 use crate::image::Image;
 use crate::matching::comparison::line_similarity;
 
@@ -40,7 +40,7 @@ fn matching_pseudo_c_similarity_is_order_independent_and_bounded() {
     assert_eq!(line_similarity(&a, &b), 0.5);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn matching_compiled_elf_ambiguity_and_caller_anchor_survive_stripping() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
@@ -147,7 +147,7 @@ fn matching_compiled_elf_ambiguity_and_caller_anchor_survive_stripping() {
 
 /// Compared against every candidate, pseudo-C ranks the different logic below a twin and names
 /// the operator that differs.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn assert_pseudo_c_explains_the_difference(image: &Image, other: &Image, spec: &str, (twin, different): (u64, u64)) {
     let all = match_images_report(
         image,
@@ -169,7 +169,7 @@ fn assert_pseudo_c_explains_the_difference(image: &Image, other: &Image, spec: &
 
 /// A leaf with no strings, locations or rare immediates pairs up by its unchanged code alone
 /// (#202); a function with no copy still gets no candidate.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn assert_same_code_pairs(image: &Image, other: &Image, (leaf, copy): (u64, u64), lonely: u64) {
     let report = match_images_report(image, other, &[format!("{leaf:#x}")], MatchOptions::default())
         .expect("leaf report succeeds")
@@ -185,7 +185,7 @@ fn assert_same_code_pairs(image: &Image, other: &Image, (leaf, copy): (u64, u64)
     assert!(weak.candidates.is_empty());
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn symbol_address(binary: &std::path::Path, symbol: &str) -> u64 {
     let output =
         std::process::Command::new("nm").arg("-n").arg(binary).output().expect("nm runs on unstripped fixture");
@@ -202,7 +202,7 @@ fn symbol_address(binary: &std::path::Path, symbol: &str) -> u64 {
         .unwrap_or_else(|| panic!("nm found symbol {symbol}"))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn compile_fixture(source: &std::path::Path, binary: &std::path::Path) -> std::path::PathBuf {
     let output = std::process::Command::new("cc")
         .args(["-g", "-O0", "-fno-inline", "-fno-toplevel-reorder", "-fno-pie", "-no-pie"])
@@ -215,7 +215,7 @@ fn compile_fixture(source: &std::path::Path, binary: &std::path::Path) -> std::p
     binary.to_path_buf()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn strip_fixture(binary: &std::path::Path, stripped: &std::path::Path) -> std::path::PathBuf {
     std::fs::copy(binary, stripped).expect("fixture binary copies before stripping");
     let output = std::process::Command::new("objcopy")

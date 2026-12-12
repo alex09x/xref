@@ -115,6 +115,7 @@ fn find_function_with_call_and_multibyte_entry(image: &Image) -> Option<(u64, u6
     None
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn stripped_rust_elf_validates_cfi_entry_mid_insn_and_real_call_sites() -> TestResult {
     let Some((dir, image)) = compile_stripped_linux_elf_if_supported()? else {

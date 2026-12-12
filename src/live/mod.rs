@@ -22,7 +22,7 @@ pub mod procfs;
 pub mod procparse;
 #[cfg(test)]
 mod tests;
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
 mod tests_linux;
 #[cfg(test)]
 mod tests_review;

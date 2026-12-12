@@ -40,7 +40,8 @@ fn free_pascal_symbols_read_as_routine_and_method_names() -> Result<(), Box<dyn 
     let dir = tempfile::tempdir()?;
     let bare = dir.path().join("items.nodebug");
     // FPC 3.2.2 writes no `.eh_frame`: its `.debug_frame` still bounds the functions.
-    let strip = Command::new("objcopy")
+    let objcopy = if cfg!(target_arch = "aarch64") { "x86_64-linux-gnu-objcopy" } else { "objcopy" };
+    let strip = Command::new(objcopy)
         .args(["--strip-debug", "--keep-section=.debug_frame"])
         .arg(fixture())
         .arg(&bare)

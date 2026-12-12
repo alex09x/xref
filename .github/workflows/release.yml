@@ -91,7 +91,7 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - os: macos-15
             target: aarch64-apple-darwin
-          - os: macos-15
+          - os: macos-15-intel
             target: x86_64-apple-darwin
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
@@ -110,8 +110,18 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
+      - uses: actions/download-artifact@v4
+        if: needs.preflight.outputs.windows == 'true' && matrix.target == 'x86_64-apple-darwin'
+        with:
+          name: mitts-macos-intel
+          path: .ci-bin
+      - name: Prepare Mitts for Intel macOS
+        if: needs.preflight.outputs.windows == 'true' && matrix.target == 'x86_64-apple-darwin'
+        run: |
+          chmod +x .ci-bin/mitts
+          echo "$GITHUB_WORKSPACE/.ci-bin" >> "$GITHUB_PATH"
       - name: Install Mitts and musl toolchain
-        if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'aarch64-unknown-linux-gnu'
+        if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'aarch64-unknown-linux-gnu' && matrix.target != 'x86_64-apple-darwin'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |

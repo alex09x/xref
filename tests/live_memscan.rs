@@ -83,6 +83,7 @@ fn live_cli_help_lists_subcommands_and_flags() -> TestResult {
 }
 
 #[cfg(not(windows))]
+#[cfg(any(not(target_os = "linux"), target_arch = "x86_64"))]
 #[test]
 fn live_cli_maps_without_bin_uses_proc_exe_auto_on_linux() -> TestResult {
     let pid_str = std::process::id().to_string();
@@ -138,6 +139,7 @@ fn live_cli_rejects_macho_binary_input() -> TestResult {
 }
 
 #[cfg(not(windows))]
+#[cfg(any(not(target_os = "linux"), target_arch = "x86_64"))]
 #[test]
 fn live_cli_rejects_binary_mismatch_without_force_bin() -> TestResult {
     let pid_str = std::process::id().to_string();
@@ -179,6 +181,7 @@ fn live_cli_rejects_binary_mismatch_without_force_bin() -> TestResult {
 }
 
 #[cfg(not(windows))]
+#[cfg(any(not(target_os = "linux"), target_arch = "x86_64"))]
 #[test]
 fn live_cli_reports_nonexistent_pid_error() -> TestResult {
     let missing_pid = u32::MAX.to_string();

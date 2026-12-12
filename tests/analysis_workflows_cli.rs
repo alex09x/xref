@@ -49,6 +49,7 @@ fn fixture(root: &Path, source: &str) -> (PathBuf, BTreeMap<String, u64>) {
     (stripped, oracle)
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn cli_instruction_globs_and_ambiguity_options_reach_real_binary_backends() {
     let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();

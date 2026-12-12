@@ -26,7 +26,8 @@ fn run(args: &[&str]) -> Result<String, Box<dyn Error>> {
 fn a_fully_stripped_pascal_binary_names_its_vmt_methods() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let stripped = dir.path().join("shapes.stripped");
-    let strip = Command::new("objcopy")
+    let objcopy = if cfg!(target_arch = "aarch64") { "x86_64-linux-gnu-objcopy" } else { "objcopy" };
+    let strip = Command::new(objcopy)
         .args(["--strip-all", "--keep-section=.debug_frame"])
         .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pascal/shapes.x86_64.elf"))
         .arg(&stripped)

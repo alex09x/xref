@@ -210,7 +210,7 @@ fn live_daemon_fixture_compiles_and_responds_to_commands() -> TestResult {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn live_daemon_blind_decompile_command_and_memory_extraction_e2e() -> TestResult {
     use object::{Object, ObjectSymbol};

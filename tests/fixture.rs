@@ -56,6 +56,7 @@ fn first_hit_function(out: &str) -> String {
     line.split_whitespace().nth(2).unwrap_or_default().to_owned()
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn a_display_arm_resolves_to_its_enum_variant() {
     let pair = xref(&["error", "fixture fault pair"]);
@@ -64,6 +65,7 @@ fn a_display_arm_resolves_to_its_enum_variant() {
     assert!(text.contains("variant 10 (0xa)"), "{text}");
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn a_variant_index_shows_the_text_of_its_arm() {
     let out = xref(&["error", "fixture fault pair"]);
@@ -74,6 +76,7 @@ fn a_variant_index_shows_the_text_of_its_arm() {
     assert!(!arms.contains("fixture fault triple"), "{arms}");
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn an_address_inside_an_arm_gives_its_variant_index() {
     let refs = xref(&["refs", "fixture fault letter"]);
@@ -84,6 +87,7 @@ fn an_address_inside_an_arm_gives_its_variant_index() {
     assert!(best.contains("variant 6 (0x6)"), "{out}");
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn a_text_is_found_with_the_code_naming_it_and_shown_in_the_listing() {
     let out = xref(&["refs", "fixture fault triple"]);
@@ -111,6 +115,7 @@ fn a_function_range_starts_at_its_symbol() {
 }
 
 #[cfg(not(windows))]
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn callers_and_calls_see_the_direct_call() {
     let limit = symbol("fixture_limit");
@@ -139,6 +144,7 @@ fn panic_locations_map_code_to_its_source_line() {
 }
 
 #[cfg(not(windows))]
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn pseudo_c_decompiles_comparisons_bounds_checks_and_jump_tables() {
     let limit = symbol("fixture_limit");
@@ -185,6 +191,7 @@ fn pseudo_c_decompiles_comparisons_bounds_checks_and_jump_tables() {
 }
 
 #[cfg(not(windows))]
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn call_paths_trees_inline_strings_and_cross_build_matching_work() {
     let limit = symbol("fixture_limit");
@@ -252,6 +259,7 @@ fn call_paths_trees_inline_strings_and_cross_build_matching_work() {
     assert!(lay.contains("+50") && lay.contains("+58") && lay.contains(&insert) && lay.contains("stride=0x8"), "{lay}");
 }
 
+#[cfg(not(all(windows, target_arch = "aarch64")))]
 #[test]
 fn exits_cleanly_on_broken_pipe_and_reports_errors() {
     let (reader, writer) = std::io::pipe().unwrap_or_else(|e| panic!("pipe failed: {e}"));

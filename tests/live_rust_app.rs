@@ -151,7 +151,7 @@ fn live_rust_fixture_source_compiles_cleanly() -> TestResult {
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn live_e2e_stripped_rust_app_memscan_extracts_values_and_decompiles_functions() -> TestResult {
     use serde_json::Value;
@@ -319,7 +319,7 @@ fn verify_resolve_and_decompilation(
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn live_e2e_elf_without_eh_frame_maps_resolve_and_memscan_succeed() -> TestResult {
     use serde_json::Value;

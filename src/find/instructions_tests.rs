@@ -31,7 +31,7 @@ fn validates_mnemonics_classes_and_bounds() {
     assert!(!is_float_mnemonic("vpaddd"));
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 #[allow(clippy::too_many_lines)] // Keep symbol-oracle and stripped-copy evidence in one scenario.
 fn compiled_elf_labels_drive_instruction_and_float_matches() -> Result<(), Box<dyn Error>> {
@@ -163,12 +163,12 @@ fn compiled_elf_labels_drive_instruction_and_float_matches() -> Result<(), Box<d
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn symbol(symbols: &std::collections::HashMap<String, u64>, name: &str) -> Result<u64, std::io::Error> {
     symbols.get(name).copied().ok_or_else(|| std::io::Error::other(format!("missing symbol {name}")))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn parse_symbols(output: &str) -> std::collections::HashMap<String, u64> {
     output
         .lines()

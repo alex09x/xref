@@ -221,7 +221,7 @@ fn fake_tracefs_max_windows_and_max_events_detach_all_probes_and_report_summary(
     Ok(())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn linux_cc_compiled_target_validates_callees_plan_and_runs_when_privileged() -> TestResult {
     use std::io::BufRead;

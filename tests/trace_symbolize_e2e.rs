@@ -6,7 +6,8 @@
  * Project: https://github.com/alex09x/xref
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
-#![cfg(target_os = "linux")]
+// The native-stack fixture and its sampled process are x86-64-specific.
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Failures are test-oracle assertions.
 use object::{Object, ObjectSymbol};
 use serde_json::{Value, json};

@@ -243,7 +243,7 @@ fn spawn_live_target_app(
     Ok((target, meta))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[test]
 fn live_rust_fixture_probe_validates_target_and_reports_honest_backend_status() -> TestResult {
     use std::path::Path;

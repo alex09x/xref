@@ -6,7 +6,8 @@
  * Project: https://github.com/alex09x/xref
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
-#![cfg(target_os = "linux")]
+// These compiled-fixture oracles exercise the x86-only field analysis.
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Independent compiler/runtime oracle assertions.
 use object::{Object, ObjectSection, ObjectSymbol};
 use serde_json::Value;

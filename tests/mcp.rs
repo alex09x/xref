@@ -26,10 +26,13 @@ use std::{
 type Error = Box<dyn std::error::Error>;
 
 #[path = "mcp/field_tests.rs"]
+#[cfg(target_arch = "x86_64")]
 mod field_tests;
 #[path = "mcp/investigate_tests.rs"]
+#[cfg(target_arch = "x86_64")]
 mod investigate_tests;
 #[path = "mcp/live_tests.rs"]
+#[cfg(target_arch = "x86_64")]
 mod live_tests;
 #[path = "mcp/macho_tests.rs"]
 mod macho_tests;
@@ -65,6 +68,7 @@ fn transport(path: &Path) -> Result<TokioChildProcess, Error> {
     Ok(TokioChildProcess::new(command)?)
 }
 
+#[cfg(target_arch = "x86_64")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mcp_real_sdk_string_to_slice_and_json_cli_agree() -> Result<(), Error> {
     let image = fixture()?;

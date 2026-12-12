@@ -35,9 +35,10 @@ fn windows_cli_omits_live_commands_and_rejects_them() -> Result<(), Box<dyn std:
 }
 
 #[test]
-fn windows_cli_reads_its_own_pe_image() -> Result<(), Box<dyn std::error::Error>> {
+fn windows_cli_reads_pe_fixture() -> Result<(), Box<dyn std::error::Error>> {
     let xref = env!("CARGO_BIN_EXE_xref");
-    let output = Command::new(xref).args(["-b", xref, "stats"]).output()?;
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pe/app.exe");
+    let output = Command::new(xref).arg("-b").arg(fixture).arg("stats").output()?;
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let text = String::from_utf8(output.stdout)?;
     assert!(text.contains("functions ") && text.contains("pointers "), "{text}");

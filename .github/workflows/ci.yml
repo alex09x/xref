@@ -77,17 +77,72 @@ jobs:
       - name: Verify dependency manifests were preserved
         run: git diff --exit-code -- Cargo.toml Cargo.lock
 
+  bootstrap-intel-mitts:
+    runs-on: macos-15
+    outputs:
+      enabled: ${{ steps.source.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - name: Select additional targets for this source
+        id: source
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          if [[ -z "$SOURCE_REF" ]]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            python3 -c 'import re; v=re.search(r"(?m)^version\s*=\s*\"(\d+)\.(\d+)\.(\d+)\"", open("Cargo.toml").read()); assert v; print("run=" + str(tuple(map(int, v.groups())) >= (0, 14, 0)).lower())' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.source.outputs.run == 'true'
+        with:
+          targets: x86_64-apple-darwin
+      - name: Install Apple Silicon Mitts and find its source tag
+        if: steps.source.outputs.run == 'true'
+        id: mitts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL https://mittsbuild.com/install.sh | sh
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+          echo "tag=$(gh release view --repo alex09x/mitts --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.source.outputs.run == 'true'
+        with:
+          repository: alex09x/mitts
+          ref: ${{ steps.mitts.outputs.tag }}
+          path: .ci-mitts
+          persist-credentials: false
+      - name: Build Mitts for the Intel runner
+        if: steps.source.outputs.run == 'true'
+        working-directory: .ci-mitts
+        run: |
+          mitts build --release --locked --target x86_64-apple-darwin
+      - uses: actions/upload-artifact@v4
+        if: steps.source.outputs.run == 'true'
+        with:
+          name: mitts-macos-intel
+          path: .ci-mitts/target/x86_64-apple-darwin/release/mitts
+          if-no-files-found: error
+          include-hidden-files: true
+
   additional-unix:
     strategy:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-musl
           - os: macos-15
-            target: x86_64-apple-darwin
+            target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -116,6 +171,9 @@ jobs:
           if [[ '${{ matrix.target }}' == x86_64-unknown-linux-musl ]]; then
             sudo apt-get update
             sudo apt-get install -y musl-tools
+          elif [[ '${{ matrix.target }}' == aarch64-unknown-linux-gnu ]]; then
+            sudo apt-get update
+            sudo apt-get install -y binutils-x86-64-linux-gnu
           fi
           curl -fsSL https://mittsbuild.com/install.sh | sh
           echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
@@ -123,7 +181,17 @@ jobs:
         if: steps.additional_source.outputs.run == 'true'
         env:
           XREF_TEST_RUST_BUILDER: mitts
-        run: mitts test --workspace --target '${{ matrix.target }}' --keep-going --no-fail-fast
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            # The workspace also contains Linux-live and x86 ELF toolchain fixtures. Run the
+            # native unit suite plus portable input fixtures on macOS.
+            mitts test --bin xref --test arm64 --test macho --test pe_input --test dotnet --test i386 --target '${{ matrix.target }}' --keep-going --no-fail-fast
+          else
+            if [[ '${{ matrix.target }}' == aarch64-unknown-linux-gnu ]]; then
+              echo 'ARM64 runs native unit and workspace tests; x86-only live and compiled-field fixtures run in x86-64 CI.'
+            fi
+            mitts test --workspace --target '${{ matrix.target }}' --keep-going --no-fail-fast
+          fi
       - name: Build remapped release archive
         if: steps.additional_source.outputs.run == 'true' && matrix.target != 'aarch64-unknown-linux-gnu'
         env:
@@ -145,7 +213,55 @@ jobs:
           '
       - name: Verify musl binary in an older glibc container
         if: steps.additional_source.outputs.run == 'true' && matrix.target == 'x86_64-unknown-linux-musl'
-        run: docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work ubuntu:20.04 target/x86_64-unknown-linux-musl/release/xref -V
+        run: |
+          archive=$(find dist -name 'xref-*-x86_64-unknown-linux-musl.tar.gz' -print -quit)
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work ubuntu:20.04 bash scripts/test-install-archive.sh "$archive" x86_64-unknown-linux-musl
+      - name: Install and inspect a fixture with the built archive
+        if: steps.additional_source.outputs.run == 'true' && matrix.target != 'x86_64-unknown-linux-musl'
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
+        run: |
+          archive=$(find dist -name "xref-*-$RELEASE_TARGET.tar.gz" -print -quit)
+          bash scripts/test-install-archive.sh "$archive" "$RELEASE_TARGET"
+      - name: Install the archive with Homebrew
+        if: steps.additional_source.outputs.run == 'true' && matrix.target != 'x86_64-unknown-linux-musl'
+        env:
+          RELEASE_TARGET: ${{ matrix.target }}
+        run: |
+          archive=$(find dist -name "xref-*-$RELEASE_TARGET.tar.gz" -print -quit)
+          bash scripts/test-homebrew-archive.sh "$archive" "$RELEASE_TARGET"
+
+  macos-intel:
+    needs: bootstrap-intel-mitts
+    if: needs.bootstrap-intel-mitts.outputs.enabled == 'true'
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - uses: actions/download-artifact@v4
+        with:
+          name: mitts-macos-intel
+          path: .ci-bin
+      - name: Prepare Mitts
+        run: |
+          chmod +x .ci-bin/mitts
+          echo "$GITHUB_WORKSPACE/.ci-bin" >> "$GITHUB_PATH"
+      - name: Test on Intel macOS
+        env:
+          XREF_TEST_RUST_BUILDER: mitts
+        run: mitts test --bin xref --test arm64 --test macho --test pe_input --test dotnet --test i386 --target x86_64-apple-darwin --keep-going --no-fail-fast
+      - name: Build and install the Intel archive
+        env:
+          XREF_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          bash scripts/package-release.sh dist x86_64-apple-darwin
+          archive=$(find dist -name 'xref-*-x86_64-apple-darwin.tar.gz' -print -quit)
+          bash scripts/test-install-archive.sh "$archive" x86_64-apple-darwin
+          bash scripts/test-homebrew-archive.sh "$archive" x86_64-apple-darwin
 
   windows:
     strategy:
