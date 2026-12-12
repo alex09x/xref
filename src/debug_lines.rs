@@ -199,9 +199,17 @@ fn printable(path: String) -> String {
 /// The path a row names: as given when absolute or in the unit's directory, else under its
 /// directory, so a unit's own files stay short (`shapes.pas`, `lib/util.pas`).
 fn path(name: &str, directory: Option<&str>, comp_dir: Option<&str>) -> String {
+    let bytes = name.as_bytes();
+    let absolute =
+        name.starts_with(['/', '\\']) || (bytes.len() >= 3 && bytes[1] == b':' && matches!(bytes[2], b'/' | b'\\'));
     match directory {
-        Some(directory) if !name.starts_with('/') && !directory.is_empty() && Some(directory) != comp_dir => {
-            std::path::Path::new(directory).join(name).to_string_lossy().into_owned()
+        Some(directory) if !absolute && !directory.is_empty() && Some(directory) != comp_dir => {
+            let separator = if directory.contains('\\') && !directory.contains('/') { '\\' } else { '/' };
+            if directory.ends_with(['/', '\\']) {
+                format!("{directory}{name}")
+            } else {
+                format!("{directory}{separator}{name}")
+            }
         }
         _ => name.to_owned(),
     }
@@ -236,6 +244,8 @@ mod tests {
         assert_eq!(path("stdio.h", Some("/usr/include"), Some("/build")), "/usr/include/stdio.h");
         assert_eq!(path("/abs/x.c", Some("/usr"), None), "/abs/x.c");
         assert_eq!(path("util.pas", Some("lib"), Some("/build")), "lib/util.pas");
+        assert_eq!(path("file.c", Some(r"C:\src"), None), r"C:\src\file.c");
+        assert_eq!(path(r"C:\src\file.c", Some("/build"), None), r"C:\src\file.c");
         assert_eq!(path("a.c", None, None), "a.c");
         assert_eq!(printable("bad\nname.c".to_owned()), "bad\\nname.c");
         assert_eq!(printable("lib/util.pas".to_owned()), "lib/util.pas");

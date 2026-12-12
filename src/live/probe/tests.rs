@@ -354,11 +354,16 @@ fn teardown_preserves_foreign_uprobes_and_permission_denied_is_honest() -> TestR
     assert!(final_events.contains("-:xp_abcd/xp_abcd_1\n"));
     assert!(final_events.contains("-:xp_abcd/xp_abcd_0\n"));
 
-    let eacces = io::Error::from_raw_os_error(13);
-    let diag = format_tracefs_io_error("open uprobe_events", &uprobe_events, &eacces);
+    let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+    let diag = format_tracefs_io_error("open uprobe_events", &uprobe_events, &denied);
     assert!(diag.starts_with("permission_denied:"));
-    assert!(diag.contains("errno 13:"));
     assert!(diag.contains("CAP_PERFMON alone does not bypass"));
+    #[cfg(unix)]
+    {
+        let eacces = io::Error::from_raw_os_error(13);
+        let diag = format_tracefs_io_error("open uprobe_events", &uprobe_events, &eacces);
+        assert!(diag.contains("errno 13:"));
+    }
 
     let _ = std::fs::remove_dir_all(&root);
     Ok(())

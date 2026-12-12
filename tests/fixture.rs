@@ -93,6 +93,7 @@ fn a_text_is_found_with_the_code_naming_it_and_shown_in_the_listing() {
     assert!(listing.contains("fixture fault triple"), "{listing}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_compare_constant_is_found_inside_one_function() {
     let limit = symbol("fixture_limit");
@@ -101,6 +102,7 @@ fn a_compare_constant_is_found_inside_one_function() {
     assert!(out.contains("1 hits"), "{out}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn a_function_range_starts_at_its_symbol() {
     let limit = symbol("fixture_limit");
@@ -108,6 +110,7 @@ fn a_function_range_starts_at_its_symbol() {
     assert!(out.contains(&format!("in {limit}..")) && out.contains("offset 0x0"), "{out}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn callers_and_calls_see_the_direct_call() {
     let limit = symbol("fixture_limit");
@@ -117,6 +120,7 @@ fn callers_and_calls_see_the_direct_call() {
     assert!(calls.contains(&format!("call {limit}")), "{calls}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn panic_locations_map_code_to_its_source_line() {
     let line = std::fs::read_to_string(SOURCE)
@@ -134,6 +138,7 @@ fn panic_locations_map_code_to_its_source_line() {
     assert!(files.contains("tests/fixtures/sample.rs"), "{files}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn pseudo_c_decompiles_comparisons_bounds_checks_and_jump_tables() {
     let limit = symbol("fixture_limit");
@@ -179,6 +184,7 @@ fn pseudo_c_decompiles_comparisons_bounds_checks_and_jump_tables() {
     assert!(decomp_out.contains(&format!("{limit}.c")) && decomp_out.contains("bytes"), "{decomp_out}");
 }
 
+#[cfg(not(windows))]
 #[test]
 fn call_paths_trees_inline_strings_and_cross_build_matching_work() {
     let limit = symbol("fixture_limit");

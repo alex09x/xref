@@ -31,6 +31,7 @@ fn matches_anchored_and_unanchored_patterns() {
 
 #[test]
 fn mark_file_must_be_regular_and_long_lines_are_bounded() {
+    #[cfg(unix)]
     assert!(super::validate_mark_file(std::path::Path::new("/dev/zero")).is_err());
     assert!(super::validate_mark_file(std::path::Path::new("/nonexistent/yet/app.log")).is_ok());
     let mut tmp = NamedTempFile::new().unwrap();
@@ -102,6 +103,7 @@ fn a_hit_older_than_the_kept_history_gets_no_later_mark() {
     assert_eq!(tracker.mark_at(u64::MAX), Some("MARK: 1099"));
 }
 
+#[cfg(unix)]
 #[test]
 fn follows_rotation_and_copytruncate() {
     let dir = tempfile::tempdir().unwrap();

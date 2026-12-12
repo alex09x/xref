@@ -118,6 +118,7 @@ jobs:
           if (-not $mitts) { throw 'Mitts executable not found' }
           $mitts.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Check Windows build
+        id: windows_build
         if: steps.windows_source.outputs.run == 'true'
         run: mitts check --all-targets
       - name: Windows tests
@@ -125,6 +126,26 @@ jobs:
         env:
           XREF_TEST_RUST_BUILDER: mitts
         run: mitts test --workspace --keep-going --no-fail-fast
+      - name: Build and verify the Windows release archive
+        if: always() && steps.windows_source.outputs.run == 'true' && steps.windows_build.outcome == 'success'
+        shell: pwsh
+        env:
+          XREF_BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          $manifest = Get-Content Cargo.toml -Raw
+          if ($manifest -notmatch '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"') { throw 'Package version not found' }
+          $tag = "v$($Matches[1])"
+          ./scripts/package-windows.ps1 -ReleaseTag $tag
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $archive = "dist/xref-$tag-x86_64-pc-windows-msvc.zip"
+          $expected = (Get-Content "$archive.sha256" -Raw).Split(' ')[0].Trim()
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Archive checksum mismatch' }
+          Expand-Archive $archive -DestinationPath archive-check
+          $expectedFiles = @('CITATION.cff', 'LICENSE-APACHE', 'LICENSE-MIT', 'README.md', 'xref.exe')
+          $actualFiles = @(Get-ChildItem archive-check -Name | Sort-Object)
+          if (Compare-Object $expectedFiles $actualFiles) { throw "Unexpected archive contents: $actualFiles" }
+          $actual = & ./archive-check/xref.exe --version
+          if ($actual -ne "xref $($tag.Substring(1))") { throw "Unexpected extracted binary version: $actual" }
       - name: Verify dependency manifests were preserved
         if: steps.windows_source.outputs.run == 'true'
         run: git diff --exit-code -- Cargo.toml Cargo.lock
