@@ -1,7 +1,7 @@
-<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
+<!-- translation-source: 6acbfd307037b9ec02b114499cab52f6cf0f58a8 -->
 
 > [!NOTE]
-> Это перевод официальной англоязычной документации [коммита fb36060](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md). Каноническая и самая актуальная версия всегда доступна на [английском языке](https://github.com/alex09x/xref/blob/main/README.md).
+> Это перевод официальной англоязычной документации [коммита 6acbfd3](https://github.com/alex09x/xref/blob/6acbfd307037b9ec02b114499cab52f6cf0f58a8/README.md). Каноническая и самая актуальная версия всегда доступна на [английском языке](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 

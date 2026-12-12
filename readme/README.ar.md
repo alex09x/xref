@@ -1,7 +1,7 @@
-<!-- translation-source: fb36060535858eccd190a6bbb682aa0efb561ab7 -->
+<!-- translation-source: 6acbfd307037b9ec02b114499cab52f6cf0f58a8 -->
 
 > [!NOTE]
-> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع fb36060](https://github.com/alex09x/xref/blob/fb36060535858eccd190a6bbb682aa0efb561ab7/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
+> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 6acbfd3](https://github.com/alex09x/xref/blob/6acbfd307037b9ec02b114499cab52f6cf0f58a8/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div dir="rtl">
 
