@@ -50,6 +50,12 @@ elif [[ "$TARGET" == "x86_64-apple-darwin" && "$HOST_TARGET" == "aarch64-apple-d
   arch -x86_64 "$BIN" --version
 fi
 
+# Mach-O debug map entries include absolute paths to prebuilt Rust toolchain archives.
+# Remove only debugging symbols; keep the ordinary symbol table.
+if [[ "$TARGET" == *-apple-darwin ]]; then
+  strip -S "$BIN"
+fi
+
 echo "==> Auditing binary target format and leaked host/home build paths..."
 python3 - "$BIN" "$TARGET" <<'PY'
 import re, sys
