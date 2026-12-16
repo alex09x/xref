@@ -6,7 +6,7 @@
 # Project: https://github.com/alex09x/xref
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-"""Compile tests/fixtures/arm64/same.rs three times, and plt.rs once; nothing is run.
+"""Compile tests/fixtures/arm64/same.rs three times, plt.rs and dyn.rs once; nothing is run.
 
 Run from the repository root on an arm64 Mac with the rustup targets
 x86_64-unknown-linux-musl, aarch64-unknown-linux-gnu and aarch64-apple-darwin.
@@ -44,6 +44,10 @@ def main():
     plt = ["--crate-type", "cdylib", *COMMON, "--target", "aarch64-unknown-linux-gnu", "-C", "linker=rust-lld",
            "-C", "linker-flavor=ld.lld", "-C", "force-unwind-tables=yes", str(SOURCE.parent / "plt.rs")]
     build(plt, SOURCE.parent / "plt.aarch64.so")
+    # A call through a `&dyn Trait`, optimized as a release build would be (issue #422).
+    dyn = ["--crate-type", "bin", *COMMON[:2], "-C", "opt-level=3", *COMMON[4:],
+           "--target", "aarch64-apple-darwin", "-C", "link-arg=-lSystem", str(SOURCE.parent / "dyn.rs")]
+    build(dyn, SOURCE.parent / "dyn.arm64.macho")
 
 
 if __name__ == "__main__":

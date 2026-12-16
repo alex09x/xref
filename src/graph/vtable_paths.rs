@@ -10,9 +10,10 @@
 
 //! `path --via-vtables`: candidate edges through `dyn Trait` calls. A Rust vtable is
 //! `[drop_in_place, size, align, method...]` in relocated data; a call through it is
-//! `call qword ptr [rax+OFF]` with the vtable in `rax`. Without knowing the concrete type, every
-//! method stored at `OFF` of some vtable is a candidate callee of that call. The edges are a guess
-//! (any implementor), so `path` marks them and uses them only when asked.
+//! `call qword ptr [rax+OFF]` with the vtable in `rax`, or on arm64 `ldr xN, [xM, #OFF]` and then
+//! `blr xN`. Without knowing the concrete type, every method stored at `OFF` of some vtable is a
+//! candidate callee of that call. The edges are a guess (any implementor), so `path` marks them and
+//! uses them only when asked.
 
 use std::collections::HashMap;
 
@@ -33,6 +34,8 @@ pub struct Candidates {
     sites: HashMap<u64, Vec<(u64, u64)>>,
     /// The vtable offsets each method is stored at.
     methods: HashMap<u64, Vec<u64>>,
+    /// The image holds arm64 code: the summary names its form of the call.
+    arm64: bool,
 }
 
 fn word(image: &Image, at: u64) -> Option<u64> {
@@ -71,15 +74,62 @@ fn slot_offset(image: &Image, ip: u64) -> Option<u64> {
         && !matches!(instruction.memory_base().full_register(), Register::None | Register::RSP)
         && instruction.memory_index() == Register::None)
         .then(|| instruction.memory_displacement64())
-        .filter(|&off| (24..24 + MAX_METHODS * 8).contains(&off) && off.is_multiple_of(8))
+        .filter(|&off| method_offset(off))
+}
+
+/// An offset a vtable method may be stored at: past drop, size and align, one word apart.
+fn method_offset(off: u64) -> bool {
+    (24..24 + MAX_METHODS * 8).contains(&off) && off.is_multiple_of(8)
+}
+
+/// Instructions looked back from a `blr` for the load of its register.
+const LOOKBACK: u64 = 8;
+
+/// `blr xN` at `ip`, with `xN` loaded by `ldr xN, [xM, #off]` (`xM` not `sp`) earlier in the
+/// same straight run of `function`: the offset. Anything else that writes `xN` in between, or a
+/// branch, leaves the call unexplained, as does a function pointer passed in a register.
+fn arm64_slot_offset(image: &Image, function: u64, ip: u64) -> Option<u64> {
+    use crate::arm64::decode::{Kind, decode};
+    let at = |pc: u64| {
+        let word: [u8; 4] = image.read(pc, 4)?.try_into().ok()?;
+        Some(decode(u32::from_le_bytes(word), pc))
+    };
+    let Kind::IndirectCall(register) = at(ip)? else { return None };
+    let mut pc = ip;
+    for _ in 0..LOOKBACK {
+        pc = pc.checked_sub(4).filter(|&pc| pc >= function)?;
+        match at(pc)? {
+            Kind::Memory { load: true, rt, rn, offset, wide: true, vector: false } if rt == register => {
+                return (rn != 31).then_some(offset).filter(|&off| method_offset(off));
+            }
+            Kind::Memory { load: true, rt, vector: false, .. } | Kind::Literal { load: true, rt, .. }
+                if rt == register =>
+            {
+                return None;
+            }
+            Kind::Adr { rd, .. } | Kind::Adrp { rd, .. } | Kind::AddImm { rd, .. } if rd == register => return None,
+            Kind::Other { rd, rd2, writeback }
+                if rd == register || rd2 == Some(register) || writeback == Some(register) =>
+            {
+                return None;
+            }
+            Kind::Call(_) | Kind::Jump(_) | Kind::IndirectCall(_) | Kind::IndirectJump(_) | Kind::Return => {
+                return None;
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 impl Candidates {
     pub fn build(image: &Image, graph: &CallGraph) -> Self {
+        let arm64 = image.metadata.arm64;
         let mut sites: HashMap<u64, Vec<(u64, u64)>> = HashMap::new();
         for (&function, ips) in &graph.unresolved {
             for &ip in ips {
-                if let Some(off) = slot_offset(image, ip) {
+                let off = if arm64 { arm64_slot_offset(image, function, ip) } else { slot_offset(image, ip) };
+                if let Some(off) = off {
                     sites.entry(off).or_default().push((function, ip));
                 }
             }
@@ -98,7 +148,7 @@ impl Candidates {
                 }
             }
         }
-        Self { sites, methods }
+        Self { sites, methods, arm64 }
     }
 
     /// `methods M at N offsets, K dyn call sites` for the output.
@@ -107,9 +157,15 @@ impl Candidates {
         let methods = self.methods.values().filter(|offsets| !offsets.is_empty()).count();
         let sites: usize = self.sites.values().map(Vec::len).sum();
         format!(
-            "via vtables: {methods} vtable methods at {} slot offsets, {sites} dyn call sites `call [reg+off]` as candidate edges",
-            offsets.len()
+            "via vtables: {methods} vtable methods at {} slot offsets, {sites} dyn call sites {} as candidate edges",
+            offsets.len(),
+            self.form()
         )
+    }
+
+    /// The instructions of a dyn call on this image's architecture.
+    pub const fn form(&self) -> &'static str {
+        if self.arm64 { "`ldr xN, [xM, #off]; blr xN`" } else { "`call [reg+off]`" }
     }
 
     /// The calls that may reach `function` through a vtable: `(call address, calling function)`.

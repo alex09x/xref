@@ -51,7 +51,7 @@ pub const fn supports(command: &Command) -> bool {
             | Command::Asm { .. }
             | Command::C { out: None, fields: false, only_paths_to: None, .. }
             | Command::Args { filter: None, .. }
-            | Command::Path { with_observed: None, via_vtables: false, .. }
+            | Command::Path { with_observed: None, .. }
             | Command::Tree { with_observed: None, .. }
             | Command::Dump { fields: false, keep_gotos: false, .. }
             | Command::DiffC { fields: false, .. }

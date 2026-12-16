@@ -341,8 +341,8 @@ pub enum Command {
         /// Explicit observed-edge store tied to this binary; sample counts are not call counts.
         #[arg(long)]
         with_observed: Option<PathBuf>,
-        /// Also follow `dyn` calls (`call [reg+off]`) to every vtable method stored at that offset:
-        /// candidate edges, marked `?`.
+        /// Also follow `dyn` calls (`call [reg+off]`; on arm64 `ldr xN, [xM, #off]` then `blr xN`)
+        /// to every vtable method stored at that offset: candidate edges, marked `?`.
         #[arg(long, conflicts_with_all = ["to_any", "with_observed"])]
         via_vtables: bool,
     },

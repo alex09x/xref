@@ -30,7 +30,7 @@ xref path [OPTIONS] <FROM> [TO]
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--depth <DEPTH>` | Maximum call-chain depth (hops). | `8` |
 | `--with-observed <WITH_OBSERVED>` | Explicit observed-edge store tied to this binary; sample counts are not call counts. |  |
-| `--via-vtables` | Also follow `dyn` calls (`call [reg+off]`) to every vtable method stored at that offset: candidate edges, marked `?`. |  |
+| `--via-vtables` | Also follow `dyn` calls (`call [reg+off]`; on arm64 `ldr xN, [xM, #off]` then `blr xN`) to every vtable method stored at that offset: candidate edges, marked `?`. |  |
 <!-- /xref -->
 
 ## Examples
@@ -149,6 +149,11 @@ xref: load 2.4ms, total 13.1ms
 
 A `?` hop is possible, not proven: any implementor of the trait could be behind the call. Use
 it to find where to look, then confirm the type that reaches the call (`c`, `origin`).
+
+On arm64 the same call is `ldr xN, [xM, #off]` followed by `blr xN`. xref looks back up to
+eight instructions from the `blr` for that load, in the same straight run of code: a branch, a
+base of `sp` or any other write to `xN` in between leaves the call unfollowed, as does a function
+pointer passed in a register.
 
 ## Limits
 

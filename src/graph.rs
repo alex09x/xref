@@ -336,10 +336,11 @@ pub fn path_with(
     if let Some(candidates) = &candidates {
         writeln!(out, "{}", candidates.summary())?;
     }
-    if any_guess {
+    if any_guess && let Some(candidates) = &candidates {
         writeln!(
             out,
-            "? = a call through a vtable slot (`call [reg+off]`): the next function is one of the methods stored at that offset of some vtable, not proven to be the one called"
+            "? = a call through a vtable slot ({}): the next function is one of the methods stored at that offset of some vtable, not proven to be the one called",
+            candidates.form()
         )?;
     }
     if chains.is_empty() {

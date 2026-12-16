@@ -22,7 +22,7 @@ Starting with v0.13.0 `c` and `args` answer too (see
 [Immediates, fields and constants](#immediates-fields-and-constants)).
 `callers --with-observed`, `calls --order`, `c --out`, `--fields` and
 `--only-paths-to`, `slice --to-field`, `--fields` and `--keep-gotos`,
-`match --diff`, `path --with-observed` and `--via-vtables`,
+`match --diff`, `path --with-observed`,
 `tree --with-observed`, `dump --fields` and `--goto`, `diff-c --fields`,
 `callargs --arg`, and `disp --who-serializes`, `--stack` and `--stride` are
 not available. Every other command reads x86-64 code (layouts, field and
@@ -133,6 +133,13 @@ chain. A call through an import stub is no edge, and `path` to an import name
 is not available. `tree` prints the first source location a function's code
 names. On the fixture `path` from the entry point to `same_target` gives the
 same two chains on the three builds, and `tree` the same callees and callers.
+
+`path --via-vtables` also follows a Rust `dyn` call on arm64: `ldr xN, [xM, #off]`
+and then `blr xN`, with no other write to `xN` and no branch in between. Every
+vtable method stored at `off` becomes a candidate callee, marked `?` as on
+x86-64; a function pointer passed in a register stays unfollowed. On
+`tests/fixtures/arm64/dyn.arm64.macho`, an optimized build of `dyn.rs`, the call
+in `dyn_measure` reaches the `area` method of both `Shape` implementations.
 
 ## Pseudo-C of many functions
 
