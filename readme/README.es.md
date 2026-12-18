@@ -33,6 +33,8 @@ Análisis de binarios sin indexación previa en Rust seguro puro (`#![forbid(uns
 [![Rust](https://img.shields.io/badge/rust-edition_2024-dea584?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 [![Safety](https://img.shields.io/badge/unsafe-forbidden-2ea043?labelColor=1a1d24&style=flat-square)](../Cargo.toml)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-alex09x-xref-1ef81235/badge.svg)](https://www.tensorblock.co/mcp/servers/github-alex09x-xref-1ef81235)
+
 <br/>
 
 [**Por qué**](#why) · [**Instalación**](#installation) · [**Inicio rápido**](#quick-start) · [**Ejemplos grabados**](#recorded-examples) · [**Referencia de comandos**](#command-reference) · [**Arquitectura**](#architecture) · [**Rendimiento**](#recorded-performance) · [**Limitaciones**](#scope--limitations) · [**Cita**](#citation)
