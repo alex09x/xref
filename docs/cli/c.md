@@ -125,7 +125,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.8ms, total 28.9ms
+xref: load 3.6ms, total 27.3ms
 ```
 <!-- /xref -->
 
@@ -180,7 +180,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.6ms, total 26.7ms
+xref: load 2.4ms, total 26.6ms
 ```
 <!-- /xref -->
 
@@ -228,7 +228,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.6ms, total 22.0ms
+xref: load 2.5ms, total 22.7ms
 ```
 <!-- /xref -->
 
@@ -290,7 +290,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.5ms, total 25.7ms
+xref: load 2.3ms, total 26.6ms
 ```
 <!-- /xref -->
 
@@ -308,12 +308,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  23.8ms
-out/0x183750.c  2058 bytes  39.0ms
+out/0x1835f0.c  2210 bytes  23.9ms
+out/0x183750.c  2058 bytes  38.1ms
 ```
 
 ```stderr
-xref: load 2.4ms, total 43.4ms
+xref: load 2.6ms, total 42.4ms
 ```
 <!-- /xref -->
 
@@ -371,7 +371,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 375.8µs, total 761.7µs
+xref: load 684.4µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -420,7 +420,7 @@ static string Describe(int which, double size)
 ```
 
 ```stderr
-xref: load 499.9µs, total 738.2µs
+xref: load 420.5µs, total 636.1µs
 ```
 <!-- /xref -->
 
@@ -457,7 +457,7 @@ virtual bool MoveNext()
 ```
 
 ```stderr
-xref: load 442.2µs, total 702.4µs
+xref: load 445.0µs, total 678.5µs
 ```
 <!-- /xref -->
 
@@ -498,7 +498,7 @@ virtual void MoveNext()
 ```
 
 ```stderr
-xref: load 353.8µs, total 580.1µs
+xref: load 336.5µs, total 629.5µs
 ```
 <!-- /xref -->
 
@@ -529,7 +529,7 @@ u64 same_checked(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 208.9µs, total 313.5µs
+xref: load 223.3µs, total 340.1µs
 ```
 <!-- /xref -->
 
@@ -562,7 +562,7 @@ u32 weigh(unk32 arg_0, unk32 arg_1) {
 ```
 
 ```stderr
-xref: load 166.5µs, total 790.6µs
+xref: load 341.4µs, total 873.9µs
 ```
 <!-- /xref -->
 
@@ -584,5 +584,5 @@ xref: load 166.5µs, total 790.6µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.1 (the remapped Linux x86-64 release build of 358e1a9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.2 (the remapped Linux x86-64 release build of c704494, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

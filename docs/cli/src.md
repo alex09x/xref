@@ -50,7 +50,7 @@ function 0xfbff0..0xfc159
 ```
 
 ```stderr
-xref: load 675.3µs, total 1.2ms
+xref: load 634.8µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -68,7 +68,7 @@ function 0xc7d60..0xc7fbf
 ```
 
 ```stderr
-xref: load 670.3µs, total 1.1ms
+xref: load 659.1µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -88,7 +88,7 @@ function 0x9a8a0..0x9a97a
 ```
 
 ```stderr
-xref: load 571.2µs, total 964.2µs
+xref: load 560.5µs, total 974.3µs
 ```
 <!-- /xref -->
 
@@ -106,7 +106,7 @@ function 0xa2270..0xa2566
 ```
 
 ```stderr
-xref: load 696.3µs, total 1.1ms
+xref: load 616.7µs, total 1.0ms
 ```
 <!-- /xref -->
 
@@ -121,5 +121,5 @@ xref: load 696.3µs, total 1.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.1 (the remapped Linux x86-64 release build of 358e1a9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.2 (the remapped Linux x86-64 release build of c704494, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
