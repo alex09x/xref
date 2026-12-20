@@ -53,7 +53,7 @@
 - **来源与类型化数据（`xref deps`、`xref data`）。** 读取 [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable) 嵌入 Rust 二进制文件的依赖清单（`.dep-v0`）和 Go 模块列表（`.go.buildinfo`），以及编译器/链接器字符串和 Build-ID；`data` 读取虚拟地址处的类型化值（`u8`..`u64`、`f32`/`f64`、字节、字符串）。
 - **常量、调用顺序与可达性（`xref const`、`xref calls --order`、`xref path`）。** `const` 按值而非地址查找：数据中对齐的浮点数、整数或字节串副本及加载它们的指令、具有相同位模式的立即数，以及代码比较字节串时使用的各个片段。`calls --order` 将大型函数简化为调用及其所在的循环和条件。`path --to-any` 检查函数可到达多个目标中的哪些；`--via-vtables` 将 `dyn` 调用作为候选边连接到该槽位的所有 vtable 方法，并标记这些边；没有路径时，它会指出无法继续追踪的间接调用。自 v0.14.1 起，`--via-vtables` 也读取 arm64 代码，其中 `dyn` 调用是 `ldr xN, [xM, #off]` 后接 `blr xN`。
 - **枚举变体与序列化键（`xref variant`、`xref disp --who-serializes`、`xref layout`）。** `variant` 列出跳转表的所有分支及其调用和字面量，并可使用另一个分派器表中的名称为分支命名（`--names-from`）；`disp --who-serializes` 指出结构体字段序列化时使用的键；`layout` 列出每个字段所比较的常量。
-- **Serde 线上格式与错误枚举（`xref schema`、`xref errors`、`xref route`）。** `schema` 读取 serde 派生宏留在二进制文件中的信息，输出每个类型的结构：按声明顺序排列的字段、短输入可以省略的字段和序列化器会跳过的字段、带索引和标记方式的枚举变体，以及 newtype 变体携带的类型；`--diff` 比较两个构建。`errors` 从错误枚举的一条消息出发，列出它的全部变体及各自的消息模板，并对两个构建的行进行配对。`route` 从变体的线上名称出发，找到包含它的枚举、在这些枚举上分派的跳转表以及该分支的处理函数。自 v0.14.1 起，变体被重命名为短键的 enum 会从其分支调用各变体 visitor 的 `match` 中取得键列表，每个键显示在它所构建的 Rust 变体旁边。
+- **Serde 线上格式与错误枚举（`xref schema`、`xref errors`、`xref route`）。** `schema` 读取 serde 派生宏留在二进制文件中的信息，输出每个类型的结构：按声明顺序排列的字段、短输入可以省略的字段和序列化器会跳过的字段、带索引和标记方式的枚举变体，以及 newtype 变体携带的类型；`--diff` 比较两个构建。`errors` 从错误枚举的一条消息出发，列出它的全部变体及各自的消息模板，并对两个构建的行进行配对。`route` 从变体的线上名称出发，找到包含它的枚举、在这些枚举上分派的跳转表以及该分支的处理函数。自 v0.14.1 起，变体被重命名为短键的 enum 会从其分支调用各变体 visitor 的 `match` 中取得键列表，每个键显示在它所构建的 Rust 变体旁边。自 v0.14.2 起，由较旧的 rustc（1.88 及更早版本）构建的二进制文件也能给出其变体列表和字段名。
 - **副本、执行与构建间变化（`xref twins`、`xref run`、`xref changes`）。** `twins` 列出同一二进制文件中某个函数的其他单态化副本，并按共享的 panic 位置、字符串、控制流和被调函数打分。`run` 在 x86-64 解释器中以给定的寄存器、内存和桩化的导入执行一个函数，输出其返回值或停止原因；输入的二进制文件本身从不被执行。`changes` 读取两个构建并对差异排序：serde 结构、错误表、常量或控制流发生变化的函数，以及只存在于一个构建中的函数。
 - **ARM64 代码（`xref refs`, `xref asm`, `xref c`, `xref match`）。** 从 v0.9.0 开始，aarch64 ELF 和 arm64 Mach-O 二进制也会被解码：每个 `adrp` 页都会被追踪到补全地址的 `add`、加载或存储指令，经由 stub 和 PLT 条目的调用以其导入名称标出，搜索、调用图、列表和源码行命令给出的答案与同一代码的 x86-64 构建相同。从 v0.13.0 起，`c` 和 `args` 按 AAPCS64 提升 AArch64 代码，`callargs`、`card`、`slice`、`dump`、`diff-c`、`path`、`tree`、`imm`、`disp`、`const`、`istr`、`table`、`match` 和 `twins` 也可处理该代码；`match` 将 arm64 构建的函数与相同源码的 x86-64 构建中的函数配对。从 v0.13.1 起，AArch64 上的 `c` 不再显示寄存器名：值会声明并标注类型，先读取后写入的寄存器成为参数（`x8` 作为 `sret`），栈槽根据访问确定类型，C++ 名称也会被还原。 参见 [ARM64 代码分析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)。
 - **Free Pascal, Delphi、调试名称与 Windows 输入(`xref classes`, `xref resources`)。** 从 v0.10.0 起，保留了 DWARF 但丢失符号表的二进制也会从 DWARF 中取得函数名、函数范围和源码行。在 Free Pascal 二进制中，`classes` 根据 VMT 列出各个类及其字段、属性和虚函数槽；`c` 为方法所属对象的字段命名（`arg_0->Market->Price`），把字符串常量读作字面量，并在二进制完全没有符号时从 RTTI 取得方法名；`resources` 列出 `fpc.resources` 中的窗体和文件。也会读取 PE32+ x86-64 可执行文件和 DLL。伪 C 把符号掩码和绝对值掩码读作 `-x` 和 `fabs(x)`，把乘以魔数读作 `/` 或 `%`，并读取 x87 代码。从 v0.11.0 起，`c` 还会为记录类型字段内部的字段（`arg_0->Content.Price`）以及经 `as` 转换的对象的字段命名。从 v0.12.0 起，它还会跟随类型化指针字段（`arg_0->Order->Price`），为字段地址命名（`&arg_0->Content`），并按到达每一行的赋值确定临时变量的类型。从 v0.13.0 起，Delphi Win64 可执行文件也以同样方式读取：`classes` 读取 Delphi VMT，无符号二进制的方法从类方法表取得名称，字符串常量读作字面量，`resources` 列出资源目录及其中的窗体，`refs` 查找 UTF-16 文本，RTTI 地址读作 `TypeInfo(Name)`。从 v0.13.1 起，System 单元的辅助函数按其代码的功能命名（`@AsClass`、`@GetMem`、`@UStrClr` 等），`as` 转换结果按其类确定类型，浮点常量输出为数值，`classes` 列出虚方法和已发布属性。从 v0.13.3 起，当类的 VMT 在声明所规定的位置持有抽象存根时，运行时库声明的虚方法会被命名（`TThread.Execute` 及工作线程类中的重写），`System.ErrorAt` 和 `System.Error` 会被命名，用 `pxor` 取反的 double 读作 `-x`。 从 v0.14.0 起，`.symtab` 中经过修饰的 Free Pascal 符号读作单元、类和方法名（两者都有时以 DWARF 名称为准），`refs` 也会找出以立即数形式持有文本或地址值的指令，`sym --data` 列出全局变量，伪 C 在其地址处用名称表示它们，函数返回的对象或动态数组保存的对象按 DWARF 定型。参见 [来自 DWARF 的名称](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md) 和 [PE32+ 输入](https://github.com/alex09x/xref/blob/main/docs/pe.md)。
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.1` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
+脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.2` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
 ### Windows (x86-64 & ARM64)
 
@@ -102,10 +102,10 @@ xref --version
 `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` 的 Unix `.tar.gz` 和 Windows `.zip` 归档包含 `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`；两个 GNU 目标均需要 `glibc >= 2.34`，musl 支持较旧的 Linux，macOS Intel、Linux ARM64、musl 和 Windows 归档从 v0.14.0 开始提供。
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.2/xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.2/xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -118,7 +118,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.2 --locked
 ```
 
 ---

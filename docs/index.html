@@ -24,7 +24,7 @@
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","softwareVersion":"0.14.1","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.14.1","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","softwareVersion":"0.14.2","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.14.2","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.14.1</span>
+            <span class="brand-tag">xref v0.14.2</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -97,9 +97,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct release archives</strong> <span>Linux x86-64 and ARM64 (glibc &gt;= 2.34), Linux x86-64 musl, macOS Intel and ARM64, Windows x86-64 and ARM64 · SHA-256 checksums on Releases</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.2/xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.2/xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>
@@ -368,7 +368,7 @@ sha256sum -c xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar 
             <p>List every arm of an enum jump table with its calls and literals, named from another dispatcher's table; name the key a struct field is serialized under; list the constants each field is tested against. Keys built at run time are not found. <a href="/docs/cli/variant">variant</a> · <a href="/docs/cli/disp">disp</a>.</p></article>
           <article class="card"><div class="card-code">schema / schema --diff</div>
             <h3>Serde Wire Formats</h3>
-            <p>Read what serde's derive macros leave in a stripped Rust binary: each type's fields in declaration order, the ones an input may leave out and the ones the serializer leaves out, enum variants with their indices and tagging, and what a newtype variant carries; compare two builds with <code>--diff</code>. Starting with v0.14.1, an enum whose variants are renamed to short keys shows each key next to the Rust variant its arm builds. A hand-written <code>Deserialize</code> leaves none of these marks. <a href="/docs/cli/schema">schema</a>.</p></article>
+            <p>Read what serde's derive macros leave in a stripped Rust binary: each type's fields in declaration order, the ones an input may leave out and the ones the serializer leaves out, enum variants with their indices and tagging, and what a newtype variant carries; compare two builds with <code>--diff</code>. Starting with v0.14.1, an enum whose variants are renamed to short keys shows each key next to the Rust variant its arm builds, and starting with v0.14.2 a build of an older rustc gives its variant lists and field names too. A hand-written <code>Deserialize</code> leaves none of these marks. <a href="/docs/cli/schema">schema</a>.</p></article>
           <article class="card"><div class="card-code">errors --diff / route</div>
             <h3>Error Enums &amp; Variant Routes</h3>
             <p>List every variant of an error enum from one of its messages, with its message template and placeholder count, and pair the rows of two builds; go from a variant's wire name to the enums holding it, the jump tables dispatching over them and the handlers of its arm. <a href="/docs/cli/errors">errors</a> · <a href="/docs/cli/route">route</a>.</p></article>

@@ -53,7 +53,7 @@
 - **来歴と型付きデータ（`xref deps`、`xref data`）。** [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable) が Rust バイナリに埋め込む依存関係マニフェスト（`.dep-v0`）と Go モジュール一覧（`.go.buildinfo`）、コンパイラ／リンカの文字列と Build-ID を読みます。`data` は仮想アドレスの型付き値（`u8`..`u64`、`f32`/`f64`、バイト、文字列）を読みます。
 - **定数、呼び出し順序、到達可能性（`xref const`、`xref calls --order`、`xref path`）。** `const` はアドレスではなく値を検索します。データ内でアラインされた浮動小数点数、整数、バイト列のコピーとそれぞれを読み込む命令、同じビットを持つ即値、コードがバイト列を比較する際の各部分を示します。`calls --order` は大きな関数を、周囲のループと条件の中にある呼び出しに絞ります。`path --to-any` は複数の対象のうち関数が到達するものを調べます。`--via-vtables` は `dyn` 呼び出しをそのスロットの全 vtable メソッドへの候補エッジとして追加し、候補と明示します。経路がない場合、追跡できなかった間接呼び出しを示します。v0.14.1 以降、`--via-vtables` は arm64 コードも読みます。arm64 の `dyn` 呼び出しは `ldr xN, [xM, #off]` に続く `blr xN` です。
 - **enum のバリアントとシリアライズされたキー（`xref variant`、`xref disp --who-serializes`、`xref layout`）。** `variant` はジャンプテーブルの各分岐を呼び出しとリテラルとともに列挙し、別のディスパッチャのテーブルから分岐に名前を付けることもできます（`--names-from`）。`disp --who-serializes` は構造体フィールドがシリアライズされる際のキーを示し、`layout` は各フィールドとの比較に使われる定数を列挙します。
-- **serde のワイヤ形式とエラー enum（`xref schema`、`xref errors`、`xref route`）。** `schema` は serde の derive マクロがバイナリに残す情報を読み取り、各型の形を出力します。宣言順のフィールド、短い入力で省略できるフィールドとシリアライザが省略するフィールド、インデックスとタグ付け方式を伴う enum のバリアント、newtype バリアントが運ぶ型です。`--diff` は 2 つのビルドを比較します。`errors` はエラー enum のメッセージの 1 つから、すべてのバリアントをそれぞれのメッセージテンプレートとともに一覧表示し、2 つのビルドの行を対応付けます。`route` はバリアントのワイヤ上の名前から、それを持つ enum、それらをディスパッチするジャンプテーブル、そのアームのハンドラまでをたどります。v0.14.1 以降、バリアントが短いキーにリネームされた enum は、各バリアントの visitor を呼び出す `match` のアームからキーの一覧を得て、各キーをそれが構築する Rust バリアントの隣に表示します。
+- **serde のワイヤ形式とエラー enum（`xref schema`、`xref errors`、`xref route`）。** `schema` は serde の derive マクロがバイナリに残す情報を読み取り、各型の形を出力します。宣言順のフィールド、短い入力で省略できるフィールドとシリアライザが省略するフィールド、インデックスとタグ付け方式を伴う enum のバリアント、newtype バリアントが運ぶ型です。`--diff` は 2 つのビルドを比較します。`errors` はエラー enum のメッセージの 1 つから、すべてのバリアントをそれぞれのメッセージテンプレートとともに一覧表示し、2 つのビルドの行を対応付けます。`route` はバリアントのワイヤ上の名前から、それを持つ enum、それらをディスパッチするジャンプテーブル、そのアームのハンドラまでをたどります。v0.14.1 以降、バリアントが短いキーにリネームされた enum は、各バリアントの visitor を呼び出す `match` のアームからキーの一覧を得て、各キーをそれが構築する Rust バリアントの隣に表示します。v0.14.2 以降、古い rustc（1.88 以前）でビルドされたバイナリからもバリアントの一覧とフィールド名を得られます。
 - **コピー、実行、ビルド間の変更（`xref twins`、`xref run`、`xref changes`）。** `twins` は同じバイナリ内にある関数の他の単相化コピーを、共通するパニック位置、文字列、制御フロー、呼び出し先でスコア付けして一覧表示します。`run` は指定したレジスタ、メモリ、スタブ化したインポートで 1 つの関数を x86-64 インタプリタ上で実行し、戻り値または停止理由を出力します。入力バイナリ自体が実行されることはありません。`changes` は 2 つのビルドを読み、差分を順位付けします。対象は serde の形、エラーテーブル、定数や制御フローが変わった関数、一方のビルドにしかない関数です。
 - **ARM64 コード（`xref refs`, `xref asm`, `xref c`, `xref match`）。** v0.9.0 以降、aarch64 ELF と arm64 Mach-O バイナリもデコードされます。各 `adrp` ページはアドレスを完成させる `add`、ロード、ストアまで追跡され、stub と PLT エントリ経由の呼び出しはインポート名で示され、検索、コールグラフ、リスティング、ソース行のコマンドは同じコードの x86-64 ビルドと同じ答えを返します。v0.13.0 からは、`c` と `args` が AAPCS64 に従って AArch64 コードをリフトし、`callargs`、`card`、`slice`、`dump`、`diff-c`、`path`、`tree`、`imm`、`disp`、`const`、`istr`、`table`、`match`、`twins` もそのコードに対応します。`match` は arm64 ビルドの関数と同じソースの x86-64 ビルドの関数を対応付けます。v0.13.1 から、AArch64 の `c` はレジスタ名を出力しません。値は宣言されて型が付き、書き込み前に読み込まれるレジスタがパラメータとなり（`x8` は `sret`）、スタックスロットはアクセスに応じて型が付き、C++ 名はデマングルされます。 [ARM64 コード解析](https://github.com/alex09x/xref/blob/main/docs/arm64.md)を参照してください。
 - **Free Pascal, Delphi、デバッグ名、Windows 入力(`xref classes`, `xref resources`)。** v0.10.0 からは、DWARF を残したままシンボルテーブルを失ったバイナリでも、関数名、関数範囲、ソース行を DWARF から取得します。Free Pascal のバイナリでは、`classes` が VMT からクラスを一覧し、フィールド、プロパティ、仮想スロットを示します。`c` はメソッドのオブジェクトのフィールドに名前を付け（`arg_0->Market->Price`）、文字列定数をリテラルとして読み、シンボルがまったくないときは RTTI からメソッド名を付けます。`resources` は `fpc.resources` のフォームとファイルを一覧します。PE32+ x86-64 の実行ファイルと DLL も読み込みます。疑似 C は符号マスクと絶対値マスクを `-x` と `fabs(x)` として、マジックナンバーによる乗算を `/` または `%` として読み、x87 のコードも読みます。v0.11.0 からは、`c` はレコード型フィールドの中のフィールド（`arg_0->Content.Price`）と、`as` でキャストしたオブジェクトのフィールドにも名前を付けます。v0.12.0 からは、型付きポインタのフィールド（`arg_0->Order->Price`）をたどり、フィールドのアドレス（`&arg_0->Content`）に名前を付け、一時変数の型を各行に届く代入から決めます。v0.13.0 からは Delphi Win64 の実行ファイルも同じように読みます。`classes` は Delphi の VMT を読み、シンボルのないバイナリのメソッドにはクラスのメソッドテーブルから名前を付け、文字列定数をリテラルとして読みます。`resources` はリソースディレクトリとその中のフォームを一覧し、`refs` は UTF-16 テキストを検索し、RTTI アドレスは `TypeInfo(Name)` として読みます。v0.13.1 から、System ユニットの補助関数はコードの動作に応じて名前が付き（`@AsClass`、`@GetMem`、`@UStrClr` など）、`as` によるキャストの結果にはそのクラスの型が付き、浮動小数点定数は値として出力され、`classes` は仮想メソッドと公開プロパティを一覧します。v0.13.3 から、クラスの VMT が宣言どおりの位置に抽象スタブを持つとき、ランタイムライブラリが宣言する仮想メソッドに名前が付き（`TThread.Execute` とワーカークラスでのオーバーライド）、`System.ErrorAt` と `System.Error` に名前が付き、`pxor` で符号を反転した double は `-x` として読めます。 v0.14.0 からは、`.symtab` にある Free Pascal のマングルされたシンボルがユニット名・クラス名・メソッド名として読めます（両方ある場合は DWARF の名前を優先）。`refs` はテキストやアドレスの値を即値として持つ命令も見つけ、`sym --data` はグローバル変数を一覧し、疑似 C はそれらをアドレスの位置で名前で示します。関数が返すオブジェクトや動的配列が持つオブジェクトは DWARF から型付けされます。 [DWARF からの名前](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)と[PE32+ 入力](https://github.com/alex09x/xref/blob/main/docs/pe.md)を参照してください。
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.14.1` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
+スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.14.2` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
 ### Windows (x86-64 & ARM64)
 
@@ -102,10 +102,10 @@ xref --version
 `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` 向けの Unix `.tar.gz` と Windows `.zip` には `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` が含まれます。両方の GNU ターゲットには `glibc >= 2.34` が必要で、musl は古い Linux に対応し、macOS Intel、Linux ARM64、musl、Windows のアーカイブは v0.14.0 から提供されます。
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.2/xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.2/xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.2-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -118,7 +118,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.1 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.2 --locked
 ```
 
 ---

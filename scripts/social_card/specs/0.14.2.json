@@ -1,0 +1,11 @@
+{
+  "version": "0.14.2",
+  "new": [
+    "older rustc builds read",
+    "no invented optional fields"
+  ],
+  "headline": "schema reads older rustc builds",
+  "subline": "Variant lists and field names come back from binaries built by rustc 1.88 and earlier.",
+  "page": "schema",
+  "example": "An enum by its Rust name"
+}
