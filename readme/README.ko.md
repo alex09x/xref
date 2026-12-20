@@ -51,9 +51,9 @@
 - **직렬화된 필드 검색(`xref field`).** 직렬화된 키 문자열을 근거 명령어와 함께 구조체 필드 오프셋에 연결하고, 해당 필드를 쓰는 후보 함수의 순위를 매깁니다. 필요하면 반환된 포인터, 인자 포인터 또는 로드된 포인터를 통해 쓰는 함수만 남길 수 있습니다(`--writer-root`). 결과는 근거가 포함된 후보이며 소스 타입의 증명이 아닙니다.
 - **오류 기원과 상수 인자 (`xref origin`, `xref callargs`).** `origin`은 오류 메시지에서 시작해 이를 만드는 코드를 나열합니다. 값, 너비, 레이아웃이 일치하는 enum 태그 저장, 안쪽에서 바깥쪽으로의 변환, 저장에 태그를 전달하는 호출과 각 지점의 가드 조건을 보여 줍니다. 전달된 태그를 피호출자 보존 복사본, 스필, 스택 객체, 프레임 포인터, 스택 인자 슬롯, 레코드로의 복사 및 나중에 레코드를 값으로 읽는 루프까지 추적합니다. `callargs`는 상수를 전달하는 모든 호출을 피호출 함수별로 나열합니다. 지점은 근거가 있는 후보입니다.
 - **출처와 타입 지정 데이터 (`xref deps`, `xref data`).** [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable)이 Rust 바이너리에 삽입한 의존성 매니페스트(`.dep-v0`)와 Go 모듈 목록(`.go.buildinfo`), 컴파일러/링커 문자열과 Build-ID를 읽습니다. `data`는 가상 주소에서 타입 지정 값(`u8`..`u64`, `f32`/`f64`, 바이트, 문자열)을 읽습니다.
-- **상수, 호출 순서와 도달 가능성 (`xref const`, `xref calls --order`, `xref path`).** `const`는 주소가 아닌 값으로 검색합니다. 데이터에 정렬된 부동소수점 수, 정수 또는 바이트 문자열의 복사본과 각각을 읽는 명령어, 같은 비트를 가진 즉시값, 코드가 바이트 문자열을 비교하는 각 부분을 찾습니다. `calls --order`는 큰 함수를 주변 루프와 조건 안의 호출로 축약합니다. `path --to-any`는 함수가 여러 대상 중 어디에 도달하는지 확인합니다. `--via-vtables`는 `dyn` 호출을 해당 슬롯의 모든 vtable 메서드에 대한 후보 간선으로 추가하고 표시합니다. 경로가 없으면 따라가지 못한 간접 호출을 알려줍니다.
+- **상수, 호출 순서와 도달 가능성 (`xref const`, `xref calls --order`, `xref path`).** `const`는 주소가 아닌 값으로 검색합니다. 데이터에 정렬된 부동소수점 수, 정수 또는 바이트 문자열의 복사본과 각각을 읽는 명령어, 같은 비트를 가진 즉시값, 코드가 바이트 문자열을 비교하는 각 부분을 찾습니다. `calls --order`는 큰 함수를 주변 루프와 조건 안의 호출로 축약합니다. `path --to-any`는 함수가 여러 대상 중 어디에 도달하는지 확인합니다. `--via-vtables`는 `dyn` 호출을 해당 슬롯의 모든 vtable 메서드에 대한 후보 간선으로 추가하고 표시합니다. 경로가 없으면 따라가지 못한 간접 호출을 알려줍니다. v0.14.1부터 `--via-vtables`는 arm64 코드도 읽습니다. arm64에서 `dyn` 호출은 `ldr xN, [xM, #off]` 다음의 `blr xN`입니다.
 - **enum 배리언트와 직렬화 키 (`xref variant`, `xref disp --who-serializes`, `xref layout`).** `variant`는 점프 테이블의 모든 분기를 호출 및 리터럴과 함께 나열하고 다른 디스패처의 테이블에서 분기 이름을 가져올 수 있습니다 (`--names-from`). `disp --who-serializes`는 구조체 필드가 직렬화되는 키를 알려주고, `layout`은 각 필드와 비교하는 상수를 나열합니다.
-- **serde 와이어 형식과 오류 enum (`xref schema`, `xref errors`, `xref route`).** `schema`는 serde의 derive 매크로가 바이너리에 남기는 정보를 읽어 각 타입의 형태를 출력합니다. 선언 순서대로의 필드, 짧은 입력이 생략할 수 있는 필드와 직렬화기가 생략하는 필드, 인덱스와 태깅 방식을 포함한 enum 변형, newtype 변형이 담는 타입입니다. `--diff`는 두 빌드를 비교합니다. `errors`는 오류 enum의 메시지 하나에서 시작해 모든 변형을 각각의 메시지 템플릿과 함께 나열하고 두 빌드의 행을 짝지어 줍니다. `route`는 변형의 와이어 이름에서 그 변형을 가진 enum, 그 enum을 분기하는 점프 테이블, 해당 arm의 핸들러까지 따라갑니다.
+- **serde 와이어 형식과 오류 enum (`xref schema`, `xref errors`, `xref route`).** `schema`는 serde의 derive 매크로가 바이너리에 남기는 정보를 읽어 각 타입의 형태를 출력합니다. 선언 순서대로의 필드, 짧은 입력이 생략할 수 있는 필드와 직렬화기가 생략하는 필드, 인덱스와 태깅 방식을 포함한 enum 변형, newtype 변형이 담는 타입입니다. `--diff`는 두 빌드를 비교합니다. `errors`는 오류 enum의 메시지 하나에서 시작해 모든 변형을 각각의 메시지 템플릿과 함께 나열하고 두 빌드의 행을 짝지어 줍니다. `route`는 변형의 와이어 이름에서 그 변형을 가진 enum, 그 enum을 분기하는 점프 테이블, 해당 arm의 핸들러까지 따라갑니다. v0.14.1부터 변형이 짧은 키로 이름이 바뀐 enum은 각 변형의 visitor를 호출하는 `match`의 분기에서 키 목록을 얻고, 각 키를 그 키가 만드는 Rust 변형 옆에 표시합니다.
 - **복사본, 실행, 빌드 간 변경 (`xref twins`, `xref run`, `xref changes`).** `twins`는 같은 바이너리 안에서 한 함수의 다른 단형화 복사본을 공통된 패닉 위치, 문자열, 제어 흐름, 호출 대상으로 점수를 매겨 나열합니다. `run`은 주어진 레지스터, 메모리, 스텁 처리된 임포트로 한 함수를 x86-64 인터프리터에서 실행하고 반환값이나 멈춘 이유를 출력합니다. 입력 바이너리 자체는 절대 실행되지 않습니다. `changes`는 두 빌드를 읽고 달라진 점을 순위대로 보여 줍니다. 대상은 serde 형태, 오류 테이블, 상수나 제어 흐름이 바뀐 함수, 한쪽 빌드에만 있는 함수입니다.
 - **ARM64 코드 (`xref refs`, `xref asm`, `xref c`, `xref match`).** v0.9.0부터 aarch64 ELF와 arm64 Mach-O 바이너리도 디코딩합니다. 각 `adrp` 페이지는 주소를 완성하는 `add`, 로드 또는 스토어까지 추적되고, stub과 PLT 항목을 거치는 호출은 해당 import 이름으로 표시되며, 검색, 호출 그래프, 목록, 소스 줄 명령은 같은 코드의 x86-64 빌드에서와 같은 답을 냅니다. v0.13.0부터 `c`와 `args`는 AAPCS64에 따라 AArch64 코드를 리프트하며, `callargs`, `card`, `slice`, `dump`, `diff-c`, `path`, `tree`, `imm`, `disp`, `const`, `istr`, `table`, `match`, `twins`도 이 코드를 처리합니다. `match`는 arm64 빌드의 함수를 같은 소스의 x86-64 빌드 함수와 짝짓습니다. v0.13.1부터 AArch64의 `c`는 레지스터 이름을 표시하지 않습니다. 값은 선언되고 타입이 지정되며, 쓰기 전에 읽는 레지스터가 매개변수가 되고(`x8`은 `sret`), 스택 슬롯은 접근 방식에 따라 타입이 지정되며 C++ 이름은 디맹글됩니다. [ARM64 코드 분석](https://github.com/alex09x/xref/blob/main/docs/arm64.md)을 참고하세요.
 - **Free Pascal, Delphi, 디버그 이름, Windows 입력 (`xref classes`, `xref resources`).** v0.10.0부터 DWARF는 남았지만 심볼 테이블을 잃은 바이너리도 함수 이름, 함수 범위, 소스 줄을 DWARF에서 가져옵니다. Free Pascal 바이너리에서 `classes`는 VMT로부터 클래스를 필드, 프로퍼티, 가상 슬롯과 함께 나열합니다. `c`는 메서드 객체의 필드에 이름을 붙이고(`arg_0->Market->Price`), 문자열 상수를 리터럴로 읽으며, 심볼이 전혀 없을 때는 RTTI에서 메서드 이름을 가져옵니다. `resources`는 `fpc.resources`의 폼과 파일을 나열합니다. PE32+ x86-64 실행 파일과 DLL도 읽습니다. 의사 C는 부호 마스크와 절댓값 마스크를 `-x`와 `fabs(x)`로, 매직 넘버 곱셈을 `/` 또는 `%`로 읽고, x87 코드도 읽습니다. v0.11.0부터 `c`는 레코드 필드 안의 필드(`arg_0->Content.Price`)와 `as`로 변환한 객체의 필드에도 이름을 붙입니다. v0.12.0부터는 타입이 있는 포인터 필드(`arg_0->Order->Price`)를 따라가고, 필드 주소(`&arg_0->Content`)에 이름을 붙이며, 임시 변수의 타입을 각 줄에 도달하는 대입으로 정합니다. v0.13.0부터 Delphi Win64 실행 파일도 같은 방식으로 읽습니다. `classes`는 Delphi VMT를 읽고, 심볼이 없는 바이너리의 메서드 이름은 클래스 메서드 테이블에서 가져오며, 문자열 상수는 리터럴로 읽습니다. `resources`는 리소스 디렉터리와 그 안의 폼을 나열하고, `refs`는 UTF-16 텍스트를 찾으며, RTTI 주소는 `TypeInfo(Name)`으로 읽습니다. v0.13.1부터 System 유닛의 보조 함수는 코드가 수행하는 작업에 따라 이름이 붙고(`@AsClass`, `@GetMem`, `@UStrClr` 등), `as` 캐스트 결과에는 해당 클래스의 타입이 지정되며, 부동소수점 상수는 값으로 출력되고 `classes`는 가상 메서드와 공개 프로퍼티를 나열합니다. v0.13.3부터 클래스의 VMT가 선언이 정한 위치에 추상 스텁을 가지면 런타임 라이브러리가 선언한 가상 메서드에 이름이 붙고(`TThread.Execute`와 워커 클래스의 재정의), `System.ErrorAt`와 `System.Error`에 이름이 붙으며, `pxor`로 부호를 뒤집은 double은 `-x`로 읽힙니다. v0.14.0부터 `.symtab`에 있는 Free Pascal의 맹글된 심볼은 유닛, 클래스, 메서드 이름으로 읽히며(둘 다 있으면 DWARF 이름이 우선), `refs`는 텍스트나 주소의 값을 즉시값으로 가진 명령어도 찾고, `sym --data`는 전역 변수를 나열하며 의사 C는 그 주소에서 이름으로 표시하고, 함수가 반환하거나 동적 배열이 담는 객체는 DWARF에서 타입이 정해집니다. [DWARF에서 가져온 이름](https://github.com/alex09x/xref/blob/main/docs/dwarf-names.md)과 [PE32+ 입력](https://github.com/alex09x/xref/blob/main/docs/pe.md)을 참고하세요.
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.14.0`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
+스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.14.1`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
 
 ### Windows (x86-64 & ARM64)
 
@@ -102,10 +102,10 @@ xref --version
 `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`용 Unix `.tar.gz`와 Windows `.zip`에는 `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`가 들어 있습니다. 두 GNU 대상에는 `glibc >= 2.34`가 필요하고 musl은 이전 Linux를 지원하며 macOS Intel, Linux ARM64, musl, Windows 아카이브는 v0.14.0부터 제공됩니다.
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.0/xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.0-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.1/xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.1-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -118,7 +118,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.0 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.1 --locked
 ```
 
 ---
@@ -532,7 +532,7 @@ flowchart LR
 - **라이브 분석:** Linux x86-64 전용이며 세션당 대상 실행 파일은 하나입니다. 공유 라이브러리 내부의 쓰기 명령어와 호출자는 정적 함수나 기록된 값 없이 대상 실행 파일 외부로 보고됩니다. `probe`, `watch`, `trace`는 perf 또는 tracefs에 대한 권한 있는 접근이 필요하며 관찰 대상 프로세스에 트랩을 추가합니다. `profile`을 권한 없이 실행할 수 있는지는 커널의 `perf_event_paranoid` 정책, 대상에 대한 ptrace 접근, 선택한 이벤트에 따라 달라집니다. `--trigger-probe` 모드에는 시스템 전체 perf 접근과 쓰기 가능한 tracefs가 필요합니다. 예외는 `live profile`로, `sample`을 통해 Apple Silicon macOS에서도 실행됩니다(초 단위 타이머 샘플, 프레임 포인터 스택, 프레임별 카운트). `--follow-children`, `--comm`, `--argv-match`는 같은 실행 파일의 프로세스만 추가합니다. `sched`와 `alloc`은 특권 perf 또는 tracefs 접근이 필요합니다. `alloc`은 할당자 호출마다 스레드를 두 번 멈추고, `malloc`과 `free`를 내보내는 할당자, 또는 프로그램에 링크된 mimalloc이나 jemalloc을 심볼로 찾아 볼 수 있습니다.
 - **직렬화된 필드 검색:** 쓰기 함수 순위는 명령어 근거에 기반한 휴리스틱이며, 함수가 특정 객체를 다룬다는 증명이 아닙니다. 전체 이미지 스캔에는 한도가 있으며(함수 262,144개, 코드 128 MiB, 엣지 및 30초 예산), 한도에 도달하면 커버리지에 보고합니다.
 - **오류 기원:** `origin`은 태그 값, 너비, 레이아웃의 일치 정도에 따라 후보 지점과 가드 조건을 나열하며 실행을 증명하지는 않습니다. 전달된 태그는 최대 `--arg-depth` 호출과 64개 함수까지 추적합니다. 16바이트 또는 32바이트 벡터 로드로 이동한 레코드 필드는 해당 로드에 표시되며 더 추적하지 않습니다.
-- **serde 형태, 복사본, 실행:** `schema`는 serde의 derive 매크로가 쓰는 것만 인식하며(직접 작성한 `Deserialize`는 이런 흔적을 남기지 않습니다), 필드 타입 없이 와이어 이름을 출력하고, 각 필드 이름을 키로 정확히 한 번 쓰는 함수를 직렬화기로 간주합니다. `route`는 태그 인코딩이나 arm 수로 점프 테이블을 enum에 연결합니다. 심볼이 제거된 바이너리에는 `match`가 다루는 enum의 이름이 남아 있지 않기 때문입니다. `twins` 점수와 related 행은 휴리스틱이며 복사본이라는 증거가 아닙니다. `run`은 시스템 호출, x87, MMX, AVX, `fs`/`gs` 접근 없이 단일 스레드를 실행합니다. 동적 로더가 썼을 값은 케이스가 제공하지 않는 한 실행을 멈춥니다.
+- **serde 형태, 복사본, 실행:** `schema`는 serde의 derive 매크로가 쓰는 것만 인식하며(직접 작성한 `Deserialize`는 이런 흔적을 남기지 않습니다), 필드 타입 없이 와이어 이름을 출력하고, 각 필드 이름을 키로 정확히 한 번 쓰는 함수를 직렬화기로 간주합니다. `route`는 태그 인코딩이나 arm 수로 점프 테이블을 enum에 연결합니다. 심볼이 제거된 바이너리에는 `match`가 다루는 enum의 이름이 남아 있지 않기 때문입니다. `twins` 점수와 related 행은 휴리스틱이며 복사본이라는 증거가 아닙니다. `run`은 시스템 호출, x87, MMX, AVX, `fs`/`gs` 접근 없이 단일 스레드를 실행합니다. 동적 로더가 썼을 값은 케이스가 제공하지 않는 한 실행을 멈춥니다. 짧은 키로 이름이 바뀐 unit 또는 newtype 변형에는 visitor가 없고, 바이너리에 그 Rust 이름이 남지 않습니다.
 - **간접 호출:** `path --via-vtables`는 구체적인 타입을 알지 못하므로 호출의 슬롯 오프셋에 저장된 모든 vtable 메서드를 피호출 후보로 취급하고 해당 간선을 후보로 표시합니다. `disp --who-serializes`와 `variant --names-from`은 코드 근처의 리터럴에서 키와 이름을 읽으므로 실행 중에 만들어진 키는 찾지 못합니다.
 - **출처:** `deps`는 바이너리에 내장된 내용만 보고합니다. `cargo-auditable` 없이 빌드한 Rust 바이너리에는 매니페스트가 없으며 문자열에서 크레이트를 추측하지 않습니다. 버전은 기록된 문자열이며 레지스트리나 보안 권고 데이터베이스와 대조하지 않습니다.
 - **정적 의사 C 및 오프셋 추론:** 매개변수 서명(`arg_*`), 추론된 포인터/정수 타입(`const void *`, `usize`, `unk64` 등) 및 `--fields` 오프셋 힌트(`->f_<off>`)는 DWARF 소스 타입이 아니라 기계어 명령어 사용 패턴을 기반으로 보수적으로 정적 재구성한 것입니다. 모델링되지 않은 SIMD/시스템 명령어는 자동으로 무시되지 않고 명시적인 `/* 0xaddr: ... */` 어셈블리 주석으로 인라인 보존됩니다. 중요한 불변 조건은 항상 `xref asm`으로 교차 확인하십시오.

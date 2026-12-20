@@ -1,0 +1,11 @@
+{
+  "version": "0.14.1",
+  "new": [
+    "arm64 dyn calls followed",
+    "short serde keys named"
+  ],
+  "headline": "path --via-vtables reads arm64",
+  "subline": "A dyn call through an arm64 vtable reaches each implementation as a candidate, and serde enums renamed to short keys show the Rust variant behind each key.",
+  "page": "path",
+  "example": "Through dyn calls on arm64"
+}

@@ -251,6 +251,7 @@
             <li class="toc-l3"><a href="#to-an-import">To an import</a></li>
             <li class="toc-l2"><a href="#reading-the-output">Reading the output</a></li>
             <li class="toc-l3"><a href="#through-dyn-calls">Through dyn calls</a></li>
+            <li class="toc-l3"><a href="#through-dyn-calls-on-arm64">Through dyn calls on arm64</a></li>
             <li class="toc-l2"><a href="#limits">Limits</a></li>
             <li class="toc-l2"><a href="#provenance">Provenance</a></li>
           </ol>
@@ -296,7 +297,9 @@
 via vtables: 1459 vtable methods at 17 slot offsets, 411 dyn call sites `call [reg+off]` as candidate edges
 ? = a call through a vtable slot (`call [reg+off]`): the next function is one of the methods stored at that offset of some vtable, not proven to be the one called</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 2.4ms, total 13.1ms</pre></div></div>
 <p>A <code>?</code> hop is possible, not proven: any implementor of the trait could be behind the call. Use it to find where to look, then confirm the type that reaches the call (<code>c</code>, <code>origin</code>).</p>
-<p>On arm64 the same call is <code>ldr xN, [xM, #off]</code> followed by <code>blr xN</code>. xref looks back up to eight instructions from the <code>blr</code> for that load, in the same straight run of code: a branch, a base of <code>sp</code> or any other write to <code>xN</code> in between leaves the call unfollowed, as does a function pointer passed in a register.</p>
+<h3 id="through-dyn-calls-on-arm64">Through dyn calls on arm64</h3>
+<p>On arm64 the same call is <code>ldr xN, [xM, #off]</code> followed by <code>blr xN</code>. xref looks back up to eight instructions from the <code>blr</code> for that load, in the same straight run of code: a branch, a base of <code>sp</code> or any other write to <code>xN</code> in between leaves the call unfollowed, as does a function pointer passed in a register. <code>dyn_measure</code> in the arm64 fixture calls <code>area</code> through a <code>&amp;dyn Shape</code> with two implementations:</p>
+<div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> dyn.arm64.macho path _dyn_measure _triangle_mark <span class="tok-flag">--depth</span> 3 <span class="tok-flag">--via-vtables</span></pre></div>
 <h2 id="limits">Limits</h2>
 <ul><li>Chains use direct calls, tail jumps and pointer slots xref can see, including a register loaded from a slot and called later (<code>mov r12, [slot]</code> ... <code>call r12</code>, with no write to the register in between, in code order). Calls through run-time pointers can hide a path; the <code>0 paths</code> report lists them.</li><li><code>--depth</code> bounds the chain length.</li></ul>
 <h2 id="provenance">Provenance</h2>

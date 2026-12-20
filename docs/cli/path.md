@@ -150,10 +150,19 @@ xref: load 2.4ms, total 13.1ms
 A `?` hop is possible, not proven: any implementor of the trait could be behind the call. Use
 it to find where to look, then confirm the type that reaches the call (`c`, `origin`).
 
+### Through dyn calls on arm64
+
 On arm64 the same call is `ldr xN, [xM, #off]` followed by `blr xN`. xref looks back up to
 eight instructions from the `blr` for that load, in the same straight run of code: a branch, a
 base of `sp` or any other write to `xN` in between leaves the call unfollowed, as does a function
-pointer passed in a register.
+pointer passed in a register. `dyn_measure` in the arm64 fixture calls `area` through a
+`&dyn Shape` with two implementations:
+
+<!-- xref:run -->
+```console
+$ xref -b dyn.arm64.macho path _dyn_measure _triangle_mark --depth 3 --via-vtables
+```
+<!-- /xref -->
 
 ## Limits
 
