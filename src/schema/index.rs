@@ -215,6 +215,18 @@ impl<'a> Index<'a> {
                 }
             }
         }
+        // Older rustc keeps a format template as an array of `&str` pieces: code loads the array,
+        // whose first slot points at the text.
+        let pieces: BTreeMap<u64, Message> = Message::ALL
+            .iter()
+            .flat_map(|(message, text)| image.find(text.as_bytes()).into_iter().map(move |at| (at, *message)))
+            .collect();
+        for slot in &strings.slots {
+            if let Some(message) = pieces.get(&slot.target) {
+                targets.entry(slot.place).or_insert(Target::Message(*message));
+                messages.push(slot.place);
+            }
+        }
         messages.sort_unstable();
         messages.dedup();
         let mut taggings = tagging_texts(&strings);
@@ -351,6 +363,14 @@ impl<'a> Index<'a> {
     pub fn reports_a_field(&self, start: u64) -> bool {
         let formats = |start: u64| self.image.function_at(start).is_some_and(|function| self.reads_a_map(&function));
         formats(start) || super::code::calls(self.image, start).into_iter().any(formats)
+    }
+
+    /// Whether `function` loads names and hands them to a function that reports a missing or a
+    /// duplicate field: a map visitor built by an older rustc, which keeps those messages out of
+    /// line in serde's error methods.
+    pub fn reports_by_call(&self, function: &Range<u64>) -> bool {
+        self.strings.names_loaded_in(function.start) > 0
+            && super::code::calls(self.image, function.start).into_iter().any(|target| self.reports_a_field(target))
     }
 
     /// Whether the function at `start` reports a `missing field` for a name it is given:

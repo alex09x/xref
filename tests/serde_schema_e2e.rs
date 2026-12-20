@@ -23,12 +23,21 @@ struct Builds {
     next: PathBuf,
 }
 
+/// A rustc that keeps a format template as an array of `&str` pieces in data (#427): the
+/// project's minimum supported version, which CI installs.
+const OLD_RUSTC: &str = "+1.88.0";
+
 fn build(feature: Option<&str>, name: &str) -> PathBuf {
+    build_with(None, feature, name)
+}
+
+fn build_with(toolchain: Option<&str>, feature: Option<&str>, name: &str) -> PathBuf {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let target = root.join("target/tests/serde-schema-fixture").join(name);
     let builder = std::env::var("XREF_TEST_RUST_BUILDER").unwrap_or_else(|_| "cargo".to_owned());
     assert!(builder == "cargo" || builder == "mitts", "unknown explicit fixture builder");
     let mut command = Command::new(&builder);
+    command.args(toolchain);
     command.args(["build", "--release", "--manifest-path", "tests/fixtures/serde_schema/Cargo.toml", "--target-dir"]);
     command.arg(&target).current_dir(&root);
     if let Some(feature) = feature {
@@ -56,6 +65,12 @@ fn build(feature: Option<&str>, name: &str) -> PathBuf {
 fn builds() -> &'static Builds {
     static BUILDS: OnceLock<Builds> = OnceLock::new();
     BUILDS.get_or_init(|| Builds { base: build(None, "base"), next: build(Some("next"), "next") })
+}
+
+/// The `base` fixture built by [`OLD_RUSTC`].
+fn old_build() -> &'static PathBuf {
+    static OLD: OnceLock<PathBuf> = OnceLock::new();
+    OLD.get_or_init(|| build_with(Some(OLD_RUSTC), None, "old-rustc"))
 }
 
 fn xref(bin: &Path, args: &[&str]) -> Output {
@@ -376,6 +391,41 @@ fn schema_links_short_wire_keys_to_the_variants_their_arms_build() {
     let variants = named(&report, "Vote")["variants"].as_array().unwrap();
     let freeze = variants.iter().find(|variant| variant["name"] == "b").unwrap();
     assert_eq!((&freeze["index"], &freeze["ident"]), (&Value::from(1), &Value::from("Freeze")), "{freeze:#}");
+}
+
+/// #427: an older rustc keeps format templates as arrays of pieces and serde's `missing field`
+/// and `unknown variant` reports out of line. The same source then still gives the variant lists
+/// and the field names, and no field is said to take a default that the current build says is
+/// required: what the older build cannot tell is `unknown`.
+#[test]
+fn schema_reads_a_build_of_an_older_rustc_without_wrong_presence() {
+    let (old, new) = (json(old_build(), &["schema", "--json"]), json(&builds().base, &["schema", "--json"]));
+    let names = |found: &Value| fields(found).into_iter().map(|field| field.0).collect::<Vec<_>>();
+    assert_eq!(names(named(&old, "Plain")), ["alpha", "beta", "gamma", "delta"], "{old:#}");
+    assert_eq!(names(named(&old, "Strict")), ["left", "right", "tags"], "{old:#}");
+    let routed: Vec<String> = variants(named(&old, "Routed")).into_iter().map(|variant| variant.1).collect();
+    assert_eq!(routed, ["noop", "cancel", "transfer", "grant", "plainData", "strictData", "stop"]);
+    let vote = named(&old, "Vote")["variants"].as_array().unwrap();
+    assert!(vote.iter().any(|variant| variant["name"] == "b" && variant["ident"] == "Freeze"), "{old:#}");
+    let types = old["types"].as_array().unwrap();
+    for found in types.iter().filter(|found| found["fields"].is_array()) {
+        let name = found["name"].as_str().unwrap();
+        let Some(current) = new["types"].as_array().unwrap().iter().find(|other| other["name"] == name) else {
+            continue;
+        };
+        for (mine, theirs) in fields(found).iter().zip(fields(current)) {
+            if mine.0 != theirs.0 {
+                continue;
+            }
+            for (key, (said, known)) in [("sequence", (&mine.1, &theirs.1)), ("map", (&mine.2, &theirs.2))] {
+                assert!(
+                    said == known || said == "unknown",
+                    "{name}.{} {key}: {said} where the current build has {known}",
+                    mine.0
+                );
+            }
+        }
+    }
 }
 
 #[test]

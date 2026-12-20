@@ -66,6 +66,11 @@ jobs:
       - name: Clippy lints
         if: runner.os == 'Linux'
         run: mitts clippy --all-targets -- -D warnings
+      - name: Older rustc for the schema fixture
+        # tests/serde_schema_e2e.rs builds the serde fixture once more with the MSRV toolchain,
+        # which keeps format templates as arrays of pieces (#427).
+        if: runner.os == 'Linux'
+        run: rustup toolchain install 1.88.0 --profile minimal
       - name: Unit & end-to-end tests
         if: runner.os == 'Linux'
         env:

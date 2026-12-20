@@ -134,6 +134,19 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
             readers.push((index.hosts(function.start), index.names_in(function), function));
         }
     }
+    // Built by an older rustc, the visitor formats no message itself: it hands names to serde's
+    // error methods. Such a reader only tells the names through a FIELDS array.
+    let by_call = readers.is_empty();
+    if by_call {
+        for function in functions {
+            if readers.len() < READERS && index.reports_by_call(function) {
+                let names = index.names_in(function);
+                if !names.named.is_empty() || !names.loose.is_empty() {
+                    readers.push((index.hosts(function.start), names, function));
+                }
+            }
+        }
+    }
     readers.sort_by_key(|(hosts, names, _)| (*hosts, usize::MAX - names.named.len()));
     let (hosts, reader, function) = readers.into_iter().next()?;
     let told: Vec<&str> = reader.named.iter().map(|named| named.literal.text.as_str()).collect();
@@ -149,7 +162,9 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
         reader.named.iter().filter(|named| named.missing).map(|named| named.literal.text.clone()).collect();
     let (handed, every_call_named) = handed_to_a_report(index, function, &pool);
     required.extend(handed);
-    let complete = !reader.missing_unresolved && every_call_named;
+    // A reader found by its calls may report a missing field through a helper not recognized as
+    // a report: a name it does not hand over is not known to take a default.
+    let complete = !by_call && !reader.missing_unresolved && every_call_named;
     if let (1, Some((place, texts))) = (orders.len(), arrays.first()) {
         built.evidence.push(Evidence { what: "FIELDS array", address: *place });
         if !alone {
@@ -168,9 +183,12 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
         );
     }
     if !alone {
-        built.notes.push(
-            "the visitor is inlined with visitors of other types and no FIELDS array tells its names apart".to_owned(),
-        );
+        if !by_call {
+            built.notes.push(
+                "the visitor is inlined with visitors of other types and no FIELDS array tells its names apart"
+                    .to_owned(),
+            );
+        }
         return None;
     }
     let mut names: Vec<String> = told.iter().map(|text| (*text).to_owned()).collect();
@@ -182,7 +200,10 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
         names.extend(loose.iter().map(|text| (*text).to_owned()));
     }
     if names.len() != count || names.is_empty() {
-        built.notes.push(format!("the visitor names {} of {count} fields: {}", names.len(), names.join(", ")));
+        // A reader found only by its calls may be another type's: it says nothing then.
+        if !by_call {
+            built.notes.push(format!("the visitor names {} of {count} fields: {}", names.len(), names.join(", ")));
+        }
         return None;
     }
     let identified = super::identify::indices(index, functions, &names, count);
