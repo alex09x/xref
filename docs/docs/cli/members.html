@@ -266,12 +266,12 @@
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> Packed.dll members</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">Lathe  resource lib.NeAUBqDXhINffbhlwTHxMg==  4096 bytes  -b Packed.dll!Lathe
 Prism  resource lib.wseJF6y6Uw/5esg6AAhYdw==  4096 bytes  -b Packed.dll!Prism
 Quill  resource lib.bKyeSONHY37+itUet4kd/g==  not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve (it returned no container) did not serve it (the run stopped in Xref.Packed.Loader::Find at IL_0062: ret)
-3 members, 2 recovered</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 201.9µs, total 1.9ms</pre></div></div>
+3 members, 2 recovered</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 337.6µs, total 2.1ms</pre></div></div>
 <p>Each recovered member then opens as a target: <code>xref -b Packed.dll!Lathe sym Spindle</code>.</p>
 <h2 id="limits">Limits</h2>
 <ul><li>A handler that decrypts with a cipher the evaluator does not model stops; its references are listed with the reason.</li><li>A reference the app ships next to itself, or in a bundle, is not in its resources: it is listed as not recovered.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>Packed.dll</code> = tests/fixtures/dotnet/Packed.dll, <code>Packed.cs</code> and <code>PackedLibraries.cs</code> built with the .NET 7 SDK (7.0.317) and packed by <code>build_packed.sh</code>. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.14.1 (the remapped Linux x86-64 release build of 358e1a9, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>Packed.dll</code> = tests/fixtures/dotnet/Packed.dll, <code>Packed.cs</code> and <code>PackedLibraries.cs</code> built with the .NET 7 SDK (7.0.317) and packed by <code>build_packed.sh</code>. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/members.md" rel="noopener">docs/cli/members.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

@@ -59,7 +59,7 @@ $ xref -b xref.stripped path 0xc7fc0 0x160bb0
 ```
 
 ```stderr
-xref: load 684.3µs, total 3.1ms
+xref: load 678.5µs, total 3.1ms
 ```
 <!-- /xref -->
 
@@ -79,7 +79,7 @@ $ xref -b rg path 0x1918d0 --to-any 0x1949ee,0x196325 --depth 3
 ```
 
 ```stderr
-xref: load 2.4ms, total 9.8ms
+xref: load 2.5ms, total 9.8ms
 ```
 <!-- /xref -->
 
@@ -100,7 +100,7 @@ $ xref -b callsite path main memcpy
 ```
 
 ```stderr
-xref: load 74.7µs, total 540.4µs
+xref: load 74.8µs, total 534.0µs
 ```
 <!-- /xref -->
 
@@ -162,6 +162,17 @@ pointer passed in a register. `dyn_measure` in the arm64 fixture calls `area` th
 ```console
 $ xref -b dyn.arm64.macho path _dyn_measure _triangle_mark --depth 3 --via-vtables
 ```
+
+```text output
+0x10000040c _dyn_measure -> 0x1000003cc <dyn::Triangle as dyn::Shape>::area -> 0x100000574 _triangle_mark  (via 0x100000418?, 0x1000003e0)
+1 paths
+via vtables: 4 vtable methods at 2 slot offsets, 2 dyn call sites `ldr xN, [xM, #off]; blr xN` as candidate edges
+? = a call through a vtable slot (`ldr xN, [xM, #off]; blr xN`): the next function is one of the methods stored at that offset of some vtable, not proven to be the one called
+```
+
+```stderr
+xref: load 114.7µs, total 260.5µs
+```
 <!-- /xref -->
 
 ## Limits
@@ -175,5 +186,5 @@ $ xref -b dyn.arm64.macho path _dyn_measure _triangle_mark --depth 3 --via-vtabl
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.0 (the remapped Linux x86-64 release build of 4a299b2, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.1 (the remapped Linux x86-64 release build of 358e1a9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `dyn.arm64.macho` = tests/fixtures/arm64/dyn.arm64.macho, `dyn.rs` built optimized for arm64 macOS; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
