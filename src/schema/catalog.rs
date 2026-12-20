@@ -20,6 +20,7 @@ use super::model::{Kind, Type};
 use crate::image::Image;
 
 mod expects;
+mod owners;
 mod payloads;
 mod written;
 

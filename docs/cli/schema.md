@@ -241,6 +241,26 @@ enum Routed  7 variants  internally tagged, tag = "type"  (inferred)
 
 The enum is `inferred` because of the note. An enum with only unit and newtype variants is named in the binary by its tagging text alone, and its list of variant names stands apart from it. The two are joined when the match has as many arms as the list has names and the deserializer gets to the code that reads that list.
 
+### Variants renamed to short keys
+
+A compact wire format may rename every variant: `#[serde(rename = "b")] Freeze { .. }`. The list of names then looks like none of the Rust identifiers, so it does not join the enum by name. The match tells them apart: the arm that builds a struct or tuple variant calls that variant's visitor, and the visitor's text names the enum. When the arms of a list's match read the variants of one enum that has no list, one arm for each of them, the list is that enum's, and each key stands next to the variant its arm builds. The fixture's `Vote` renames nine variants to `a` .. `iii`:
+
+```text
+enum Vote  9 variants  externally tagged  (inferred)
+   0  a    unit or newtype; its arm expects a sequence, a tuple of size 2, a string, u64
+   1  b    struct, 2 fields  Vote::Freeze
+   2  c    unit or newtype; its arm expects unit
+   3  d    tuple, 2 elements  Vote::MoveStake
+   4  e    struct, 1 field  Vote::SetFee
+   5  f    unit or newtype; its arm expects a sequence, u32
+   6  g    struct, 3 fields  Vote::Rotate
+   7  hh   tuple, 2 elements  Vote::Retire
+   8  iii  unit or newtype; its arm expects unit
+  note: its list of variant names is the one whose match calls its variants' visitors: 5 of the list's 9 arms each read one of them
+```
+
+A unit or newtype variant has no visitor of its own, and its Rust name is not in serde's code: its row keeps the key, and the payload when the arm reads one. With `--diff`, a renamed variant shows its Rust name after the key: `[1] b (Freeze): struct, 2 fields`.
+
 A payload of a std type (`Vec<(String, u64)>`, a map, a number) has no derive to name it, but serde's own visitor for it still shows. The code that reads the payload passes the visitor as `&dyn Expected` to the error of a wrong input, and the one method of that vtable writes what the visitor expects. The texts an arm reaches follow `its arm expects`, in the order its calls go. The fixture's `Deploy` declares `SetRates(Vec<(String, String)>)`, `SetCaps(Vec<(String, u64)>)`, `SetFlags(BTreeMap<String, bool>)` and the unit variant `Pause`:
 
 ```text

@@ -57,7 +57,14 @@ fn carried(variant: &Variant) -> String {
 pub fn variant_line(variant: &Variant) -> String {
     let index = variant.index.map_or_else(|| "?".to_owned(), |index| index.to_string());
     let name = variant.name.as_deref().or(variant.ident.as_deref()).unwrap_or("?");
-    format!("[{index}] {name}: {}", carried(variant))
+    // A variant renamed on the wire (`#[serde(rename = "l")]`) also shows its Rust identifier.
+    let renamed = match (&variant.name, &variant.ident) {
+        (Some(wire), Some(ident)) if super::expect::normalized(wire) != super::expect::normalized(ident) => {
+            format!(" ({ident})")
+        }
+        _ => String::new(),
+    };
+    format!("[{index}] {name}{renamed}: {}", carried(variant))
 }
 
 /// The heading of a type: its kind, name, size and tier.

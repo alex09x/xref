@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use super::expects::Memo as Reached;
 use super::{Catalog, readers};
 use crate::graph::CallGraph;
-use crate::schema::dispatch::{Dispatch, callers_within, dispatches};
+use crate::schema::dispatch::{callers_within, dispatches};
 use crate::schema::enums::NO_LIST;
 use crate::schema::expect::normalized;
 use crate::schema::model::{Confidence, Evidence, Kind, Payload, Tagging, Type, Variant};
@@ -30,22 +30,24 @@ const MATCH_DEPTH: usize = 3;
 const APART: usize = 4;
 
 /// Indices of the types read behind a call, by the call's target.
-type Memo = HashMap<u64, BTreeSet<usize>>;
+pub(super) type Memo = HashMap<u64, BTreeSet<usize>>;
 
 /// A jump table that may be the match over an enum's variants: for each arm, the names of the
 /// types the arm goes on to read.
-struct Match {
-    table: u64,
-    reads: Vec<BTreeSet<String>>,
+pub(super) struct Match {
+    pub(super) table: u64,
+    pub(super) reads: Vec<BTreeSet<String>>,
     /// Every function each arm reaches a call of, also through code it shares with other arms.
-    calls: Vec<Vec<u64>>,
+    pub(super) calls: Vec<Vec<u64>>,
+    /// The functions each arm calls and no other arm does: what `reads` was read from.
+    pub(super) own: Vec<Vec<u64>>,
 }
 
-fn unnamed(found: &Type) -> bool {
+pub(super) fn unnamed(found: &Type) -> bool {
     found.kind == Kind::Enum && found.name.starts_with('{')
 }
 
-fn listed(found: &Type) -> usize {
+pub(super) fn listed(found: &Type) -> usize {
     found.variants.iter().filter(|variant| variant.index.is_some()).count()
 }
 
@@ -66,6 +68,7 @@ fn agreed(tables: &[Match], size: usize) -> Option<Match> {
                 table: found.table,
                 reads: found.reads[..size].to_vec(),
                 calls: found.calls[..size.min(found.calls.len())].to_vec(),
+                own: found.own[..size.min(found.own.len())].to_vec(),
             })
         })
         .collect();
@@ -93,6 +96,12 @@ fn agreed(tables: &[Match], size: usize) -> Option<Match> {
             if into.is_empty() {
                 *into = calls;
             }
+        }
+        // Each copy may name the arm's variant: every copy's own calls are kept.
+        for (into, own) in best.own.iter_mut().zip(copy.own) {
+            into.extend(own);
+            into.sort_unstable();
+            into.dedup();
         }
         for (into, read) in best.reads.iter_mut().zip(copy.reads) {
             if into.is_empty() {
@@ -134,9 +143,9 @@ impl Catalog<'_> {
         variants.chain([at]).flat_map(|of| self.functions[of].iter().copied()).collect()
     }
 
-    /// What each arm of `dispatch` goes on to read, by type name, without the enum at `at`. A
-    /// variant of another enum stands for that enum.
-    fn arm_reads(&self, at: usize, dispatch: &Dispatch, memo: &mut Memo) -> Vec<BTreeSet<String>> {
+    /// What each arm goes on to read, from the functions it calls alone (`calls`, by index), by
+    /// type name, without the enum at `at`. A variant of another enum stands for that enum.
+    pub(super) fn arm_reads(&self, at: usize, calls: &[Vec<u64>], memo: &mut Memo) -> Vec<BTreeSet<String>> {
         let own = self.types[at].name.as_str();
         let shown = |other: &usize| {
             let name = self.types[*other].name.as_str();
@@ -144,8 +153,8 @@ impl Catalog<'_> {
             let is_enum = |owner: &&str| self.named(owner).iter().any(|at| self.types[*at].kind == Kind::Enum);
             owner.filter(is_enum).unwrap_or(name).to_owned()
         };
-        let mut reads = Vec::with_capacity(dispatch.calls.len());
-        for targets in &dispatch.calls {
+        let mut reads = Vec::with_capacity(calls.len());
+        for targets in calls {
             let mut read = BTreeSet::new();
             for target in targets {
                 let found =
@@ -194,9 +203,10 @@ impl Catalog<'_> {
                 if !inside && !dispatch.before.iter().any(|called| above.contains(called)) {
                     continue;
                 }
-                let reads = self.arm_reads(at, &dispatch, memo);
+                let reads = self.arm_reads(at, &dispatch.calls, memo);
                 if reads.iter().any(|read| !read.is_empty()) {
-                    tables.push(Match { table: dispatch.table, reads, calls: dispatch.reached_by_index() });
+                    let calls = dispatch.reached_by_index();
+                    tables.push(Match { table: dispatch.table, reads, calls, own: dispatch.calls });
                 }
             }
         }
@@ -233,7 +243,7 @@ impl Catalog<'_> {
 
     /// Give the named enum at `at`, which has no list of variant names, the list of the unnamed
     /// enum at `list`.
-    fn adopt(&mut self, at: usize, list: usize, why: String) {
+    pub(super) fn adopt(&mut self, at: usize, list: usize, why: String) {
         let taken = self.types[list].clone();
         let functions = self.functions[list].clone();
         let named = &mut self.types[at];
@@ -361,6 +371,7 @@ impl Catalog<'_> {
                 taken.insert(list);
             }
         }
+        self.give_read_lists(&mut matches, &mut renamed, &mut taken, &mut memo);
         // An arm found to read a list before the list got its enum's name reads that enum.
         for (at, found) in &mut matches {
             let own = &self.types[*at].name;

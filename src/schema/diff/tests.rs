@@ -101,6 +101,27 @@ fn schema_diff_summarizes_variants_that_only_moved_after_a_removal() {
     assert_eq!(single[0].other.as_deref(), Some("[0] open"));
 }
 
+/// #424: a variant renamed to a short key shows its Rust identifier next to the key; one whose
+/// key only changes case or `_` from the identifier does not.
+#[test]
+fn schema_diff_names_the_rust_variant_behind_a_short_key() {
+    let this = enum_of("Vote", vec![variant(0, "a")]);
+    let mut added =
+        Variant::new(Some(1), Some("b".to_owned()), Some("Freeze".to_owned()), Payload::Struct { fields: Some(2) });
+    let plain = Variant::new(Some(2), Some("set_fee".to_owned()), Some("SetFee".to_owned()), Payload::UnitOrNewtype);
+    let other = enum_of("Vote", vec![variant(0, "a"), added.clone(), plain]);
+    let lines: Vec<String> = diff(&[&this], &[&other]).iter().map(Change::line).collect();
+    assert_eq!(
+        lines,
+        [
+            "variant added (only in other): [1] b (Freeze): struct, 2 fields",
+            "variant added (only in other): [2] set_fee: unit or newtype",
+        ]
+    );
+    added.ident = None;
+    assert_eq!(crate::schema::render::variant_line(&added), "[1] b: struct, 2 fields");
+}
+
 #[test]
 fn schema_diff_keeps_a_variant_changed_beyond_its_index() {
     let this = enum_of("Action", vec![variant(0, "gone"), variant(1, "open"), variant(2, "close")]);

@@ -187,6 +187,31 @@ enum Deploy {
     Unpause,
 }
 
+/// Variants renamed to short keys, as a compact wire format has them: the list of names looks like
+/// none of the Rust identifiers, and only the arm that calls a variant's visitor tells which key
+/// builds which variant. The newtype and unit variants keep no Rust name in the binary.
+#[derive(Serialize, Deserialize, Debug)]
+enum Vote {
+    #[serde(rename = "a")]
+    SetCaps(Vec<(String, u64)>),
+    #[serde(rename = "b")]
+    Freeze { asset: u32, until: u64 },
+    #[serde(rename = "c")]
+    Halt,
+    #[serde(rename = "d")]
+    MoveStake(u64, String),
+    #[serde(rename = "e")]
+    SetFee { fee: u64 },
+    #[serde(rename = "f")]
+    SetAssets(Vec<u32>),
+    #[serde(rename = "g")]
+    Rotate { from: String, to: String, delay: u64 },
+    #[serde(rename = "hh")]
+    Retire(u32, u32),
+    #[serde(rename = "iii")]
+    Resume,
+}
+
 /// The last key is written under a test and a flattened enum follows it: the way around the
 /// write goes on into the match of the enum's serializer.
 #[derive(Serialize, Deserialize, Debug)]
@@ -277,6 +302,7 @@ fn main() {
             "untagged" => round_trip::<Untagged>(json),
             "tail" => round_trip::<Tail>(json),
             "deploy" => round_trip::<Deploy>(json),
+            "vote" => round_trip::<Vote>(json),
             "logged" => to_stdout::<Logged>(json),
             "listing" => read_only::<Listing>(json),
             _ => println!("unknown kind {kind}"),

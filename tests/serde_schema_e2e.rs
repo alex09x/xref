@@ -339,6 +339,45 @@ fn schema_tells_std_payloads_and_the_writer_of_short_struct_variants() {
     assert!(line.contains("unit or newtype; its arm expects ") && line.contains("a sequence"), "{tree}");
 }
 
+/// `Vote` renames every variant to a short key (#424): the key list looks like no Rust name, and
+/// the arm of the match that calls a variant's visitor tells which key builds it.
+#[test]
+fn schema_links_short_wire_keys_to_the_variants_their_arms_build() {
+    let tree = text(&builds().base, &["schema", "Vote"]);
+    assert!(tree.starts_with("root: enum Vote\nenum Vote  9 variants  externally tagged"), "{tree}");
+    let rows: Vec<(&str, &str, Option<&str>)> = tree
+        .lines()
+        .skip(2)
+        .take(9)
+        .map(|line| {
+            let mut words = line.split_whitespace();
+            let (index, key) = (words.next().unwrap(), words.next().unwrap());
+            (index, key, line.split_whitespace().find(|word| word.starts_with("Vote::")))
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("0", "a", None),
+            ("1", "b", Some("Vote::Freeze")),
+            ("2", "c", None),
+            ("3", "d", Some("Vote::MoveStake")),
+            ("4", "e", Some("Vote::SetFee")),
+            ("5", "f", None),
+            ("6", "g", Some("Vote::Rotate")),
+            ("7", "hh", Some("Vote::Retire")),
+            ("8", "iii", None),
+        ],
+        "{tree}"
+    );
+    assert!(tree.contains("whose match calls its variants' visitors"), "{tree}");
+    assert!(!tree.contains("enum {a|b|c|"), "the key list is no enum of its own:\n{tree}");
+    let report = json(&builds().base, &["schema", "--json"]);
+    let variants = named(&report, "Vote")["variants"].as_array().unwrap();
+    let freeze = variants.iter().find(|variant| variant["name"] == "b").unwrap();
+    assert_eq!((&freeze["index"], &freeze["ident"]), (&Value::from(1), &Value::from("Freeze")), "{freeze:#}");
+}
+
 #[test]
 fn schema_prints_the_tree_under_a_root_and_resolves_wire_names() {
     let tree = text(&builds().base, &["schema", "Outer"]);
