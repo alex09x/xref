@@ -1,0 +1,211 @@
+# XRef — the only writer of the Mitts build cache: one entry per runner OS and architecture
+# Copyright (c) 2026 Alexander Panasenko
+# Contact: alex@prod.codes
+# Author: https://prod.codes/about/
+# Project: https://github.com/alex09x/xref
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+# ci.yml and release.yml only restore. A pull request and a release tag read the entries of main,
+# so main must hold the dependencies of every kind of build those two run: each job below runs
+# their commands with the same flags, because the flags are part of a Mitts key.
+name: Mitts cache
+
+on:
+  push:
+    branches: [main]
+    # The store keeps dependencies, not xref itself: a source edit does not change it.
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.cargo/**'
+      - 'tests/fixtures/**/Cargo.toml'
+      - 'tests/fixtures/**/Cargo.lock'
+      - 'scripts/package-release.sh'
+      - 'scripts/package-windows.ps1'
+      - '.github/workflows/cache.yml'
+  # A pull request that edits this file builds everything and saves nothing.
+  pull_request:
+    paths: ['.github/workflows/cache.yml']
+  # A new stable rustc makes every entry miss, and GitHub drops an entry unused for a week.
+  schedule:
+    - cron: '17 5 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One writer at a time. A newer push replaces a waiting one and never stops a running one.
+concurrency:
+  group: mitts-cache-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+# Keep equal to ci.yml: profile settings are part of the key.
+env:
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_DEV_STRIP: debuginfo
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  linux:
+    name: Linux X64 (check, clippy, tests, MSRV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: rustup toolchain install 1.88.0 --profile minimal
+      - uses: alex09x/mitts@v0
+      - name: Dependencies of the check job
+        run: |
+          mitts check --bin xref
+          mitts clippy --all-targets
+          mitts test --workspace --no-run
+      - name: Dependencies of the MSRV job
+        run: mitts +1.88.0 check --locked --bin xref
+      - name: Dependencies of the fixtures the end-to-end tests build
+        run: |
+          mitts build --native --manifest-path tests/fixtures/serde_field_map/Cargo.toml
+          for fixture in changes route serde_schema; do
+            mitts build --release --native --manifest-path "tests/fixtures/$fixture/Cargo.toml"
+          done
+          mitts +1.88.0 build --release --native --manifest-path tests/fixtures/serde_schema/Cargo.toml
+      - uses: alex09x/mitts/save@v0
+        with:
+          delete-superseded: 'true'
+
+  # The gnu and musl archives are built on 22.04 for its glibc. The job starts from the entry the
+  # job above saved and adds to it, so the line keeps one entry with both images' objects.
+  linux-archives:
+    name: Linux X64 (gnu and musl archives)
+    needs: linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: alex09x/mitts@v0
+      - name: Dependencies of the tests and the release archives
+        run: |
+          for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
+            mitts test --workspace --target "$target" --no-run
+            bash scripts/package-release.sh dist "$target"
+          done
+      - uses: alex09x/mitts/save@v0
+        with:
+          delete-superseded: 'true'
+
+  linux-arm64:
+    name: Linux ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: alex09x/mitts@v0
+      - name: Dependencies of the tests
+        run: mitts test --workspace --target aarch64-unknown-linux-gnu --no-run
+      - name: Dependencies of the release archive, built in the 22.04 container
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work \
+            -v "$(command -v mitts):/usr/local/bin/mitts:ro" -v "$MITTS_CACHE_DIR:/root/.cache/mitts" \
+            ubuntu:22.04 bash -euc '
+            apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates build-essential python3 git pkg-config
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+            git config --global --add safe.directory /work
+            bash scripts/package-release.sh dist aarch64-unknown-linux-gnu
+          '
+          # The container writes as root; the save step prunes and reads the store as the runner.
+          sudo chown -R "$(id -u):$(id -g)" "$MITTS_CACHE_DIR"
+      - uses: alex09x/mitts/save@v0
+        with:
+          delete-superseded: 'true'
+
+  macos:
+    name: macOS ARM64
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: alex09x/mitts@v0
+        id: mitts
+      - name: Dependencies of the check job
+        run: |
+          mitts check --bin xref
+          mitts test --bin xref --no-run
+      - name: Dependencies of the tests and the release archive
+        run: |
+          mitts test --bin xref --test arm64 --test macho --test pe_input --test dotnet --test i386 --target aarch64-apple-darwin --no-run
+          bash scripts/package-release.sh dist aarch64-apple-darwin
+      - uses: actions/checkout@v4
+        with:
+          repository: alex09x/mitts
+          ref: v${{ steps.mitts.outputs.version }}
+          path: .ci-mitts
+          persist-credentials: false
+      - name: Dependencies of Mitts for the Intel runner
+        working-directory: .ci-mitts
+        run: mitts build --release --locked --target x86_64-apple-darwin
+      - uses: alex09x/mitts/save@v0
+        with:
+          delete-superseded: 'true'
+
+  windows:
+    name: Windows X64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: alex09x/mitts@v0
+      - name: Dependencies of the check and the tests
+        shell: bash
+        run: |
+          mitts check --all-targets --target x86_64-pc-windows-msvc
+          mitts test --workspace --target x86_64-pc-windows-msvc --no-run
+      - name: Dependencies of the release archive
+        shell: pwsh
+        run: |
+          $version = [regex]::Match((Get-Content Cargo.toml -Raw), '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"').Groups[1].Value
+          ./scripts/package-windows.ps1 -ReleaseTag "v$version" -Target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: alex09x/mitts/save@v0
+        with:
+          delete-superseded: 'true'

@@ -108,8 +108,6 @@ jobs:
         if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
       - uses: actions/download-artifact@v4
         if: needs.preflight.outputs.windows == 'true' && matrix.target == 'x86_64-apple-darwin'
         with:
@@ -120,18 +118,13 @@ jobs:
         run: |
           chmod +x .ci-bin/mitts
           echo "$GITHUB_WORKSPACE/.ci-bin" >> "$GITHUB_PATH"
-      - name: Install Mitts and musl toolchain
-        if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'aarch64-unknown-linux-gnu' && matrix.target != 'x86_64-apple-darwin'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - name: Install the musl toolchain
+        if: needs.preflight.outputs.windows == 'true' && matrix.target == 'x86_64-unknown-linux-musl'
         run: |
-          set -euo pipefail
-          if [[ '${{ matrix.target }}' == x86_64-unknown-linux-musl ]]; then
-            sudo apt-get update
-            sudo apt-get install -y musl-tools
-          fi
-          curl -fsSL https://mittsbuild.com/install.sh | sh
-          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - uses: alex09x/mitts@v0
+        if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'x86_64-apple-darwin'
       - name: Build verified remapped archive from the tagged tree
         if: (needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin') && matrix.target != 'aarch64-unknown-linux-gnu'
         env:
@@ -142,13 +135,14 @@ jobs:
         if: needs.preflight.outputs.windows == 'true' && matrix.target == 'aarch64-unknown-linux-gnu'
         env:
           XREF_BUILD_COMMIT: ${{ needs.preflight.outputs.sha }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e XREF_BUILD_COMMIT -e GITHUB_TOKEN="$GH_TOKEN" ubuntu:22.04 bash -euc '
+          # The runner's Mitts and its cache; under /root the paths inside are remapped as usual.
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e XREF_BUILD_COMMIT \
+            -v "$(command -v mitts):/usr/local/bin/mitts:ro" -v "$MITTS_CACHE_DIR:/root/.cache/mitts" \
+            ubuntu:22.04 bash -euc '
             apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates build-essential python3 git pkg-config
             curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
             export PATH="$HOME/.cargo/bin:$PATH"
-            curl -fsSL https://mittsbuild.com/install.sh | sh
             git config --global --add safe.directory /work
             bash scripts/package-release.sh dist aarch64-unknown-linux-gnu
           '
@@ -182,7 +176,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - name: Install Mitts
+      - uses: alex09x/mitts@v0
+        if: matrix.target == 'x86_64-pc-windows-msvc'
+      # No prebuilt Mitts for Windows on ARM64: the x86-64 one runs under emulation, without a cache.
+      - name: Install Mitts on ARM64
+        if: matrix.target == 'aarch64-pc-windows-msvc'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -232,7 +230,6 @@ jobs:
           ref: ${{ needs.preflight.outputs.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - name: Accept an existing version only when its checksum and Git SHA match
         id: registry
         run: |

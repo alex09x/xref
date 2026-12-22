@@ -37,18 +37,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Install Mitts
-        # The installer falls back to api.github.com when github.com fails; the token avoids the
-        # shared-runner rate limit there and is sent only to api.github.com.
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          curl -fsSL https://mittsbuild.com/install.sh | sh
-          mitts_bin_dir="${CARGO_HOME:-$HOME/.cargo}/bin"
-          echo "$mitts_bin_dir" >> "$GITHUB_PATH"
-          export PATH="$mitts_bin_dir:$PATH"
-          mitts --version
+      - uses: alex09x/mitts@v0
       - name: Toolchain versions
         run: |
           readlink -f "$(command -v cc)" || true
@@ -104,22 +93,14 @@ jobs:
         if: steps.source.outputs.run == 'true'
         with:
           targets: x86_64-apple-darwin
-      - name: Install Apple Silicon Mitts and find its source tag
+      - uses: alex09x/mitts@v0
         if: steps.source.outputs.run == 'true'
         id: mitts
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          curl -fsSL https://mittsbuild.com/install.sh | sh
-          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
-          echo "tag=$(gh release view --repo alex09x/mitts --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.source.outputs.run == 'true'
         with:
           repository: alex09x/mitts
-          ref: ${{ steps.mitts.outputs.tag }}
+          ref: v${{ steps.mitts.outputs.version }}
           path: .ci-mitts
           persist-credentials: false
       - name: Build Mitts for the Intel runner
@@ -167,10 +148,8 @@ jobs:
         if: steps.additional_source.outputs.run == 'true'
         with:
           targets: ${{ matrix.target }}
-      - name: Install Mitts and musl toolchain
+      - name: Install the target's C and binary tools
         if: steps.additional_source.outputs.run == 'true'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ '${{ matrix.target }}' == x86_64-unknown-linux-musl ]]; then
@@ -180,8 +159,8 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y binutils-x86-64-linux-gnu
           fi
-          curl -fsSL https://mittsbuild.com/install.sh | sh
-          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+      - uses: alex09x/mitts@v0
+        if: steps.additional_source.outputs.run == 'true'
       - name: Run tests for target
         if: steps.additional_source.outputs.run == 'true'
         env:
@@ -206,13 +185,14 @@ jobs:
         if: steps.additional_source.outputs.run == 'true' && matrix.target == 'aarch64-unknown-linux-gnu'
         env:
           XREF_BUILD_COMMIT: ${{ github.sha }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e XREF_BUILD_COMMIT -e GITHUB_TOKEN="$GH_TOKEN" ubuntu:22.04 bash -euc '
+          # The runner's Mitts and its cache; under /root the paths inside are remapped as usual.
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work -e XREF_BUILD_COMMIT \
+            -v "$(command -v mitts):/usr/local/bin/mitts:ro" -v "$MITTS_CACHE_DIR:/root/.cache/mitts" \
+            ubuntu:22.04 bash -euc '
             apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates build-essential python3 git pkg-config
             curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal
             export PATH="$HOME/.cargo/bin:$PATH"
-            curl -fsSL https://mittsbuild.com/install.sh | sh
             git config --global --add safe.directory /work
             bash scripts/package-release.sh dist aarch64-unknown-linux-gnu
           '
@@ -312,8 +292,11 @@ jobs:
         if: steps.windows_source.outputs.run == 'true'
         with:
           targets: ${{ matrix.target }}
-      - name: Install Mitts
-        if: steps.windows_source.outputs.run == 'true'
+      - uses: alex09x/mitts@v0
+        if: steps.windows_source.outputs.run == 'true' && matrix.target == 'x86_64-pc-windows-msvc'
+      # No prebuilt Mitts for Windows on ARM64: the x86-64 one runs under emulation, without a cache.
+      - name: Install Mitts on ARM64
+        if: steps.windows_source.outputs.run == 'true' && matrix.target == 'aarch64-pc-windows-msvc'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -372,13 +355,6 @@ jobs:
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - uses: dtolnay/rust-toolchain@1.88.0
-      - name: Install Mitts
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          curl -fsSL https://mittsbuild.com/install.sh | sh
-          mitts_bin_dir="${CARGO_HOME:-$HOME/.cargo}/bin"
-          echo "$mitts_bin_dir" >> "$GITHUB_PATH"
+      - uses: alex09x/mitts@v0
       - name: Check runtime at the declared minimum Rust version
         run: mitts +1.88.0 check --locked --bin xref
