@@ -139,6 +139,21 @@ fn eval_linear(raw: &str, allow_shift: bool) -> Lin {
     if has_non_linear_top(s) {
         return Lin { terms: vec![(s.to_owned(), 1)], constant: 0, ops: 0 };
     }
+    // `a + 5 << 3` is `(a + 5) << 3`: the shift binds looser than the sum.
+    if let Some((lhs, rhs)) = find_top_op(s, "<<") {
+        let mut a = eval_linear(lhs, true);
+        // A lone `x << 3` stays a shift; one over a product or a sum may fold with it.
+        if (allow_shift || a.ops > 0)
+            && let Some(sh) = parse_const(rhs).filter(|&sh| sh <= 16)
+        {
+            let factor = 1i128 << sh;
+            for (_, c) in &mut a.terms {
+                *c *= factor;
+            }
+            return Lin { terms: a.terms, constant: a.constant << sh, ops: a.ops + 1 };
+        }
+        return Lin { terms: vec![(format!("({s})"), 1)], constant: 0, ops: 0 };
+    }
     let addends = split_addends(s);
     if addends.len() > 1 {
         let mut acc = Lin { terms: Vec::new(), constant: 0, ops: addends.len() - 1 };
@@ -183,32 +198,29 @@ fn eval_linear(raw: &str, allow_shift: bool) -> Lin {
             return Lin { terms, constant: a.constant.wrapping_mul(b.constant), ops: a.ops + b.ops + 1 };
         }
     }
-    if allow_shift
-        && let Some((lhs, rhs)) = find_top_op(s, "<<")
-        && let Some(sh) = parse_const(rhs).filter(|&sh| sh <= 16)
-    {
-        let mut a = eval_linear(lhs, true);
-        let factor = 1i128 << sh;
-        for (_, c) in &mut a.terms {
-            *c *= factor;
-        }
-        return Lin { terms: a.terms, constant: a.constant << sh, ops: a.ops + 1 };
-    }
-    let atom = if has_top_space(s) { format!("({s})") } else { s.to_owned() };
-    Lin { terms: vec![(atom, 1)], constant: 0, ops: 0 }
+    Lin { terms: vec![(grouped(s), 1)], constant: 0, ops: 0 }
 }
 
-fn has_top_space(s: &str) -> bool {
-    let mut depth = 0i32;
-    for b in s.bytes() {
-        match b {
-            b'(' | b'[' => depth += 1,
-            b')' | b']' => depth -= 1,
-            b' ' if depth == 0 => return true,
-            _ => {}
+/// Whether `s` has a space outside parentheses, brackets and string literals: an operator joins
+/// two parts of it.
+const fn has_top_space(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let (mut depth, mut in_str, mut i) = (0i32, false, 0usize);
+    while i < bytes.len() {
+        if step_quote_depth(bytes, &mut i, &mut depth, &mut in_str) {
+            continue;
         }
+        if depth == 0 && bytes[i] == b' ' {
+            return true;
+        }
+        i += 1;
     }
     false
+}
+
+/// `s` as one operand of any operator or cast: in parentheses when it is several joined parts.
+pub fn grouped(s: &str) -> String {
+    if has_top_space(s) { format!("({s})") } else { s.to_owned() }
 }
 
 fn render_linear(lin: &Lin) -> String {
@@ -292,7 +304,7 @@ pub fn resolve_str_slice(image: &Image, place: u64, raw_len: usize, is_fmt_tagge
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_str_slice, simplify_cmp_eq_one, simplify_linear, simplify_ternary};
+    use super::{grouped, resolve_str_slice, simplify_cmp_eq_one, simplify_linear, simplify_ternary};
     use crate::image::{Image, Segment};
 
     #[test]
@@ -344,5 +356,20 @@ mod tests {
         assert_eq!(resolve_str_slice(&image, 0x2000, 0, false), None);
         assert_eq!(simplify_linear("rax - rsi - rsi - rsi"), "rax - rsi * 3");
         assert_eq!(simplify_linear("3 * (2 * rax)"), "rax * 6");
+    }
+
+    /// #432: a factor or a shift takes the whole sum, and nothing is folded across it.
+    #[test]
+    fn a_factor_and_a_shift_apply_to_the_whole_sum() {
+        assert_eq!(simplify_linear("((rsi - 1) * 100)"), "((rsi - 1) * 100)");
+        assert_eq!(simplify_linear("((rsi + 1) * (rdx + 2))"), "((rsi + 1) * (rdx + 2))");
+        assert_eq!(simplify_linear("((rsi + 5) << 3)"), "((rsi + 5) << 3)");
+        assert_eq!(simplify_linear("(rsi + 5 << 3)"), "(rsi + 5 << 3)", "the shift binds looser than the sum");
+        assert_eq!(simplify_linear("((rsi * 5) << 4)"), "(rsi * 80)");
+        assert_eq!(simplify_linear("8 + (rsi + 5 << 3) + 8"), "rsi * 8 + 56");
+        assert_eq!(grouped("rsi - 1"), "(rsi - 1)");
+        assert_eq!(grouped("(u32)v_1 + 4"), "((u32)v_1 + 4)", "a leading cast is no group");
+        assert_eq!(grouped("*(u64 *)(rsi + 8)"), "*(u64 *)(rsi + 8)");
+        assert_eq!(grouped("\"a b\""), "\"a b\"");
     }
 }

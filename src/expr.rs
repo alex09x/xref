@@ -286,7 +286,8 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
             std::cmp::Ordering::Less => simplify_linear(&format!("{i} - {}", num(elem_off.unsigned_abs()))),
             std::cmp::Ordering::Equal => i,
         };
-        return format!("(({ty} *){b})[{idx}]");
+        // The base is a sum of bytes: the cast must take all of it (#432).
+        return format!("(({ty} *){})[{idx}]", crate::simplify::grouped(&b));
     }
     let mut parts = Vec::new();
     if base != Register::None {

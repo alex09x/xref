@@ -49,7 +49,8 @@ pub struct FnCtx<'a> {
     pub mark_targets: Option<&'a HashMap<u64, MarkKind>>,
     /// Scalar float type also left in xmm0 when the integer result was preferred.
     pub xmm0_note: Option<&'static str>,
-    /// Set for a float-ABI function: xmm values live at a block end are carried in their homes.
+    /// Set for a function that writes xmm registers or has a float ABI: xmm values live at a block
+    /// end are carried in their homes.
     pub xmm_live: Option<&'a crate::xmm_live::XmmLive>,
     /// Indirect calls through constant records (vtables) and their possible targets.
     pub dispatches: &'a [crate::vtables::Dispatch],

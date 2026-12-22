@@ -19,11 +19,7 @@ use crate::expr::{FlagOp, Flags, State};
 use crate::simplify::simplify_linear;
 
 pub fn wrap_atom(s: &str) -> String {
-    if s.contains(' ') && !s.starts_with('(') && !s.starts_with('*') && !s.starts_with('"') {
-        format!("({s})")
-    } else {
-        s.to_owned()
-    }
+    crate::simplify::grouped(s)
 }
 
 fn merge_low_bits(prev: &str, rhs: &str, bits: u8) -> String {

@@ -8,8 +8,8 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! Carrying `xmm0`..`xmm15` values across basic blocks in the pseudo-C of a function with a
-//! floating-point ABI (float parameters or a float return).
+//! Carrying `xmm0`..`xmm15` values across basic blocks in the pseudo-C of a function that writes
+//! them or has a floating-point ABI (float parameters or a float return).
 //!
 //! The renderer starts every block with an empty register state, so a read of `xmmN` there
 //! resolves to the register's home variable (`arg_fN` for a float parameter, `zmmN` otherwise).
@@ -37,6 +37,16 @@ pub struct XmmLive {
     /// Per call: xmm registers the callee may change ([`callee_clobbers`]).
     clobbers: HashMap<u64, u16>,
     params: Vec<FloatParam>,
+    /// A value its block never read is assigned at the block end even when it is dead (`zmm0 = 0;`):
+    /// an instruction shown only as a comment may read it, and at a return it may be a float
+    /// result that was not recognized.
+    pub show_unread: bool,
+}
+
+/// Whether any of `insns` writes an xmm register: only then can a value outlive its block.
+pub fn writes_xmm(insns: &[Instruction]) -> bool {
+    let mut factory = InstructionInfoFactory::new();
+    insns.iter().any(|ins| xmm_rw(&mut factory, ins).1 != 0)
 }
 
 /// Direct target of a call or tail jump, through a GOT slot as `call_expr_abi` resolves it.
@@ -80,6 +90,20 @@ pub fn callee_clobbers(image: &Image, target: Option<u64>, depth: usize, seen: &
     mask
 }
 
+/// [`callee_clobbers`] of a call to `target`, computed once per callee: a helper is called from
+/// thousands of functions.
+fn call_clobbers(image: &Image, target: Option<u64>) -> u16 {
+    let Some(start) = target else { return u16::MAX };
+    let known = image.metadata.xmm_clobbers.lock().ok().and_then(|map| map.get(&start).copied());
+    known.unwrap_or_else(|| {
+        let mask = callee_clobbers(image, target, 0, &mut Vec::new());
+        if let Ok(mut map) = image.metadata.xmm_clobbers.lock() {
+            map.insert(start, mask);
+        }
+        mask
+    })
+}
+
 impl XmmLive {
     /// `ret_reads`: registers a `ret` renders (`xmm0` for a float result or an `xmm0` note).
     pub fn build(
@@ -109,7 +133,7 @@ impl XmmLive {
                 FlowControl::Call | FlowControl::IndirectCall => {
                     // Arguments are read before the callee changes the registers it writes.
                     gen_read[i] |= call_reads(image, ins);
-                    kill[i] = callee_clobbers(image, direct_target(image, ins), 0, &mut Vec::new());
+                    kill[i] = call_clobbers(image, direct_target(image, ins));
                     clobbers.insert(ins.ip(), kill[i]);
                     succs[i].extend(next);
                 }
@@ -140,7 +164,7 @@ impl XmmLive {
             }
         }
         let after = (0..n).map(|i| (insns[i].ip(), out_of(&live_in, i))).collect();
-        Self { after, writes, clobbers, params: params.to_vec() }
+        Self { after, writes, clobbers, params: params.to_vec(), show_unread: false }
     }
 
     /// xmm registers live after the instruction at `ip` (all of them for an unknown address).
@@ -171,8 +195,11 @@ impl XmmLive {
     /// assignment (a target still read by another pending value or by the pending condition flags
     /// is first copied to `fp_{tag}_{home}`).
     pub fn flush(&self, state: &mut State, live: u16, tag: u64, lines: &mut Vec<String>) {
+        let mut live = live;
         for reg in std::mem::take(&mut state.dirty) {
-            if gpr_idx(reg).is_none() && xmm_index(reg).is_none() {
+            if let Some(index) = xmm_index(reg) {
+                live |= u16::from(self.show_unread) << index;
+            } else if gpr_idx(reg).is_none() {
                 let (name, val) = (state.home(reg), state.reg(reg));
                 if val != name {
                     lines.push(format!("{name} = {val};"));

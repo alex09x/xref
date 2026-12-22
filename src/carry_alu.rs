@@ -17,7 +17,7 @@ use crate::c_step::{FnCtx, assign};
 use crate::cfg::Block;
 use crate::expr::{BIN_OPS, FlagOp, Flags, State, UNARY_OPS, cond_expr, wrap_unary};
 use crate::scan::branch_target;
-use crate::simplify::simplify_linear;
+use crate::simplify::{grouped, simplify_linear};
 use crate::wide_alu::{op_byte_width, wrap_atom};
 
 /// Instructions (beyond `MOVES`) that leave `CF` intact.
@@ -204,7 +204,11 @@ fn cast_u(expr: &str, bits: u8) -> String {
     if expr.starts_with(&pfx) { expr.to_owned() } else { format!("{pfx}{}", wrap_atom(expr)) }
 }
 
+/// `lhs op rhs` as text. An operand may be a bare sum (`lea` yields `arg_1 - 1`), so it is grouped
+/// wherever the operator would otherwise take only its nearest term (#432).
 fn fmt_bin_expr(lhs: &str, op: &str, rhs: &str) -> String {
+    let lhs = if matches!(op, "+" | "-") { lhs.to_owned() } else { grouped(lhs) };
+    let rhs = &if op == "+" { rhs.to_owned() } else { grouped(rhs) };
     let raw = rhs
         .strip_prefix('-')
         .filter(|_| op == "+")

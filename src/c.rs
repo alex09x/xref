@@ -183,8 +183,12 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let partial_slice = from.is_some() || to.is_some();
     let float_abi = !sig.float_params.is_empty() || matches!(tf.ret_kind, crate::type_facts::ReturnKind::Float(_));
     let ret_reads = u16::from(matches!(tf.ret_kind, crate::type_facts::ReturnKind::Float(_)) || tf.xmm0_note.is_some());
-    let xmm_live =
-        float_abi.then(|| crate::xmm_live::XmmLive::build(img, &f, code, &found_tables, ret_reads, &sig.float_params));
+    // Any function that writes an xmm register may read it in a later block (#430).
+    let xmm_live = (float_abi || crate::xmm_live::writes_xmm(&ssa.insns)).then(|| {
+        let mut live = crate::xmm_live::XmmLive::build(img, &f, code, &found_tables, ret_reads, &sig.float_params);
+        live.show_unread = !float_abi;
+        live
+    });
     let dispatches = crate::vtables::dispatches(img, f.start);
     let chrono = crate::chrono_ms::Chrono::new(&ssa.insns);
     let ctx = FnCtx {
@@ -316,5 +320,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
 
 mod arg_objects;
 mod body;
+#[cfg(test)]
+mod sum_tests;
 #[cfg(test)]
 mod tests;

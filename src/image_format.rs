@@ -84,6 +84,9 @@ pub struct Metadata {
     pub dotnet: Option<Box<crate::dotnet::Assembly>>,
     /// Its classes, scanned once (`crate::pascal::classes`).
     pub pascal_classes: std::sync::OnceLock<crate::pascal::Classes>,
+    /// The xmm registers a call to a function may change, by its start, once asked
+    /// (`crate::xmm_live::call_clobbers`).
+    pub xmm_clobbers: std::sync::Mutex<std::collections::HashMap<u64, u16>>,
     /// What a Unity IL2CPP game's `global-metadata.dat` adds (`crate::il2cpp`).
     pub il2cpp: Option<Box<crate::il2cpp::Il2Cpp>>,
     /// The slices of a universal Mach-O this image was read from, and which one.
