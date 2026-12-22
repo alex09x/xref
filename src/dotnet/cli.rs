@@ -49,6 +49,9 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
             || Err("asm needs an address".into()),
             |va| super::listing::asm(image, assembly, va, (from, to), out),
         ),
+        Command::C { types, .. } if !types.is_empty() && !native => {
+            Err("--type names the classes of native code, and a .NET listing has its types from the metadata".into())
+        }
         Command::C { addrs, out: dir, .. } if addrs.iter().all(|&va| il(va)) => {
             super::lift::methods(image, assembly, &addrs, dir.as_deref(), out)
         }

@@ -50,6 +50,9 @@ struct Types<'a> {
     classes: &'a Classes,
     /// Temporaries every assignment of which gives the same value, and `arg_0` in a method.
     vars: HashMap<String, Value>,
+    /// What the reader states variables and members to hold (`super::stated`): it wins over what
+    /// the listing gives.
+    stated: &'a HashMap<String, Value>,
     fields: HashMap<u64, BTreeMap<u64, Member<'a>>>,
     /// The class of the object each function named returns, by VMT.
     results: &'a HashMap<String, u64>,
@@ -78,8 +81,20 @@ impl<'a> Types<'a> {
     fn place(&mut self, chain: &str, local: &dyn Fn(&str) -> Option<Value>) -> Option<At> {
         let classes = self.classes;
         let word = |text: &str| text.bytes().take_while(|&b| is_word(b)).count();
-        let (var, mut rest) = chain.split_at(word(chain));
-        let mut at = At::Value(local(var).or_else(|| self.vars.get(var).copied())?);
+        // The longest part of the chain the reader stated a class for, else its variable.
+        let stated = self
+            .stated
+            .iter()
+            .filter_map(|(part, &value)| Some((chain.strip_prefix(part.as_str())?, value)))
+            .filter(|(rest, _)| !rest.bytes().next().is_some_and(is_word))
+            .min_by_key(|(rest, _)| rest.len());
+        let (value, mut rest) = if let Some((rest, value)) = stated {
+            (value, rest)
+        } else {
+            let (var, rest) = chain.split_at(word(chain));
+            (local(var).or_else(|| self.vars.get(var).copied())?, rest)
+        };
+        let mut at = At::Value(value);
         while !rest.is_empty() {
             // `[index]` takes an element of a dynamic array of objects.
             if let Some(after) = rest.strip_prefix('[') {
@@ -179,14 +194,21 @@ impl<'a> Types<'a> {
 /// everything reached from it, cast with `as` or pointed to by a typed pointer, named.
 #[cfg(test)]
 pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
-    name_typed(text, classes, vmt, &HashMap::new())
+    name_typed(text, classes, vmt, &HashMap::new(), &HashMap::new())
 }
 
 /// The fields of `text` named as `name_fields` names them; the result of a call to a function
 /// `results` names is an object of its class too, and the temporary declared with it its type.
-pub fn name_typed(text: &str, classes: &Classes, vmt: Option<u64>, results: &HashMap<String, u64>) -> String {
+/// `stated` holds what the reader says variables hold.
+pub fn name_typed(
+    text: &str,
+    classes: &Classes,
+    vmt: Option<u64>,
+    results: &HashMap<String, u64>,
+    stated: &HashMap<String, Value>,
+) -> String {
     let vars = vmt.map(|vmt| ("arg_0".to_owned(), Value::Object(vmt))).into_iter().collect();
-    let mut types = Types { classes, vars, fields: HashMap::new(), results };
+    let mut types = Types { classes, vars, stated, fields: HashMap::new(), results };
     let mut text = text.to_owned();
     for _ in 0..ROUNDS {
         // Each pass names the innermost access of a nested one: repeat until nothing changes.

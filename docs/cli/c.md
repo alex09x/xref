@@ -40,6 +40,7 @@ Each address may point anywhere inside a function; the whole function (its exact
 | `--fields` | Rewrite raw pointer offsets as inferred `->f_<off>` field hints using layout recovery. |  |
 | `--goto` | Keep residual labels and gotos instead of introducing skip flags; retain structured loops and branches. |  |
 | `--only-paths-to <ADDR>` | Emit only basic blocks that can reach this instruction address. |  |
+| `--type <VAR=CLASS>` | Read a variable as an object of a class `classes` lists, its fields by name: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`. Repeat for several. |  |
 <!-- /xref -->
 
 ## Examples
@@ -191,6 +192,35 @@ confident. `addr` means only the field's address is taken (passed on), never
 loaded, so this function's body is unchanged apart from the summary; in
 functions that load and store fields the body shows `ptr->f_10` instead of
 `*(u64 *)(ptr + 16)`.
+
+### State the class of a variable
+
+In a Free Pascal or Delphi binary the fields of `self` read by name, because the method's class
+is known. Another parameter that holds an object often has no type in the binary, and its fields
+print as raw offsets. `--type` states the class by hand. `TItems.Add` in this fixture stores a name
+into an object it has just created:
+
+<!-- xref:run max=30 -->
+```console
+$ xref -b items.x86_64.elf c 0x401100 --type v_1=TItem
+```
+<!-- /xref -->
+
+Without the option the call reads `fn_40d750(v_1 + 8, arg_1)`. The variable may be a parameter, a
+local, a stack slot or a member (`arg_0->Owner=TForm`), and the class any that
+[`classes`](classes.md) lists, including those of a Unity IL2CPP game. The stated class wins over
+what xref worked out itself. It names the fields in this listing only and is not carried into the
+functions called.
+
+When every offset read through a parameter is a field of one class, the header suggests that
+class:
+
+```text
+ *   arg_1: fits TSettings (14 of 14 offsets named); --type arg_1=TSettings names them
+```
+
+The hint needs at least three different offsets. If only heirs of one class share the fields, it
+names their ancestor, and it stays silent when two unrelated classes fit.
 
 ### Part of a function
 

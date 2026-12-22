@@ -432,6 +432,9 @@ pub enum Command {
         /// Emit only basic blocks that can reach this instruction address.
         #[arg(long = "only-paths-to", value_name = "ADDR", value_parser = parse_number)]
         only_paths_to: Option<u64>,
+        /// Read a variable as an object of a class `classes` lists, its fields by name: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`. Repeat for several.
+        #[arg(long = "type", value_name = "VAR=CLASS", value_parser = crate::pascal::stated::parse)]
+        types: Vec<(String, String)>,
     },
     /// Backward program slice: minimal pseudo-C statements and branches reaching a target address or text.
     Slice {

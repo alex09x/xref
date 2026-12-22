@@ -43,6 +43,7 @@ INPUTS = {
     "same.arm64.macho": "`same.arm64.macho` = tests/fixtures/arm64/same.arm64.macho, `same.rs` built for arm64 macOS",
     "dyn.arm64.macho": "`dyn.arm64.macho` = tests/fixtures/arm64/dyn.arm64.macho, `dyn.rs` built optimized for arm64 macOS",
     "shapes.x86_64.elf": "`shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`",
+    "items.x86_64.elf": "`items.x86_64.elf` = tests/fixtures/pascal/items.x86_64.elf, `items.pas` built with Free Pascal 3.2.2 and copied without `.symtab`",
     "callsite": "`callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`",
     "callsite.xprof": "`callsite.xprof` = a 1.5 s `xref live profile` of `callsite 400000000`",
     "focus": "`focus` = tests/fixtures/focus.c built with `cc -O2 -g -fno-builtin`",

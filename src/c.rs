@@ -143,6 +143,8 @@ pub struct COptions {
     pub mark_targets: Option<HashMap<u64, crate::slice_parse::MarkKind>>,
     pub keep_gotos: bool,
     pub only_paths_to: Option<u64>,
+    /// Variables and the classes the reader states for them (`crate::pascal::stated`).
+    pub types: Vec<(String, String)>,
 }
 
 pub fn c_one(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64, from: Option<u64>, to: Option<u64>) -> CRes {
@@ -163,7 +165,7 @@ pub fn c_one_marked(
 
 #[allow(clippy::too_many_lines)] // Lifting loop plus the optional only-paths pruning pass; split separately.
 pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64, options: COptions) -> CRes {
-    let COptions { from, to, mark_ip, mark_targets, keep_gotos, only_paths_to } = options;
+    let COptions { from, to, mark_ip, mark_targets, keep_gotos, only_paths_to, types } = options;
     // Blocks are pruned whole, so the target's own block may continue past ADDR; mark ADDR's
     // statement so the reader sees where the requested instruction is.
     let mark_ip = mark_ip.or(only_paths_to);
@@ -313,7 +315,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A multiply by a magic number and shifts that divide by a constant.
     let text = crate::divide::simplify(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.
-    let text = crate::pascal::c_names::rewrite(img, f.start, text);
+    let text = crate::pascal::c_names::rewrite(img, f.start, text, &types);
     // A load or store at a global variable's address reads as its name (#409).
     Ok((f.start, crate::globals_c::rewrite(img, &text)))
 }

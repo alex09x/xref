@@ -13,8 +13,9 @@
 
 use crate::image::Image;
 
-/// The pseudo-C `text` of the function at `start` with Free Pascal fields and classes named.
-pub fn rewrite(image: &Image, start: u64, text: String) -> String {
+/// The pseudo-C `text` of the function at `start` with Free Pascal fields and classes named, those
+/// of the variables whose class is `stated` too.
+pub fn rewrite(image: &Image, start: u64, text: String, stated: &[(String, String)]) -> String {
     let Some(classes) = super::classes(image) else { return text };
     // A static IL2CPP method's first argument is no object.
     let method = crate::names::at(image, start)
@@ -23,10 +24,17 @@ pub fn rewrite(image: &Image, start: u64, text: String) -> String {
     // Outside a method, the objects a cast with `as` gives still read their fields by name.
     // A call to a function whose DWARF returns an object gives an object of its class (#408).
     let results = super::results::by_name(image, classes);
-    let mut text = super::typed::name_typed(&text, classes, method.map(|class| class.vmt), &results);
+    // What the reader states with `--type`, checked before the listing was made.
+    let types = super::stated::resolve(image, stated).unwrap_or_default();
+    let mut notes = super::stated::notes(&text, stated);
+    let mut text = super::typed::name_typed(&text, classes, method.map(|class| class.vmt), &results, &types);
+    notes.extend(super::stated::hints(&text, classes));
     if let Some(class) = method {
         let source = if crate::il2cpp::il2cpp(image).is_some() { "the IL2CPP metadata" } else { "its RTTI" };
-        text = note_self(&text, &class.name, source);
+        notes.insert(0, format!("self: arg_0, a {}; fields named by {source}", class.name));
+    }
+    for line in notes.iter().rev() {
+        text = note(&text, line);
     }
     let text = note_virtual_calls(&text, |offset| super::slot_note(image, classes, offset));
     // A VMT reads as its class, and a type's RTTI as `TypeInfo(Name)` (#342).
@@ -63,13 +71,13 @@ pub(super) fn parse_offset(text: &str) -> Option<u64> {
     text.strip_prefix("0x").map_or_else(|| text.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok())
 }
 
-/// The header of a method says whose object `arg_0` is.
-fn note_self(text: &str, class: &str, source: &str) -> String {
+/// `text` with `line` in its header: whose object `arg_0` is, or what the reader stated.
+fn note(text: &str, line: &str) -> String {
     // The first header line names the function: the note follows it.
     let Some(end) = text.strip_prefix("/*\n").and_then(|rest| rest.find('\n')).map(|at| at + 3) else {
         return text.to_owned();
     };
-    format!("{}\n *   self: arg_0, a {class}; fields named by {source}{}", &text[..end], &text[end..])
+    format!("{}\n *   {line}{}", &text[..end], &text[end..])
 }
 
 /// Every `0x...` in `text` that `name` knows as a class's VMT, as the class.
@@ -104,7 +112,7 @@ const fn is_word(byte: u8) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{name_classes, note_self, note_virtual_calls};
+    use super::{name_classes, note, note_virtual_calls};
 
     #[test]
     fn a_call_through_a_vmt_slot_says_what_the_slot_holds() {
@@ -124,7 +132,7 @@ mod tests {
         assert_eq!(named, "v = f(TShape, 0x4265601, a0x426560, TShape);");
         let text = "/*\n * TShape.Signed — 0x10..0x20\n *   params:\n */";
         assert_eq!(
-            note_self(text, "TShape", "its RTTI"),
+            note(text, "self: arg_0, a TShape; fields named by its RTTI"),
             "/*\n * TShape.Signed — 0x10..0x20\n *   self: arg_0, a TShape; fields named by its RTTI\n *   params:\n */"
         );
     }

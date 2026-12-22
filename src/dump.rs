@@ -54,11 +54,7 @@ pub fn decomp_with_mode(
         .par_iter()
         .map(|&addr| {
             let t0 = Instant::now();
-            let (start, raw) = if options.keep_gotos || options.only_paths_to.is_some() {
-                crate::c::c_one_options(image, &all_locs, &runtime, addr, options.clone())?
-            } else {
-                c_one(image, &all_locs, &runtime, addr, options.from, options.to)?
-            };
+            let (start, raw) = crate::c::c_one_options(image, &all_locs, &runtime, addr, options.clone())?;
             let body = if use_fields && let Some(f) = image.function_at(start) {
                 apply_field_sugar(image, &f, &raw)
             } else {

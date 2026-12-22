@@ -159,7 +159,8 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Table { addr, stride, count } => crate::vtables::table(image, addr, stride, count, out),
         // AArch64 code: the AAPCS64 lifter (#347).
         Command::Args { addr, .. } if image.metadata.arm64 => crate::arm64::lift::args(image, &addr, out),
-        Command::C { addrs, .. } if image.metadata.arm64 => {
+        Command::C { addrs, types, .. } if image.metadata.arm64 => {
+            crate::pascal::stated::resolve(image, &types)?;
             addrs.iter().try_for_each(|&va| crate::arm64::lift::c(image, va, out))
         }
         Command::Args { addr, max, filter } => crate::args::args(image, &addr, max, filter.as_deref(), out),
@@ -207,11 +208,12 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Asm { addr, from, to } => {
             listing::asm(image, addr.or(from).ok_or("asm needs <ADDR> or --from")?, from, to, out)
         }
-        Command::C { addrs, from, to, out: out_dir, fields, keep_gotos, only_paths_to } => {
+        Command::C { addrs, from, to, out: out_dir, fields, keep_gotos, only_paths_to, types } => {
+            crate::pascal::stated::resolve(image, &types)?;
             crate::dump::decomp_with_mode(
                 image,
                 &addrs,
-                &crate::c::COptions { from, to, keep_gotos, only_paths_to, ..Default::default() },
+                &crate::c::COptions { from, to, keep_gotos, only_paths_to, types, ..Default::default() },
                 fields,
                 out_dir.as_deref(),
                 out,

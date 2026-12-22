@@ -25,6 +25,7 @@ pub mod pe_resources;
 pub mod resources;
 mod results;
 mod rtti;
+pub mod stated;
 pub mod strings;
 pub mod symtab;
 mod typed;
@@ -117,6 +118,8 @@ pub struct Classes {
     dwarf_fields: HashMap<u64, Vec<(Field, Option<u64>)>>,
     /// The class each function with code returns an object of, by VMT, by the function's start.
     results: HashMap<u64, u64>,
+    /// The offsets each class has a field at, by VMT, once asked (`stated`).
+    starts: std::sync::OnceLock<Vec<(u64, std::collections::BTreeSet<u64>)>>,
 }
 
 impl Classes {

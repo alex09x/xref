@@ -114,6 +114,7 @@ fn the_closest_arm_across_tables_wins() {
             fields: true,
             keep_gotos: false,
             only_paths_to: None,
+            types: Vec::new(),
         },
         Command::Slice {
             addr: "0x1000".to_owned(),
