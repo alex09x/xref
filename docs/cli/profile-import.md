@@ -59,7 +59,7 @@ profile imported to rg-perf.xprof
 ```
 
 ```stderr
-xref: load 2.4ms, total 27.6ms
+xref: load 2.5ms, total 27.2ms
 ```
 <!-- /xref -->
 
@@ -152,5 +152,5 @@ is always imported whole.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.2 (the remapped Linux x86-64 release build of c704494, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

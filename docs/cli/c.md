@@ -126,7 +126,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 3.6ms, total 27.3ms
+xref: load 4.3ms, total 28.8ms
 ```
 <!-- /xref -->
 
@@ -181,7 +181,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.4ms, total 26.6ms
+xref: load 2.6ms, total 27.0ms
 ```
 <!-- /xref -->
 
@@ -204,13 +204,47 @@ into an object it has just created:
 ```console
 $ xref -b items.x86_64.elf c 0x401100 --type v_1=TItem
 ```
+
+```c output
+/*
+ * TItems.Add — 0x401100..0x401183 (131 bytes, 2 direct callers; DWARF debug info)
+ *   self: arg_0, a TItems; fields named by its RTTI
+ *   v_1: a TItem, stated with --type
+ *   source: items.pas:52:1
+ *   params:
+ *     arg_0 (rdi): const void * — reads +0x8 (8B)
+ *     arg_1 (rsi): unk64 — 64-bit register (signedness unconstrained)
+ *   return: void (rax proven unread across all 2 direct call sites)
+ */
+void TItems.Add(const void *arg_0, unk64 arg_1) {
+  const void *slot_0; /* [rsp+0x0], addr-taken */
+
+  /* fn_412bc0: calls fn_414100, fn_401f30, fn_414430 */
+  unk64 v_1 = fn_412bc0(TItem, 1);
+  /* fn_40d750: calls fn_401c30, fn_40d2b0 */
+  fn_40d750(&v_1->Name, arg_1);
+  const void *ptr_2 = arg_0->FList;
+  if (ptr_2 != 0) {
+    ptr_2 = (*(u64 *)(ptr_2 - 8) + 1);
+  }
+  slot_0 = (ptr_2 + 1);
+  /* fn_411240: calls fn_4015d0, fn_417b50, fn_418690 */
+  fn_411240(&arg_0->FList, 0x4268e8, 1, &slot_0);
+  u64 *ptr_3 = arg_0->FList;
+  ((u64 *)ptr_3)[fn_4110f0(arg_0->FList)] = v_1;
+  return; /* callers ignore rax */
+}
+```
+
+```stderr
+xref: load 320.8µs, total 5.3ms
+```
 <!-- /xref -->
 
 Without the option the call reads `fn_40d750(v_1 + 8, arg_1)`. The variable may be a parameter, a
 local, a stack slot or a member (`arg_0->Owner=TForm`), and the class any that
-[`classes`](classes.md) lists, including those of a Unity IL2CPP game. The stated class wins over
-what xref worked out itself. It names the fields in this listing only and is not carried into the
-functions called.
+[`classes`](classes.md) lists, including those of a Unity IL2CPP game. The stated class
+overrides what xref worked out itself, applies to this listing only and is not carried into the functions called.
 
 When every offset read through a parameter is a field of one class, the header suggests that
 class:
@@ -258,7 +292,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.5ms, total 22.7ms
+xref: load 2.3ms, total 21.6ms
 ```
 <!-- /xref -->
 
@@ -320,7 +354,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.3ms, total 26.6ms
+xref: load 2.4ms, total 26.2ms
 ```
 <!-- /xref -->
 
@@ -338,12 +372,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  23.9ms
-out/0x183750.c  2058 bytes  38.1ms
+out/0x1835f0.c  2210 bytes  22.5ms
+out/0x183750.c  2058 bytes  38.7ms
 ```
 
 ```stderr
-xref: load 2.6ms, total 42.4ms
+xref: load 2.4ms, total 43.0ms
 ```
 <!-- /xref -->
 
@@ -393,7 +427,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
   u64 v_2 = (v_1 * 0x55555556);
   u64 v_3 = (v_2 >> 63);
   usize v_4 = ((v_2 >> 32) + v_3);
-  usize v_5 = (u64)(i64)(i32)(v_1 - v_4 * 3);
+  usize v_5 = (u64)(i64)(i32)(v_1 - (v_4 * 3));
   u32 v_6 = ((u64 *)fn_140001000)[v_5](arg_1, fn_140001000);
   *(u32 *)0x140003000 = *(u8 *)(((u64 *)"pe fixture ready")[(v_6 >> 31)]);
   return scale_by(v_6, 3);
@@ -401,7 +435,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 684.4µs, total 1.1ms
+xref: load 373.3µs, total 800.4µs
 ```
 <!-- /xref -->
 
@@ -450,7 +484,7 @@ static string Describe(int which, double size)
 ```
 
 ```stderr
-xref: load 420.5µs, total 636.1µs
+xref: load 687.4µs, total 933.5µs
 ```
 <!-- /xref -->
 
@@ -487,7 +521,7 @@ virtual bool MoveNext()
 ```
 
 ```stderr
-xref: load 445.0µs, total 678.5µs
+xref: load 537.6µs, total 751.8µs
 ```
 <!-- /xref -->
 
@@ -528,7 +562,7 @@ virtual void MoveNext()
 ```
 
 ```stderr
-xref: load 336.5µs, total 629.5µs
+xref: load 354.6µs, total 562.9µs
 ```
 <!-- /xref -->
 
@@ -559,7 +593,7 @@ u64 same_checked(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 223.3µs, total 340.1µs
+xref: load 205.7µs, total 304.7µs
 ```
 <!-- /xref -->
 
@@ -592,7 +626,7 @@ u32 weigh(unk32 arg_0, unk32 arg_1) {
 ```
 
 ```stderr
-xref: load 341.4µs, total 873.9µs
+xref: load 135.4µs, total 709.2µs
 ```
 <!-- /xref -->
 
@@ -614,5 +648,5 @@ xref: load 341.4µs, total 873.9µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.2 (the remapped Linux x86-64 release build of c704494, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `items.x86_64.elf` = tests/fixtures/pascal/items.x86_64.elf, `items.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
