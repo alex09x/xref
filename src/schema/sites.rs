@@ -71,6 +71,8 @@ pub struct Named {
     pub duplicate: bool,
     /// Addresses of the `lea`s that load the name for a message.
     pub loads: Vec<u64>,
+    /// Those of them that load it for a `duplicate field` message.
+    pub duplicates: Vec<u64>,
 }
 
 /// Names of one visitor function.
@@ -88,7 +90,13 @@ impl Names {
         let ip = literal.ip;
         let known = self.named.iter().position(|named| named.literal.text == literal.text);
         let index = known.unwrap_or_else(|| {
-            self.named.push(Named { literal, missing: false, duplicate: false, loads: Vec::new() });
+            self.named.push(Named {
+                literal,
+                missing: false,
+                duplicate: false,
+                loads: Vec::new(),
+                duplicates: Vec::new(),
+            });
             self.named.len() - 1
         });
         let entry = &mut self.named[index];
@@ -96,6 +104,9 @@ impl Names {
         entry.duplicate |= message == Message::DuplicateField;
         if !entry.loads.contains(&ip) {
             entry.loads.push(ip);
+        }
+        if message == Message::DuplicateField && !entry.duplicates.contains(&ip) {
+            entry.duplicates.push(ip);
         }
     }
 }

@@ -17,6 +17,9 @@ use super::index::{Index, Shape, Titled};
 use super::model::{Confidence, Evidence, Field, Kind, Order, Presence, Type, Unplaced};
 use super::serialize::{Emission, emission};
 use super::sites::Names;
+use pinned::{identified, pinned, with_pinned};
+
+mod pinned;
 
 /// Visitor functions looked at for the names of one type.
 const READERS: usize = 8;
@@ -222,52 +225,6 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
     Some(Keys { names, order: Order::Unknown, required, complete, at: identified.at })
 }
 
-/// The names the field identifier places, with those presence pins where it places none.
-fn with_pinned(built: &mut Type, mut placed: Vec<Option<String>>, pinned: &[Option<String>]) -> Vec<Option<String>> {
-    for (at, name) in pinned.iter().enumerate() {
-        let Some(name) = name else { continue };
-        match &placed[at] {
-            None if !placed.contains(&Some(name.clone())) => placed[at] = Some(name.clone()),
-            Some(there) if there == name => {}
-            _ => built.doubt(
-                Confidence::Inferred,
-                format!("presence puts {name} at {at}, which the field identifier does not: left where the identifier puts it"),
-            ),
-        }
-    }
-    placed
-}
-
-/// The names placed at the index the field identifier gives them.
-fn identified(keys: &Keys, count: usize) -> Vec<Option<String>> {
-    let mut placed = vec![None; count];
-    for (name, at) in keys.names.iter().zip(&keys.at) {
-        if let Some(slot) = at.and_then(|at| placed.get_mut(at)) {
-            *slot = Some(name.clone());
-        }
-    }
-    placed
-}
-
-/// The one way presence pins names to positions: a position that defaults holds a name that
-/// defaults, so when the counts leave one choice on either side, it is that one.
-fn pinned(keys: &Keys, positions: &Positions) -> Vec<Option<String>> {
-    let mut placed = vec![None; positions.count];
-    let strict: Vec<&String> = keys.names.iter().filter(|name| keys.required.contains(*name)).collect();
-    if !keys.complete || !positions.known || strict.len() != positions.required.len() {
-        return placed;
-    }
-    let lenient: Vec<&String> = keys.names.iter().filter(|name| !keys.required.contains(*name)).collect();
-    let defaults: Vec<usize> = (0..positions.count).filter(|at| !positions.required.contains(at)).collect();
-    if let ([name], [at]) = (strict.as_slice(), positions.required.iter().collect::<Vec<_>>().as_slice()) {
-        placed[**at] = Some((*name).clone());
-    }
-    if let ([name], [at]) = (lenient.as_slice(), defaults.as_slice()) {
-        placed[*at] = Some((*name).clone());
-    }
-    placed
-}
-
 /// The serializer of `names`. `known` is the name at each index as far as it is known before it
 /// is looked for (every one when `ordered`): a function that writes a name at another index is
 /// not taken for it.
@@ -352,10 +309,18 @@ fn place(index: &Index<'_>, built: &mut Type, keys: Option<&Keys>, positions: &P
             in_sequence: in_sequence(at),
             in_map: name.as_deref().map_or(Presence::Unknown, &in_map),
             skipped_on_serialize: name.as_deref().and_then(&skipped),
+            value: None,
+            read_by: Vec::new(),
         });
     }
     for name in keys.into_iter().flat_map(|keys| &keys.names).filter(|name| !placed.contains(&Some((*name).clone()))) {
-        built.unplaced.push(Unplaced { name: name.clone(), in_map: in_map(name), skipped_on_serialize: skipped(name) });
+        built.unplaced.push(Unplaced {
+            name: name.clone(),
+            in_map: in_map(name),
+            skipped_on_serialize: skipped(name),
+            value: None,
+            read_by: Vec::new(),
+        });
     }
     let conflict =
         built.fields.iter().any(|field| field.in_sequence == Presence::Optional && field.in_map == Presence::Required);

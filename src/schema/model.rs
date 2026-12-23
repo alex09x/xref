@@ -9,6 +9,8 @@
 
 use serde::Serialize;
 
+use super::value::Value;
+
 /// How sure an answer is, in the terms the structured API uses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -89,6 +91,11 @@ pub struct Field {
     /// Left out by the serializer under a condition (`skip_serializing_if`); `None` when no
     /// serializer of this type was found.
     pub skipped_on_serialize: Option<bool>,
+    /// What its visitor reads; `None` when the code that reads it does not show it.
+    pub value: Option<Value>,
+    /// Functions that read the value, one per input format, where a function of its own does.
+    #[serde(serialize_with = "addresses", skip_serializing_if = "Vec::is_empty")]
+    pub read_by: Vec<u64>,
 }
 
 /// A field whose name is known but whose position is not.
@@ -97,6 +104,9 @@ pub struct Unplaced {
     pub name: String,
     pub in_map: Presence,
     pub skipped_on_serialize: Option<bool>,
+    pub value: Option<Value>,
+    #[serde(serialize_with = "addresses", skip_serializing_if = "Vec::is_empty")]
+    pub read_by: Vec<u64>,
 }
 
 /// Where the order of the field names came from.
@@ -228,6 +238,10 @@ pub struct Evidence {
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's serialize_with passes a reference.
 fn hex<S: serde::Serializer>(value: &u64, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(&format!("{value:#x}"))
+}
+
+fn addresses<S: serde::Serializer>(values: &[u64], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(values.iter().map(|value| format!("{value:#x}")))
 }
 
 /// One type of the tree.

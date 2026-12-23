@@ -17,6 +17,8 @@ use serde::Serialize;
 
 use super::model::{Field, Kind, Tagging, Type, Unplaced, Variant};
 use super::render::{field_line, heading, unplaced_line, variant_line};
+use super::value::Value;
+use super::values::together;
 
 /// One difference.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -61,9 +63,20 @@ fn variant_key(variant: &Variant) -> String {
     key.unwrap_or_else(|| format!("#{}", variant.index.unwrap_or(usize::MAX)))
 }
 
+/// The value of a field as it is compared: `mine`, unless the other build (`theirs`) shows none for
+/// the same field or another part of the same one.
+fn compared(mine: Option<&Value>, theirs: Option<&Option<Value>>) -> Option<Value> {
+    match (mine, theirs) {
+        (Some(mine), Some(Some(theirs))) => Some(together(mine, theirs).unwrap_or_else(|| mine.clone())),
+        (_, Some(None)) => None,
+        (mine, _) => mine.cloned(),
+    }
+}
+
 /// The fields and the variants of `found`, as compared parts. A fact read in one build only is no
-/// change: whether the serializer writes a field, and what the visitors a variant's arm reaches
-/// expect, are shown for a field or a variant `other` has too only when `other` reads them.
+/// change: what a field holds, whether the serializer writes it, and what the visitors a variant's
+/// arm reaches expect, are shown for a field or a variant `other` has too only when `other` reads
+/// them.
 fn parts(found: &Type, other: &Type) -> (Parts, Parts) {
     let named = matches!(found.kind, Kind::Struct | Kind::StructVariant);
     let written: HashMap<String, bool> = (other.fields.iter())
@@ -71,18 +84,24 @@ fn parts(found: &Type, other: &Type) -> (Parts, Parts) {
         .chain(other.unplaced.iter().map(|field| (field.name.clone(), field.skipped_on_serialize.is_some())))
         .collect();
     let unread = |key: &String| written.get(key) == Some(&false);
+    let held: HashMap<String, &Option<Value>> = (other.fields.iter())
+        .map(|field| (field_key(field), &field.value))
+        .chain(other.unplaced.iter().map(|field| (field.name.clone(), &field.value)))
+        .collect();
     let mut fields: Parts = found
         .fields
         .iter()
         .map(|field| {
             let key = field_key(field);
             let skipped_on_serialize = field.skipped_on_serialize.filter(|_| !unread(&key));
-            (key, field_line(&Field { skipped_on_serialize, ..field.clone() }, named))
+            let value = compared(field.value.as_ref(), held.get(&key).copied());
+            (key, field_line(&Field { skipped_on_serialize, value, ..field.clone() }, named))
         })
         .collect();
     fields.extend(found.unplaced.iter().map(|field| {
         let skipped_on_serialize = field.skipped_on_serialize.filter(|_| !unread(&field.name));
-        (field.name.clone(), unplaced_line(&Unplaced { skipped_on_serialize, ..field.clone() }))
+        let value = compared(field.value.as_ref(), held.get(&field.name).copied());
+        (field.name.clone(), unplaced_line(&Unplaced { skipped_on_serialize, value, ..field.clone() }))
     }));
     let expecting: HashMap<String, bool> =
         other.variants.iter().map(|variant| (variant_key(variant), !variant.expects.is_empty())).collect();

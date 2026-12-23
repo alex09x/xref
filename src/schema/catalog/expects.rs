@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 use iced_x86::{Code, FlowControl};
 
 use crate::graph::{CallGraph, call_target, vtable_methods};
-use crate::image::Image;
+use crate::image::{Image, Slot};
 use crate::literal_len::literal_at_tail;
 use crate::schema::expect::is_path;
 use crate::schema::model::{Expect, Payload, Variant};
@@ -135,6 +135,33 @@ fn written(image: &Image, start: u64) -> Option<String> {
     None
 }
 
+/// The first piece of the format template at `at`, up to its first argument: a length byte and the
+/// text, or, built by an older rustc, an array of `&str` pieces.
+fn first_piece(image: &Image, at: u64) -> Option<String> {
+    let (text, len) = match image.slot(at) {
+        Some(Slot::Pointer(text)) => (text, usize::try_from(image.read_u64(at.checked_add(8)?)?).ok()?),
+        _ => (at.checked_add(1)?, usize::from(*image.read(at, 1)?.first()?)),
+    };
+    let piece = std::str::from_utf8(image.read(text, len.min(PHRASE + 1))?).ok()?.trim_end();
+    (piece.starts_with("a ") || piece.starts_with("an ")).then(|| piece.to_owned())
+}
+
+/// What a visitor that formats its text (`a hex string of {} bytes`) begins with.
+fn formatted(image: &Image, start: u64) -> Option<String> {
+    let function = image.function_at(start).filter(|function| function.end - function.start <= SHORT)?;
+    let code = listing(image, &function);
+    let mut leas = code.iter().filter(|insn| insn.code() == Code::Lea_r64_m && insn.is_ip_rel_memory_operand());
+    leas.find_map(|lea| first_piece(image, lea.ip_rel_memory_address()))
+}
+
+/// The visitor text of the vtable at `at`: its one method writes it.
+pub fn visitor_text(image: &Image, at: u64) -> Option<String> {
+    let methods = vtable_methods(image, at);
+    let [(24, method), ..] = methods.as_slice() else { return None };
+    let whole = written(image, *method).filter(|text| is_visitor_text(text));
+    whole.or_else(|| formatted(image, *method).filter(|text| is_visitor_text(text)))
+}
+
 impl<'g> Memo<'g> {
     pub fn new(graph: &'g CallGraph) -> Self {
         Self { graph, facts: HashMap::new(), vtables: HashMap::new() }
@@ -146,16 +173,8 @@ impl<'g> Memo<'g> {
         self.graph.callers.get(&start).is_some_and(|sites| sites.len() > FAN_IN)
     }
 
-    /// The visitor text of the vtable at `at`: its one method writes it.
     fn vtable(&mut self, image: &Image, at: u64) -> Option<String> {
-        self.vtables
-            .entry(at)
-            .or_insert_with(|| {
-                let methods = vtable_methods(image, at);
-                let [(24, method), ..] = methods.as_slice() else { return None };
-                written(image, *method).filter(|text| is_visitor_text(text))
-            })
-            .clone()
+        self.vtables.entry(at).or_insert_with(|| visitor_text(image, at)).clone()
     }
 
     fn facts(&mut self, image: &Image, start: u64) -> &Facts {

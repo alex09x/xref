@@ -7,8 +7,10 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
+mod dominators;
 mod flow;
 
+pub use dominators::{Dominators, in_cycles};
 pub use flow::Shut;
 
 use std::collections::{HashMap, HashSet};
@@ -80,7 +82,7 @@ pub fn writes(instruction: &Instruction, register: Register) -> bool {
 }
 
 /// The constant an instruction leaves in its destination register.
-fn constant(instruction: &Instruction) -> Option<u64> {
+pub fn constant(instruction: &Instruction) -> Option<u64> {
     match instruction.mnemonic() {
         Mnemonic::Xor
             if instruction.op1_kind() == OpKind::Register
@@ -114,8 +116,21 @@ pub fn argument_before(register: Register) -> Option<Register> {
 }
 
 impl Body {
+    /// The body made of `code`, placed at `start`.
+    #[cfg(test)]
+    pub fn from_code(code: &[u8], start: u64) -> Self {
+        let mut listing = Vec::new();
+        crate::scan::decode(code, start, |instruction| listing.push(*instruction));
+        let end = listing.last().map_or(start, Instruction::next_ip);
+        Self::of(&(start..end), listing)
+    }
+
     pub fn new(image: &Image, function: &Range<u64>) -> Self {
-        let listing = super::strings::listing(image, function);
+        Self::of(function, super::strings::listing(image, function))
+    }
+
+    /// The body of `function`, whose instructions are `listing`.
+    fn of(function: &Range<u64>, listing: Vec<Instruction>) -> Self {
         let mut joins: Vec<u64> = listing.iter().filter_map(near_target).filter(|t| function.contains(t)).collect();
         joins.sort_unstable();
         joins.dedup();

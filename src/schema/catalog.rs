@@ -19,7 +19,7 @@ use super::index::{Index, Titled};
 use super::model::{Kind, Type};
 use crate::image::Image;
 
-mod expects;
+pub(super) mod expects;
 mod owners;
 mod payloads;
 mod written;
@@ -105,11 +105,12 @@ impl<'a> Catalog<'a> {
         built.sort_by(|(a, _), (b, _)| {
             a.name.cmp(&b.name).then(a.kind.cmp(&b.kind)).then(a.fields.len().cmp(&b.fields.len()))
         });
-        let (types, mut functions): (Vec<Type>, Vec<Vec<u64>>) = built.into_iter().unzip();
+        let (mut types, mut functions): (Vec<Type>, Vec<Vec<u64>>) = built.into_iter().unzip();
         for starts in &mut functions {
             starts.sort_unstable();
             starts.dedup();
         }
+        super::values::fill(&index, &mut types, &functions, &enums.arrays);
         let readers = readers(&functions);
         let mut catalog = Self { image, types, functions, readers };
         catalog.link_variants();

@@ -9,9 +9,18 @@
 
 use super::*;
 use crate::schema::model::{Field, Payload, Presence, Variant};
+use crate::schema::value::Value;
 
 fn field(index: usize, name: &str, in_sequence: Presence) -> Field {
-    Field { index, name: Some(name.to_owned()), in_sequence, in_map: in_sequence, skipped_on_serialize: None }
+    Field {
+        index,
+        name: Some(name.to_owned()),
+        in_sequence,
+        in_map: in_sequence,
+        skipped_on_serialize: None,
+        value: None,
+        read_by: Vec::new(),
+    }
 }
 
 fn variant(index: usize, name: &str) -> Variant {
@@ -132,4 +141,26 @@ fn schema_diff_keeps_a_variant_changed_beyond_its_index() {
     assert_eq!(kinds, ["variants_renumbered", "variant_removed", "variant_changed"]);
     assert_eq!(changes[0].this.as_deref(), Some("1 variant, [1] open"));
     assert!(changes[2].this.as_deref().is_some_and(|line| line.starts_with("[2] close")));
+}
+
+/// A value one build does not show is no change, nor is one shown in part. Another width is.
+#[test]
+fn schema_diff_reports_another_value_and_no_unread_one() {
+    let holding = |values: [Option<Value>; 3]| {
+        let mut order = Type::new(Kind::Struct, "Order");
+        for (index, value) in values.into_iter().enumerate() {
+            order.fields.push(Field { value, ..field(index, ["id", "size", "tags"][index], Presence::Required) });
+        }
+        order
+    };
+    let list = |of: Vec<Value>| Value { of, ..Value::new("seq") };
+    let this = holding([Some(Value::new("u32")), Some(Value::new("u64")), Some(list(vec![Value::new("string")]))]);
+    let other = holding([Some(Value::new("u64")), None, Some(list(Vec::new()))]);
+    let lines: Vec<String> = diff(&[&this], &[&other]).iter().map(Change::line).collect();
+    assert_eq!(
+        lines,
+        [
+            "field changed: this [0] id: u32, sequence required, map required | other [0] id: u64, sequence required, map required"
+        ]
+    );
 }

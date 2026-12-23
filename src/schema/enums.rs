@@ -14,6 +14,7 @@
 //! deserializer (`internally tagged enum Action`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use iced_x86::Code;
 
@@ -58,7 +59,10 @@ pub struct Enums<'a> {
 fn names_at(index: &Index<'_>, place: u64) -> Option<Vec<String>> {
     index.strings.slot_at(place)?;
     let texts = index.strings.array_at(place, 4096);
-    texts.iter().all(|text| is_wire_name(text)).then(|| texts.iter().map(|text| (*text).to_owned()).collect())
+    // The place of a panic begins with a `&str` too: the path of a source file.
+    let source = |text: &str| Path::new(text).extension().is_some_and(|extension| extension == "rs");
+    let named = |text: &&str| is_wire_name(text) && !source(text);
+    texts.iter().all(named).then(|| texts.iter().map(|text| (*text).to_owned()).collect())
 }
 
 /// The address a `lea` at `listing[at]` loads.

@@ -443,7 +443,7 @@ fn schema_prints_the_tree_under_a_root_and_resolves_wire_names() {
     assert!(variant.starts_with("root: variant \"appendSegment2\" of enum External\n"), "{variant}");
     assert!(
         variant.contains(
-            "\n   2  nickName  sequence optional  map optional  left out by the serializer under a condition\n"
+            "\n   2  nickName  option<string>  sequence optional  map optional  left out by the serializer under a condition\n"
         ),
         "{variant}"
     );
@@ -480,7 +480,7 @@ fn schema_diff_reports_exactly_the_added_field_and_the_added_variant() {
             (
                 "Optionals".to_owned(),
                 "field_added".to_owned(),
-                "[6] extra: sequence optional, map optional, always written by the serializer".to_owned()
+                "[6] extra: option<u32>, sequence optional, map optional, always written by the serializer".to_owned()
             ),
         ]
     );
@@ -519,4 +519,54 @@ fn schema_places_a_name_only_where_the_field_identifier_puts_it() {
     }
     let placed = fields(listing).iter().any(|field| field.0 != "-");
     assert_eq!(listing["order"] == "identifier", placed, "{listing:#}");
+}
+
+/// The label of a value, short: `option<u32>`.
+fn label(value: &Value) -> String {
+    let of: Vec<String> = value["of"].as_array().into_iter().flatten().map(label).collect();
+    let kind = value["kind"].as_str().unwrap_or("?");
+    match kind {
+        "type" => value["name"].as_str().unwrap().to_owned(),
+        _ if of.is_empty() => kind.to_owned(),
+        _ => format!("{kind}<{}>", of.join(", ")),
+    }
+}
+
+/// What each field holds (#437), read from JSON and from the buffer serde keeps an internally
+/// tagged value in. An older rustc may leave a value unread, and gives no other one.
+#[test]
+fn schema_values_match_the_fixture_source_in_both_builds() {
+    let (old, new) = (json(old_build(), &["schema", "--json"]), json(&builds().base, &["schema", "--json"]));
+    let expected: [(&str, &[&str]); 12] = [
+        ("Plain", &["u64", "string", "bool", "u32"]),
+        ("Optionals", &["u64", "option<u32>", "option<u32>", "option<string>", "u32", "u8"]),
+        ("Strict", &["u16", "u16", "seq<string>"]),
+        ("Pair", &["u32", "string"]),
+        // On the wire a newtype is the value it holds.
+        ("Outer", &["u32", "Plain", "seq<Pair>", "u64", "External"]),
+        ("External::AppendSegment2", &["Pair", "u64", "option<string>"]),
+        ("Internal::Open", &["u64"]),
+        ("Transfer", &["string", "u64", "option<string>"]),
+        ("Deploy::Register", &["string", "u8"]),
+        ("Vote::Rotate", &["string", "string", "u64"]),
+        ("Tail", &["string", "seq<string>", "option<string>"]),
+        ("Listing", &["string", "u32", "option<string>", "option<Extension>"]),
+    ];
+    for (name, wanted) in expected {
+        let held = |report: &Value| -> Vec<String> {
+            named(report, name)["fields"].as_array().unwrap().iter().map(|field| label(&field["value"])).collect()
+        };
+        assert_eq!(held(&new), wanted, "{name}");
+        // Not every type of the source is found in the older build.
+        if !old["types"].as_array().unwrap().iter().any(|found| found["name"] == name) {
+            continue;
+        }
+        for (seen, known) in held(&old).iter().zip(wanted) {
+            // `seq` alone: what is in the list was not seen.
+            assert!(
+                seen == known || seen == "?" || known.starts_with(&format!("{seen}<")),
+                "{name}: {seen}, not {known}"
+            );
+        }
+    }
 }

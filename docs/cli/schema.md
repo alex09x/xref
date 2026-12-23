@@ -223,6 +223,30 @@ xref: load 2.9ms, total 46.2ms
 ```
 <!-- /xref -->
 
+### What a field holds
+
+Starting with v0.14.4, each field shows the value its reader takes: the width of a number, whether a null is accepted, what is in a list, or the type of the list that is read there. This output is from the test fixture `tests/fixtures/serde_values`, whose `Sample` declares `count: u32`, `stamp: u64`, `flag: Option<bool>`, `label: String`, `pairs: Vec<(String, NonZeroU32)>` and `inner: Inner`:
+
+```text
+struct Sample  6 fields  (derived)
+   0  count  u32                         sequence required  map required
+   1  stamp  u64                         sequence required  map required
+   2  flag   option<bool>                sequence required  map optional
+   3  label  string                      sequence required  map required
+   4  pairs  seq<(string, nonzero u32)>  sequence required  map required
+   5  inner  Inner                       sequence required  map required
+```
+
+With `--json` the same is in `value`, and `read_by` lists the functions that read the field, one per input format the program knows:
+
+```json
+{ "name": "pairs", "value": { "kind": "seq", "of": [ { "kind": "tuple", "len": 2, "of": [ { "kind": "string" }, { "kind": "u32", "nonzero": true } ] } ] }, "read_by": ["0x23ff0"] }
+```
+
+No type is written down for a field. A derived visitor refuses a second copy of a key just before it reads the value, and that error names the field, so the code after the check is the read of that field. A visitor that reads by position reports the index of the element that is not there, and the element is read next to that check. The read itself passes a visitor to the error of a wrong input, and the visitor says what it expects: `u32`, `a sequence`, `a nonzero u32`. A type that is read by one copy of its visitor per format shows a part of the value in each, and the parts are put together. When they contradict each other, the value most copies read is shown, and `?` when no value has the most.
+
+A text the program turns into something else itself (a hex number, a decimal) is a `string`, or the text of the program's own visitor when it has one. The rule is in the functions of `read_by`, or in the visitor when the list is absent.
+
 ### What a newtype variant carries
 
 A variant written `Transfer(Transfer)` has no visitor of its own, so nothing in the binary ties its name to its payload type directly. The deserializer does: after it reads the variant's name it goes through a `match` with one arm per variant, in declaration order, and the arm of a newtype variant calls the deserializer of the payload. This output is from the repository's test fixture (`tests/fixtures/serde_schema`), whose source declares `Cancel(Cancel)`, `Transfer(Transfer)` and so on:
@@ -282,17 +306,17 @@ The struct variants of `Deploy` have one and two fields. Their keys are written 
 enum External
   variant added (only in other): [6] resume: unit or newtype; its arm expects unit
 struct Optionals
-  field added (only in other): [6] extra: sequence optional, map optional, always written by the serializer
+  field added (only in other): [6] extra: option<u32>, sequence optional, map optional, always written by the serializer
 2 changes between this binary (35 types) and the other (35 types)
 ```
 
-`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root. Whether the serializer writes a field, and what a variant's arm expects, are compared only where both builds read them: read in one build only, they are no change. Variants of one enum that differ only in their index, because variants before them were added or removed, are summarized as one `variants renumbered` row per enum, placed before the rest of that enum's variant rows; a variant that differs in anything else keeps its own `variant changed` row.
+`this` is the binary given with `--bin` and `other` the one given with `--diff`. Types are paired by name. An enum without a Rust name is paired with the one that shares most of its variant names, when they share at least half of the names of the smaller of the two; below that the two are reported as one type removed and one added. An enum that has its Rust name in one build only is paired with the unnamed enum that has the same list of variants. A `ROOT` given as an address is looked up in `this`, and `other` is asked for the types of the same names. A comparison is never cut: it covers every type under the root. What a field holds, whether the serializer writes it, and what a variant's arm expects are compared only where both builds read them: read in one build only, they are no change, and neither is a value one build shows a smaller part of. Variants of one enum that differ only in their index, because variants before them were added or removed, are summarized as one `variants renumbered` row per enum, placed before the rest of that enum's variant rows; a variant that differs in anything else keeps its own `variant changed` row.
 
 ## Reading the output
 
 - A heading is `KIND NAME  SIZE  (TIER)`. The kinds are `struct`, `tuple struct`, `newtype struct`, `struct variant`, `tuple variant` and `enum`. An enum's heading also carries its tagging: `externally tagged`, `internally tagged, tag = "type"`, `adjacently tagged` with its two keys, or `untagged`.
 - `derived` means every part of the entry was read from what the derive left in the binary. `inferred` means at least one part was worked out some other way, and a `note:` line says which and how.
-- A field line is `INDEX  NAME  sequence P  map P  SERIALIZER`. The index is the declaration position, which is also the position in an array form. `sequence` says whether an array may end before the field, `map` whether an object may leave the key out; each is `required`, `optional` or `unknown`. The last column is `always written by the serializer`, `left out by the serializer under a condition`, or empty: no serializer of the type was found, or the code does not tell for this field.
+- A field line is `INDEX  NAME  VALUE  sequence P  map P  SERIALIZER`. The value is a number type, `bool`, `char`, `string` or `bytes`; `option<..>`, `seq<..>`, `map<K, V>`, `array<..; N>` or a tuple in parentheses; the name of a type of the list; or, in quotes, what a visitor of the program's own says it expects. `nonzero` stands before a number that may not be 0. `list<..>` is read in a loop, and no visitor says what kind of list it is. `?` is a part that was not seen. The index is the declaration position, which is also the position in an array form. `sequence` says whether an array may end before the field, `map` whether an object may leave the key out; each is `required`, `optional` or `unknown`. The last column is `always written by the serializer`, `left out by the serializer under a condition`, or empty: no serializer of the type was found, or the code does not tell for this field.
 - A line starting with `?` is a name the type reads whose position is not known.
 - `order:` says where the order came from: `the FIELDS array` (the derive's own list), `the index the field identifier gives each name`, `the order a serializer writes the keys in`, `presence only` (some names placed by their `missing field` checks), `positions only` (no names in the binary), or `unknown`. With the field identifier, a name it gives no index may still be placed by the one index left over or by its `missing field` check. With `--json` the values are `fields_array`, `identifier`, `serializer`, `presence`, `positional` and `unknown`.
 - A variant line is `INDEX  NAME  PAYLOAD`. The payload is `struct, N fields` or `tuple, N elements` followed by the variant's own type, `newtype of T` when the arm of the match reads `T`, and `unit or newtype` otherwise: a unit variant and a newtype of a plain value look the same. Then `; its arm expects` lists the texts of the visitors the arm reaches: `unit` for a unit variant, and for a payload the parts it is read as, outermost first.
@@ -300,14 +324,19 @@ struct Optionals
 - `evidence:` lists the addresses the entry was read from. Each can be given to `schema` as a root, and to [`asm`](asm.md), [`refs`](refs.md) or [`c`](c.md).
 - In a tree every type appears once, at its least depth. At most 400 types under 16 roots are printed; the last line says when more were read. A diff has no such cap.
 - In a diff, a change is `field added`, `field removed`, `field changed`, the same three for variants, `variants renumbered`, `kind changed`, `tagging changed`, `type added` or `type removed`. With `--json` the same names use `_`. A `variants_renumbered` change has `this` as `N variants, [i] first .. [j] last` and `other` as the same two variants with their indexes in the other build.
-- The JSON form has `schema_version` (1), `roots`, `types` and `truncated`. Each type carries `kind`, `name`, `confidence`, `fields` or `variants`, `evidence`, `notes`, and its `depth` in the tree. A field carries `index`, `name`, `in_sequence`, `in_map` and, when it is known, `skipped_on_serialize`. A variant's `reads` lists the types its arm goes on to read, and its `expects` the visitors' texts, each with `text` and `depth` (the calls between the arm and the function that names the visitor).
+- The JSON form has `schema_version` (1), `roots`, `types` and `truncated`. Each type carries `kind`, `name`, `confidence`, `fields` or `variants`, `evidence`, `notes`, and its `depth` in the tree. A field carries `index`, `name`, `in_sequence`, `in_map`, `skipped_on_serialize` and `value` (each `null` when it is not known), and `read_by` when a function of its own reads the value. A value has a `kind` (`u32`, `string`, `option`, `seq`, `map`, `tuple`, `array`, `list`, `type`, `other`, ...) and, where they apply, `nonzero`, `len`, `name` (of a `type`), `text` (of an `other`) and `of`, the values inside in the order they are read. An `of` shorter than the kind asks for means the rest was not seen. A variant's `reads` lists the types its arm goes on to read, and its `expects` the visitors' texts, each with `text` and `depth` (the calls between the arm and the function that names the visitor).
 
 ## Limits
 
 - Only what serde's derive macros write is recognized on the reading side. A hand-written `Deserialize` leaves none of these marks.
 - A type is named by a text of its visitor. When the compiler dropped that text, the type is missing, and an enum may be shown without its Rust name.
 - Field names are the wire names, after `rename` and `rename_all`. The Rust identifiers are not in the binary.
-- Field types are not printed. The tree lists the types a type goes on to read, not which field holds which. When several variants are read by one function, the types that function reads are listed under each of them.
+- A value is what the input must hold, not the Rust type. A newtype is the value inside it, a `PathBuf` is a `string`, and a set is a `seq`.
+- `option` is shown when a format looks for a null before the value (JSON, MessagePack, serde's own buffer), or when a sequence must hold a field a map may leave out. TOML has no null: a type only it reads shows `map optional` and the value, with no `option`. The same line is shown for a `#[serde(default)]` that is no `Option`.
+- serde_json reads the keys of a map without a visitor, so a map read from JSON alone is `map<? V>`.
+- A field that holds an enum of plain names can be read without any mark of that enum. Its value is then `?`.
+- When one function reads two types that have a field of the same name, the values found for that name may contradict each other, and `?` is shown.
+- The tree lists the types a type goes on to read. When several variants are read by one function, the types that function reads are listed under each of them.
 - `sequence` is `unknown` when no positional reader of the type was found, and `map` when the type is read by position only.
 - A binary built by an older rustc (1.88 and earlier, for example) keeps each message template as an array of pieces and leaves serde's `missing field` and `unknown variant` reports out of line. The variant lists and the `FIELDS` arrays are still read; whether a key may be left out of a map is `unknown` for every field whose name the visitor does not hand to such a report. A smaller build that holds fewer serde types gives fewer types: `--diff` against it lists the others as removed.
 - Nothing in the binary names the serializer of a type. It is taken to be the function that writes every field name of the type once as a key, in the order of the `FIELDS` array when there is one. A name that is compared with a key, reported in a `missing field` message or put into a JSON Schema is not counted as written. A hand-written function that writes the same keys is still shown as the serializer, and so is the serializer of another struct with the same field names.

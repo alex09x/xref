@@ -26,6 +26,8 @@ mod render;
 mod serialize;
 mod sites;
 mod strings;
+mod value;
+mod values;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Write;
