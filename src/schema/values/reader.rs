@@ -38,7 +38,10 @@ const LONGEST: u64 = 1 << 18;
 type Kept<K, V> = RwLock<HashMap<K, V>>;
 
 pub struct Reader<'a> {
+    index: &'a Index<'a>,
     image: &'a Image,
+    /// The keys of each named struct.
+    keys: HashMap<String, HashSet<String>>,
     /// What the names of the binary's own types stand for, by the address code loads.
     titles: HashMap<u64, Value>,
     /// Tuple structs of more than one field: a tuple struct that is none of them is a newtype.
@@ -162,7 +165,7 @@ fn newtype(name: &str) -> Value {
 }
 
 impl<'a> Reader<'a> {
-    pub fn new<'l>(index: &Index<'a>, types: &[Type], lists: impl Iterator<Item = (u64, &'l [String])>) -> Self {
+    pub fn new<'l>(index: &'a Index<'a>, types: &[Type], lists: impl Iterator<Item = (u64, &'l [String])>) -> Self {
         let mut titles: HashMap<u64, Value> =
             index.taggings.iter().map(|text| (text.address, Value::named(&text.name))).collect();
         for shape in &index.shapes {
@@ -181,8 +184,16 @@ impl<'a> Reader<'a> {
             }
         }
         let tuples = types.iter().filter(|found| found.kind == Kind::TupleStruct).map(|found| found.name.clone());
+        let mut keys: HashMap<String, HashSet<String>> = HashMap::new();
+        for found in types {
+            let placed = found.fields.iter().filter_map(|field| field.name.clone());
+            let names = placed.chain(found.unplaced.iter().map(|field| field.name.clone()));
+            keys.entry(found.name.clone()).or_default().extend(names);
+        }
         Self {
+            index,
             image: index.image,
+            keys,
             titles,
             tuples: tuples.collect(),
             structs: index.functions_with(Message::DuplicateField).iter().map(|function| function.start).collect(),
@@ -220,6 +231,16 @@ impl<'a> Reader<'a> {
         Feed { reader: self, signs, silent: SILENT, own: None, path: Vec::new(), cut: usize::MAX }
     }
 
+    /// Whether `value`, a list no visitor names, is what a field of a struct holds and not what
+    /// `function` reads. The loop is then the one over the keys of that struct, whose name is not in
+    /// its reader: it refuses second copies of keys the struct in the list does not have.
+    fn is_of_a_field(&self, function: &Range<u64>, value: &Value) -> bool {
+        let inner = value.of.first().and_then(|inner| self.keys.get(inner.name.as_ref()?));
+        let Some(own) = inner.filter(|own| value.kind == LIST && !own.is_empty()) else { return false };
+        self.structs.contains(&function.start)
+            && self.index.names_in(function).named.iter().any(|key| key.duplicate && !own.contains(&key.literal.text))
+    }
+
     /// What the function at `start` reads, called below the functions of `path`. With it, the
     /// place in `path` of the first one called again: the answer was then worked out without that
     /// call, holds for this path only, and is not kept, or it would depend on which type was read
@@ -249,7 +270,7 @@ impl<'a> Reader<'a> {
             let mut feed = Feed { silent: below, own: Some(start), path: path.to_vec(), ..feed };
             let read = feed.next();
             cut = feed.cut;
-            read.map(|(value, _)| value)
+            read.map(|(value, _)| value).filter(|value| !self.is_of_a_field(&function, value))
         });
         if cut > path.len() {
             self.values.write().unwrap_or_else(PoisonError::into_inner).insert(key, value.clone());
