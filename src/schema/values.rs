@@ -22,7 +22,7 @@ use super::enums::VariantArray;
 use super::expect::Expecting;
 use super::index::Index;
 use super::model::{Kind, Presence, Type};
-use super::sites::names;
+use super::sites::{Named, names};
 use super::value::Value;
 use joined::agreed;
 pub use joined::together;
@@ -38,6 +38,8 @@ const READERS: usize = 8;
 struct Seen {
     value: Value,
     by: Option<u64>,
+    /// The code it was read from is that of the field alone.
+    clean: bool,
 }
 
 /// Values by the place of the field, and by its name.
@@ -58,7 +60,11 @@ fn read_by(index: &Index<'_>, reader: &Reader<'_>, found: &Type, start: u64) -> 
     let body = body_of(index.image, &function);
     let reads = Reads::new(&body);
     let read = |region: &Region, most: usize| -> Vec<Seen> {
-        reader.feed(&body, region, Some(owner)).take(most).map(|(value, by)| Seen { value, by }).collect()
+        reader
+            .feed(&body, region, Some(owner))
+            .take(most)
+            .map(|(value, by)| Seen { value, by, clean: !region.spills })
+            .collect()
     };
     let uses = body
         .listing
@@ -82,9 +88,11 @@ fn read_by(index: &Index<'_>, reader: &Reader<'_>, found: &Type, start: u64) -> 
         values.by_place.entry(place).or_default().push(value);
     }
     let keys = names(&body, &index.strings, &index.sites_in(&body), &index.messages);
-    for named in keys.named.iter().filter(|named| !named.duplicates.is_empty()) {
-        let loads: Vec<usize> = named.duplicates.iter().filter_map(|ip| body.at(*ip)).collect();
-        for region in reads.by_key(&loads) {
+    let checked: Vec<&Named> = keys.named.iter().filter(|named| !named.duplicates.is_empty()).collect();
+    let at = |named: &&Named| named.duplicates.iter().filter_map(|ip| body.at(*ip)).collect();
+    let loads: Vec<Vec<usize>> = checked.iter().map(at).collect();
+    for (named, regions) in checked.iter().zip(reads.by_key(&loads)) {
+        for region in regions {
             if let Some(value) = read(&region, 1).pop() {
                 values.by_name.entry(named.literal.text.clone()).or_default().push(value);
             }
@@ -130,6 +138,8 @@ fn with_option(value: Option<Value>, in_sequence: Presence, in_map: Presence) ->
 
 /// The value the copies in `seen` read together, and the functions that read it.
 fn settled(seen: &[&Seen]) -> (Option<Value>, Vec<u64>) {
+    let clean: Vec<&Seen> = seen.iter().copied().filter(|seen| seen.clean).collect();
+    let seen = if clean.is_empty() { seen } else { clean.as_slice() };
     let values: Vec<Value> = seen.iter().map(|seen| seen.value.clone()).collect();
     let functions: BTreeSet<u64> = seen.iter().filter_map(|seen| seen.by).collect();
     let value = agreed(&values);

@@ -46,9 +46,9 @@ fn schema_a_field_is_read_between_its_duplicate_check_and_the_next_key() {
     let shown: Vec<String> = body.listing.iter().map(ToString::to_string).collect();
     let reads = Reads::new(&body);
     let onward = |lea: usize| -> Vec<usize> {
-        let regions = reads.by_key(&[lea]);
-        assert_eq!(regions.len(), 1, "{shown:#?}");
-        (0..body.listing.len()).filter(|at| regions[0].onward[*at]).collect()
+        let found = reads.by_key(&[vec![lea], vec![24 - lea]]);
+        assert_eq!(found[0].len(), 1, "{shown:#?}");
+        (0..body.listing.len()).filter(|at| found[0][0].onward[*at]).collect()
     };
     assert_eq!(onward(11), [5, 6], "{shown:#?}");
     assert_eq!(onward(13), [9, 10], "{shown:#?}");

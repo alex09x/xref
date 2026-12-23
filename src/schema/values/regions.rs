@@ -47,6 +47,8 @@ pub struct Region {
     pub reached: Vec<bool>,
     /// Those of them the read goes on from, and not only to an error.
     pub onward: Vec<bool>,
+    /// The code of other fields is reached too: only what comes first is surely of this one.
+    pub spills: bool,
 }
 
 /// A branch and the way it takes when it does not go to the report.
@@ -93,19 +95,42 @@ impl<'b> Reads<'b> {
         onward
     }
 
-    /// The code that reads the field whose name the `lea`s at `loads` pass to a `duplicate field`
-    /// report. It ends where control comes back to an instruction every way to the field's arm
-    /// goes through: the read of the next key.
-    pub fn by_key(&self, loads: &[usize]) -> Vec<Region> {
-        let blocks = loads.iter().map(|load| self.body.block_start(*load));
-        let decisions = blocks.flat_map(|block| self.decisions(block, BLOCKS_BACK));
+    /// For each field, the code that reads it. `loads` are the `lea`s that pass the name of the field
+    /// to a `duplicate field` report. The code ends where control comes back to an instruction every
+    /// way to the field's arm goes through: the read of the next key. Where no such instruction was
+    /// found it goes on into the checks of other fields, and is told apart.
+    pub fn by_key(&self, loads: &[Vec<usize>]) -> Vec<Vec<Region>> {
+        let checks = |loads: &Vec<usize>| -> Vec<Decision> {
+            let blocks = loads.iter().map(|load| self.body.block_start(*load));
+            blocks.flat_map(|block| self.decisions(block, BLOCKS_BACK)).collect()
+        };
+        let checks: Vec<Vec<Decision>> = loads.iter().map(checks).collect();
+        let spills = |field: usize, region: &Region| {
+            let others = checks.iter().enumerate().filter(|(other, _)| *other != field);
+            others.flat_map(|(_, decisions)| decisions).any(|(branch, _)| region.reached[*branch])
+        };
+        let marked = |(field, decisions): (usize, &Vec<Decision>)| {
+            let found = self.arms(decisions).into_iter();
+            found.map(|region| Region { spills: spills(field, &region), ..region }).collect()
+        };
+        checks.iter().enumerate().map(marked).collect()
+    }
+
+    /// The code each of `decisions` leads to when nothing is wrong, up to the read of the next key.
+    fn arms(&self, decisions: &[Decision]) -> Vec<Region> {
         decisions
-            .map(|(branch, other)| {
+            .iter()
+            .map(|&(branch, other)| {
                 let ends = self.dominators.above(branch);
                 let reached = self.body.flood_at(other, &ends);
                 let onward = self.onward(&reached, &ends);
                 let returns = onward.contains(&true);
-                Region { start: vec![other], onward: if returns { onward } else { reached.clone() }, reached }
+                Region {
+                    start: vec![other],
+                    onward: if returns { onward } else { reached.clone() },
+                    reached,
+                    spills: false,
+                }
             })
             .collect()
     }
@@ -172,7 +197,7 @@ impl<'b> Reads<'b> {
         let ahead = checks.values().next().map(|decisions| {
             let ends = branches(decisions);
             let reached = self.body.flood_from_entry(&ends);
-            Region { start: vec![0], onward: self.onward(&reached, &ends), reached }
+            Region { start: vec![0], onward: self.onward(&reached, &ends), reached, spills: false }
         });
         let checks: BTreeMap<usize, Vec<Decision>> =
             checks.keys().map(|index| (*index, self.last(&checks, *index))).collect();
@@ -192,7 +217,7 @@ impl<'b> Reads<'b> {
             let onward = later.map_or_else(|| reached.clone(), |(_, next)| self.onward(&reached, &branches(next)));
             if onward.contains(&true) {
                 let end = later.map_or(count, |(next, _)| *next);
-                found.push((*index..end, Region { start, reached, onward }));
+                found.push((*index..end, Region { start, reached, onward, spills: false }));
             }
         }
         (ahead, found)
@@ -203,6 +228,6 @@ impl Region {
     /// All of `body`, from its entry.
     pub fn whole(body: &Body) -> Self {
         let reached = body.flood_from_entry(&[]);
-        Self { start: vec![0], onward: reached.clone(), reached }
+        Self { start: vec![0], onward: reached.clone(), reached, spills: false }
     }
 }
