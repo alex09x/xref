@@ -20,8 +20,62 @@ use crate::image::Image;
 use crate::locations::locations;
 use crate::provenance::{detect_language, inspect};
 
+/// A request that only names its operation's fields.
+fn request(fields: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+    if let serde_json::Value::Object(fields) = fields { fields } else { serde_json::Map::new() }
+}
+
 /// The largest function a `card` is suggested for without an entry point: its card stays small.
 const MAX_SUGGESTED_CARD_BYTES: u64 = 0x1_0000;
+
+/// What is worth asking next, by whether the image names its `dependencies` and was `located`: has
+/// source locations.
+fn recommended(image: &Image, dependencies: bool, located: bool) -> Vec<RecommendedQuery> {
+    // Where no card reads the code (32-bit x86, IL), its text does.
+    let (operation, entry, largest) = if image.metadata.i386 || image.metadata.dotnet.is_some() {
+        ("c", "read_entry_function_code", "read_largest_function_code")
+    } else {
+        ("card", "summarize_entry_function_card", "summarize_largest_function_card")
+    };
+    let mut recommended_queries = Vec::new();
+    if dependencies {
+        recommended_queries.push(RecommendedQuery {
+            reason: "inspect_embedded_dependency_manifest",
+            request: request(json!({"operation": "dependencies", "page": {"limit": 50}})),
+        });
+    }
+    if located {
+        recommended_queries.push(RecommendedQuery {
+            reason: "map_recovered_rust_source_files",
+            request: request(json!({"operation": "files", "page": {"limit": 50}})),
+        });
+    }
+    if let Some(entry_fn) = image.metadata.entry.and_then(|e| image.function_at(e)) {
+        recommended_queries.push(RecommendedQuery {
+            reason: entry,
+            request: request(json!({"operation": operation, "address": format!("{:#x}", entry_fn.start)})),
+        });
+    } else if let Some(biggest) =
+        image.functions.iter().filter(|f| f.end - f.start <= MAX_SUGGESTED_CARD_BYTES).max_by_key(|f| f.end - f.start)
+    {
+        recommended_queries.push(RecommendedQuery {
+            reason: largest,
+            request: request(json!({"operation": operation, "address": format!("{:#x}", biggest.start)})),
+        });
+    }
+    if image.symbols.is_empty() && !located {
+        recommended_queries.push(RecommendedQuery {
+            reason: "anchor_stripped_binary_via_diagnostic_strings",
+            request: request(json!({"operation": "strings", "text": "error"})),
+        });
+    } else if !image.functions.is_empty() {
+        recommended_queries.push(RecommendedQuery {
+            reason: "search_functions_by_multi_predicate_filter",
+            request: request(json!({"operation": "find", "size": "256..4096", "page": {"limit": 20}})),
+        });
+    }
+    recommended_queries
+}
 
 /// Build the auto-triage summary and optional packer warning for `Query::Info`.
 #[must_use]
@@ -36,6 +90,9 @@ pub fn build_triage(image: &Image) -> (TriageSummary, Vec<&'static str>) {
         && let Some(named) = debug.and_then(crate::debug_info::Summary::language).filter(|l| *l != "unknown")
     {
         language = named;
+    }
+    if image.metadata.dotnet.is_some() {
+        language = "dotnet";
     }
     // A binary named by its DWARF is not stripped: `debug_info` says where the names came from.
     let stripped = image.symbols.is_empty();
@@ -70,43 +127,7 @@ pub fn build_triage(image: &Image) -> (TriageSummary, Vec<&'static str>) {
         warnings.push("high_entropy_executable_possible_packer");
     }
 
-    let mut recommended_queries = Vec::new();
-    if embedded_dependencies.is_some() {
-        recommended_queries.push(RecommendedQuery {
-            reason: "inspect_embedded_dependency_manifest",
-            request: json!({"operation": "dependencies", "page": {"limit": 50}}),
-        });
-    }
-    if !locs.is_empty() {
-        recommended_queries.push(RecommendedQuery {
-            reason: "map_recovered_rust_source_files",
-            request: json!({"operation": "files", "page": {"limit": 50}}),
-        });
-    }
-    if let Some(entry_fn) = image.metadata.entry.and_then(|e| image.function_at(e)) {
-        recommended_queries.push(RecommendedQuery {
-            reason: "summarize_entry_function_card",
-            request: json!({"operation": "card", "address": format!("{:#x}", entry_fn.start)}),
-        });
-    } else if let Some(largest) =
-        image.functions.iter().filter(|f| f.end - f.start <= MAX_SUGGESTED_CARD_BYTES).max_by_key(|f| f.end - f.start)
-    {
-        recommended_queries.push(RecommendedQuery {
-            reason: "summarize_largest_function_card",
-            request: json!({"operation": "card", "address": format!("{:#x}", largest.start)}),
-        });
-    }
-    if stripped && locs.is_empty() {
-        recommended_queries.push(RecommendedQuery {
-            reason: "anchor_stripped_binary_via_diagnostic_strings",
-            request: json!({"operation": "strings", "text": "error"}),
-        });
-    } else if !image.functions.is_empty() {
-        recommended_queries.push(RecommendedQuery {
-            reason: "search_functions_by_multi_predicate_filter",
-            request: json!({"operation": "find", "size": "256..4096", "page": {"limit": 20}}),
-        });
-    }
+    let recommended_queries = recommended(image, embedded_dependencies.is_some(), !locs.is_empty());
 
     (
         TriageSummary {

@@ -40,7 +40,12 @@ impl Analysis {
             return Err(ApiError::new("invalid_target", "slice target must contain 1..256 bytes"));
         }
         cancel.checkpoint()?;
-        let text = if self.image.metadata.arm64 {
+        let il = self.il_at(Some(address));
+        let text = if let Some(assembly) = il {
+            // The C# reading of a .NET method's IL (#343); a slice of one is refused before.
+            crate::dotnet::csharp(&self.image, assembly, function.start)
+                .map_err(|e| ApiError::new("render_failed", e.to_string()))?
+        } else if self.image.metadata.arm64 {
             // AArch64 code: the AAPCS64 lifter (#347).
             let mut out = Vec::new();
             match target {
@@ -83,7 +88,11 @@ impl Analysis {
         }
         Ok((
             Data::Text {
-                format: if target.is_some() { "slice" } else { "pseudo_c" },
+                format: match target {
+                    Some(_) => "slice",
+                    None if il.is_some() => "csharp",
+                    None => "pseudo_c",
+                },
                 function: self.function_info(&function),
                 text: shown,
                 total_bytes: text.len(),

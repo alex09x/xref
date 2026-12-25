@@ -307,7 +307,7 @@ pub enum Data {
     },
     /// The same JSON report as `xref field --keys ... --json`.
     FieldSearch {
-        report: serde_json::Value,
+        report: serde_json::Map<String, serde_json::Value>,
     },
     Symbolize {
         result: Box<crate::trace_analysis::models::SymbolizeBatch>,

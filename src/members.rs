@@ -54,6 +54,11 @@ pub fn read(path: &Path) -> Result<Vec<u8>, Box<dyn Error>> {
     }
 }
 
+/// The file on disk the target `path` is read from: `FILE` for a member `FILE!NAME`.
+pub fn source(path: &Path) -> PathBuf {
+    if path.exists() { None } else { split(path) }.map_or_else(|| path.to_path_buf(), |(file, _)| file)
+}
+
 /// `FILE!NAME` as the file and the member's name, when `FILE` is a file.
 fn split(path: &Path) -> Option<(PathBuf, String)> {
     let (file, name) = path.to_str()?.rsplit_once('!')?;

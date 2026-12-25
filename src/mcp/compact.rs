@@ -24,7 +24,7 @@ pub fn build_instructions(live: Option<&LiveMcpContext>) -> String {
     live.map_or_else(
         || {
             format!(
-                "Read-only analysis of one immutable x86-64 ELF or supported Mach-O snapshot. Start with xref_query {{\"operation\":\"info\"}} to inspect triage, language, embedded dependencies, and recommended_queries; check confidence, evidence_id, warnings, and continuation offsets. {SECURITY_NOTICE}"
+                "Read-only analysis of one immutable binary snapshot (ELF, Mach-O, PE or .NET assembly). Start with xref_query arguments {{\"request\":{{\"operation\":\"info\"}}}} to inspect triage, language, embedded dependencies, and recommended_queries; check confidence, evidence_id, warnings, and continuation offsets. {SECURITY_NOTICE}"
             )
         },
         |ctx| {

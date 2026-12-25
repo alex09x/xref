@@ -18,6 +18,9 @@ use std::fmt::Write as _;
 
 impl Analysis {
     pub(super) fn execute(&self, query: &Query, cancel: &Cancellation) -> Output {
+        if let Some(error) = self.unsupported(query) {
+            return Err(error);
+        }
         if self.image.metadata.arm64
             && let Some(output) = self.arm64(query, cancel)
         {
@@ -25,7 +28,12 @@ impl Analysis {
         }
         match query {
             Query::Info { .. } => {
-                let (triage, triage_warnings) = super::triage::build_triage(&self.image);
+                let (mut triage, triage_warnings) = super::triage::build_triage(&self.image);
+                // Only what this image's code answers is worth asking next.
+                triage.recommended_queries.retain(|next| {
+                    let request = serde_json::Value::Object(next.request.clone());
+                    serde_json::from_value(request).is_ok_and(|query| self.unsupported(&query).is_none())
+                });
                 Ok((
                     Data::Info {
                         functions: self.image.functions.len(),
@@ -141,19 +149,20 @@ impl Analysis {
         }
         let mut rows = Rows::new(page)?;
         let targets = reach::reach(&self.image, std::iter::once(address.saturating_sub(back)..=address));
-        let query = scan::Query::Ref(targets.addresses);
+        let named = targets.addresses;
         for function in &self.image.functions {
             cancel.checkpoint()?;
             let Some(code) = self.image.code(function) else {
                 continue;
             };
             scan::decode(code, function.start, |ins| {
-                if cancel.checkpoint().is_ok() && scan::matches(&query, ins) {
+                // On 32-bit code the address may be an immediate (`push 0x40200c`).
+                if let Some(address) = scan::named_address(ins, &named).filter(|_| cancel.checkpoint().is_ok()) {
                     rows.insert(ins.ip(), || ReferenceRow {
                         address: format!("{:#x}", ins.ip()),
                         rva: format!("{:#x}", ins.ip().saturating_sub(self.base)),
                         function: self.function_info(function),
-                        memory_address: format!("{:#x}", ins.ip_rel_memory_address()),
+                        memory_address: format!("{address:#x}"),
                         text: scan::format(ins),
                     });
                 }

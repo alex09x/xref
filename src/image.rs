@@ -222,7 +222,13 @@ fn bound_by_function_starts(functions: &mut Vec<Range<u64>>, metadata: &mut crat
 impl Image {
     pub fn load(path: &Path) -> Result<Self, Box<dyn Error>> {
         // `FILE!NAME` opens a member FILE carries: a bundle entry (#411) or a recovered assembly (#412).
-        let (data, universal) = crate::macho::fat::thin(crate::members::read(path)?)?;
+        Self::from_bytes(path, crate::members::read(path)?)
+    }
+
+    /// The image in `data`, the bytes of `path`: the slice of a universal Mach-O, with the names
+    /// the files next to it give.
+    pub fn from_bytes(path: &Path, data: Vec<u8>) -> Result<Self, Box<dyn Error>> {
+        let (data, universal) = crate::macho::fat::thin(data)?;
         let mut image = Self::with_slice(Self::parse(data)?, universal)?;
         // A .NET assembly's portable PDB sits next to it (#343).
         crate::dotnet::attach_pdb(&mut image, path);
@@ -259,6 +265,13 @@ impl Image {
         let mut image = Self::with_slice(image, universal)?;
         crate::il2cpp::attach(&mut image, path);
         Ok(image)
+    }
+
+    /// Read code as this image's in the whole process: the registers of its calling convention
+    /// (#301) and the bitness of its decoder (#349).
+    pub fn set_process_mode(&self) {
+        crate::abi::set(crate::abi::of(self));
+        crate::scan::set_bitness(self.metadata.bitness());
     }
 
     /// The image without requiring `.eh_frame`, for commands that read only segments and sections

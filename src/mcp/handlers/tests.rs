@@ -150,6 +150,30 @@ fn mcp_frees_the_request_slot_before_answering() -> Result<(), Box<dyn std::erro
     Ok(())
 }
 
+/// A property whose schema is a bare `true` is valid JSON Schema, and strict MCP clients refuse
+/// the tool for it.
+#[test]
+fn every_property_of_a_tool_schema_is_described_by_an_object() {
+    fn check(schema: &Value, at: &str) {
+        for (key, inner) in schema.as_object().into_iter().flatten() {
+            let at = format!("{at}/{key}");
+            if key == "properties" {
+                for (name, property) in inner.as_object().into_iter().flatten() {
+                    assert!(property.is_object(), "{at}/{name} is {property}");
+                }
+            }
+            check(inner, &at);
+        }
+        for (index, inner) in schema.as_array().into_iter().flatten().enumerate() {
+            check(inner, &format!("{at}/{index}"));
+        }
+    }
+    for tool in super::build_tool_list::<super::Arguments>(None, false) {
+        assert!(tool["outputSchema"].is_object());
+        check(&tool, tool["name"].as_str().unwrap_or_default());
+    }
+}
+
 #[test]
 fn compact_mcp_omits_output_schema_and_deduplicates_text_channel() -> Result<(), Box<dyn std::error::Error>> {
     let analysis = Analysis::open(&std::env::current_exe()?)?;
@@ -185,6 +209,8 @@ fn compact_mcp_omits_output_schema_and_deduplicates_text_channel() -> Result<(),
     assert_eq!(rows.len(), 3);
     let init_inst = rows[0]["result"]["instructions"].as_str().ok_or("missing instructions")?;
     assert!(init_inst.contains("untrusted_binary_content"), "{init_inst}");
+    // The first call the instructions name has the shape of the call answered below.
+    assert!(init_inst.contains(r#"xref_query arguments {"request":{"operation":"info"}}"#), "{init_inst}");
     assert!(rows[1]["result"]["tools"][0].get("outputSchema").is_none());
     let text = rows[2]["result"]["content"][0]["text"].as_str().ok_or("missing compact text")?;
     assert!(text.starts_with("ok op=info confidence=observed evidence_id=ev_"), "{text}");

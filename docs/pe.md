@@ -11,7 +11,8 @@ functions, symbols, imports, strings and references, but not pseudo-C. See
 
 ## Addresses and functions
 
-The JSON/MCP identity uses `format: "pe"`, architecture `x86_64` and
+The JSON/MCP identity uses `format: "pe"`, architecture `x86_64` (`i386` for a
+32-bit image and `cil` for a .NET assembly, see [MCP](mcp.md)) and
 `rva_basis: "pe_image_base"`. Addresses are virtual addresses at the preferred
 `ImageBase`; no relocation is applied.
 

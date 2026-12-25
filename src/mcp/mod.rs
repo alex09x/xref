@@ -37,6 +37,7 @@ pub fn serve_with_options(
     compact: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let analysis = Analysis::open(path)?;
+    analysis.set_process_mode();
     let live = match allow_live_pid {
         Some(pid) => Some(LiveMcpContext::open(path, pid)?),
         None => None,

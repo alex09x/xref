@@ -236,10 +236,7 @@ fn run() -> ExitCode {
         Image::load(bin)
     };
     let result = loaded.and_then(|image| {
-        // A PE32+ image's code is read with the Microsoft x64 convention (#301).
-        abi::set(abi::of(&image));
-        // A 32-bit x86 image's code is decoded in 32-bit mode (#349).
-        scan::set_bitness(image.metadata.bitness());
+        image.set_process_mode();
         let loaded = started.elapsed();
         let mut out = BufWriter::new(io::stdout().lock());
         if let Some(path) = &result_cache {

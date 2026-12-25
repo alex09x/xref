@@ -40,7 +40,7 @@ pub struct EmbeddedDepsSummary {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct RecommendedQuery {
     pub reason: &'static str,
-    pub request: serde_json::Value,
+    pub request: serde_json::Map<String, serde_json::Value>,
 }
 
 /// First-contact triage summary embedded in `Data::Info` to eliminate wasted agent discovery turns.

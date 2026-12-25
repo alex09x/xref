@@ -10,7 +10,7 @@
 //! `refs`, `calls`, `callers` and `asm` read arm64 code through [`crate::arm64::flow`] and give
 //! the rows they give on x86-64. `info`, `strings`, `function`, `files`, `where`, `dependencies`
 //! and `data` need no decoder of their own; `c`, `slice` and `card` answer from the AAPCS64
-//! lifter. Every other operation interprets x86-64 code and answers `unsupported_architecture`.
+//! lifter. Every other operation interprets x86-64 code and is refused (`formats`).
 
 use std::fmt::Write as _;
 use std::ops::Range;
@@ -29,27 +29,38 @@ use crate::arm64::text::format;
 use crate::image::Slot;
 
 impl Analysis {
+    /// Whether `query` answers on an arm64 image, here or in the shared operation.
+    pub(super) const fn reads_arm64(query: &Query) -> bool {
+        matches!(
+            query,
+            Query::Info { .. }
+                | Query::Strings { .. }
+                | Query::Function { .. }
+                | Query::Files { .. }
+                | Query::Where { .. }
+                | Query::Dependencies { .. }
+                | Query::Data { .. }
+                | Query::Card { .. }
+                | Query::Refs { .. }
+                | Query::Calls { .. }
+                | Query::Callers { .. }
+                | Query::Asm { .. }
+                // The AAPCS64 lifter's pseudo-C and its statement slices (`render`).
+                | Query::C { only_paths_to: None, fields: false, keep_gotos: false, .. }
+                | Query::Slice { to: Some(_), to_field: None, fields: false, keep_gotos: false, .. }
+        )
+    }
+
     /// The answer to `query` on an arm64 image; `None` when the shared operation answers it.
     pub(super) fn arm64(&self, query: &Query, cancel: &Cancellation) -> Option<Output> {
         Some(match query {
-            Query::Info { .. }
-            | Query::Strings { .. }
-            | Query::Function { .. }
-            | Query::Files { .. }
-            | Query::Where { .. }
-            | Query::Dependencies { .. }
-            | Query::Data { .. }
-            | Query::Card { .. }
-            // The AAPCS64 lifter's pseudo-C and its statement slices (`render`).
-            | Query::C { only_paths_to: None, fields: false, keep_gotos: false, .. }
-            | Query::Slice { to: Some(_), to_field: None, fields: false, keep_gotos: false, .. } => return None,
             Query::Refs { address, back, page } => {
                 Self::address(address).and_then(|address| self.arm64_refs(address, *back, page, cancel))
             }
             Query::Calls { address, page } => self.arm64_calls(address, page, cancel),
             Query::Callers { address, page } => self.arm64_callers(address, page, cancel),
             Query::Asm { address, page } => self.arm64_assembly(address, page, cancel),
-            _ => Err(ApiError::new("unsupported_architecture", crate::arm64::unsupported())),
+            _ => return None,
         })
     }
 

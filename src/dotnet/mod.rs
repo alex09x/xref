@@ -208,6 +208,13 @@ fn member(found: deobf::embedded::Recovered) -> crate::members::Member {
     crate::members::Member { name: found.name, source, bytes: found.bytes }
 }
 
+/// The method at `va` of the assembly in `image`, read as C#: what `c` prints for it.
+pub fn csharp(image: &Image, assembly: &Assembly, va: u64) -> Result<String, Box<dyn Error>> {
+    let mut out = Vec::new();
+    lift::methods(image, assembly, &[va], None, &mut out)?;
+    Ok(String::from_utf8(out)?)
+}
+
 /// The assembly an image was read from, if it is one.
 pub fn assembly(image: &Image) -> Option<&Assembly> {
     image.metadata.dotnet.as_deref()

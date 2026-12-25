@@ -4,8 +4,8 @@ Available starting with v0.2.0. The published v0.1.0 binaries do not contain
 these modes.
 
 The same typed analysis interface serves one-shot JSON queries and a local
-stdio MCP process. It reads a selected x86-64 ELF or supported thin Mach-O; it does not execute that
-file. Existing human CLI commands keep their output format.
+stdio MCP process. It reads the images the command line reads and does not execute them.
+Human CLI commands keep their output format.
 
 ## JSON CLI
 
@@ -26,6 +26,28 @@ build revision, image identity, operation, data/error, warnings and pagination.
 Image identity contains the SHA-256 of the exact loaded file bytes, size,
 format, architecture and the image base used for RVAs: the lowest load-segment
 VA for ELF, or `__TEXT.vmaddr` for supported Mach-O.
+
+`architecture` says what the code is, and which operations read it:
+
+| `architecture` | Operations |
+| --- | --- |
+| `x86_64` | all; Windows code with the Microsoft calling convention |
+| `aarch64` | see [arm64](arm64.md) |
+| `i386` | `info`, `strings`, `function`, `refs`, `calls`, `callers`, `asm`, `c`, `dependencies`, `data` |
+| `cil` (a .NET assembly) | `info`, `strings`, `function`, `data`, and `c`, which gives C# (`format: "csharp"`) |
+
+Any other operation returns the error code `unsupported_architecture`, and
+`info` recommends only queries that the image answers. An assembly with
+ReadyToRun x86-64 code is `x86_64`, and an address inside a method's IL reads as
+IL.
+
+Before v0.14.4 the structured API read every image but arm64 as x86-64 Linux
+code: `c` on a Windows x64 image named the wrong argument registers, and on
+32-bit x86 and .NET code it decoded bytes that are no x86-64 instructions.
+Discard such answers from an earlier version. A universal Mach-O and a
+`FILE!NAME` member did not open at all; starting with v0.14.4 they open as on
+the command line, with `--arch` choosing the slice. The SHA-256 and the size of
+a universal binary are those of the whole file, and of a member its own.
 Addresses are hexadecimal strings, preserving all 64 bits in JSON clients.
 They are static image virtual addresses; no runtime ASLR slide is inferred.
 

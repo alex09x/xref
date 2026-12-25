@@ -15,6 +15,7 @@ mod context;
 mod extra_ops;
 mod field_search;
 mod field_types;
+mod formats;
 mod investigate;
 mod operations;
 mod paging;
@@ -30,7 +31,6 @@ use crate::image::Image;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::{
-    fs::File,
     io::{Read, Write},
     path::Path,
     sync::{
@@ -150,30 +150,49 @@ impl Response {
     }
 }
 
-impl Analysis {
-    pub fn open(path: &Path) -> Result<Self, ApiError> {
-        let file = File::open(path).map_err(|e| ApiError::new("image_read_failed", e.to_string()))?;
-        let mut data = Vec::new();
-        file.take(MAX_IMAGE_BYTES + 1)
-            .read_to_end(&mut data)
-            .map_err(|e| ApiError::new("image_read_failed", e.to_string()))?;
-        if data.len() as u64 > MAX_IMAGE_BYTES {
+/// The bytes of the target `path`, a file or a member `FILE!NAME`, within `MAX_IMAGE_BYTES`.
+fn read(path: &Path) -> Result<Vec<u8>, ApiError> {
+    let failed = |error: String| ApiError::new("image_read_failed", error);
+    let within = |bytes: u64| {
+        if bytes > MAX_IMAGE_BYTES {
             return Err(ApiError::new("image_too_large", "maximum image size is 256 MiB"));
         }
+        Ok(())
+    };
+    let source = crate::members::source(path);
+    let file = std::fs::metadata(&source).map_err(|e| failed(e.to_string()))?;
+    let data = if file.is_file() {
+        within(file.len())?;
+        crate::members::read(path).map_err(|e| failed(e.to_string()))?
+    } else {
+        // A pipe says no size: it is read as far as the limit.
+        let mut data = Vec::new();
+        let pipe = std::fs::File::open(&source).map_err(|e| failed(e.to_string()))?;
+        pipe.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut data).map_err(|e| failed(e.to_string()))?;
+        data
+    };
+    within(data.len() as u64)?;
+    Ok(data)
+}
+
+impl Analysis {
+    pub fn open(path: &Path) -> Result<Self, ApiError> {
+        let data = read(path)?;
+        let bytes = data.len();
         let mut sha256 = String::with_capacity(64);
         for byte in Sha256::digest(&data) {
             let _ = write!(sha256, "{byte:02x}");
         }
-        let image = Image::parse(data).map_err(|e| {
+        let image = Image::from_bytes(path, data).map_err(|e| {
             let unsupported = e.downcast_ref::<crate::image_format::InputError>().is_some_and(|e| e.unsupported);
             ApiError::new(if unsupported { "unsupported_image" } else { "invalid_image" }, e.to_string())
         })?;
         let base = image.metadata.base;
         let identity = ImageIdentity {
             sha256,
-            bytes: image.data.len(),
+            bytes,
             format: image.metadata.format(),
-            architecture: if image.metadata.arm64 { "aarch64" } else { "x86_64" },
+            architecture: formats::architecture(&image),
             base_address: format!("{base:#x}"),
             rva_basis: image.metadata.rva_basis(),
         };
@@ -208,6 +227,12 @@ impl Analysis {
         Response::failure(operation, Some(self.identity.clone()), error)
     }
 
+    /// Read code as this image's from now on (`Image::set_process_mode`): for a process that
+    /// serves this image alone.
+    pub fn set_process_mode(&self) {
+        self.image.set_process_mode();
+    }
+
     #[must_use]
     pub const fn identity(&self) -> &ImageIdentity {
         &self.identity
@@ -222,9 +247,12 @@ impl Analysis {
 
     fn function(&self, text: &str) -> Result<std::ops::Range<u64>, ApiError> {
         let address = Self::address(text)?;
-        let range = self
-            .image
-            .function_at(address)
+        // An assembly with native code lists that code's functions: a method's IL is in its body.
+        let il = self.il_at(Some(text)).and_then(|assembly| {
+            assembly.bodies.iter().map(|(range, _)| range).find(|range| range.contains(&address)).cloned()
+        });
+        let range = il
+            .or_else(|| self.image.function_at(address))
             .ok_or_else(|| ApiError::new("no_function", "no unwind function range covers this address"))?;
         if range.start < self.base || self.image.code(&range).is_none() {
             return Err(ApiError::new("invalid_function_range", "unwind range is not backed by mapped file bytes"));
@@ -273,7 +301,10 @@ pub fn run_cli(path: &Path, request: &str, out: &mut dyn Write) -> Result<bool, 
         match serde_json::from_str::<Query>(request) {
             Err(e) => Response::failure("invalid_request", None, ApiError::new("invalid_request", e.to_string())),
             Ok(query) => match Analysis::open(path) {
-                Ok(analysis) => analysis.query(&query, &Cancellation::default()),
+                Ok(analysis) => {
+                    analysis.image.set_process_mode();
+                    analysis.query(&query, &Cancellation::default())
+                }
                 Err(e) => Response::failure(query.name(), None, e),
             },
         }

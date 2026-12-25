@@ -54,7 +54,10 @@ impl Analysis {
         });
     }
 
-    pub(in crate::api) fn field_search(&self, request: &FieldSearchRequest) -> Result<serde_json::Value, ApiError> {
+    pub(in crate::api) fn field_search(
+        &self,
+        request: &FieldSearchRequest,
+    ) -> Result<serde_json::Map<String, serde_json::Value>, ApiError> {
         if request.keys.is_empty() || request.keys.len() > 16 {
             return Err(ApiError::new("invalid_request", "field requires 1..=16 keys"));
         }
