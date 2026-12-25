@@ -238,7 +238,7 @@ pub fn parse_register(name: &str) -> Option<iced_x86::Register> {
 pub fn parse_signed_offset(s: &str) -> Option<i64> {
     let s = s.trim();
     let (neg, s) = s.strip_prefix('-').map_or_else(
-        || s.strip_prefix('+').map_or_else(|| (false, s), |sp| (false, sp.trim_start())),
+        || s.strip_prefix('+').map_or((false, s), |sp| (false, sp.trim_start())),
         |sp| (true, sp.trim_start()),
     );
     let val = if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {

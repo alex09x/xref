@@ -38,7 +38,7 @@ pub fn read_text(path: &Path, limit: usize) -> Result<String, String> {
 
 pub fn input_reader(path: &Path) -> Result<Box<dyn BufRead>, String> {
     if path == Path::new("-") {
-        Ok(Box::new(BufReader::new(std::io::stdin())))
+        Ok(Box::new(std::io::stdin().lock()))
     } else {
         Ok(Box::new(BufReader::new(File::open(path).map_err(|e| e.to_string())?)))
     }

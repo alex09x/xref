@@ -42,10 +42,9 @@ pub fn match_conversion_sequence(image: &Image, insns: &[Instruction], start: us
         Mnemonic::Movq => {
             if seq[0].op1_kind() == OpKind::Register {
                 !is_xmm_register(seq[0].op1_register()) && seq[0].op1_register().size() == 8
-            } else if seq[0].op1_kind() == OpKind::Memory {
-                seq[0].memory_size().size() == 8 || seq[0].memory_size() == MemorySize::Unknown
             } else {
-                false
+                seq[0].op1_kind() == OpKind::Memory
+                    && (seq[0].memory_size().size() == 8 || seq[0].memory_size() == MemorySize::Unknown)
             }
         }
         Mnemonic::Movsd => {

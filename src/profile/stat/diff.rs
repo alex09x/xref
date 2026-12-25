@@ -100,7 +100,7 @@ pub fn compare(a: &[(PathBuf, StatReport)], b: &[(PathBuf, StatReport)]) -> Stat
             continue;
         };
         let (Some(a_side), Some(b_side)) = (Side::of(&a_totals), Side::of(&b_totals)) else { continue };
-        let change_pct = (a_side.mean > 0.0).then(|| (b_side.mean - a_side.mean) * 100.0 / a_side.mean);
+        let change_pct = (a_side.mean > 0.0).then_some((b_side.mean - a_side.mean) * 100.0 / a_side.mean);
         let ranges = if a_side.runs < 2 || b_side.runs < 2 {
             "single_run"
         } else if a_side.max < b_side.min || b_side.max < a_side.min {

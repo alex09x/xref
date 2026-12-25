@@ -115,6 +115,8 @@ pub struct Unplaced {
 pub enum Order {
     /// The `FIELDS` array serde keeps for the type.
     FieldsArray,
+    /// The text the type's derived `Debug` prints from: its field names in declaration order.
+    DebugText,
     /// The index serde's field identifier gives each name it matches a key with.
     Identifier,
     /// The order in which a serializer of the type writes its keys.
@@ -130,6 +132,7 @@ impl Order {
     pub const fn label(self) -> &'static str {
         match self {
             Self::FieldsArray => "the FIELDS array",
+            Self::DebugText => "the text its derived Debug prints from",
             Self::Identifier => "the index the field identifier gives each name",
             Self::Serializer => "the order a serializer writes the keys in",
             Self::Presence => "presence only: the rest of the names are not placed",

@@ -96,6 +96,29 @@ fn field_arrays<'a>(index: &Index<'a>, pool: &[&str], must: &[&str], count: usiz
     found
 }
 
+/// The names a derived `Debug` prints a type named `name` with, when they are exactly `count` names
+/// of `pool` that hold every name of `must`.
+fn debug_texts<'a>(
+    index: &'a Index<'_>,
+    name: &str,
+    pool: &[&str],
+    must: &[&str],
+    count: usize,
+) -> Vec<(u64, Vec<&'a str>)> {
+    // A variant's own name: `Choice::Both` prints from `Both left right`.
+    let name = name.rsplit("::").next().unwrap_or(name);
+    index
+        .strings
+        .debug_texts(name)
+        .map(|text| (text.address, text.fields.iter().map(String::as_str).collect::<Vec<_>>()))
+        .filter(|(_, fields)| {
+            fields.len() == count
+                && fields.iter().enumerate().all(|(at, field)| pool.contains(field) && !fields[..at].contains(field))
+                && must.iter().all(|name| fields.contains(name))
+        })
+        .collect()
+}
+
 /// The names of `pool` the reader `function` hands to a `missing field` report kept out of
 /// line, and whether every call of such a report was given a name that was found. The message
 /// is then not in the reader:
@@ -160,6 +183,11 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
     let count = count.unwrap_or(told.len());
     let must: &[&str] = if alone && told.len() <= count { &told } else { &[] };
     let arrays = if count == 0 { Vec::new() } else { field_arrays(index, &pool, must, count) };
+    let (arrays, order, what) = if arrays.is_empty() && count > 0 {
+        (debug_texts(index, &built.name, &pool, must, count), Order::DebugText, "derived Debug text")
+    } else {
+        (arrays, Order::FieldsArray, "FIELDS array")
+    };
     let orders: BTreeSet<&Vec<&str>> = arrays.iter().map(|(_, texts)| texts).collect();
     let mut required: BTreeSet<String> =
         reader.named.iter().filter(|named| named.missing).map(|named| named.literal.text.clone()).collect();
@@ -169,20 +197,26 @@ fn keys(index: &Index<'_>, built: &mut Type, functions: &[Range<u64>], count: Op
     // a report: a name it does not hand over is not known to take a default.
     let complete = !by_call && !reader.missing_unresolved && every_call_named;
     if let (1, Some((place, texts))) = (orders.len(), arrays.first()) {
-        built.evidence.push(Evidence { what: "FIELDS array", address: *place });
+        built.evidence.push(Evidence { what, address: *place });
+        if order == Order::DebugText && built.kind == Kind::StructVariant {
+            built.doubt(
+                Confidence::Inferred,
+                "the derived Debug text names the variant but not its enum: another enum may have a variant with this name and these fields".to_owned(),
+            );
+        }
         if !alone {
             built.doubt(
                 Confidence::Inferred,
-                "the visitor is inlined with visitors of other types: the FIELDS array was matched by its length and names".to_owned(),
+                format!("the visitor is inlined with visitors of other types: the {what} was matched by its length and names"),
             );
         }
         let names = texts.iter().map(|text| (*text).to_owned()).collect();
-        return Some(Keys { names, order: Order::FieldsArray, required, complete, at: Vec::new() });
+        return Some(Keys { names, order, required, complete, at: Vec::new() });
     }
     if orders.len() > 1 {
         built.doubt(
             Confidence::Inferred,
-            format!("{} FIELDS arrays fit the names: the order is not taken from any", orders.len()),
+            format!("{} {what}s fit the names: the order is not taken from any", orders.len()),
         );
     }
     if !alone {
@@ -265,12 +299,13 @@ fn place(index: &Index<'_>, built: &mut Type, keys: Option<&Keys>, positions: &P
     let mut placed: Vec<Option<String>> = vec![None; positions.count];
     let mut written: Option<Emission> = None;
     if let Some(keys) = keys {
-        let fields_array = keys.order == Order::FieldsArray;
+        // One text or array that lists every name.
+        let listed = matches!(keys.order, Order::FieldsArray | Order::DebugText);
         let by_index = identified(keys, positions.count);
-        let every = !fields_array && by_index.iter().all(Option::is_some);
+        let every = !listed && by_index.iter().all(Option::is_some);
         // An order known before the serializer is looked for holds the serializer to it.
         let order: Vec<String> = if every { by_index.iter().flatten().cloned().collect() } else { keys.names.clone() };
-        let ordered = fields_array || every;
+        let ordered = listed || every;
         let known: Vec<Option<&str>> = if ordered {
             order.iter().map(|name| Some(name.as_str())).collect()
         } else {
@@ -278,8 +313,8 @@ fn place(index: &Index<'_>, built: &mut Type, keys: Option<&Keys>, positions: &P
         };
         written = serializer(index, built, &order, ordered, &known);
         let some = by_index.iter().any(Option::is_some);
-        let (source, chosen) = match (&written, fields_array, every, some) {
-            (_, true, ..) => (Order::FieldsArray, order.into_iter().map(Some).collect()),
+        let (source, chosen) = match (&written, listed, every, some) {
+            (_, true, ..) => (keys.order, order.into_iter().map(Some).collect()),
             (_, false, true, _) => (Order::Identifier, by_index),
             (Some(found), ..) => (Order::Serializer, found.order.iter().cloned().map(Some).collect()),
             (None, false, false, true) => (Order::Identifier, with_pinned(built, by_index, &pinned(keys, positions))),
@@ -307,8 +342,8 @@ fn place(index: &Index<'_>, built: &mut Type, keys: Option<&Keys>, positions: &P
             index: at,
             name: name.clone(),
             in_sequence: in_sequence(at),
-            in_map: name.as_deref().map_or(Presence::Unknown, &in_map),
-            skipped_on_serialize: name.as_deref().and_then(&skipped),
+            in_map: name.as_deref().map_or(Presence::Unknown, in_map),
+            skipped_on_serialize: name.as_deref().and_then(skipped),
             value: None,
             read_by: Vec::new(),
         });

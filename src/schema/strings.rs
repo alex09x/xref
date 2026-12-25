@@ -12,7 +12,7 @@
 //! elements of serde's `FIELDS` and `VARIANTS` arrays, and the `&"struct X with N elements"`
 //! arguments), and a literal named by code ends where the next referenced datum begins.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use iced_x86::{Code, FlowControl, Instruction, Mnemonic, Register};
@@ -47,6 +47,27 @@ pub struct KeyLoad {
     pub callee: Option<u64>,
 }
 
+/// A text a derived `Debug` prints from: the type's name, then its field names in declaration
+/// order, one space apart (`Sample count stamp flag`). rustc 1.101 passes it to `core::fmt` with
+/// the fields; before, it passed an array of the names.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DebugText {
+    pub address: u64,
+    pub fields: Vec<String>,
+}
+
+impl DebugText {
+    /// The type `text` names and its fields, when it reads as such a text.
+    fn read(address: u64, text: &str) -> Option<(String, Self)> {
+        let mut words = text.split(' ');
+        let name = words.next().filter(|name| name.starts_with(char::is_uppercase))?;
+        let fields: Vec<String> = words.map(str::to_owned).collect();
+        let named = |word: &str| !word.is_empty() && word.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let reads = !fields.is_empty() && named(name) && fields.iter().all(|field| named(field));
+        reads.then(|| (name.to_owned(), Self { address, fields }))
+    }
+}
+
 pub struct Strings<'a> {
     pub image: &'a Image,
     /// Every `&str` in data, by place.
@@ -59,6 +80,8 @@ pub struct Strings<'a> {
     keys: HashMap<String, Vec<KeyLoad>>,
     /// How many of those loads each function holds, by its start.
     written: HashMap<u64, usize>,
+    /// The texts derived `Debug`s print from, by the type's name.
+    debug: HashMap<String, BTreeSet<DebugText>>,
 }
 
 fn printable(text: &str) -> bool {
@@ -124,14 +147,15 @@ fn property_inserters(keys: &HashMap<String, Vec<KeyLoad>>) -> HashSet<u64> {
     loaders("properties").intersection(&loaders("required")).copied().collect()
 }
 
-/// What one function names: every address, and every name it loads with a length to be written
-/// as a key.
-type Named = (Vec<u64>, Vec<(String, KeyLoad)>);
+/// What one function names: every address, every name it loads with a length to be written as a
+/// key, and every text of a derived `Debug`.
+type Named = (Vec<u64>, Vec<(String, KeyLoad)>, Vec<(String, DebugText)>);
 
 fn named_by(image: &Image, function: &Range<u64>) -> Named {
     let listing = listing(image, function);
     let mut addresses = Vec::new();
     let mut keys = Vec::new();
+    let mut debug = Vec::new();
     // The last read of data that is no `lea`: its index and the address read.
     let mut read: Option<(usize, u64)> = None;
     for (at, instruction) in listing.iter().enumerate() {
@@ -161,14 +185,18 @@ fn named_by(image: &Image, function: &Range<u64>) -> Named {
         let passed = (instruction.code() == Code::Lea_r64_m)
             .then(|| crate::literal_len::literal_at(image, &listing, instruction.ip()))
             .flatten();
-        let Some(text) = passed.filter(|text| is_wire_name(text)) else { continue };
+        let Some(text) = passed else { continue };
+        debug.extend(DebugText::read(address, &text));
+        if !is_wire_name(&text) {
+            continue;
+        }
         let call = receiver(&listing, at);
         if !call.is_some_and(|call| compares(image, &listing, call)) {
             let callee = call.and_then(|call| crate::scan::branch_target(&listing[call]));
             keys.push((text, KeyLoad { function: function.start, ip: instruction.ip(), callee }));
         }
     }
-    (addresses, keys)
+    (addresses, keys, debug)
 }
 
 /// Instructions of `function` in address order.
@@ -201,8 +229,12 @@ impl<'a> Strings<'a> {
         let named: Vec<Named> = image.functions.par_iter().map(|function| named_by(image, function)).collect();
         let mut starts: Vec<u64> = image.pointers.iter().map(|&(_, target)| target).collect();
         let mut keys: HashMap<String, Vec<KeyLoad>> = HashMap::new();
-        for (addresses, loads) in named {
+        let mut debug: HashMap<String, BTreeSet<DebugText>> = HashMap::new();
+        for (addresses, loads, texts) in named {
             starts.extend(addresses);
+            for (name, text) in texts {
+                debug.entry(name).or_default().insert(text);
+            }
             for (text, load) in loads {
                 keys.entry(text).or_default().push(load);
             }
@@ -219,7 +251,12 @@ impl<'a> Strings<'a> {
         for load in keys.values().flatten() {
             *written.entry(load.function).or_default() += 1;
         }
-        Self { image, slots, by_text, starts, keys, written }
+        Self { image, slots, by_text, starts, keys, written, debug }
+    }
+
+    /// The texts the derived `Debug` of a type named `name` prints from, ordered by address.
+    pub fn debug_texts(&self, name: &str) -> impl Iterator<Item = &DebugText> {
+        self.debug.get(name).into_iter().flatten()
     }
 
     /// Every load of the name `text` with its length, ordered by address.
@@ -327,5 +364,23 @@ impl<'a> Strings<'a> {
             place = next;
         }
         texts
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DebugText;
+
+    #[test]
+    fn a_derived_debug_text_is_a_type_and_its_fields() {
+        let read = |text| DebugText::read(0x10, text).map(|(name, text)| (name, text.fields));
+        assert_eq!(
+            read("Sample count stamp_2"),
+            Some(("Sample".to_owned(), vec!["count".to_owned(), "stamp_2".to_owned()]))
+        );
+        // A message, a type without fields and a text with a gap are none.
+        for text in ["invalid value", "Sample", "Sample  count", "Sample count, stamp", ""] {
+            assert_eq!(read(text), None, "{text}");
+        }
     }
 }

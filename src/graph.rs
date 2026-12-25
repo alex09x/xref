@@ -422,84 +422,6 @@ pub fn tree(image: &Image, spec: &str, callers_mode: bool, depth: usize, out: &m
     write_tree(&ctx, root.start, 1, &mut ancestors, out)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{path, resolve, tree};
-    use crate::image::{Image, Segment};
-
-    #[test]
-    fn finds_shortest_paths_and_renders_trees_with_cycles_and_locations() {
-        let mut data = vec![0xc3u8; 0x300];
-        // 0x1000 (fn_a): call 0x1020 (2x), call [rip + ...] -> 0x1200 (Pointer to 0x1040), ret
-        data[0x00..0x05].copy_from_slice(&[0xe8, 0x1b, 0x00, 0x00, 0x00]); // 0x1000: call 0x1020
-        data[0x05..0x0a].copy_from_slice(&[0xe8, 0x16, 0x00, 0x00, 0x00]); // 0x1005: call 0x1020
-        data[0x0a..0x10].copy_from_slice(&[0xff, 0x15, 0xea, 0x01, 0x00, 0x00]); // 0x100a: call [0x11fa] -> 0x1040
-        // 0x1020 (fn_b): call 0x1000 (cycle), jmp 0x1040 (tail call)
-        data[0x20..0x25].copy_from_slice(&[0xe8, 0xdb, 0xff, 0xff, 0xff]); // 0x1020: call 0x1000
-        data[0x25..0x2a].copy_from_slice(&[0xe9, 0x16, 0x00, 0x00, 0x00]); // 0x1025: jmp 0x1040
-        // 0x1040 (fn_c): lea rdi, [rip + 0x1b9] -> 0x1200 (panic Location "src/lib.rs":10:5), ret
-        data[0x40..0x47].copy_from_slice(&[0x48, 0x8d, 0x3d, 0xb9, 0x01, 0x00, 0x00]);
-        data[0x208..0x210].copy_from_slice(&10u64.to_le_bytes());
-        data[0x210..0x214].copy_from_slice(&10u32.to_le_bytes());
-        data[0x214..0x218].copy_from_slice(&5u32.to_le_bytes());
-        data[0x220..0x22a].copy_from_slice(b"src/lib.rs");
-
-        let image = Image {
-            data,
-            segments: vec![Segment { va: 0x1000, offset: 0, size: 0x300 }],
-            functions: vec![0x1000..0x1011, 0x1020..0x102a, 0x1040..0x1048],
-            pointers: vec![(0x11fa, 0x1040), (0x1200, 0x1220)],
-            imports: Vec::new(),
-            symbols: vec![(0x1000, "fn_a".to_owned()), (0x1020, "prefix_fn_b".to_owned()), (0x1040, "fn_c".to_owned())],
-            metadata: crate::image_format::Metadata::default(),
-        };
-
-        assert!(resolve(&image, "fn_a").is_ok());
-        assert!(resolve(&image, "fn_b").is_ok());
-        assert!(resolve(&image, "missing").is_err());
-        // Rust names as reports print them resolve through the demangled symbols.
-        let rust = Image {
-            data: vec![0xc3; 0x10],
-            segments: vec![Segment { va: 0x1040, offset: 0, size: 0x10 }],
-            functions: Vec::new(),
-            pointers: Vec::new(),
-            imports: Vec::new(),
-            // A helper and the closure sort around it: a suffix must still pick the function itself.
-            symbols: vec![
-                (0x1030, "_ZN8my_crate5state5State11load_helper17h2222222222222222E".to_owned()),
-                (0x1048, "_ZN8my_crate5state5State4load28_$u7b$$u7b$closure$u7d$$u7d$17h1111111111111111E".to_owned()),
-                (0x1040, "_ZN8my_crate5state5State4load17h0123456789abcdefE".to_owned()),
-            ],
-            metadata: crate::image_format::Metadata::default(),
-        };
-        assert_eq!(super::resolve_addr(&rust, "my_crate::state::State::load").ok(), Some(0x1040));
-        assert_eq!(super::resolve_addr(&rust, "<my_crate::state::State>::load").ok(), Some(0x1040));
-        assert_eq!(super::resolve_addr(&rust, "State::load").ok(), Some(0x1040));
-        assert_eq!(super::resolve_addr(&rust, "target:my_crate::state::State::load").ok(), Some(0x1040));
-        assert_eq!(super::resolve_addr(&rust, "target:fn_1048").ok(), Some(0x1048));
-
-        let mut path_buf = Vec::new();
-        assert!(path(&image, "fn_a", "0x1040", 4, &mut path_buf).is_ok());
-        let p_text = String::from_utf8_lossy(&path_buf);
-        assert!(p_text.contains("0x1000 fn_a -> 0x1040 fn_c  (via 0x100a)"), "{p_text}");
-        assert!(p_text.contains("0x1000 fn_a -> 0x1020 prefix_fn_b -> 0x1040 fn_c  (via 0x1000, 0x1025)"), "{p_text}");
-
-        let mut empty_buf = Vec::new();
-        assert!(path(&image, "0x1040", "0x1000", 1, &mut empty_buf).is_ok());
-        assert!(String::from_utf8_lossy(&empty_buf).contains("0 paths"));
-
-        let mut t_out = Vec::new();
-        assert!(tree(&image, "fn_a", false, 2, &mut t_out).is_ok());
-        let t_text = String::from_utf8_lossy(&t_out);
-        assert!(t_text.contains("0x1020..0x102a prefix_fn_b  at 0x1000 x2") && t_text.contains("(cycle)"), "{t_text}");
-        assert!(t_text.contains("src/lib.rs:10:5"), "{t_text}");
-
-        let mut callers_out = Vec::new();
-        assert!(tree(&image, "fn_c", true, 1, &mut callers_out).is_ok());
-        assert!(String::from_utf8_lossy(&callers_out).contains("0x1000..0x1011"));
-    }
-}
-
 /// How the calls to an import are made: through the PLT stubs that jump via its GOT slot, or
 /// through the slot itself (`call [rip+slot]`, as Rust and `-fno-plt` code call).
 #[derive(Clone, Debug, Default)]
@@ -594,4 +516,82 @@ pub fn import_calls(image: &Image, import: &ImportTargets) -> Vec<(u64, u64)> {
         .collect();
     calls.sort_unstable();
     calls
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{path, resolve, tree};
+    use crate::image::{Image, Segment};
+
+    #[test]
+    fn finds_shortest_paths_and_renders_trees_with_cycles_and_locations() {
+        let mut data = vec![0xc3u8; 0x300];
+        // 0x1000 (fn_a): call 0x1020 (2x), call [rip + ...] -> 0x1200 (Pointer to 0x1040), ret
+        data[0x00..0x05].copy_from_slice(&[0xe8, 0x1b, 0x00, 0x00, 0x00]); // 0x1000: call 0x1020
+        data[0x05..0x0a].copy_from_slice(&[0xe8, 0x16, 0x00, 0x00, 0x00]); // 0x1005: call 0x1020
+        data[0x0a..0x10].copy_from_slice(&[0xff, 0x15, 0xea, 0x01, 0x00, 0x00]); // 0x100a: call [0x11fa] -> 0x1040
+        // 0x1020 (fn_b): call 0x1000 (cycle), jmp 0x1040 (tail call)
+        data[0x20..0x25].copy_from_slice(&[0xe8, 0xdb, 0xff, 0xff, 0xff]); // 0x1020: call 0x1000
+        data[0x25..0x2a].copy_from_slice(&[0xe9, 0x16, 0x00, 0x00, 0x00]); // 0x1025: jmp 0x1040
+        // 0x1040 (fn_c): lea rdi, [rip + 0x1b9] -> 0x1200 (panic Location "src/lib.rs":10:5), ret
+        data[0x40..0x47].copy_from_slice(&[0x48, 0x8d, 0x3d, 0xb9, 0x01, 0x00, 0x00]);
+        data[0x208..0x210].copy_from_slice(&10u64.to_le_bytes());
+        data[0x210..0x214].copy_from_slice(&10u32.to_le_bytes());
+        data[0x214..0x218].copy_from_slice(&5u32.to_le_bytes());
+        data[0x220..0x22a].copy_from_slice(b"src/lib.rs");
+
+        let image = Image {
+            data,
+            segments: vec![Segment { va: 0x1000, offset: 0, size: 0x300 }],
+            functions: vec![0x1000..0x1011, 0x1020..0x102a, 0x1040..0x1048],
+            pointers: vec![(0x11fa, 0x1040), (0x1200, 0x1220)],
+            imports: Vec::new(),
+            symbols: vec![(0x1000, "fn_a".to_owned()), (0x1020, "prefix_fn_b".to_owned()), (0x1040, "fn_c".to_owned())],
+            metadata: crate::image_format::Metadata::default(),
+        };
+
+        assert!(resolve(&image, "fn_a").is_ok());
+        assert!(resolve(&image, "fn_b").is_ok());
+        assert!(resolve(&image, "missing").is_err());
+        // Rust names as reports print them resolve through the demangled symbols.
+        let rust = Image {
+            data: vec![0xc3; 0x10],
+            segments: vec![Segment { va: 0x1040, offset: 0, size: 0x10 }],
+            functions: Vec::new(),
+            pointers: Vec::new(),
+            imports: Vec::new(),
+            // A helper and the closure sort around it: a suffix must still pick the function itself.
+            symbols: vec![
+                (0x1030, "_ZN8my_crate5state5State11load_helper17h2222222222222222E".to_owned()),
+                (0x1048, "_ZN8my_crate5state5State4load28_$u7b$$u7b$closure$u7d$$u7d$17h1111111111111111E".to_owned()),
+                (0x1040, "_ZN8my_crate5state5State4load17h0123456789abcdefE".to_owned()),
+            ],
+            metadata: crate::image_format::Metadata::default(),
+        };
+        assert_eq!(super::resolve_addr(&rust, "my_crate::state::State::load").ok(), Some(0x1040));
+        assert_eq!(super::resolve_addr(&rust, "<my_crate::state::State>::load").ok(), Some(0x1040));
+        assert_eq!(super::resolve_addr(&rust, "State::load").ok(), Some(0x1040));
+        assert_eq!(super::resolve_addr(&rust, "target:my_crate::state::State::load").ok(), Some(0x1040));
+        assert_eq!(super::resolve_addr(&rust, "target:fn_1048").ok(), Some(0x1048));
+
+        let mut path_buf = Vec::new();
+        assert!(path(&image, "fn_a", "0x1040", 4, &mut path_buf).is_ok());
+        let p_text = String::from_utf8_lossy(&path_buf);
+        assert!(p_text.contains("0x1000 fn_a -> 0x1040 fn_c  (via 0x100a)"), "{p_text}");
+        assert!(p_text.contains("0x1000 fn_a -> 0x1020 prefix_fn_b -> 0x1040 fn_c  (via 0x1000, 0x1025)"), "{p_text}");
+
+        let mut empty_buf = Vec::new();
+        assert!(path(&image, "0x1040", "0x1000", 1, &mut empty_buf).is_ok());
+        assert!(String::from_utf8_lossy(&empty_buf).contains("0 paths"));
+
+        let mut t_out = Vec::new();
+        assert!(tree(&image, "fn_a", false, 2, &mut t_out).is_ok());
+        let t_text = String::from_utf8_lossy(&t_out);
+        assert!(t_text.contains("0x1020..0x102a prefix_fn_b  at 0x1000 x2") && t_text.contains("(cycle)"), "{t_text}");
+        assert!(t_text.contains("src/lib.rs:10:5"), "{t_text}");
+
+        let mut callers_out = Vec::new();
+        assert!(tree(&image, "fn_c", true, 1, &mut callers_out).is_ok());
+        assert!(String::from_utf8_lossy(&callers_out).contains("0x1000..0x1011"));
+    }
 }
