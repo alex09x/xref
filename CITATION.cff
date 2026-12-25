@@ -28,11 +28,11 @@ authors:
     orcid: "https://orcid.org/0009-0003-3569-6490"
 version: 0.14.4
 date-released: 2026-12-24
-doi: 10.5281/zenodo.23878789
+doi: 10.5281/zenodo.25620763
 identifiers:
-  - description: "The archived version DOI for version 0.14.3."
+  - description: "The archived version DOI for version 0.14.4."
     type: doi
-    value: 10.5281/zenodo.25519238
+    value: 10.5281/zenodo.25620763
   - description: "The concept DOI representing all versions of the software."
     type: doi
     value: 10.5281/zenodo.23878789

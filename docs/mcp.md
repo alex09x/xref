@@ -48,6 +48,7 @@ Discard such answers from an earlier version. A universal Mach-O and a
 `FILE!NAME` member did not open at all; starting with v0.14.4 they open as on
 the command line, with `--arch` choosing the slice. The SHA-256 and the size of
 a universal binary are those of the whole file, and of a member its own.
+
 Addresses are hexadecimal strings, preserving all 64 bits in JSON clients.
 They are static image virtual addresses; no runtime ASLR slide is inferred.
 

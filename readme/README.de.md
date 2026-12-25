@@ -561,10 +561,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## Zitierung
 
-Maschinenlesbare Software-Metadaten stehen in [`CITATION.cff`](../CITATION.cff). Der folgende Eintrag ist der neueste archivierte Stand (`v0.14.3`).
+Maschinenlesbare Software-Metadaten stehen in [`CITATION.cff`](../CITATION.cff). Der folgende Eintrag ist der neueste archivierte Stand (`v0.14.4`).
 
 ```bibtex
-@software{panasenko_2026_25519238,
+@software{panasenko_2026_25620763,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast Reverse Engineering of
                    ELF, Mach-O and PE Binaries and .NET Assemblies:
@@ -574,13 +574,13 @@ Maschinenlesbare Software-Metadaten stehen in [`CITATION.cff`](../CITATION.cff).
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.14.3},
-  doi          = {10.5281/zenodo.25519238},
-  url          = {https://doi.org/10.5281/zenodo.25519238}
+  version      = {0.14.4},
+  doi          = {10.5281/zenodo.25620763},
+  url          = {https://doi.org/10.5281/zenodo.25620763}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP* (v0.14.3). Zenodo. https://doi.org/10.5281/zenodo.25519238 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP* (v0.14.4). Zenodo. https://doi.org/10.5281/zenodo.25620763 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
