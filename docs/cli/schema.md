@@ -70,7 +70,7 @@ enum Query  14 variants  internally tagged, tag = "operation"  (derived)
 *Output cut here: lines 1–18 of 325 shown.*
 
 ```stderr
-xref: load 2.6ms, total 53.5ms
+xref: load 3.0ms, total 70.3ms
 ```
 <!-- /xref -->
 
@@ -86,17 +86,17 @@ $ xref -b xref-0.4.0 schema slice
 ```text output
 root: variant "slice" of enum Query
 struct variant Query::Slice  6 fields  (derived)
-   0  address     sequence required  map required
-   1  to          sequence optional  map optional
-   2  to_field    sequence optional  map optional
-   3  fields      sequence optional  map optional
-   4  keep_gotos  sequence optional  map optional
-   5  page        sequence optional  map optional
+   0  address     string          sequence required  map required
+   1  to          option<string>  sequence optional  map optional
+   2  to_field    option<string>  sequence optional  map optional
+   3  fields      bool            sequence optional  map optional
+   4  keep_gotos  bool            sequence optional  map optional
+   5  page        TextPage        sequence optional  map optional
   order: the FIELDS array
   evidence: expecting text 0x6894f0, visitor 0x2630b0, FIELDS array 0x689490
   struct TextPage  2 fields  (derived)
-     0  offset  sequence unknown   map optional
-     1  limit   sequence unknown   map optional
+     0  offset  usize  sequence unknown   map optional
+     1  limit   usize  sequence unknown   map optional
     order: the FIELDS array
     evidence: expecting text 0x4a356, visitor 0x20c290, FIELDS array 0x688b80
     note: no positional reader of it was found: what a short sequence may leave out is not known
@@ -104,7 +104,7 @@ struct variant Query::Slice  6 fields  (derived)
 ```
 
 ```stderr
-xref: load 3.2ms, total 46.4ms
+xref: load 3.1ms, total 61.3ms
 ```
 <!-- /xref -->
 
@@ -120,10 +120,10 @@ $ xref -b uv schema Requirement
 ```text output
 root: struct Requirement
 struct Requirement  4 fields  (inferred)
-   0  name    sequence unknown   map required  always written by the serializer
-   1  extras  sequence unknown   map optional  left out by the serializer under a condition
-   2  groups  sequence unknown   map optional  left out by the serializer under a condition
-   3  marker  sequence unknown   map optional  left out by the serializer under a condition
+   0  name    string       sequence unknown   map required  always written by the serializer
+   1  extras  seq<string>  sequence unknown   map optional  left out by the serializer under a condition
+   2  groups  seq<string>  sequence unknown   map optional  left out by the serializer under a condition
+   3  marker  string       sequence unknown   map optional  left out by the serializer under a condition
   order: the order a serializer writes the keys in
   evidence: expecting text 0x32c7c5, visitor 0x903970, visitor 0x18f1bc0, visitor 0x1ac0750, visitor 0x1ac07c0, serializer 0xa2fdf0
   note: the function the order is read from writes other keys too (46): it may write another type that has these keys
@@ -132,7 +132,7 @@ struct Requirement  4 fields  (inferred)
 *Output cut here: lines 1–10 of 246 shown.*
 
 ```stderr
-xref: load 13.2ms, total 571.0ms
+xref: load 14.1ms, total 612.6ms
 ```
 <!-- /xref -->
 
@@ -148,16 +148,16 @@ $ xref -b xref-0.4.0 schema Reply
 ```text output
 root: struct Reply
 struct Reply  3 fields  (derived)
-   0  ok      sequence required  map required  always written by the serializer
-   1  stdout  sequence required  map required  always written by the serializer
-   2  error   sequence required  map optional  always written by the serializer
+   0  ok      bool            sequence required  map required  always written by the serializer
+   1  stdout  string          sequence required  map required  always written by the serializer
+   2  error   option<string>  sequence required  map optional  always written by the serializer
   order: the order a serializer writes the keys in
   evidence: expecting text 0x689020, visitor 0x125390, serializer 0x350a80
 1 type
 ```
 
 ```stderr
-xref: load 3.1ms, total 45.9ms
+xref: load 3.1ms, total 63.3ms
 ```
 <!-- /xref -->
 
@@ -216,10 +216,10 @@ $ xref -b xref-0.4.0 schema Seed --json
         },
         {
 ```
-*Output cut here: lines 1–44 of 116 shown.*
+*Output cut here: lines 1–44 of 118 shown.*
 
 ```stderr
-xref: load 2.9ms, total 46.2ms
+xref: load 2.8ms, total 61.5ms
 ```
 <!-- /xref -->
 
@@ -356,5 +356,5 @@ struct Optionals
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

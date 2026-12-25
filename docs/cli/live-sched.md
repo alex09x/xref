@@ -68,25 +68,24 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 2802429 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 417222 --duration 2s --top 5
 ```
 
 ```text output
-live sched: 2002 ms, 1 threads (0 unattached), 8337748 lost and 0 undecoded records, stop duration
-context switches: 6 (3.0/s): 0 voluntary, 6 preempted; wakeups: 0 (0.0/s)
-system calls: 4214433 (2105111.4/s)
-off-CPU: 19.3 us summed over threads
-warning: 8337748 records lost; waits and calls across a loss are left out
+live sched: 2000 ms, 1 threads (0 unattached), 8056748 lost and 0 undecoded records, stop duration
+context switches: 2 (1.0/s): 0 voluntary, 2 preempted; wakeups: 0 (0.0/s)
+system calls: 4190646 (2095323.0/s)
+off-CPU: 16.4 us summed over threads
+warning: 8056748 records lost; waits and calls across a loss are left out
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  write                4212225 2104008.5   3704774    359.7 ms      97 ns      91 ns     135 ns     2.8 us
-  read                    2208    1102.9      1934      3.9 ms     2.0 us     2.0 us     2.8 us     3.9 us
+  write                4188451 2094225.5   3677609    360.4 ms      97 ns     103 ns     123 ns     3.1 us
+  read                    2195    1097.5      1935      4.8 ms     2.5 us     2.0 us     4.4 us   146.4 us
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-   2802429 rg                   19.3 us          0          6         0   4214433
+    417222 rg                   16.4 us          0          2         0   4190646
 off-CPU stacks by time (root -> leaf):
-    12.4 us  64.21%  target:unknown
-     6.9 us  35.79%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0
+    16.4 us 100.00%  target:unknown
 ```
 <!-- /xref -->
 
@@ -126,5 +125,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

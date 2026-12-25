@@ -64,7 +64,7 @@ Quill  resource lib.bKyeSONHY37+itUet4kd/g==  not recovered: no resource lib.bKy
 ```
 
 ```stderr
-xref: load 330.5µs, total 2.0ms
+xref: load 200.5µs, total 385.9µs
 ```
 <!-- /xref -->
 
@@ -124,5 +124,5 @@ clears everything. `XREF_NO_RESULT_CACHE=1` neither reads nor writes it.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `Packed.dll` = tests/fixtures/dotnet/Packed.dll, `Packed.cs` and `PackedLibraries.cs` built with the .NET 7 SDK (7.0.317) and packed by `build_packed.sh`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `Packed.dll` = tests/fixtures/dotnet/Packed.dll, `Packed.cs` and `PackedLibraries.cs` built with the .NET 7 SDK (7.0.317) and packed by `build_packed.sh`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -50,7 +50,7 @@ $ xref -b xref.stripped imm 24 --in 0xc7d60
 ```
 
 ```stderr
-xref: load 636.5µs, total 1.3ms
+xref: load 586.6µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -69,7 +69,7 @@ $ xref -b xref.stripped imm 59 --cmp --in 0xc7d60
 ```
 
 ```stderr
-xref: load 637.3µs, total 1.3ms
+xref: load 620.9µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -88,7 +88,7 @@ $ xref -b xref.stripped imm 8 --store --in 0xc7d60
 ```
 
 ```stderr
-xref: load 689.5µs, total 1.5ms
+xref: load 583.2µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -103,5 +103,5 @@ xref: load 689.5µs, total 1.5ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

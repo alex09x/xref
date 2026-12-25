@@ -56,7 +56,7 @@ address taken
 ```
 
 ```stderr
-xref: load 631.2µs, total 2.2ms
+xref: load 698.4µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -76,7 +76,7 @@ address taken
 ```
 
 ```stderr
-xref: load 737.6µs, total 2.4ms
+xref: load 629.1µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -97,7 +97,7 @@ address taken
 ```
 
 ```stderr
-xref: load 608.5µs, total 2.3ms
+xref: load 655.5µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -124,7 +124,7 @@ address taken
 ```
 
 ```stderr
-xref: load 627.3µs, total 2.3ms
+xref: load 554.6µs, total 2.2ms
 ```
 <!-- /xref -->
 
@@ -148,7 +148,7 @@ address taken
 ```
 
 ```stderr
-xref: load 61.9µs, total 396.6µs
+xref: load 87.2µs, total 468.1µs
 ```
 <!-- /xref -->
 
@@ -175,7 +175,7 @@ through the GOT slot
 ```
 
 ```stderr
-xref: load 75.4µs, total 927.8µs
+xref: load 54.9µs, total 900.9µs
 ```
 <!-- /xref -->
 
@@ -194,5 +194,5 @@ xref: load 75.4µs, total 927.8µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

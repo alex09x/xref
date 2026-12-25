@@ -5,7 +5,7 @@
     "members --out DIR"
   ],
   "headline": "See what each serde field holds",
-  "subline": "Numbers, options, lists, tuples and nested types of a wire format, read from a stripped Rust binary.",
+  "subline": "Numbers, options, lists, tuples and nested types of a wire format, read from a Rust binary without its source.",
   "page": "schema",
-  "example": "Fields the serializer leaves out"
+  "example": "A variant by its wire name"
 }

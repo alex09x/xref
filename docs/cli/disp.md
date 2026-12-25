@@ -54,7 +54,7 @@ $ xref -b xref.stripped disp 0x20 --in 0x9ef60
 ```
 
 ```stderr
-xref: load 638.8µs, total 1.4ms
+xref: load 634.5µs, total 1.3ms
 ```
 <!-- /xref -->
 
@@ -74,7 +74,7 @@ $ xref -b xref.stripped disp 0x18 --lea --in 0x65e30
 ```
 
 ```stderr
-xref: load 673.6µs, total 1.4ms
+xref: load 653.5µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -102,7 +102,7 @@ $ xref -b xref.stripped disp 0x20 --stride 0x8 --in 0x6f910
 ```
 
 ```stderr
-xref: load 684.5µs, total 1.4ms
+xref: load 652.1µs, total 1.4ms
 ```
 <!-- /xref -->
 
@@ -160,7 +160,7 @@ $ xref -b xref.stripped disp 0x8 0x10 0x20 0x28 0x30 --all
 *Output cut here: lines 1–40 of 162 shown.*
 
 ```stderr
-xref: load 697.8µs, total 5.9ms
+xref: load 750.1µs, total 6.1ms
 ```
 <!-- /xref -->
 
@@ -200,7 +200,7 @@ $ xref -b rg disp 0x20 0x40 --who-serializes --in 0x182d70
 ```
 
 ```stderr
-xref: load 2.5ms, total 3.1ms
+xref: load 2.7ms, total 3.3ms
 ```
 <!-- /xref -->
 
@@ -212,5 +212,5 @@ xref: load 2.5ms, total 3.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.3 (the remapped Linux x86-64 release build of c034784, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
