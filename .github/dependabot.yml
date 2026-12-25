@@ -1,0 +1,30 @@
+# XRef — dependency updates of the GitHub Actions workflows
+# Copyright (c) 2026 Alexander Panasenko
+# Contact: alex@prod.codes
+# Author: https://prod.codes/about/
+# Project: https://github.com/alex09x/xref
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# One pull request a month, because each one runs the whole CI matrix. There is no `cargo`
+# ecosystem here: Dependabot updates a lockfile by running Cargo, and this project uses Mitts.
+#
+# CI on the pull request does not run release.yml. After merging an update of an action used
+# there, start the release workflow from main with `dry_run` before the next tag; the publishing
+# jobs run only on a real release.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    labels: [infra]
+    groups:
+      actions:
+        patterns: ["*"]
+    ignore:
+      # The project's own build tool. CI follows its public v0 tag on purpose.
+      - dependency-name: alex09x/mitts
+      - dependency-name: alex09x/mitts/save
+      # The ref is the toolchain. 1.88.0 is the MSRV and moves by hand with Cargo.toml.
+      - dependency-name: dtolnay/rust-toolchain

@@ -78,6 +78,23 @@ def links():
         for v in sorted(set(re.findall(r"releases/download/v([0-9][\w.\-]*)/", text))):
             out.append(found(name, v, "release download link"))
     out += social_images((ROOT / "docs/index.html").read_text())
+    return out + registry_manifest((ROOT / "server.json").read_text())
+
+
+def registry_manifest(text):
+    """server.json, the MCP registry entry: its name, version and the tagged guide it links to."""
+    data = json.loads(text)
+    out = [found("server.json", data.get("version") or "?", "MCP registry version")]
+    if data.get("name") != "io.github.alex09x/xref":
+        out.append(found("server.json", "?", f"unexpected registry name {data.get('name')!r}"))
+    if not 1 <= len(data.get("description") or "") <= 100:
+        out.append(found("server.json", "?", "the registry takes a description of 1 to 100 characters"))
+    m = re.fullmatch(r"https://github\.com/alex09x/xref/blob/v([0-9]+\.[0-9]+\.[0-9]+)/(docs/[\w./-]+\.md)",
+                     data.get("websiteUrl") or "")
+    if m and (ROOT / m.group(2)).is_file():
+        out.append(found("server.json", m.group(1), "MCP registry websiteUrl tag"))
+    else:
+        out.append(found("server.json", "?", "websiteUrl must name an existing docs/*.md page at a release tag"))
     return out
 
 

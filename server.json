@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.alex09x/xref",
+  "title": "XRef",
+  "description": "Inspect a local binary, trace references and explore call graphs without running the file.",
+  "repository": {
+    "url": "https://github.com/alex09x/xref",
+    "source": "github"
+  },
+  "version": "0.14.4",
+  "websiteUrl": "https://github.com/alex09x/xref/blob/v0.14.4/docs/mcp.md"
+}

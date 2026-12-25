@@ -86,5 +86,11 @@ release runbook. Zenodo is not a GitHub Actions job and no Zenodo credential is 
 in this repository. Downstream editorial pages retain their own review gates.
 An upstream successful job is not evidence that those separate gates completed.
 
+[`server.json`](../server.json) is the entry for the official MCP registry. Change
+its `version` and the tag in `websiteUrl` together with `Cargo.toml`;
+`scripts/check_versions.py` fails CI when they differ. The release workflow does
+not publish it. After the release is public, publish the file from the tagged
+tree and compare the registry's answer with it.
+
 For public channel receipts, inspect the workflow's uploaded JSON artifacts.
 No credentials are included in those receipts.

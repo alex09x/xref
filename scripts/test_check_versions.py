@@ -68,6 +68,21 @@ class ProblemTests(unittest.TestCase):
         doubled = page(ok_name, ok_name) + page(ok_name, None)
         self.assertTrue(any(i["version"] == "?" for i in cv.social_images(doubled)))
 
+    def test_registry_manifest_follows_the_release(self):
+        import json
+        good = json.loads((cv.ROOT / "server.json").read_text())
+        version = cv.current_version()
+
+        def bad(**change):
+            return cv.problems(cv.registry_manifest(json.dumps({**good, **change})), version)
+        self.assertEqual(bad(), [])
+        for change in ({"version": "0.0.1"}, {"version": None}, {"name": "io.github.other/xref"},
+                       {"description": "x" * 101},
+                       {"websiteUrl": good["websiteUrl"].replace(version, "0.0.1")},   # an older tag
+                       {"websiteUrl": "https://github.com/alex09x/xref/blob/main/docs/mcp.md"},
+                       {"websiteUrl": good["websiteUrl"].replace("mcp.md", "gone.md")}):
+            self.assertEqual(len(bad(**change)), 1, change)
+
     def test_repository_is_current(self):
         version = cv.current_version()
         self.assertEqual(cv.problems(cv.recordings() + cv.links(), version), [])
