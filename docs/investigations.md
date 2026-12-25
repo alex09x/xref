@@ -4,6 +4,9 @@ Available starting with v0.2.0.
 The JSON CLI and the local MCP `xref_query` tool accept the same request.
 The inspected file is read, never executed.
 
+The examples show the CLI form. In MCP `tools/call` arguments, wrap the whole
+object as `{"request": {...}}`.
+
 ## Discover, then select
 
 ```json

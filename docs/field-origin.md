@@ -3,6 +3,9 @@
 Available starting with v0.2.0. The JSON CLI and the local MCP
 `xref_query` tool share this operation. The inspected binary is never executed.
 
+The examples show the CLI form. In MCP `tools/call` arguments, wrap the whole
+object as `{"request": {...}}`.
+
 ```json
 {
   "operation": "field_origin",

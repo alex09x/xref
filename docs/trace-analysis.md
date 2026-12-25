@@ -99,7 +99,8 @@ Absence means not found in the selected static/imported subset.
 
 ## JSON and MCP
 
-The read-only `xref_query` tool and JSON CLI accept bounded inline stacks:
+The read-only `xref_query` tool and JSON CLI accept bounded inline stacks. This is
+the CLI form; in MCP `tools/call` arguments, wrap it as `{"request": {...}}`:
 
 ```json
 {"operation":"symbolize","request":{"stacks":[{"frames":["0x555555556001","0x555555556025"],"weight":1}],"base":"0x555555554000","frame_kind":"auto"}}

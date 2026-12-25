@@ -85,12 +85,13 @@ prefiltered functions and analysis limits. The first search must build the
 index; later searches can reuse it with different key sets and writer filters.
 
 For many queries over one binary, run the MCP server (`xref -b ./app mcp`) and
-send `xref_query` requests with `{"operation": "field", "request": {...}}`. The
-request takes `keys`, `write`, `writes_all_of`, `writer_root`, `limit` (default
-16), `min_keys`, `min_offsets`, `max_functions`, `max_instructions`,
-`layout_only` and `exhaustive_key_seeds`, and returns the same JSON report as
-`field --json`. The server keeps the image digest, the whole-image scan and
-call graph, the writer index and analyzed functions in memory, so after the
+call `xref_query` with the arguments
+`{"request": {"operation": "field", "request": {...}}}`. The inner request takes
+`keys`, `write`, `writes_all_of`, `writer_root`, `limit` (default 16),
+`min_keys`, `min_offsets`, `max_functions`, `max_instructions`, `layout_only`
+and `exhaustive_key_seeds`, and returns the same JSON report as `field --json`.
+The server keeps the image digest, the whole-image scan and call graph, the
+writer index and analyzed functions in memory, so after the
 first queries a new key set or filter costs only key matching, context
 selection and ranking, without the image load and whole-image scan a fresh
 CLI run repeats. The server starts building this state (including the writer
