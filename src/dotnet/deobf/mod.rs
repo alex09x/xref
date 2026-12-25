@@ -31,13 +31,17 @@ mod dispatch;
 pub mod embedded;
 mod eval;
 mod exec;
+mod fast;
 pub mod fold;
+mod hashtable;
 mod hooked;
 mod host;
 mod loader;
+mod lower;
 mod memory;
 mod native;
 mod objects;
+mod operator;
 mod pinned;
 mod proxy;
 mod reflect;
@@ -45,9 +49,11 @@ pub mod rename;
 pub mod report;
 mod resolve;
 mod runtime;
+mod saved;
 mod session;
 mod statics;
 mod structs;
+mod tokens;
 mod values;
 mod walk;
 
@@ -61,7 +67,7 @@ use walk::{Known, Sym, walk};
 
 use super::assembly::{Assembly, MethodDef};
 use super::il::{Instruction, Operand};
-use super::tables::{METHOD_DEF, row_of, table_of};
+use super::tables::{MEMBER_REF, METHOD_DEF, row_of, table_of};
 use super::xrefs::instructions;
 use crate::image::Image;
 
@@ -81,6 +87,10 @@ pub struct Analysis<'a> {
     pub assembly: &'a Assembly,
     /// The instructions of each method, by row - 1.
     code: Vec<Vec<Instruction>>,
+    /// Each method as the evaluator runs it, read on its first run (#439).
+    lowered: lower::Methods,
+    /// The member of this assembly each `MemberRef` names, read on first use.
+    owned: tokens::Owned,
     /// The rows of the methods storing each static field, once per `stsfld`.
     stores: HashMap<u32, Vec<u32>>,
     /// The static fields whose address some code takes.
@@ -148,6 +158,8 @@ impl<'a> Analysis<'a> {
         let mut analysis = Self {
             image,
             assembly,
+            lowered: code.iter().map(|_| OnceLock::new()).collect(),
+            owned: (0..assembly.md.tables.rows[MEMBER_REF]).map(|_| OnceLock::new()).collect(),
             code,
             stores,
             address_taken,

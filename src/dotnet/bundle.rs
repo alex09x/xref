@@ -222,8 +222,8 @@ pub fn has_bundle(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|data| !matches!(Bundle::find(&data), Ok(None)))
 }
 
-/// `members`: every file in the bundle of the apphost at `path`.
-pub fn run_members(path: &Path, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+/// `members`: every file in the bundle of the apphost at `path`, written below `dir` when given.
+pub fn run_members(path: &Path, dir: Option<&Path>, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
     let data = std::fs::read(path)?;
     let bundle = Bundle::find(&data)?.ok_or_else(|| format!("{}: no .NET single-file bundle", path.display()))?;
     writeln!(out, "bundle {}.{} id {}, {} members", bundle.major, bundle.minor, bundle.id, bundle.members.len())?;
@@ -231,7 +231,12 @@ pub fn run_members(path: &Path, out: &mut dyn Write) -> Result<(), Box<dyn Error
     for member in &bundle.members {
         let storage =
             if member.compressed == 0 { "stored".to_owned() } else { format!("deflate {}", member.compressed) };
-        writeln!(out, "{:<width$}  {:<18}  {:>10}  {storage}", member.path, member.kind.name(), member.size)?;
+        write!(out, "{:<width$}  {:<18}  {:>10}  {storage}", member.path, member.kind.name(), member.size)?;
+        if let Some(dir) = dir {
+            let file = crate::members::save(path, dir, &member.path, &member.bytes(&data)?)?;
+            write!(out, "  {}", file.display())?;
+        }
+        writeln!(out)?;
     }
     Ok(())
 }

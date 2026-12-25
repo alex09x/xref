@@ -20,7 +20,7 @@ use super::fold::Const;
 use crate::dotnet::tables::{FIELD, row_of, table_of};
 
 /// A value the evaluator holds.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Value {
     Int(Const),
     Null,
@@ -160,16 +160,27 @@ impl Elem {
 
     /// `value` as an element of this kind keeps it; `None` for a value of the wrong kind.
     pub fn store(self, value: Value) -> Option<Value> {
-        let wide = || value.int().map(Const::wide);
-        Some(Value::Int(match self {
-            Self::Ref => return Some(value),
-            Self::I1 => Const::I32(i32::from(wide()? as i8)),
-            Self::U1 => Const::I32(i32::from(wide()? as u8)),
-            Self::I2 => Const::I32(i32::from(wide()? as i16)),
-            Self::U2 => Const::I32(i32::from(wide()? as u16)),
-            Self::I4 => Const::I32(wide()? as i32),
-            Self::I8 => Const::I64(wide()?),
-        }))
+        if matches!(self, Self::Ref) { Some(value) } else { value.int().map(|value| Value::Int(self.keep(value))) }
+    }
+
+    /// The integer `value` in the width of this kind.
+    #[inline]
+    pub const fn keep(self, value: Const) -> Const {
+        let wide = value.wide();
+        match self {
+            Self::Ref => value,
+            Self::I1 => Const::I32(wide as i8 as i32),
+            Self::U1 => Const::I32(wide as u8 as i32),
+            Self::I2 => Const::I32(wide as i16 as i32),
+            Self::U2 => Const::I32(wide as u16 as i32),
+            Self::I4 => Const::I32(wide as i32),
+            Self::I8 => Const::I64(wide),
+        }
+    }
+
+    /// Whether an element is one byte.
+    pub const fn is_byte(self) -> bool {
+        matches!(self, Self::I1 | Self::U1)
     }
 }
 

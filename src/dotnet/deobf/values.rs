@@ -21,6 +21,7 @@ use std::collections::HashMap;
 use super::eval::Machine;
 use super::fold::Const;
 use super::runtime::Value;
+use super::tokens::TokenMap;
 use crate::dotnet::tables::{FIELD, row_of, table_of};
 
 /// The `FieldLayout` table: an offset and a field row.
@@ -96,7 +97,7 @@ impl Machine<'_, '_> {
     pub(super) fn new_struct(&mut self, row: u32) -> Option<Value> {
         self.allocate(1)?;
         let object = self.objects.len();
-        self.objects.push((row, HashMap::new()));
+        self.objects.push((row, TokenMap::default()));
         if self.kind(row) == Kind::Explicit {
             let size = self.layout(row).iter().map(|(_, offset, width, _)| offset + width).max().unwrap_or(0);
             self.allocate(size)?;
@@ -114,7 +115,8 @@ impl Machine<'_, '_> {
         }
         self.allocate(1)?;
         let fields = self.objects.get(object)?.1.clone();
-        let mut copied = HashMap::with_capacity(fields.len());
+        let mut copied = TokenMap::default();
+        copied.reserve(fields.len());
         for (field, inner) in fields {
             // A struct field inside a struct is a copy too.
             copied.insert(field, self.by_value(inner)?);

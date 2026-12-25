@@ -162,45 +162,6 @@ impl Machine<'_, '_> {
         };
         Some(Handled::Value(value))
     }
-
-    /// A `Hashtable` of the evaluator's values, keyed by value equality (strings by their text).
-    fn hashtable_call(&mut self, name: &str, args: &[Value]) -> Option<Value> {
-        let (_, member) = name.rsplit_once("::")?;
-        if member == ".ctor" {
-            self.allocate(1)?;
-            self.hashtables.push(Vec::new());
-            return Some(Value::Hashtable(self.hashtables.len() - 1));
-        }
-        let [Value::Hashtable(index), rest @ ..] = args else { return None };
-        let entries = self.hashtables.get(*index)?;
-        let find = |key: &Value| entries.iter().position(|(known, _)| known == key);
-        Some(match (member, rest) {
-            ("ContainsKey" | "Contains", [key]) => truth(find(key).is_some()),
-            ("get_Item", [key]) => find(key).map_or(Value::Null, |at| entries[at].1.clone()),
-            ("get_Count", []) => int(i32::try_from(entries.len()).ok()?),
-            ("Add" | "set_Item", [key, value]) => {
-                let at = find(key);
-                // `Add` of a key already there throws.
-                if at.is_some() && member == "Add" {
-                    return None;
-                }
-                self.allocate(2)?;
-                let entries = self.hashtables.get_mut(*index)?;
-                match at {
-                    Some(at) => entries[at].1 = value.clone(),
-                    None => entries.push((key.clone(), value.clone())),
-                }
-                Value::Null
-            }
-            ("Remove", [key]) => {
-                if let Some(at) = find(key) {
-                    self.hashtables.get_mut(*index)?.remove(at);
-                }
-                Value::Null
-            }
-            _ => return None,
-        })
-    }
 }
 
 /// The reflection a string decryptor reaches its own assembly through, wherever it runs.

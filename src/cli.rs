@@ -118,7 +118,15 @@ pub enum Command {
     /// members of a .NET single-file bundle (name, kind, size, deflate size when compressed), or
     /// the assemblies a .NET resolver loads from encrypted resources, each with where it comes
     /// from and its size, or why it could not be recovered.
-    Members,
+    Members {
+        /// Also write each member's bytes to a file below this directory: a bundle's member at its
+        /// path, a recovered assembly as `NAME.dll` or `NAME.exe`.
+        #[arg(long, value_name = "DIR")]
+        out: Option<PathBuf>,
+        /// Delete what earlier commands recovered from this file and kept on disk, and stop.
+        #[arg(long, conflicts_with = "out")]
+        clear_cache: bool,
+    },
     /// The function containing each address: its unwind range (`.eh_frame`, else `.debug_frame`), its
     /// name, and its source line when the names come from DWARF.
     Func {

@@ -15,7 +15,13 @@ use std::{error::Error, path::Path, process::Command};
 /// `PackedLibraries.cs`, or one of its members as `Packed.dll!NAME`.
 fn run(target: &str, args: &[&str]) -> Result<String, Box<dyn Error>> {
     let binary = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/dotnet").join(target);
-    let output = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(binary).args(args).output()?;
+    // Each run recovers for itself, never from what an earlier one kept on disk.
+    let output = Command::new(env!("CARGO_BIN_EXE_xref"))
+        .env("XREF_NO_RESULT_CACHE", "1")
+        .arg("-b")
+        .arg(binary)
+        .args(args)
+        .output()?;
     assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
     Ok(String::from_utf8(output.stdout)?)
 }

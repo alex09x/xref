@@ -42,6 +42,7 @@ pub use layout::is_managed;
 
 use crate::image::{Image, Segment};
 use crate::image_format::{InputError, Kind, Metadata};
+use crate::recovered_cache::{FileDigest, Kept};
 
 /// The image of the .NET assembly in `data`: its sections as segments, each method body as a
 /// function named `Type::Method`.
@@ -112,8 +113,21 @@ fn restore_bodies(data: Vec<u8>, assembly: Assembly) -> (Vec<u8>, Assembly) {
         }
         return finish(data, assembly, report, &found, unrestored);
     }
+    let digest = crate::recovered_cache::digest(&data);
+    let kept = Kept::of(&digest);
     let image = Image { data, ..Image::default() };
-    let restored = deobf::bodies::restore(&deobf::Analysis::new(&image, &assembly));
+    // What the initializer wrote for an earlier command is not computed again (#439).
+    let restored = kept.as_ref().and_then(deobf::bodies::Restored::kept).or_else(|| {
+        let _notice = crate::notice::Notice::after_a_second(format!(
+            "running the module initializer of {} in the IL evaluator to decrypt its method bodies",
+            assembly.name
+        ));
+        let restored = deobf::bodies::restore(&deobf::Analysis::new(&image, &assembly))?;
+        if let Some(kept) = &kept {
+            restored.keep(kept);
+        }
+        Some(restored)
+    });
     let data = image.data;
     let Some(restored) = restored else { return finish(data, assembly, report, &found, unrestored) };
     let (data, assembly) = restored
@@ -134,6 +148,7 @@ fn restore_bodies(data: Vec<u8>, assembly: Assembly) -> (Vec<u8>, Assembly) {
         left.remove(row);
     }
     let report = stubs::BodyStubs { restorer: Some((restored.initializer, count)), hooked: hooked.len(), ..report };
+    assembly.digest = Some(digest);
     finish(data, assembly, report, &left, &reason)
 }
 
@@ -168,17 +183,29 @@ fn method_symbols(assembly: &Assembly) -> Vec<(u64, String)> {
 pub fn embedded_members(image: &Image, only: Option<&str>) -> Vec<crate::members::Member> {
     let Some(assembly) = assembly(image) else { return Vec::new() };
     let analysis = deobf::Analysis::new(image, assembly);
-    deobf::embedded::recover(&analysis, only).map_or_else(Vec::new, |embedded| {
-        embedded
-            .members
-            .into_iter()
-            .map(|member| crate::members::Member {
-                name: member.name,
-                source: member.resource.map(crate::members::Source::Resource),
-                bytes: member.bytes,
-            })
-            .collect()
-    })
+    deobf::embedded::recover(&analysis, only)
+        .map_or_else(Vec::new, |embedded| embedded.members.into_iter().map(member).collect())
+}
+
+/// The assembly `name` an earlier command recovered from the .NET assembly `file`, whose bytes
+/// have `digest`, or why it could not (#439): what `embedded_members` answers, without reading the
+/// file's metadata. `None` when nothing is kept, or the assembly is a file next to `file`.
+pub fn kept_member(file: &Path, digest: &FileDigest, name: &str) -> Option<crate::members::Member> {
+    let kept = Kept::of(digest)?;
+    let found = [name, deobf::embedded::plain_name(name)]
+        .into_iter()
+        .find_map(|name| deobf::embedded::Recovered::kept(&kept, name, false))?;
+    beside(file, &found.name).is_none().then(|| member(found))
+}
+
+/// The file of the assembly `name` next to `file`, which the CLR loads without asking a handler.
+pub fn beside(file: &Path, name: &str) -> Option<std::path::PathBuf> {
+    deobf::embedded::beside(file.parent()?, deobf::embedded::plain_name(name))
+}
+
+fn member(found: deobf::embedded::Recovered) -> crate::members::Member {
+    let source = found.resource.map(crate::members::Source::Resource);
+    crate::members::Member { name: found.name, source, bytes: found.bytes }
 }
 
 /// The assembly an image was read from, if it is one.

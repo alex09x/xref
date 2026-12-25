@@ -407,7 +407,10 @@ embedded assembly Spare not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+A
 
 `members` lists the same as members of the file, and `-b FILE!NAME` opens one
 as a target (the name with or without `.dll`), so every .NET command works on
-it. `FILE!NAME` is read this way only when no file has that path.
+it. `FILE!NAME` is read this way only when no file has that path. Starting with
+v0.14.4 `members --out DIR` writes the recovered assemblies to files, and what a
+recovery gave is kept on disk for the next command; see
+[What is kept on disk](cli/members.md#what-is-kept-on-disk).
 
 ```text
 $ xref -b Embedded.dll members
@@ -485,7 +488,10 @@ file offsets and reads every method from the patched copy, so `c`, `asm`,
 `calls` and `refs` see the real bodies. `stats` counts the stubs in the file and
 those restored; a method still a stub is listed with the reason, and `c` prints
 it as a one-line comment instead of code. Stubs with no such initializer are
-reported when they are at least three and a quarter of the methods.
+reported when they are at least three and a quarter of the methods. Starting
+with v0.14.4 the restored bodies are
+[kept on disk](cli/members.md#what-is-kept-on-disk) and the initializer runs once
+for a file.
 
 A control-flow-flattened initializer (`int state = 1; loop: switch (state)`,
 each case calling one initializer and computing the next state from opaque

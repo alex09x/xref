@@ -11,11 +11,12 @@
 //! from the bundle manifest, or an assembly a .NET `AssemblyResolve` handler loads from an
 //! encrypted manifest resource, recovered by the IL evaluator (#412). `-b FILE!NAME` opens either;
 //! `members` lists a bundle from its manifest and the other members from the image. `FILE!NAME`
-//! is read as a member only when no file has that path and `FILE` is one.
+//! is read as a member only when no file has that path and `FILE` is one. What a recovery gave is
+//! kept for the next command (`recovered_cache`, #439).
 
 use std::error::Error;
 use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::commands::Res;
 use crate::image::Image;
@@ -69,26 +70,70 @@ fn named(member: &Member, name: &str) -> bool {
 }
 
 fn member(file: &Path, name: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    if let Some(bytes) = crate::dotnet::bundle::member_bytes(&std::fs::read(file)?, name)? {
+    let data = std::fs::read(file)?;
+    if let Some(bytes) = crate::dotnet::bundle::member_bytes(&data, name)? {
         return Ok(bytes);
     }
-    let image = Image::load(file)?;
     let shown = file.display();
-    let found = crate::dotnet::embedded_members(&image, Some(name)).into_iter().find(|member| named(member, name));
+    let digest = crate::recovered_cache::digest(&data);
+    let found = match crate::dotnet::kept_member(file, &digest, name) {
+        Some(member) => Some(member),
+        None => crate::dotnet::embedded_members(&Image::load(file)?, Some(name))
+            .into_iter()
+            .find(|member| named(member, name)),
+    };
     match found {
         Some(Member { bytes: Ok(bytes), .. }) => Ok(bytes),
         Some(Member { bytes: Err(reason), .. }) => Err(format!("{shown}!{name}: not recovered: {reason}").into()),
-        None => Err(format!("{shown} has no member {name}; `xref -b {shown} members` lists them").into()),
+        None => {
+            let missing = || format!("{shown} has no member {name}; `xref -b {shown} members` lists them");
+            let own = |own: PathBuf| format!("{shown} loads {name} from {}, next to it: open that file", own.display());
+            Err(crate::dotnet::beside(file, name).map_or_else(missing, own).into())
+        }
     }
 }
 
-/// `xref members`: each member with its source and size, or why it could not be recovered.
-pub fn run(image: &Image, out: &mut dyn Write) -> Res {
+/// `xref members --clear-cache`: delete what is kept of the target `path`, itself perhaps a member.
+pub fn clear_cache(path: &Path, out: &mut dyn Write) -> Res {
+    let (entries, bytes) = crate::recovered_cache::clear(&crate::recovered_cache::digest(&read(path)?))?;
+    writeln!(out, "{}: {entries} kept results deleted, {bytes} bytes", path.display())?;
+    Ok(())
+}
+
+/// Write the member `name` of the file `from` below `dir`; the path of the file. The name comes
+/// from the image: one that leaves `dir`, or that would replace `from` itself, is refused.
+pub fn save(from: &Path, dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Box<dyn Error>> {
+    // A bundle made on Windows may separate its paths with backslashes.
+    let name = PathBuf::from(name.replace('\\', "/"));
+    let inside = name.file_name().is_some() && name.components().all(|part| matches!(part, Component::Normal(_)));
+    if !inside {
+        return Err(format!("member {} not written: its name leads out of {}", name.display(), dir.display()).into());
+    }
+    let file = dir.join(name);
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if std::fs::canonicalize(&file).is_ok_and(|there| std::fs::canonicalize(from).is_ok_and(|from| from == there)) {
+        return Err(format!("{} not written: it is the file its member would replace", file.display()).into());
+    }
+    std::fs::write(&file, bytes)?;
+    Ok(file)
+}
+
+/// The extension of the assembly `bytes`: its PE header says whether it is a library.
+fn extension(bytes: &[u8]) -> &'static str {
+    let header = bytes.get(0x3c..0x40).and_then(|at| Some(u32::from_le_bytes(at.try_into().ok()?) as usize));
+    let high = header.and_then(|at| bytes.get(at.checked_add(23)?));
+    if high.is_some_and(|flags| flags & 0x20 == 0) { "exe" } else { "dll" }
+}
+
+/// `xref members`: each member with its source and size, or why it could not be recovered; written
+/// below `dir` when given.
+pub fn run(image: &Image, dir: Option<&Path>, out: &mut dyn Write) -> Res {
     let members = list(image);
-    let file = crate::dotnet::assembly(image)
-        .and_then(|assembly| assembly.location.as_deref())
-        .and_then(Path::file_name)
-        .map_or_else(|| "FILE".to_owned(), |name| name.to_string_lossy().into_owned());
+    let from = crate::dotnet::assembly(image).and_then(|assembly| assembly.location.as_deref());
+    let from = from.unwrap_or_else(|| Path::new("FILE"));
+    let file = from.file_name().unwrap_or_default().to_string_lossy();
     let mut recovered = 0;
     for member in &members {
         let source = match &member.source {
@@ -98,7 +143,13 @@ pub fn run(image: &Image, out: &mut dyn Write) -> Res {
         match &member.bytes {
             Ok(bytes) => {
                 recovered += 1;
-                writeln!(out, "{}  {source}  {} bytes  -b {file}!{}", member.name, bytes.len(), member.name)?;
+                let opens = match dir {
+                    Some(dir) => {
+                        save(from, dir, &format!("{}.{}", member.name, extension(bytes)), bytes)?.display().to_string()
+                    }
+                    None => format!("-b {file}!{}", member.name),
+                };
+                writeln!(out, "{}  {source}  {} bytes  {opens}", member.name, bytes.len())?;
             }
             Err(reason) => writeln!(out, "{}  {source}  not recovered: {reason}", member.name)?,
         }
@@ -109,12 +160,35 @@ pub fn run(image: &Image, out: &mut dyn Write) -> Res {
 
 #[cfg(test)]
 mod tests {
-    use super::{Member, named};
+    use super::{Member, extension, named, save};
 
     #[test]
     fn a_member_is_named_with_or_without_its_extension() {
         let member = Member { name: "Ledger".to_owned(), source: None, bytes: Ok(Vec::new()) };
         assert!(named(&member, "Ledger") && named(&member, "ledger.dll") && named(&member, "Ledger.exe"));
         assert!(!named(&member, "Ledg"));
+    }
+
+    #[test]
+    fn a_member_is_written_below_the_directory_or_not_at_all() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let app = dir.path().join("app");
+        std::fs::write(&app, b"bundle")?;
+        let written = save(&app, dir.path(), r"runtimes\linux-x64/x.so", b"ELF").ok();
+        assert_eq!(written, Some(dir.path().join("runtimes/linux-x64/x.so")));
+        for name in ["../x.dll", "/x.dll", "a/../../x.dll", "", "app"] {
+            assert!(save(&app, dir.path(), name, b"MZ").is_err(), "{name}");
+        }
+        assert_eq!(std::fs::read(&app)?, b"bundle");
+        Ok(())
+    }
+
+    #[test]
+    fn the_pe_header_names_the_extension() {
+        let mut bytes = vec![0; 0x80];
+        bytes[0x3c] = 0x40;
+        assert_eq!(extension(&bytes), "exe");
+        bytes[0x40 + 23] = 0x20;
+        assert_eq!(extension(&bytes), "dll");
     }
 }

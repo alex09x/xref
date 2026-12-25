@@ -90,7 +90,7 @@ impl Machine<'_, '_> {
         let Some(owner) = self.analysis.assembly.method(constructor).map(|method| method.owner) else { return };
         self.steps = 0;
         self.initialize_type(owner);
-        self.objects.push((owner, HashMap::new()));
+        self.objects.push((owner, super::tokens::TokenMap::default()));
         let object = Value::Object(self.objects.len() - 1);
         // The registration is a call of the host, which is modelled while a handler runs.
         self.resolving = Some(super::resolve::Capture::default());

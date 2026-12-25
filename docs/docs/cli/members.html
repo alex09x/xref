@@ -247,6 +247,8 @@
             <li class="toc-l2"><a href="#arguments-and-options">Arguments and options</a></li>
             <li class="toc-l2"><a href="#examples">Examples</a></li>
             <li class="toc-l3"><a href="#assemblies-in-an-encrypted-container">Assemblies in an encrypted container</a></li>
+            <li class="toc-l3"><a href="#write-the-members-to-files">Write the members to files</a></li>
+            <li class="toc-l2"><a href="#what-is-kept-on-disk">What is kept on disk</a></li>
             <li class="toc-l2"><a href="#limits">Limits</a></li>
             <li class="toc-l2"><a href="#provenance">Provenance</a></li>
           </ol>
@@ -258,7 +260,7 @@
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref members [OPTIONS]</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>
 <p><strong>Options</strong></p>
-<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div></div>
+<div class="opt-cards"><div class="opt-card"><div class="opt-flag"><code>--out &lt;DIR&gt;</code></div><div class="opt-text">Also write each member's bytes to a file below this directory: a bundle's member at its path, a recovered assembly as <code>NAME.dll</code> or <code>NAME.exe</code>.</div></div><div class="opt-card"><div class="opt-flag"><code>--arch &lt;ARCH&gt;</code></div><div class="opt-text">The slice of a universal Mach-O to read: <code>x86_64</code>, <code>arm64</code> or <code>arm64e</code>. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: <code>XREF_ARCH</code>.</div></div><div class="opt-card"><div class="opt-flag"><code>--clear-cache</code></div><div class="opt-text">Delete what earlier commands recovered from this file and kept on disk, and stop.</div></div></div>
 <h2 id="examples">Examples</h2>
 <p>All examples were recorded on public binaries; see <a href="#provenance">Provenance</a>.</p>
 <h3 id="assemblies-in-an-encrypted-container">Assemblies in an encrypted container</h3>
@@ -268,6 +270,20 @@ Prism  resource lib.wseJF6y6Uw/5esg6AAhYdw==  4096 bytes  -b Packed.dll!Prism
 Quill  resource lib.bKyeSONHY37+itUet4kd/g==  not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve (it returned no container) did not serve it (the run stopped in Xref.Packed.Loader::Find at IL_0062: ret)
 3 members, 2 recovered</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 330.5µs, total 2.0ms</pre></div></div>
 <p>Each recovered member then opens as a target: <code>xref -b Packed.dll!Lathe sym Spindle</code>.</p>
+<h3 id="write-the-members-to-files">Write the members to files</h3>
+<p>Starting with v0.14.4, <code>--out DIR</code> also writes each member below <code>DIR</code>, so other tools can open it. A recovered assembly becomes <code>NAME.dll</code> or <code>NAME.exe</code>, and a bundle's member keeps its relative path. Each line ends with the file:</p>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">$ xref -b Packed.dll members --out libs
+Lathe  resource lib.NeAUBqDXhINffbhlwTHxMg==  4096 bytes  libs/Lathe.dll
+Prism  resource lib.wseJF6y6Uw/5esg6AAhYdw==  4096 bytes  libs/Prism.dll
+Quill  resource lib.bKyeSONHY37+itUet4kd/g==  not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve (it returned no container) did not serve it (the run stopped in Xref.Packed.Loader::Find at IL_0062: ret)
+3 members, 2 recovered</pre></div>
+<p>A name that leads out of <code>DIR</code> (<code>../x.dll</code>) is an error.</p>
+<h2 id="what-is-kept-on-disk">What is kept on disk</h2>
+<p>A commercial protector's handler can take many seconds in the evaluator, so starting with v0.14.4 xref keeps what it recovered for the next command: the member assemblies, and the <a href="/docs/dotnet#method-bodies-restored-at-run-time">method bodies</a> a module initializer restored. The first command that opens one member also recovers the others while the handler is set up, as far as half the instructions of its own run allow. A recovery that takes longer than a second says on stderr what it is running.</p>
+<p>The entries are in <code>xref/recovered-v1</code> under <code>$XDG_CACHE_HOME</code>, else <code>~/.cache</code> (<code>%LOCALAPPDATA%</code> on Windows), in one directory for each protected file, named by the SHA-256 of its bytes. A changed file or another build of xref recovers again. The entries hold decrypted code: on Unix only the owner can read them, and an entry that others can read is ignored; on Windows they have the permissions of the directory. When xref writes a new entry it deletes those unused for 30 days, and the longest unused ones once all of them take more than 1 GiB.</p>
+<div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">$ xref -b Packed.dll members --clear-cache
+Packed.dll: 3 kept results deleted, 8887 bytes</pre></div>
+<p><code>--clear-cache</code> deletes what is kept for that file. Deleting <code>recovered-v1</code> clears everything. <code>XREF_NO_RESULT_CACHE=1</code> neither reads nor writes it.</p>
 <h2 id="limits">Limits</h2>
 <ul><li>A handler that decrypts with a cipher the evaluator does not model stops; its references are listed with the reason.</li><li>A reference the app ships next to itself, or in a bundle, is not in its resources: it is listed as not recovered.</li></ul>
 <h2 id="provenance">Provenance</h2>

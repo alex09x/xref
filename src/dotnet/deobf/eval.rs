@@ -16,16 +16,17 @@
 //! methods, static fields that start zeroed, and the streams, readers and dictionaries of
 //! `objects`, until the initializer stores its dictionary into a static field.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use super::Analysis;
 use super::fold::Const;
 use super::objects::Stream;
 use super::runtime::{Array, Value};
+use super::tokens::{TokenMap, TokenSet};
 use super::values::Kind;
 use crate::dotnet::signature::MethodSig;
-use crate::dotnet::tables::{FIELD, METHOD_SPEC, row_of, table_of};
+use crate::dotnet::tables::{FIELD, row_of, table_of};
 
 /// The most instructions one evaluation runs.
 pub(super) const STEPS: u64 = 1_000_000;
@@ -47,16 +48,18 @@ pub struct Machine<'a, 'b> {
     pub(super) allocated: usize,
     pub(super) depth: usize,
     pub(super) arrays: Vec<Array>,
-    pub(super) statics: HashMap<u32, Value>,
+    /// Emptied stacks and slots of finished calls, for the next call to use.
+    pub(super) spare: Vec<Vec<Value>>,
+    pub(super) statics: TokenMap<u32, Value>,
     /// The static constructors already run.
-    pub(super) ran: HashSet<u32>,
+    pub(super) ran: TokenSet<u32>,
     /// The objects of the assembly's own types: the `TypeDef` row of each, and its instance fields.
-    pub(super) objects: Vec<(u32, HashMap<u32, Value>)>,
+    pub(super) objects: Vec<(u32, TokenMap<u32, Value>)>,
     /// How each type's instances are kept, the bytes of each explicit struct, and the field
     /// layouts of explicit structs.
-    pub(super) kinds: HashMap<u32, Kind>,
-    pub(super) unions: HashMap<usize, Vec<u8>>,
-    pub(super) layouts: HashMap<u32, Vec<(u32, usize, usize, bool)>>,
+    pub(super) kinds: TokenMap<u32, Kind>,
+    pub(super) unions: TokenMap<usize, Vec<u8>>,
+    pub(super) layouts: TokenMap<u32, Vec<(u32, usize, usize, bool)>>,
     pub(super) struct_names: HashMap<String, Option<u32>>,
     /// Whether a `Dictionary` stored into a static field ends the run (the delegate map).
     pub(super) capture_map: bool,
@@ -64,7 +67,7 @@ pub struct Machine<'a, 'b> {
     pub(super) dictionaries: Vec<Vec<(i32, i32)>>,
     pub(super) lists: Vec<Vec<Value>>,
     /// The entries of each `Hashtable` a resolver caches its assemblies in.
-    pub(super) hashtables: Vec<Vec<(Value, Value)>>,
+    pub(super) hashtables: Vec<super::hashtable::Hashtable>,
     /// What each enumerator walks and where it is (-1 before the first `MoveNext`).
     pub(super) enumerators: Vec<(Value, isize)>,
     pub(super) crypto: Vec<super::crypto::Crypto>,
@@ -82,16 +85,15 @@ pub struct Machine<'a, 'b> {
     pub(super) serving: bool,
     /// The loaded image a module initializer writes method bodies into (#413), while one runs.
     pub(super) memory: Option<Box<super::bodies::Memory>>,
-    /// Signatures, names and local types already read, by token or row, and the answers of
+    /// Signatures and names already read, by token or row, and the answers of
     /// dispatch and type tests already given: the hot paths of a long run.
-    pub(super) sigs: HashMap<u32, Option<Rc<MethodSig>>>,
-    pub(super) names: HashMap<u32, Rc<str>>,
-    pub(super) locals: HashMap<u32, Rc<Vec<String>>>,
-    pub(super) dispatched: HashMap<(u32, u32), u32>,
-    pub(super) instances: HashMap<(u32, u32), bool>,
-    pub(super) struct_fields: HashMap<u32, Option<u32>>,
+    pub(super) sigs: TokenMap<u32, Option<Rc<MethodSig>>>,
+    pub(super) names: TokenMap<u32, Rc<str>>,
+    pub(super) dispatched: TokenMap<(u32, u32), u32>,
+    pub(super) instances: TokenMap<(u32, u32), bool>,
+    pub(super) struct_fields: TokenMap<u32, Option<u32>>,
     /// The types whose static constructor ran or needs none.
-    pub(super) initialized: HashSet<u32>,
+    pub(super) initialized: TokenSet<u32>,
     /// The instruction the run reached last: method row, IL offset, opcode and token. After a
     /// run that gave up, the innermost one it could not evaluate.
     pub(super) last: (u32, u32, &'static str, u32),
@@ -114,21 +116,21 @@ impl<'a, 'b> Machine<'a, 'b> {
             allocated: 0,
             depth: 0,
             arrays: Vec::new(),
-            statics: HashMap::new(),
-            ran: HashSet::new(),
+            spare: Vec::new(),
+            statics: TokenMap::default(),
+            ran: TokenSet::default(),
             objects: Vec::new(),
-            kinds: HashMap::new(),
-            unions: HashMap::new(),
-            layouts: HashMap::new(),
+            kinds: TokenMap::default(),
+            unions: TokenMap::default(),
+            layouts: TokenMap::default(),
             struct_names: HashMap::new(),
             capture_map: false,
-            sigs: HashMap::new(),
-            names: HashMap::new(),
-            locals: HashMap::new(),
-            dispatched: HashMap::new(),
-            instances: HashMap::new(),
-            struct_fields: HashMap::new(),
-            initialized: HashSet::new(),
+            sigs: TokenMap::default(),
+            names: TokenMap::default(),
+            dispatched: TokenMap::default(),
+            instances: TokenMap::default(),
+            struct_fields: TokenMap::default(),
+            initialized: TokenSet::default(),
             streams: Vec::new(),
             dictionaries: Vec::new(),
             lists: Vec::new(),
@@ -306,14 +308,14 @@ impl<'a, 'b> Machine<'a, 'b> {
         }
     }
 
-    /// The method a `MethodSpec` instantiates; any other token as it is. Type arguments are
-    /// erased: the evaluator's values carry their own kinds.
+    /// The member of this assembly `token` names (`Analysis::own_member`).
+    pub(super) fn own_member(&self, token: u32) -> u32 {
+        self.analysis.own_member(token)
+    }
+
+    /// The method a `MethodSpec` instantiates (`Analysis::generic_target`).
     pub(super) fn generic_target(&self, token: u32) -> u32 {
-        if table_of(token) == METHOD_SPEC {
-            self.analysis.assembly.md.tables.coded(METHOD_SPEC, row_of(token), 0)
-        } else {
-            token
-        }
+        self.analysis.generic_target(token)
     }
 
     /// The signature of the method `token`, read once.
@@ -334,17 +336,6 @@ impl<'a, 'b> Machine<'a, 'b> {
         let name: Rc<str> = self.analysis.assembly.method_name(token).into();
         self.names.insert(token, name.clone());
         name
-    }
-
-    /// The types of the locals of the method in `MethodDef` row `row`, read once.
-    pub(super) fn local_types(&mut self, row: u32) -> Option<Rc<Vec<String>>> {
-        if let Some(types) = self.locals.get(&row) {
-            return Some(types.clone());
-        }
-        let method = self.analysis.assembly.methods.get(row.checked_sub(1)? as usize)?;
-        let types = Rc::new(self.analysis.assembly.locals(method));
-        self.locals.insert(row, types.clone());
-        Some(types)
     }
 
     /// A call, `callvirt` or `newobj` of `token` with `args` (the receiver first): a library
@@ -430,7 +421,7 @@ impl<'a, 'b> Machine<'a, 'b> {
             self.allocate(1)?;
             let row = own?.owner;
             let object = if self.kind(row) == Kind::Class {
-                self.objects.push((row, HashMap::new()));
+                self.objects.push((row, TokenMap::default()));
                 Value::Object(self.objects.len() - 1)
             } else {
                 self.new_struct(row)?

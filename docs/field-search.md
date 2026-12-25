@@ -115,8 +115,10 @@ loading or hashing the image.
 The key covers every argument, the canonical input path and its device, inode,
 size, modification and change times, and the same metadata of the xref
 executable. Reports that hit the 30-second analysis budget are not stored. Set
-`XREF_NO_RESULT_CACHE=1` to bypass it. A query with different arguments runs
-the search again; the selected context functions are analysed in parallel.
+`XREF_NO_RESULT_CACHE=1` to bypass it (it also turns off
+[what is kept of a .NET recovery](cli/members.md#what-is-kept-on-disk)). A query
+with different arguments runs the search again; the selected context functions
+are analysed in parallel.
 
 For a repeatable Linux x86-64 stress case, the repository can generate a
 neutral ELF with 65,000 additional functions. The `--writers` variant makes

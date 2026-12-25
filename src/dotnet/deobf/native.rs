@@ -35,7 +35,7 @@ const FAKE_SPAN: u64 = 0x0000_0100_0000_0000;
 const LARGEST: u64 = 64 << 20;
 
 /// A delegate made over a native function pointer, by what its `Invoke` signature makes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Native {
     /// `nint VirtualAlloc(nint address, uint size, uint type, uint protect)`.
     Allocate,

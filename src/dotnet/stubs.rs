@@ -12,7 +12,7 @@
 //! the method's RVA when the module initializer runs. `detect` finds the stubs; `BodyStubs` keeps
 //! them with what restoring them reached, for `stats` and `c`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::assembly::Assembly;
 use super::tables::row_of;
@@ -79,14 +79,16 @@ pub fn swap_in(
     stubs: &BTreeMap<u32, &'static str>,
     hooked: &[(u64, Vec<u8>)],
 ) -> Vec<u32> {
+    // The stub whose IL code is at each address, the first when methods share one.
+    let mut at = HashMap::new();
+    for (index, method) in assembly.methods.iter().enumerate() {
+        if let Some((va, body)) = method.body.as_ref().filter(|_| stubs.contains_key(&row_of(method.token))) {
+            at.entry(va + body.header_size as u64).or_insert(index);
+        }
+    }
     let mut rows = Vec::new();
     for (address, code) in hooked {
-        let Some(method) = assembly.methods.iter_mut().find(|method| {
-            stubs.contains_key(&row_of(method.token))
-                && method.body.as_ref().is_some_and(|(va, body)| va + body.header_size as u64 == *address)
-        }) else {
-            continue;
-        };
+        let Some(method) = at.get(address).and_then(|&index| assembly.methods.get_mut(index)) else { continue };
         let Some((_, body)) = method.body.as_mut() else { continue };
         let start = data.len().next_multiple_of(4);
         data.resize(start, 0);

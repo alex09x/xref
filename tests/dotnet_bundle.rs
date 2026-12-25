@@ -140,6 +140,12 @@ fn a_deflated_member_reads_as_the_plain_assembly() -> Result<(), Box<dyn Error>>
     for name in ["Program::Main", "Bot::.ctor"] {
         assert_eq!(c_of(&inside, name)?, c_of(&plain, name)?, "{name}");
     }
+    // `--out` writes the members inflated.
+    let files = dir.path().join("members");
+    let written = run(&app, &["members", "--out", files.to_str().unwrap_or_default()])?;
+    let path = files.join("Plain.dll");
+    assert!(written.contains(&format!("deflate {deflated}  {}", path.display())), "{written}");
+    assert_eq!(std::fs::read(path)?, std::fs::read(&plain)?);
     let missing = xref(member(&app, "Other.dll"), &["stats"]);
     assert!(!missing.status.success());
     assert!(String::from_utf8_lossy(&missing.stderr).contains("no member Other.dll"));

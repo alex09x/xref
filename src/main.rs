@@ -78,14 +78,17 @@ mod matching_cli;
 mod mcp;
 mod members;
 mod names;
+mod notice;
 mod only_paths;
 mod origin;
 mod pascal;
 mod pe;
 mod pieces;
+mod private_cache;
 mod profile;
 mod provenance;
 mod reach;
+mod recovered_cache;
 mod reduce;
 mod relr;
 mod route;
@@ -209,8 +212,13 @@ fn run() -> ExitCode {
     let is_field = matches!(cli.command, cli::Command::Field { .. }) && cli.arch.is_none();
     let result_cache = is_field.then(|| field_result_cache::path_for(bin)).flatten();
     // An apphost's bundle is listed from its manifest; other members need the image (#411, #412).
-    if matches!(cli.command, cli::Command::Members) && dotnet::bundle::has_bundle(bin) {
-        return finish(|out| dotnet::bundle::run_members(bin, out));
+    if let cli::Command::Members { out: dir, clear_cache } = &cli.command {
+        if *clear_cache {
+            return finish(|out| members::clear_cache(bin, out));
+        }
+        if dotnet::bundle::has_bundle(bin) {
+            return finish(|out| dotnet::bundle::run_members(bin, dir.as_deref(), out));
+        }
     }
     if let Some(code) = field_shortcut(&cli.command, bin, result_cache.as_deref(), started) {
         return code;

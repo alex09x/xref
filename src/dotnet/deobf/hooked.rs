@@ -35,8 +35,8 @@ impl Machine<'_, '_> {
         tables.sort_unstable();
         tables.dedup();
         for table in tables {
-            let Some(entries) = self.hashtables.get(table) else { continue };
-            for (key, value) in entries {
+            let Some(table) = self.hashtables.get(table) else { continue };
+            for (key, value) in &table.entries {
                 let Some(address) = key.int().map(|key| key.wide().cast_unsigned()) else { continue };
                 if let Some(code) = self.entry_code(value, address) {
                     found.push((address, code));

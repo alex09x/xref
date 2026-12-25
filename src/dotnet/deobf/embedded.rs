@@ -15,7 +15,7 @@
 //! with a `ResolveEventArgs` named by the reference, never the CLR, under its step budget, and
 //! keeps the bytes the handler loads (`resolve`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::Analysis;
 use super::cipher;
@@ -25,6 +25,8 @@ use super::runtime::Value;
 use crate::dotnet::assembly::Assembly;
 use crate::dotnet::il::Operand;
 use crate::dotnet::tables::{ASSEMBLY_REF, row_of};
+use crate::notice::Notice;
+use crate::recovered_cache::{Kept, digest};
 
 /// The most instructions one handler run may take: decrypting an assembly of megabytes.
 const RESOLVE_STEPS: u64 = 6_000_000_000;
@@ -33,8 +35,9 @@ const RESOLVE_ALLOCATION: usize = 512 << 20;
 
 /// An assembly reference the handler was asked for.
 pub struct Recovered {
-    /// The reference's simple name.
+    /// The reference's simple name, and its full one with version, culture and key.
     pub name: String,
+    pub display: String,
     /// The resource the handler opened, when it got that far.
     pub resource: Option<String>,
     /// The assembly's bytes, or why there are none.
@@ -99,7 +102,7 @@ fn references(assembly: &Assembly, location: Option<&Path>) -> Vec<(String, Stri
             if token.is_some_and(|token| FRAMEWORK.contains(&token)) {
                 return None;
             }
-            if dir.is_some_and(|dir| ["dll", "exe"].iter().any(|ext| dir.join(format!("{name}.{ext}")).is_file())) {
+            if dir.is_some_and(|dir| beside(dir, &name).is_some()) {
                 return None;
             }
             let version = [0, 1, 2, 3].map(|column| t.get(ASSEMBLY_REF, row, column).to_string()).join(".");
@@ -114,60 +117,116 @@ fn references(assembly: &Assembly, location: Option<&Path>) -> Vec<(String, Stri
         .collect()
 }
 
+/// The file of the assembly `name` in `dir`: the CLR loads it from there and asks no handler.
+pub fn beside(dir: &Path, name: &str) -> Option<PathBuf> {
+    ["dll", "exe"].iter().map(|extension| dir.join(format!("{name}.{extension}"))).find(|file| file.is_file())
+}
+
+/// The name of the assembly a target `FILE!NAME` asks for: `NAME` without `.dll` or `.exe`.
+pub fn plain_name(name: &str) -> &str {
+    name.strip_suffix(".dll").or_else(|| name.strip_suffix(".exe")).unwrap_or(name)
+}
+
 /// The assemblies the `AssemblyResolve` handler loads, one run per reference (only the one named
-/// `only`, when given); `None` when the assembly registers no handler.
+/// `only`, when given); `None` when the assembly registers no handler. What was kept from an
+/// earlier command is not run again (#439).
 pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
     let assembly = analysis.assembly;
     let handler = handler(analysis)?;
-    // The keys the module initializers leave in objects, which the handler reads too.
-    analysis.runtime();
-    // One machine for every reference, as the process the handler runs in: what the handler set
-    // up for one (a decrypted string table, a cache) serves the next, also after a run that stopped.
-    let mut kept: Option<Machine> = None;
-    let wanted = |name: &str| {
-        only.is_none_or(|only| {
-            let plain = only.strip_suffix(".dll").or_else(|| only.strip_suffix(".exe")).unwrap_or(only);
-            name.eq_ignore_ascii_case(only) || name.eq_ignore_ascii_case(plain)
-        })
+    let kept = Kept::of(&assembly.digest.unwrap_or_else(|| digest(&analysis.image.data)));
+    let references = references(assembly, assembly.location.as_deref());
+    // Two references of one name differ in their versions, which an entry does not tell apart.
+    let cache = |name: &str| {
+        let same = references.iter().filter(|(other, _)| other.eq_ignore_ascii_case(name)).count();
+        kept.as_ref().filter(|_| same == 1)
     };
-    let members = references(assembly, assembly.location.as_deref())
+    let (asked, others): (Vec<_>, Vec<_>) = references.iter().partition(|(name, _)| {
+        only.is_none_or(|only| name.eq_ignore_ascii_case(only) || name.eq_ignore_ascii_case(plain_name(only)))
+    });
+    let mut runs = Runs { analysis, handler, machine: None, steps: 0 };
+    let members = asked
         .into_iter()
-        .filter(|(name, _)| wanted(name))
         .map(|(name, display)| {
-            let machine = kept.get_or_insert_with(|| {
-                let mut machine = Machine::runtime(analysis);
-                // The object whose constructor registers a `ResourceResolve` handler, made at
-                // start-up in the app.
-                machine.register_resource_handler();
-                machine
-            });
-            machine.steps = 0;
-            machine.depth = 0;
-            // A handler decrypts and decompresses assemblies of megabytes in IL, and a protector's
-            // runtime asks the host what the evaluator need not answer exactly.
-            machine.budget = RESOLVE_STEPS;
-            machine.extra_allocation = RESOLVE_ALLOCATION;
-            machine.lenient = true;
-            let (capture, finished, stopped) = run(machine, handler, &display);
-            let resource = capture.resource.as_ref().map(|(resource, _)| resource.clone());
-            let bytes = match (capture.loaded, capture.resource) {
-                (None, Some((resource, false))) if capture.unserved.is_some() => Err(format!(
-                    "no resource {resource}: the ResourceResolve handler {} did not serve it (the run stopped in {stopped})",
-                    capture.unserved.unwrap_or_default()
-                )),
-                (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
-                (Some(bytes), _) => Err(format!("the {} bytes loaded are not a .NET assembly", bytes.len())),
-                (None, Some((resource, false))) => {
-                    Err(format!("no resource {resource} (the run stopped in {stopped})"))
+            let cache = cache(name);
+            let known = cache.and_then(|kept| Recovered::kept(kept, name, only.is_none()));
+            known.filter(|known| known.display == *display).unwrap_or_else(|| {
+                let found = runs.recover(name, display, RESOLVE_STEPS);
+                if let Some(kept) = cache {
+                    found.keep(kept, only.is_none());
                 }
-                (None, _) if finished => Err("the handler returned without loading an assembly".to_owned()),
-                (None, Some((resource, true))) => Err(format!("the evaluator stopped reading {resource}: {stopped}")),
-                (None, None) => Err(format!("the evaluator stopped before the handler opened a resource: {stopped}")),
-            };
-            Recovered { name, resource, bytes }
+                found
+            })
         })
         .collect();
+    // Setting the handler up is most of a run: the other references take little more now, and
+    // each is a full run for the command that asks for it later.
+    let mut left = runs.steps / 2;
+    for (name, display) in others {
+        let Some(kept) = cache(name).filter(|_| left > 0) else { continue };
+        let before = runs.steps;
+        let found = runs.recover(name, display, left);
+        // One that stopped may have run out of what these runs share: it is not kept as an answer.
+        if found.bytes.is_ok() {
+            found.keep(kept, false);
+        }
+        left = left.saturating_sub(runs.steps - before);
+    }
     Some(Embedded { handler: assembly.method_name(handler), members })
+}
+
+/// The runs of the handler, on one machine for every reference, as the process the handler runs
+/// in: what the handler set up for one (a decrypted string table, a cache) serves the next, also
+/// after a run that stopped.
+struct Runs<'a, 'b> {
+    analysis: &'b Analysis<'a>,
+    handler: u32,
+    /// The machine, made for the first run, and the line that says it is at work.
+    machine: Option<(Machine<'a, 'b>, Notice)>,
+    /// The instructions the runs took.
+    steps: u64,
+}
+
+impl Runs<'_, '_> {
+    /// What the handler loads for the reference `display`, under a budget of `steps` instructions.
+    fn recover(&mut self, name: &str, display: &str, steps: u64) -> Recovered {
+        let analysis = self.analysis;
+        let (machine, _) = self.machine.get_or_insert_with(|| {
+            let notice = Notice::after_a_second(format!(
+                "running the AssemblyResolve handler of {} in the IL evaluator to recover the assemblies it packs",
+                analysis.assembly.name
+            ));
+            // The keys the module initializers leave in objects, which the handler reads too.
+            analysis.runtime();
+            let mut machine = Machine::runtime(analysis);
+            // The object whose constructor registers a `ResourceResolve` handler, made at
+            // start-up in the app.
+            machine.register_resource_handler();
+            (machine, notice)
+        });
+        machine.steps = 0;
+        machine.depth = 0;
+        // A handler decrypts and decompresses assemblies of megabytes in IL, and a protector's
+        // runtime asks the host what the evaluator need not answer exactly.
+        machine.budget = steps;
+        machine.extra_allocation = RESOLVE_ALLOCATION;
+        machine.lenient = true;
+        let (capture, finished, stopped) = run(machine, self.handler, display);
+        self.steps += machine.steps;
+        let resource = capture.resource.as_ref().map(|(resource, _)| resource.clone());
+        let bytes = match (capture.loaded, capture.resource) {
+            (None, Some((resource, false))) if capture.unserved.is_some() => Err(format!(
+                "no resource {resource}: the ResourceResolve handler {} did not serve it (the run stopped in {stopped})",
+                capture.unserved.unwrap_or_default()
+            )),
+            (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
+            (Some(bytes), _) => Err(format!("the {} bytes loaded are not a .NET assembly", bytes.len())),
+            (None, Some((resource, false))) => Err(format!("no resource {resource} (the run stopped in {stopped})")),
+            (None, _) if finished => Err("the handler returned without loading an assembly".to_owned()),
+            (None, Some((resource, true))) => Err(format!("the evaluator stopped reading {resource}: {stopped}")),
+            (None, None) => Err(format!("the evaluator stopped before the handler opened a resource: {stopped}")),
+        };
+        Recovered { name: name.to_owned(), display: display.to_owned(), resource, bytes }
+    }
 }
 
 /// Call the handler for `display` on `machine`: what it reached, whether it returned, and where it
@@ -179,7 +238,7 @@ fn run(machine: &mut Machine, handler: u32, display: &str) -> (Capture, bool, St
     let has_this = analysis.assembly.method_sig(handler).is_some_and(|sig| sig.has_this);
     if has_this && let Some(method) = analysis.assembly.method(handler) {
         // A lambda's closure: an object of its type with no fields set.
-        machine.objects.push((method.owner, std::collections::HashMap::new()));
+        machine.objects.push((method.owner, super::tokens::TokenMap::default()));
         args.insert(0, Value::Object(machine.objects.len() - 1));
     }
     let finished = machine.invoke(handler, args).is_some();

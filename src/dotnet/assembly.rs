@@ -90,6 +90,9 @@ pub struct Assembly {
     pub renamed: HashMap<u32, String>,
     /// The path the assembly was read from, when it was read from a file (#412).
     pub location: Option<std::path::PathBuf>,
+    /// The SHA-256 of the file, when the image's bytes are no longer the file's: its method bodies
+    /// were restored (#413, #439).
+    pub digest: Option<crate::recovered_cache::FileDigest>,
     /// The stub bodies of methods restored at run time, and what restoring them reached (#413).
     pub body_stubs: Option<Box<super::stubs::BodyStubs>>,
 }

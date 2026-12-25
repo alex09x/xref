@@ -60,7 +60,7 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
             let starts: Vec<u64> = assembly.bodies.iter().map(|(range, _)| range.start).collect();
             super::lift::methods(image, assembly, &starts, Some(&dir), out)
         }
-        command @ Command::Members => return Err(Box::new(command)),
+        command @ Command::Members { .. } => return Err(Box::new(command)),
         command if native => return Err(Box::new(command)),
         Command::Resources { pattern } => resources(image, assembly, pattern.as_deref(), out),
         command @ (Command::Data { .. } | Command::Deps(_)) => return Err(Box::new(command)),

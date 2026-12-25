@@ -35,7 +35,9 @@ xref members [OPTIONS]
 
 | Option | Description | Default |
 | --- | --- | --- |
+| `--out <DIR>` | Also write each member's bytes to a file below this directory: a bundle's member at its path, a recovered assembly as `NAME.dll` or `NAME.exe`. |  |
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
+| `--clear-cache` | Delete what earlier commands recovered from this file and kept on disk, and stop. |  |
 <!-- /xref -->
 
 ## Examples
@@ -68,6 +70,49 @@ xref: load 330.5µs, total 2.0ms
 
 Each recovered member then opens as a target: `xref -b Packed.dll!Lathe sym
 Spindle`.
+
+### Write the members to files
+
+Starting with v0.14.4, `--out DIR` also writes each member below `DIR`, so
+other tools can open it. A recovered assembly becomes `NAME.dll` or `NAME.exe`,
+and a bundle's member keeps its relative path. Each line ends with the file:
+
+```text
+$ xref -b Packed.dll members --out libs
+Lathe  resource lib.NeAUBqDXhINffbhlwTHxMg==  4096 bytes  libs/Lathe.dll
+Prism  resource lib.wseJF6y6Uw/5esg6AAhYdw==  4096 bytes  libs/Prism.dll
+Quill  resource lib.bKyeSONHY37+itUet4kd/g==  not recovered: no resource lib.bKyeSONHY37+itUet4kd/g==: the ResourceResolve handler Xref.Packed.Vault::Serve (it returned no container) did not serve it (the run stopped in Xref.Packed.Loader::Find at IL_0062: ret)
+3 members, 2 recovered
+```
+
+A name that leads out of `DIR` (`../x.dll`) is an error.
+
+## What is kept on disk
+
+A commercial protector's handler can take many seconds in the evaluator, so
+starting with v0.14.4 xref keeps what it recovered for the next command: the
+member assemblies, and the [method bodies](../dotnet.md#method-bodies-restored-at-run-time)
+a module initializer restored. The first command that opens one member also
+recovers the others while the handler is set up, as far as half the
+instructions of its own run allow. A recovery that takes longer than a second
+says on stderr what it is running.
+
+The entries are in `xref/recovered-v1` under `$XDG_CACHE_HOME`, else
+`~/.cache` (`%LOCALAPPDATA%` on Windows), in one directory for each protected
+file, named by the SHA-256 of its bytes. A changed file or another build of
+xref recovers again. The entries hold decrypted code: on Unix only the owner
+can read them, and an entry that others can read is ignored; on Windows they
+have the permissions of the directory. When xref writes a new entry it deletes
+those unused for 30 days, and the longest unused ones once all of them take
+more than 1 GiB.
+
+```text
+$ xref -b Packed.dll members --clear-cache
+Packed.dll: 3 kept results deleted, 8887 bytes
+```
+
+`--clear-cache` deletes what is kept for that file. Deleting `recovered-v1`
+clears everything. `XREF_NO_RESULT_CACHE=1` neither reads nor writes it.
 
 ## Limits
 
