@@ -54,7 +54,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -91,7 +91,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -117,7 +117,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -151,7 +151,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
@@ -167,7 +167,7 @@ jobs:
         run: |
           mitts test --bin xref --test arm64 --test macho --test pe_input --test dotnet --test i386 --target aarch64-apple-darwin --no-run
           bash scripts/package-release.sh dist aarch64-apple-darwin
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: alex09x/mitts
           ref: v${{ steps.mitts.outputs.version }}
@@ -188,7 +188,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
