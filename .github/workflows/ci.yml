@@ -30,7 +30,7 @@ jobs:
         os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ inputs.source_ref || github.sha }}
@@ -76,7 +76,7 @@ jobs:
     outputs:
       enabled: ${{ steps.source.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - name: Select additional targets for this source
@@ -96,7 +96,7 @@ jobs:
       - uses: alex09x/mitts@v0
         if: steps.source.outputs.run == 'true'
         id: mitts
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.source.outputs.run == 'true'
         with:
           repository: alex09x/mitts
@@ -108,7 +108,7 @@ jobs:
         working-directory: .ci-mitts
         run: |
           mitts build --release --locked --target x86_64-apple-darwin
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.source.outputs.run == 'true'
         with:
           name: mitts-macos-intel
@@ -131,7 +131,7 @@ jobs:
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - name: Select additional targets for this source
@@ -208,7 +208,7 @@ jobs:
         run: |
           archive=$(find dist -name "xref-*-$RELEASE_TARGET.tar.gz" -print -quit)
           bash scripts/test-install-archive.sh "$archive" "$RELEASE_TARGET"
-      - uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+      - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f
         if: steps.additional_source.outputs.run == 'true' && matrix.target != 'x86_64-unknown-linux-musl'
         with:
           core: false
@@ -226,13 +226,13 @@ jobs:
     if: needs.bootstrap-intel-mitts.outputs.enabled == 'true'
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-apple-darwin
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mitts-macos-intel
           path: .ci-bin
@@ -251,7 +251,7 @@ jobs:
           bash scripts/package-release.sh dist x86_64-apple-darwin
           archive=$(find dist -name 'xref-*-x86_64-apple-darwin.tar.gz' -print -quit)
           bash scripts/test-install-archive.sh "$archive" x86_64-apple-darwin
-      - uses: Homebrew/actions/setup-homebrew@d482da0e602890d3160aade42e72c8556103bf04
+      - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f
         with:
           core: false
           cask: false
@@ -271,7 +271,7 @@ jobs:
             target: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - name: Select Windows validation for this source
@@ -351,7 +351,7 @@ jobs:
   msrv:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.sha }}
       - uses: dtolnay/rust-toolchain@1.88.0

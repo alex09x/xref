@@ -30,7 +30,7 @@ jobs:
       publish: ${{ steps.source.outputs.publish }}
       windows: ${{ steps.source.outputs.windows }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -49,7 +49,7 @@ jobs:
             test "$WORKFLOW_REF" = "refs/tags/$RELEASE_TAG"
           fi
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ steps.target.outputs.tag }}
           path: release-source
@@ -100,7 +100,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.sha }}
           persist-credentials: false
@@ -108,7 +108,7 @@ jobs:
         if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
         with:
           targets: ${{ matrix.target }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: needs.preflight.outputs.windows == 'true' && matrix.target == 'x86_64-apple-darwin'
         with:
           name: mitts-macos-intel
@@ -146,7 +146,7 @@ jobs:
             git config --global --add safe.directory /work
             bash scripts/package-release.sh dist aarch64-unknown-linux-gnu
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: needs.preflight.outputs.windows == 'true' || matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin'
         with:
           name: release-${{ matrix.target }}
@@ -169,7 +169,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.sha }}
           persist-credentials: false
@@ -204,7 +204,7 @@ jobs:
           RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
           RELEASE_TARGET: ${{ matrix.target }}
         run: ./scripts/package-windows.ps1 -ReleaseTag $env:RELEASE_TAG -Target $env:RELEASE_TARGET
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
           if-no-files-found: error
@@ -225,7 +225,7 @@ jobs:
       RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
       RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.sha }}
           persist-credentials: false
@@ -254,7 +254,7 @@ jobs:
           XREF_BUILD_COMMIT: ${{ needs.preflight.outputs.sha }}
       - name: Read back the registry archive and embedded source identity
         run: python3 scripts/release/checks.py crate --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --wait-seconds 120 > "$RUNNER_TEMP/crate-receipt.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: crate-receipt
           path: ${{ runner.temp }}/crate-receipt.json
@@ -272,16 +272,16 @@ jobs:
       RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
       RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.preflight.outputs.sha }}
           path: release-source
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: artifacts
@@ -290,7 +290,7 @@ jobs:
         run: python3 scripts/release/github_release.py prepare --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --artifacts artifacts
       - name: Attest the archives and source manifest
         if: needs.preflight.outputs.windows == 'true'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             artifacts/xref-*.tar.gz
@@ -298,7 +298,7 @@ jobs:
             artifacts/release-manifest.json
       - name: Attest the historical archives and source manifest
         if: needs.preflight.outputs.windows != 'true'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             artifacts/xref-*.tar.gz
@@ -317,7 +317,7 @@ jobs:
       RELEASE_TAG: ${{ needs.preflight.outputs.tag }}
       RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -325,7 +325,7 @@ jobs:
         run: |
           python3 scripts/release/github_release.py verify --tag "$RELEASE_TAG" --sha "$RELEASE_SHA" --artifacts artifacts
           python3 scripts/release/channels.py site --tag "$RELEASE_TAG" --wait-seconds 300 --output artifacts/site-receipt.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: publication-receipt
