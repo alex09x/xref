@@ -98,7 +98,7 @@ pub enum Command {
     Classes {
         /// Substring of the class name; all classes when omitted.
         pattern: Option<String>,
-        /// Take the pattern as the whole name: `TMarket` lists `TMarket` alone. A .NET type answers to
+        /// Take the pattern as the whole name: `TItem` lists `TItem` alone. A .NET type answers to
         /// its full name and to its name without the namespace.
         #[arg(long, requires = "pattern")]
         exact: bool,

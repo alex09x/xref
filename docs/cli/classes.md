@@ -92,7 +92,7 @@ xref classes [OPTIONS] [PATTERN]
 
 | Option | Description | Default |
 | --- | --- | --- |
-| `--exact` | Take the pattern as the whole name: `TMarket` lists `TMarket` alone. A .NET type answers to its full name and to its name without the namespace. |  |
+| `--exact` | Take the pattern as the whole name: `TItem` lists `TItem` alone. A .NET type answers to its full name and to its name without the namespace. |  |
 | `--properties` | List each class's published properties and the fields they read and write. |  |
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--methods` | List each class's virtual methods by VMT slot. |  |
