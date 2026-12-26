@@ -93,8 +93,8 @@ xref classes [OPTIONS] [PATTERN]
 | Option | Description | Default |
 | --- | --- | --- |
 | `--exact` | Take the pattern as the whole name: `TItem` lists `TItem` alone. A .NET type answers to its full name and to its name without the namespace. |  |
-| `--properties` | List each class's published properties and the fields they read and write. |  |
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
+| `--properties` | List each class's published properties and the fields they read and write. |  |
 | `--methods` | List each class's virtual methods by VMT slot. |  |
 | `--fields` | List the fields its RTTI names: published fields, and every field with extended RTTI; of a .NET type each field, with the value of a constant. |  |
 <!-- /xref -->
@@ -116,7 +116,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 339.2µs, total 486.6µs
+xref: load 845.3µs, total 1.0ms
 ```
 <!-- /xref -->
 
@@ -161,7 +161,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 257.7µs, total 1.6ms
+xref: load 511.3µs, total 1.5ms
 ```
 <!-- /xref -->
 
@@ -186,9 +186,11 @@ $ xref -b records.x86_64.elf classes TConfig --exact --fields
 ```
 
 ```stderr
-xref: load 215.0µs, total 305.6µs
+xref: load 371.3µs, total 465.0µs
 ```
 <!-- /xref -->
+
+### The fields of a global record in pseudo-C
 
 A function that reads the global names its fields:
 
@@ -212,7 +214,7 @@ void check(void) {
 ```
 
 ```stderr
-xref: load 213.1µs, total 2.2ms
+xref: load 273.1µs, total 670.2µs
 ```
 <!-- /xref -->
 
@@ -246,7 +248,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 299.4µs, total 457.7µs
+xref: load 493.7µs, total 655.4µs
 ```
 <!-- /xref -->
 
@@ -269,7 +271,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 297.3µs, total 1.2ms
+xref: load 488.5µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -298,5 +300,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `records.x86_64.elf` = tests/fixtures/pascal/records.x86_64.elf, `records.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

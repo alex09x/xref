@@ -53,7 +53,7 @@ $ xref -b xref.stripped diff-c --other xref-v0.0.2.stripped 0xc7d60
 ```
 
 ```stderr
-xref: load 662.8µs, total 36.0ms
+xref: load 581.1µs, total 46.1ms
 ```
 <!-- /xref -->
 
@@ -82,7 +82,7 @@ $ xref -b xref.stripped diff-c --other xref-v0.0.2.stripped 0xd57c0
 ```
 
 ```stderr
-xref: load 626.1µs, total 85.8ms
+xref: load 663.5µs, total 94.0ms
 ```
 <!-- /xref -->
 
@@ -111,5 +111,5 @@ xref -b app diff-c 0x401150 0x401620
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `xref-v0.0.2.stripped` = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `xref-v0.0.2.stripped` = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

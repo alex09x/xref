@@ -63,7 +63,7 @@ text 0x492c1a  "searches_with_match"
 ```
 
 ```stderr
-xref: load 2.5ms, total 8.1ms
+xref: load 2.7ms, total 9.2ms
 ```
 <!-- /xref -->
 
@@ -97,7 +97,7 @@ text 0x492c48  "matched_lines"
 ```
 
 ```stderr
-xref: load 2.5ms, total 10.4ms
+xref: load 2.7ms, total 11.6ms
 ```
 <!-- /xref -->
 
@@ -116,20 +116,20 @@ $ xref -b xref.stripped refs 0x162bb0
 ```
 
 ```text output
-0xbfdd1  in 0xbfdb0  lea rax, [0x162bb0]
-0xbfebb  in 0xbfe20  lea rax, [0x162bb0]
-0xc0489  in 0xbff20  lea rax, [0x162bb0]
-0xc0d21  in 0xbff20  lea rax, [0x162bb0]
-0xf9b46  in 0xf98f0  lea rax, [0x162bb0]
-0xf9c6b  in 0xf98f0  lea rax, [0x162bb0]
-0xf9f0b  in 0xf98f0  lea rax, [0x162bb0]
-0x124a98  in 0x124050  lea rax, [0x162bb0]
-0x136c77  in 0x136240  lea rax, [0x162bb0]
-9 hits
+0xbfdd1  in 0xbfdb0  lea rax, [0x162bb0]  ; address
+0xbfebb  in 0xbfe20  lea rax, [0x162bb0]  ; address
+0xc0489  in 0xbff20  lea rax, [0x162bb0]  ; address
+0xc0d21  in 0xbff20  lea rax, [0x162bb0]  ; address
+0xf9b46  in 0xf98f0  lea rax, [0x162bb0]  ; address
+0xf9c6b  in 0xf98f0  lea rax, [0x162bb0]  ; address
+0xf9f0b  in 0xf98f0  lea rax, [0x162bb0]  ; address
+0x124a98  in 0x124050  lea rax, [0x162bb0]  ; address
+0x136c77  in 0x136240  lea rax, [0x162bb0]  ; address
+9 hits: 9 address
 ```
 
 ```stderr
-xref: load 677.1µs, total 2.3ms
+xref: load 622.5µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -160,7 +160,7 @@ $ xref -b globals.x86_64.elf refs 0x2022a4
 ```
 
 ```stderr
-xref: load 211.5µs, total 263.0µs
+xref: load 202.9µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -183,7 +183,7 @@ $ xref -b xref.stripped refs --inline "while ("
 ```
 
 ```stderr
-xref: load 643.8µs, total 1.5ms
+xref: load 742.6µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -218,7 +218,7 @@ text 0x150e7  "goto L_"
 *Output cut here: lines 1–16 of 27 shown.*
 
 ```stderr
-xref: load 661.2µs, total 3.8ms
+xref: load 674.0µs, total 4.0ms
 ```
 <!-- /xref -->
 
@@ -268,7 +268,7 @@ text 0x1464c  "overflow("
 *Output cut here: lines 1–14 of 15 shown.*
 
 ```stderr
-xref: load 668.0µs, total 3.8ms
+xref: load 688.3µs, total 3.6ms
 ```
 <!-- /xref -->
 
@@ -309,5 +309,5 @@ note are direct references, the others were found through their template.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `globals.x86_64.elf` = tests/fixtures/absolute/globals.x86_64.elf, `globals.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

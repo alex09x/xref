@@ -4,8 +4,8 @@
     "refs: read, write, address",
     "classes: Pascal records"
   ],
-  "headline": "See who writes a global",
-  "subline": "Every instruction that names an address, with what it does there, read from a stripped binary.",
-  "page": "refs",
-  "example": "Which code reads a variable and which writes it"
+  "headline": "Read a global record by its names",
+  "subline": "Free Pascal records name the fields of a global, and refs marks each instruction that reads or writes it.",
+  "page": "classes",
+  "example": "The fields of a global record in pseudo-C"
 }

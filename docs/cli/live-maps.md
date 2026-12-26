@@ -38,23 +38,23 @@ addresses belong to that run; ASLR changes them on every start.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live maps --pid 417222
+$ xref -b rg live maps --pid 495178
 ```
 
 ```text output
-pid 417222  starttime 1911304495  match verified_sha256  pie_slide +0x78a250800000  alive true  changed false
-0x55556dcdd000..0x55556dcde000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
-0x55556dcde000..0x55556dcdf000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x78a250400000..0x78a250800000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x78a250800000..0x78a250d86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
-0x78a250f85000..0x78a25104b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
-0x78a25104b000..0x78a251097000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x78a25115a000..0x78a25115b000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x78a25115b000..0x78a25115d000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x78a25115d000..0x78a25115f000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7ffce560a000..0x7ffce562b000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7ffce5697000..0x7ffce569b000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7ffce569b000..0x7ffce569d000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
+pid 495178  starttime 1921766891  match verified_sha256  pie_slide +0x7f1f43c00000  alive true  changed false
+0x555580603000..0x555580604000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
+0x555580604000..0x555580605000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x7f1f43800000..0x7f1f43c00000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7f1f43c00000..0x7f1f44186000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
+0x7f1f44385000..0x7f1f4444b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
+0x7f1f4444b000..0x7f1f44497000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7f1f44518000..0x7f1f44519000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x7f1f44519000..0x7f1f4451b000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7f1f4451b000..0x7f1f4451d000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ffdb174f000..0x7ffdb1770000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7ffdb1775000..0x7ffdb1779000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7ffdb1779000..0x7ffdb177b000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
 13 regions (7 scannable_rwp)
 ```
@@ -79,5 +79,5 @@ pid 417222  starttime 1911304495  match verified_sha256  pie_slide +0x78a2508000
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

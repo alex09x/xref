@@ -126,7 +126,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.5ms, total 27.2ms
+xref: load 4.6ms, total 36.1ms
 ```
 <!-- /xref -->
 
@@ -181,7 +181,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.4ms, total 26.5ms
+xref: load 2.7ms, total 33.0ms
 ```
 <!-- /xref -->
 
@@ -237,7 +237,7 @@ void TItems.Add(const void *arg_0, unk64 arg_1) {
 ```
 
 ```stderr
-xref: load 316.1µs, total 7.9ms
+xref: load 1.7ms, total 13.5ms
 ```
 <!-- /xref -->
 
@@ -296,7 +296,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.4ms, total 22.5ms
+xref: load 2.6ms, total 28.2ms
 ```
 <!-- /xref -->
 
@@ -358,7 +358,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.4ms, total 26.9ms
+xref: load 2.6ms, total 32.7ms
 ```
 <!-- /xref -->
 
@@ -376,12 +376,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  23.4ms
-out/0x183750.c  2058 bytes  37.5ms
+out/0x1835f0.c  2210 bytes  29.2ms
+out/0x183750.c  2058 bytes  49.8ms
 ```
 
 ```stderr
-xref: load 2.3ms, total 41.6ms
+xref: load 2.8ms, total 58.3ms
 ```
 <!-- /xref -->
 
@@ -439,7 +439,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 244.6µs, total 643.2µs
+xref: load 420.3µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -488,7 +488,7 @@ static string Describe(int which, double size)
 ```
 
 ```stderr
-xref: load 232.9µs, total 496.1µs
+xref: load 736.6µs, total 998.5µs
 ```
 <!-- /xref -->
 
@@ -525,7 +525,7 @@ virtual bool MoveNext()
 ```
 
 ```stderr
-xref: load 252.2µs, total 473.6µs
+xref: load 517.6µs, total 787.4µs
 ```
 <!-- /xref -->
 
@@ -566,7 +566,7 @@ virtual void MoveNext()
 ```
 
 ```stderr
-xref: load 249.5µs, total 507.9µs
+xref: load 602.5µs, total 821.4µs
 ```
 <!-- /xref -->
 
@@ -597,7 +597,7 @@ u64 same_checked(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 74.9µs, total 186.4µs
+xref: load 207.5µs, total 327.2µs
 ```
 <!-- /xref -->
 
@@ -630,7 +630,7 @@ u32 weigh(unk32 arg_0, unk32 arg_1) {
 ```
 
 ```stderr
-xref: load 66.9µs, total 660.0µs
+xref: load 166.4µs, total 945.4µs
 ```
 <!-- /xref -->
 
@@ -652,5 +652,5 @@ xref: load 66.9µs, total 660.0µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `items.x86_64.elf` = tests/fixtures/pascal/items.x86_64.elf, `items.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `items.x86_64.elf` = tests/fixtures/pascal/items.x86_64.elf, `items.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

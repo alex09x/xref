@@ -83,7 +83,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 690.6µs, total 9.5ms
+xref: load 687.9µs, total 11.6ms
 ```
 <!-- /xref -->
 
@@ -136,7 +136,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 711.0µs, total 9.3ms
+xref: load 677.9µs, total 11.1ms
 ```
 <!-- /xref -->
 
@@ -172,7 +172,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 714.9µs, total 9.4ms
+xref: load 782.7µs, total 10.2ms
 ```
 <!-- /xref -->
 
@@ -211,7 +211,7 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 675.0µs, total 2.8ms
+xref: load 708.3µs, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -228,5 +228,5 @@ xref: load 675.0µs, total 2.8ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.4 (the remapped Linux x86-64 release build of a55b5f4, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
