@@ -17,11 +17,12 @@ use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
-use crate::expr::{ABI_ARGS, CALLEE_SAVED};
+use crate::expr::ABI_ARGS;
 use crate::image::Image;
-use crate::scan::{branch_target, decode, immediates};
+use crate::prologue::{Prologue, moved};
+use crate::scan::{branch_target, decode};
 use crate::sig::FnSig;
-use crate::tables::Table;
+use crate::tables::{Table, arms_within};
 
 #[derive(Clone, Debug, Default)]
 pub struct StackSlot {
@@ -40,6 +41,8 @@ pub struct StackSlot {
 pub struct StackFrame {
     pub slots: BTreeMap<i64, StackSlot>,
     pub norm_by_ip: HashMap<u64, i64>,
+    /// The accesses to the caller's stack arguments through `rsp`, by their place above the frame.
+    pub arg_by_ip: HashMap<u64, i64>,
     pub rsp_copy_by_ip: HashMap<u64, i64>,
     pub spill_to_arg: HashMap<i64, String>,
     pub split_zero_128: BTreeSet<i64>,
@@ -63,48 +66,15 @@ fn step_sp(ins: &Instruction, cur: Option<i64>, uses_fp: bool, rbp_sp: Option<i6
     match m {
         Mnemonic::Push => (cur.map(|v| v - crate::abi::ptr()), true),
         Mnemonic::Pop => (cur.map(|v| v + crate::abi::ptr()), true),
-        Mnemonic::Sub if dst == Some(Register::RSP) => {
-            immediates(ins).next().map_or((None, false), |imm| (cur.map(|v| v - imm.cast_signed()), true))
-        }
-        Mnemonic::Add if dst == Some(Register::RSP) => {
-            immediates(ins).next().map_or((None, false), |imm| (cur.map(|v| v + imm.cast_signed()), true))
-        }
         Mnemonic::Mov
             if uses_fp && dst == Some(Register::RSP) && ins.op1_register().full_register() == Register::RBP =>
         {
             (rbp_sp, rbp_sp.is_some())
         }
         Mnemonic::Leave if uses_fp => (rbp_sp.map(|v| v + crate::abi::ptr()), rbp_sp.is_some()),
-        _ if dst == Some(Register::RSP) => (None, false),
+        _ if dst == Some(Register::RSP) => moved(ins).map_or((None, false), |by| (cur.map(|v| v + by), true)),
         _ => (cur, true),
     }
-}
-
-fn find_frame_sp(insns: &[Instruction], uses_fp: bool) -> (i64, Option<i64>) {
-    let (mut cur, mut rbp_sp) = (0i64, None);
-    for ins in insns {
-        let (m, dst) = (ins.mnemonic(), ins.op0_register().full_register());
-        if matches!(m, Mnemonic::Endbr64 | Mnemonic::Nop) {
-            continue;
-        }
-        if m == Mnemonic::Push
-            && ins.op0_kind() == OpKind::Register
-            && (CALLEE_SAVED.contains(&dst) || dst == Register::RAX)
-        {
-            cur -= crate::abi::ptr();
-        } else if m == Mnemonic::Mov && dst == Register::RBP && ins.op1_register().full_register() == Register::RSP {
-            rbp_sp = Some(cur);
-        } else if m == Mnemonic::Sub
-            && dst == Register::RSP
-            && let Some(imm) = immediates(ins).next()
-        {
-            cur -= imm.cast_signed();
-            break;
-        } else {
-            break;
-        }
-    }
-    (cur, if uses_fp { rbp_sp } else { None })
 }
 
 fn is_caller_arg(sig: &FnSig, base: Register, norm_disp: i64) -> bool {
@@ -136,7 +106,7 @@ fn propagate_sp_deltas(
                     succs.extend((b + 1 < b_cnt).then_some(b + 1));
                 }
                 FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
-                    if let Some(tbl) = jt.iter().find(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32) {
+                    if let Some(tbl) = jt.iter().find(|t| t.jumps_at(ins.ip())) {
                         succs.extend(tbl.arms.iter().filter_map(|&a| idx_of(a)));
                     } else {
                         succs.extend(branch_target(ins).and_then(idx_of));
@@ -172,7 +142,7 @@ struct ScanEnv<'a> {
 impl StackFrame {
     pub fn analyze(image: &Image, function: &Range<u64>, sig: &FnSig, jt: &[Table]) -> Self {
         let Some(bytes) = image.code(function) else { return Self::default() };
-        let mut leaders: BTreeSet<u64> = jt.iter().flat_map(|t| t.arms.iter().copied()).collect();
+        let mut leaders = arms_within(jt, function);
         leaders.insert(function.start);
         let mut insns = Vec::new();
         decode(bytes, function.start, |ins| {
@@ -192,7 +162,8 @@ impl StackFrame {
         if insns.is_empty() {
             return Self::default();
         }
-        let (frame_sp, rbp_sp) = find_frame_sp(&insns, sig.uses_fp);
+        let Prologue { frame_sp, rbp_sp, .. } = Prologue::read(&insns);
+        let rbp_sp = rbp_sp.filter(|_| sig.uses_fp);
         let starts: Vec<u64> = leaders.into_iter().collect();
         let (block_in, sp_exact) = propagate_sp_deltas(&insns, &starts, function.end, sig, rbp_sp, jt);
         let mut out = Self { sp_exact, ..Self::default() };
@@ -251,7 +222,11 @@ impl StackFrame {
         } else {
             None
         };
-        let Some(norm) = stk_off.filter(|&n| !is_caller_arg(env.sig, base, n)) else { return };
+        let Some(norm) = stk_off else { return };
+        if is_caller_arg(env.sig, base, norm) {
+            self.arg_by_ip.insert(ins.ip(), norm);
+            return;
+        }
         if ins.memory_index() != Register::None {
             env.any_indexed = true;
             return;

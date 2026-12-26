@@ -207,7 +207,7 @@ impl Analysis {
             if cancel.checkpoint().is_err() {
                 return;
             }
-            if listing::is_call(ins, &function) {
+            if listing::goes_out(ins, &function) {
                 rows.insert(ins.ip(), || {
                     let (description, description_truncated) =
                         clipped(&listing::describe_branch(&self.image, ins), 256);

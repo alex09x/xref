@@ -7,19 +7,18 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! Multi-block natural loop region detection and structuring (`while` and `do`/`while` with
-//! scope-aware `break;` and `continue;` rewriting).
+//! The jumps in the text of a block, `continue;` by its scope, and the conditions that prepare or
+//! end the structuring of a region.
 
-use std::collections::{BTreeMap, BTreeSet};
+use crate::cfg::{Block, Term, can_fall, wrap_if};
+use crate::reduce::{effective_jump, has_call, is_stub, trim_parens};
 
-use crate::cfg::{Block, Term, can_fall, indent, wrap_if};
-use crate::reduce::{effective_jump, has_call, is_stub, rewrite_breaks, trim_parens};
-
-pub fn rewrite_continues(stmts: &mut [String], head: u64) -> bool {
+/// The lines of `stmts` that end with a `goto` to `head` and stand in no loop of their own.
+fn open_gotos(stmts: &[String], head: u64) -> Vec<usize> {
     let needle = format!("goto L_{head:x};");
     let mut loop_scopes: Vec<bool> = Vec::new();
-    let mut changed = false;
-    for line in stmts {
+    let mut found = Vec::new();
+    for (index, line) in stmts.iter().enumerate() {
         let trimmed = line.trim_start();
         if trimmed.starts_with('}') {
             loop_scopes.pop();
@@ -29,13 +28,24 @@ pub fn rewrite_continues(stmts: &mut [String], head: u64) -> bool {
             loop_scopes.push(is_loop);
         }
         if !loop_scopes.iter().any(|&b| b) && line.ends_with(&needle) {
-            let keep = line.len() - needle.len();
-            line.truncate(keep);
-            line.push_str("continue;");
-            changed = true;
+            found.push(index);
         }
     }
-    changed
+    found
+}
+
+pub fn has_open_goto(stmts: &[String], head: u64) -> bool {
+    !open_gotos(stmts, head).is_empty()
+}
+
+pub fn rewrite_continues(stmts: &mut [String], head: u64) -> bool {
+    let found = open_gotos(stmts, head);
+    for &index in &found {
+        let line = &mut stmts[index];
+        line.truncate(line.rfind("goto L_").unwrap_or(line.len()));
+        line.push_str("continue;");
+    }
+    !found.is_empty()
 }
 
 pub fn stmt_gotos(stmts: &[String]) -> Vec<u64> {
@@ -59,166 +69,6 @@ pub fn block_targets(block: &Block) -> Vec<u64> {
     };
     out.extend(stmt_gotos(&block.stmts));
     out
-}
-
-fn is_valid_loop_region(blocks: &[Block], targets: &[Vec<u64>], h: usize, l: usize) -> bool {
-    if blocks[h..=l].iter().any(|b| matches!(b.term, Term::Switch { .. })) {
-        return false;
-    }
-    let (lo, hi) = (blocks[h + 1].start, blocks[l].start);
-    let interior: BTreeSet<u64> = blocks[h + 1..=l].iter().map(|b| b.start).collect();
-    for (idx, bt) in targets.iter().enumerate() {
-        if !(h..=l).contains(&idx) && bt.iter().any(|&t| t >= lo && t <= hi && interior.contains(&t)) {
-            return false;
-        }
-    }
-    for m in h..=l {
-        let m_hi = blocks[m].start;
-        if targets[m].iter().any(|&t| t >= lo && t <= m_hi && interior.contains(&t)) {
-            return false;
-        }
-    }
-    true
-}
-
-fn choose_exit(blocks: &[Block], targets: &[Vec<u64>], h: usize, l: usize) -> Option<u64> {
-    let region: BTreeSet<u64> = blocks[h..=l].iter().map(|b| b.start).collect();
-    if blocks[h].stmts.is_empty()
-        && let Term::Cond { target, .. } = blocks[h].term
-        && !region.contains(&target)
-        && !targets[h + 1..=l].iter().any(|bt| bt.contains(&blocks[h + 1].start))
-    {
-        return Some(target);
-    }
-    let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
-    for bt in &targets[h..=l] {
-        for &t in bt {
-            if !region.contains(&t) {
-                *counts.entry(t).or_default() += 1;
-            }
-        }
-    }
-    let next_start = blocks.get(l + 1).map(|b| b.start);
-    if let Some(nx) = next_start
-        && counts.contains_key(&nx)
-    {
-        return Some(nx);
-    }
-    counts.into_iter().max_by_key(|&(_, c)| c).map(|(addr, _)| addr)
-}
-
-fn find_best_natural(blocks: &[Block], targets: &[Vec<u64>]) -> Option<(usize, usize)> {
-    let mut best: Option<(usize, usize)> = None;
-    for h in 0..blocks.len() {
-        let head = blocks[h].start;
-        let max_l = blocks.len().min(h + 96);
-        let Some(l) = (h + 1..max_l).rev().find(|&idx| match blocks[idx].term {
-            Term::Jump(t) | Term::Cond { target: t, .. } => t == head,
-            _ => false,
-        }) else {
-            continue;
-        };
-        if is_valid_loop_region(blocks, targets, h, l) && best.is_none_or(|(bh, bl)| l - h < bl - bh) {
-            best = Some((h, l));
-        }
-    }
-    best
-}
-
-pub fn step_region_loop(blocks: &mut Vec<Block>) -> bool {
-    let targets: Vec<Vec<u64>> = blocks.iter().map(block_targets).collect();
-    let best = find_best_natural(blocks, &targets);
-    if let Some(rot) = crate::unrotate::find_best_rotated(blocks, &targets)
-        && best.is_none_or(|(bh, bl)| rot.l - rot.h <= bl - bh)
-    {
-        crate::unrotate::reduce_rotated(blocks, &targets, rot);
-        return true;
-    }
-    let Some((h, l)) = best else { return false };
-    let head = blocks[h].start;
-    let do_cond = match &blocks[l].term {
-        Term::Cond { cond, target, .. } if *target == head => Some(cond.clone()),
-        _ => None,
-    };
-    let exit_opt =
-        if do_cond.is_some() { blocks.get(l + 1).map(|b| b.start) } else { choose_exit(blocks, &targets, h, l) };
-    let pure_while_neg = if do_cond.is_none()
-        && blocks[h].stmts.is_empty()
-        && let Term::Cond { ref neg, target, .. } = blocks[h].term
-        && Some(target) == exit_opt
-        && !targets[h + 1..=l].iter().any(|bt| bt.contains(&blocks[h + 1].start))
-    {
-        Some(neg.clone())
-    } else {
-        None
-    };
-
-    let start_idx = h + usize::from(pure_while_neg.is_some());
-    let mut chunks: Vec<(u64, Vec<String>)> = Vec::with_capacity(l - start_idx + 1);
-    for idx in start_idx..=l {
-        let mut lines = blocks[idx].stmts.clone();
-        rewrite_continues(&mut lines, head);
-        if let Some(exit) = exit_opt {
-            rewrite_breaks(&mut lines, exit);
-        }
-        let next_in_region = (idx < l).then(|| blocks[idx + 1].start);
-        match &blocks[idx].term {
-            Term::Fall | Term::Switch { .. } => {}
-            Term::Return(ret) => {
-                if !ret.is_empty() {
-                    lines.push(ret.clone());
-                }
-            }
-            Term::Jump(t) => {
-                if idx == l && *t == head || next_in_region == Some(*t) {
-                } else if *t == head {
-                    lines.push("continue;".to_owned());
-                } else if Some(*t) == exit_opt {
-                    lines.push("break;".to_owned());
-                } else {
-                    lines.push(format!("goto L_{t:x};"));
-                }
-            }
-            Term::Cond { cond, target, .. } => {
-                if (idx == l && *target == head) || next_in_region == Some(*target) {
-                } else if *target == head {
-                    lines.push(format!("if ({}) continue;", trim_parens(cond)));
-                } else if Some(*target) == exit_opt {
-                    lines.push(format!("if ({}) break;", trim_parens(cond)));
-                } else {
-                    lines.push(format!("if ({}) goto L_{target:x};", trim_parens(cond)));
-                }
-            }
-        }
-        chunks.push((blocks[idx].start, lines));
-    }
-
-    let joined: String = chunks.iter().flat_map(|(_, ls)| ls.iter().cloned()).collect::<Vec<_>>().join("\n");
-    let mut body = Vec::new();
-    for (pos, (addr, lines)) in chunks.into_iter().enumerate() {
-        if pos > 0 && joined.contains(&format!("goto L_{addr:x};")) {
-            body.push(format!("L_{addr:x}:"));
-        }
-        body.extend(lines);
-    }
-    crate::goto_elim::strip_trailing_continue_label(&mut body);
-
-    if let Some(cond) = do_cond {
-        let mut out = vec!["do {".to_owned()];
-        out.extend(indent(&body));
-        out.push(format!("}} while ({});", trim_parens(&cond)));
-        blocks[h].stmts = out;
-        blocks[h].term = Term::Fall;
-    } else {
-        let header = pure_while_neg.as_deref().map_or("1", trim_parens);
-        let mut out = vec![format!("while ({header}) {{")];
-        out.extend(indent(&body));
-        out.push("}".to_owned());
-        blocks[h].stmts = out;
-        blocks[h].term = exit_opt.map_or(Term::Return(String::new()), Term::Jump);
-    }
-    blocks.drain(h + 1..=l);
-    true
 }
 
 pub fn step_cond_prep(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
@@ -305,8 +155,9 @@ pub fn step_cond_fallback(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{rewrite_continues, step_region_loop};
+    use super::rewrite_continues;
     use crate::cfg::{Block, Term, structure};
+    use crate::loop_region::step_region_loop;
 
     fn blk(start: u64, stmts: &[&str], term: Term) -> Block {
         Block { start, stmts: stmts.iter().map(|s| (*s).to_owned()).collect(), term }

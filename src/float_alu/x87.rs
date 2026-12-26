@@ -211,6 +211,12 @@ pub fn step(
     true
 }
 
+/// Whether the lifter keeps the comparison `mnemonic` makes as the flags.
+pub const fn sets_flags(mnemonic: iced_x86::Mnemonic) -> bool {
+    matches!(super::legacy(mnemonic), M::Ucomisd | M::Comisd | M::Ucomiss | M::Comiss)
+        || matches!(mnemonic, M::Fcomi | M::Fucomi | M::Fcomip | M::Fucomip)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{extended, typed};

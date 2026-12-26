@@ -119,8 +119,9 @@ pub fn method_tokens(assembly: &Assembly, token: u32) -> Vec<u32> {
 /// method (`Type::Method`, or its end) or a referenced method has.
 pub fn resolve(image: &Image, assembly: &Assembly, spec: &str) -> Result<Vec<u32>, String> {
     if let Some(value) = crate::cli::hex_address(spec) {
-        if let Some(method) = assembly.method_at(value) {
-            return Ok(method_tokens(assembly, method.token));
+        let shared = assembly.methods_at(value);
+        if !shared.is_empty() {
+            return Ok(shared.iter().flat_map(|method| method_tokens(assembly, method.token)).collect());
         }
         let token = u32::try_from(value).unwrap_or(0);
         if matches!(table_of(token), METHOD_DEF | MEMBER_REF | METHOD_SPEC) && row_of(token) != 0 {
@@ -189,13 +190,46 @@ pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Wri
         _ => true,
     })
     .collect();
-    for site in &found {
+    write_callers(assembly, &deobf, &tokens, &found, out)?;
+    writeln!(out, "{} callers", found.len())?;
+    // The calls of the interface or base method that may reach it (#468).
+    for (method, slot) in super::slots::through(assembly, &tokens) {
+        // `call` and `ldftn` take the method they name; `callvirt` and `ldvirtftn` the object's own.
+        let through = sites(image, assembly, |instruction| {
+            matches!(instruction.name, "callvirt" | "ldvirtftn")
+                && matches!(instruction.operand, Operand::Token(token)
+                    if slot.tokens.contains(&token) && !tokens.contains(&token))
+        });
+        let another = if slot.how == "implements" { "implementation" } else { "override" };
+        let name = assembly.method_name(method.token);
+        let place = format!("through {}, which {name} {}", slot.name, slot.how);
+        if through.is_empty() {
+            writeln!(out, "{place}: 0 callers")?;
+            continue;
+        }
+        writeln!(out, "{place} (a call may reach another {another}):")?;
+        write_callers(assembly, &deobf, &slot.tokens, &through, out)?;
+        writeln!(out, "{} callers", through.len())?;
+    }
+    Ok(())
+}
+
+/// A line for each call in `found` of the methods `tokens`, or of a stub that reaches one.
+fn write_callers(
+    assembly: &Assembly,
+    deobf: &Analysis,
+    tokens: &[u32],
+    found: &[Site],
+    out: &mut dyn Write,
+) -> std::io::Result<()> {
+    for site in found {
         let method = &assembly.methods[site.method as usize - 1];
+        let _names = assembly.scope(method);
         let start = method.body.as_ref().map_or(0, |(va, _)| *va);
         let Operand::Token(token) = site.instruction.operand else { continue };
         let target = match deobf.forward_at(token, site.method, site.instruction.offset) {
             Some((target, stub)) if !tokens.contains(&token) => {
-                format!("{} {}", assembly.method_name(target), report::via(&deobf, stub))
+                format!("{} {}", assembly.method_name(target), report::via(deobf, stub))
             }
             _ => assembly.method_name(token),
         };
@@ -207,15 +241,17 @@ pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Wri
             site.instruction.name,
         )?;
     }
-    writeln!(out, "{} callers", found.len())?;
     Ok(())
 }
 
 /// `xref calls ADDR`: the calls of the method holding `va`, in code order.
 pub fn calls(image: &Image, assembly: &Assembly, va: u64, out: &mut dyn Write) -> Res {
-    let method = assembly.method_at(va).ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
+    // Methods that share a body make the same calls.
+    let methods = assembly.methods_named(va);
+    let method = *methods.first().ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
     let start = code_va(method).unwrap_or(0);
     let deobf = Analysis::new(image, assembly);
+    let _names = assembly.scope(method);
     let mut count = 0;
     for instruction in instructions(image, method).iter().filter(|instruction| is_call(instruction)) {
         let Operand::Token(token) = instruction.operand else { continue };
@@ -284,6 +320,7 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
     );
     for site in &found {
         let method = &assembly.methods[site.method as usize - 1];
+        let _names = assembly.scope(method);
         let start = method.body.as_ref().map_or(0, |(va, _)| *va);
         let Operand::Token(token) = site.instruction.operand else { continue };
         writeln!(
@@ -297,6 +334,10 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
     }
     out.write_all(&decrypted)?;
     writeln!(out, "{} hits", found.len() + decrypted_hits)?;
+    for (method, slot) in super::slots::through(assembly, &tokens) {
+        let name = assembly.method_name(method.token);
+        writeln!(out, "{name} {} {}: `callers` lists the calls through it", slot.how, slot.name)?;
+    }
     Ok(())
 }
 

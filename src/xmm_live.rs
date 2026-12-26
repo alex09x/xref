@@ -23,7 +23,7 @@ use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Register};
 
 use crate::expr::State;
 use crate::image::{Image, Slot};
-use crate::listing::is_call;
+use crate::listing::{goes_out, is_call, is_conditional_tail_call};
 use crate::scan::{branch_target, decode};
 use crate::sig::xmm::{F64, FloatParam, xmm_index, xmm_rw, zmm};
 use crate::ssa_cfg::gpr_idx;
@@ -76,10 +76,10 @@ pub fn callee_clobbers(image: &Image, target: Option<u64>, depth: usize, seen: &
     let (mut mask, mut factory) = (0u16, InstructionInfoFactory::new());
     decode(code, f.start, |ins| {
         mask |= xmm_rw(&mut factory, ins).1;
-        let table = || tables.iter().any(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32);
+        let table = || tables.iter().any(|t| t.jumps_at(ins.ip()));
         let leaves = match ins.flow_control() {
             FlowControl::Call | FlowControl::IndirectCall => true,
-            FlowControl::UnconditionalBranch => is_call(ins, &f),
+            FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch => goes_out(ins, &f),
             FlowControl::IndirectBranch => !table(),
             _ => false,
         };
@@ -137,9 +137,14 @@ impl XmmLive {
                     clobbers.insert(ins.ip(), kill[i]);
                     succs[i].extend(next);
                 }
-                FlowControl::ConditionalBranch => succs[i].extend(target.into_iter().chain(next)),
+                FlowControl::ConditionalBranch => {
+                    if is_conditional_tail_call(ins, function) {
+                        gen_read[i] |= call_reads(image, ins);
+                    }
+                    succs[i].extend(target.into_iter().chain(next));
+                }
                 FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
-                    if let Some(t) = tables.iter().find(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32) {
+                    if let Some(t) = tables.iter().find(|t| t.jumps_at(ins.ip())) {
                         succs[i].extend(t.arms.iter().filter_map(|arm| idx.get(arm).copied()));
                     } else if is_call(ins, function) || ins.flow_control() == FlowControl::IndirectBranch {
                         gen_read[i] |= call_reads(image, ins);

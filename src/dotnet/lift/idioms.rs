@@ -7,8 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! Starting with v0.13.1 the structured lines of a .NET method get the C# shapes back: labels
-//! as `IL_xxxx`, `switch` cases with `default:`, four spaces a level, a value joined from two
+//! Starting with v0.13.1 the structured lines of a .NET method get the C# shapes back: `switch` cases with `default:`, four spaces a level, a value joined from two
 //! arms as `?:`, nested `else { if` as `else if`, a cached delegate as
 //! `cache ?? (cache = new F(...))`, and the loops `loops` reads back.
 
@@ -18,7 +17,8 @@ use super::literals::CaseNames;
 
 /// The lines of `lift_body` as C#; `names` are those of the cases of its `switch`es on enums.
 pub(super) fn finish(lines: Vec<String>, names: &[CaseNames]) -> Vec<String> {
-    let mut lines: Vec<String> = cases(lines, names).iter().map(|line| reindent(&labels(line))).collect();
+    let mut lines: Vec<String> = cases(lines, names).iter().map(|line| reindent(line)).collect();
+    super::keys::name_places(&mut lines);
     copies(&mut lines);
     coalesce(&mut lines);
     ternaries(&mut lines);
@@ -57,32 +57,6 @@ fn reindent(line: &str) -> String {
 
 pub(super) const fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
-}
-
-/// `L_1f` labels and gotos as `IL_001f`.
-fn labels(line: &str) -> String {
-    let mut out = String::with_capacity(line.len() + 8);
-    let mut rest = line;
-    while let Some(at) = rest.find("L_") {
-        let before = rest[..at].chars().next_back().or_else(|| out.chars().next_back());
-        let tail = &rest[at + 2..];
-        let digits = tail.len() - tail.trim_start_matches(|c: char| c.is_ascii_hexdigit()).len();
-        let after = tail[digits..].chars().next();
-        out.push_str(&rest[..at]);
-        if digits > 0
-            && !before.is_some_and(is_word)
-            && !after.is_some_and(is_word)
-            && let Ok(offset) = u32::from_str_radix(&tail[..digits], 16)
-        {
-            let _ = write!(out, "IL_{offset:04x}");
-            rest = &tail[digits..];
-        } else {
-            out.push_str("L_");
-            rest = tail;
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// `switch (v) { // table 0xN` with `case k (0xk):` labels as C#: case N is the default; the high
@@ -166,7 +140,7 @@ pub(super) fn assigned(line: &str) -> Option<(&str, &str, bool)> {
 }
 
 /// `line` with every stand-alone `from` as `to`.
-fn replace_word(line: &str, from: &str, to: &str) -> String {
+pub(super) fn replace_word(line: &str, from: &str, to: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut last = 0;
     for (at, _) in line.match_indices(from) {

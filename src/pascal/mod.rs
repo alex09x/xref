@@ -15,11 +15,14 @@
 mod access;
 pub mod c_names;
 pub mod cli;
+mod constructors;
 pub mod delphi;
 pub mod delphi_rtl;
 mod delphi_vmt;
 mod dwarf_types;
 mod flow;
+mod members;
+mod named_access;
 pub mod names;
 pub mod pe_resources;
 pub mod record_globals;
@@ -37,6 +40,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::image::Image;
 use crate::image_format::Pascal;
+pub use members::Member;
 pub use slots::{slot_layout, slot_note};
 
 /// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
@@ -71,19 +75,6 @@ pub struct Field {
     pub offset: u64,
     pub type_info: Option<u64>,
     pub class: Option<u64>,
-}
-
-/// What names a field offset of a class: a field or a property, and what its value is: an object
-/// of a class, a record held in place, or the address of a record (a typed pointer), each record by
-/// the address of its RTTI.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Member<'a> {
-    pub name: &'a str,
-    pub class: Option<u64>,
-    pub record: Option<u64>,
-    pub points_to: Option<u64>,
-    /// The class of the objects a dynamic array it holds points to, by VMT (from DWARF).
-    pub elements: Option<u64>,
 }
 
 /// One class: where its VMT is and what its RTTI says.
@@ -122,6 +113,8 @@ pub struct Classes {
     dwarf_fields: HashMap<u64, Vec<(Field, Option<u64>)>>,
     /// The class each function with code returns an object of, by VMT, by the function's start.
     results: HashMap<u64, u64>,
+    /// Bytes of a value of each type a field or property has, by the RTTI of the type.
+    widths: HashMap<u64, u64>,
     /// The global records by address, with their types' RTTI, once asked (`record_globals`).
     globals: std::sync::OnceLock<BTreeMap<u64, u64>>,
     /// The offsets each class has a field at, by VMT, once asked (`stated`).
@@ -178,7 +171,9 @@ impl Classes {
         }
         let (records, pointers) = records(image, &by_vmt, &class_of);
         let by_name = by_vmt.iter().map(|(&vmt, class)| (class.name.clone(), vmt)).collect();
-        let mut classes = Self { all: by_vmt, by_name, by_type: class_of, records, pointers, ..Self::default() };
+        let widths = members::widths(image, &by_vmt, &records);
+        let mut classes =
+            Self { all: by_vmt, by_name, by_type: class_of, records, pointers, widths, ..Self::default() };
         classes.add_dwarf(&dwarf_types::read(image));
         classes
     }
@@ -239,51 +234,6 @@ impl Classes {
             next = class.parent.and_then(|parent| self.at(parent));
             Some(class)
         })
-    }
-
-    /// What names each field offset of a class and its ancestors: the field the RTTI names, else
-    /// a published property that reads or writes it. The class's own names win over an ancestor's.
-    pub fn fields(&self, vmt: u64) -> BTreeMap<u64, Member<'_>> {
-        let mut fields = BTreeMap::new();
-        for class in self.lineage(vmt) {
-            for field in &class.fields {
-                let record = field.type_info.filter(|type_info| self.records.contains_key(type_info));
-                let points_to = field.type_info.and_then(|type_info| self.pointee(type_info));
-                fields.entry(field.offset).or_insert(Member {
-                    name: field.name.as_str(),
-                    class: field.class,
-                    record,
-                    points_to,
-                    elements: None,
-                });
-            }
-            for property in &class.properties {
-                let class = property.type_info.and_then(|type_info| self.by_type_info(type_info));
-                for offset in [property.read, property.write].into_iter().flatten() {
-                    fields.entry(offset).or_insert(Member {
-                        name: property.name.as_str(),
-                        class,
-                        record: None,
-                        points_to: None,
-                        elements: None,
-                    });
-                }
-            }
-        }
-        // The DWARF names what the RTTI does not (`FList`, a public `Price`), and its element types.
-        for class in self.lineage(vmt) {
-            for (field, elements) in self.dwarf_fields.get(&class.vmt).into_iter().flatten() {
-                let member = fields.entry(field.offset).or_insert(Member {
-                    name: field.name.as_str(),
-                    class: field.class,
-                    record: None,
-                    points_to: None,
-                    elements: None,
-                });
-                member.elements = member.elements.or(*elements);
-            }
-        }
-        fields
     }
 
     /// The record type whose RTTI is at `type_info`.
@@ -378,12 +328,13 @@ fn vmt_at(image: &Image, va: u64) -> Option<Class> {
     if size == 0 || size > MAX_INSTANCE || image.read_u64(va + 8)? != size.wrapping_neg() {
         return None;
     }
-    let name = rtti::short_string(image, image.read_u64(va + CLASS_NAME)?)?;
+    let name = rtti::type_string(image, image.read_u64(va + CLASS_NAME)?)?;
     let type_info = image.read_u64(va + TYPE_INFO)?;
-    if image.read(type_info, 1)?.first() != Some(&TK_CLASS) || rtti::short_string(image, type_info + 1)? != name {
+    let internal = rtti::type_string(image, type_info + 1)?;
+    if image.read(type_info, 1)?.first() != Some(&TK_CLASS) || !rtti::names_class(&internal, &name) {
         return None;
     }
-    let (unit, properties) = rtti::class_data(image, va, type_info, &name).unwrap_or_default();
+    let (unit, properties) = rtti::class_data(image, va, type_info, &internal).unwrap_or_default();
     let fields = image
         .read_u64(va + FIELD_TABLE)
         .filter(|&table| table != 0)

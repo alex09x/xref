@@ -21,10 +21,9 @@ use std::ops::Range;
 use super::il::{Body, body};
 use super::layout::{CliHeader, Layout};
 use super::metadata::Metadata;
-use super::signature::{MethodSig, Reader};
+use super::signature::Reader;
 use super::tables::{
-    ASSEMBLY, ASSEMBLY_REF, FIELD, GENERIC_PARAM, MEMBER_REF, METHOD_DEF, METHOD_SPEC, NESTED_CLASS, STAND_ALONE_SIG,
-    TYPE_DEF, TYPE_REF, TYPE_SPEC, row_of, table_of,
+    ASSEMBLY, ASSEMBLY_REF, FIELD, GENERIC_PARAM, METHOD_DEF, NESTED_CLASS, TYPE_DEF, row_of, table_of,
 };
 
 /// A type this assembly defines.
@@ -281,11 +280,33 @@ impl Assembly {
         names.iter().rfind(|(at, _)| *at <= start).map(|(_, name)| name.clone())
     }
 
-    /// The method whose body holds `va`.
+    /// The method whose body holds `va`, the first of those that share the body.
     pub fn method_at(&self, va: u64) -> Option<&MethodDef> {
-        let index = self.bodies.partition_point(|(range, _)| range.start <= va).checked_sub(1)?;
-        let (range, row) = &self.bodies[index];
-        range.contains(&va).then(|| &self.methods[*row as usize - 1])
+        self.methods_at(va).first().copied()
+    }
+
+    /// The methods whose body holds `va`: a compiler may store one copy of the same code for several
+    /// (#465).
+    pub fn methods_at(&self, va: u64) -> Vec<&MethodDef> {
+        let end = self.bodies.partition_point(|(range, _)| range.start <= va);
+        let start = self.bodies[..end].last().map_or(0, |(range, _)| range.start);
+        let first = self.bodies.partition_point(|(range, _)| range.start < start);
+        self.bodies[first..end]
+            .iter()
+            .filter(|(range, _)| range.contains(&va))
+            .map(|(_, row)| &self.methods[*row as usize - 1])
+            .collect()
+    }
+
+    /// The methods with a body that `value` names: those at an address, or the one of a `MethodDef`
+    /// token, which tells methods that share a body apart.
+    pub fn methods_named(&self, value: u64) -> Vec<&MethodDef> {
+        let found = self.methods_at(value);
+        if !found.is_empty() {
+            return found;
+        }
+        let method = u32::try_from(value).ok().and_then(|token| self.method(token));
+        method.filter(|method| method.body.is_some()).into_iter().collect()
     }
 
     /// The method of a `MethodDef` token.
@@ -308,251 +329,4 @@ impl Assembly {
             })
             .collect()
     }
-
-    /// The name of the type a `TypeDef`, `TypeRef` or `TypeSpec` token names, as C# reads it.
-    pub fn type_name(&self, token: u32) -> String {
-        super::signature::nested(format!("type_{token:08x}"), || self.type_name_inner(token))
-    }
-
-    fn type_name_inner(&self, token: u32) -> String {
-        let t = &self.md.tables;
-        let h = &self.md.heaps;
-        let row = row_of(token);
-        match table_of(token) {
-            TYPE_DEF => self.type_def(row).map_or_else(
-                || format!("type_{token:08x}"),
-                |ty| {
-                    // The core library defines `System.Int32` and the rest itself.
-                    match keyword(&ty.name) {
-                        Some(keyword) if ty.namespace == "System" && ty.enclosing == 0 => keyword.to_owned(),
-                        _ => self.def_name(ty),
-                    }
-                },
-            ),
-            TYPE_REF => {
-                let (name, namespace) = (h.string(t.get(TYPE_REF, row, 1)), h.string(t.get(TYPE_REF, row, 2)));
-                if namespace == "System"
-                    && let Some(keyword) = keyword(name)
-                {
-                    return keyword.to_owned();
-                }
-                let scope = t.coded(TYPE_REF, row, 0);
-                if table_of(scope) == TYPE_REF && row_of(scope) != row {
-                    return format!("{}.{name}", self.type_name(scope));
-                }
-                if namespace.is_empty() { name.to_owned() } else { format!("{namespace}.{name}") }
-            }
-            TYPE_SPEC => {
-                let blob = h.blob(t.get(TYPE_SPEC, row, 0));
-                Reader::new(blob, |inner| self.type_name(inner))
-                    .read_type()
-                    .unwrap_or_else(|| format!("spec_{token:08x}"))
-            }
-            _ => format!("token_{token:08x}"),
-        }
-    }
-
-    /// A defined type's full name: namespace, enclosing types, and its generic parameters.
-    pub fn def_name(&self, ty: &TypeDef) -> String {
-        super::signature::nested(ty.name.clone(), || self.def_name_inner(ty))
-    }
-
-    fn def_name_inner(&self, ty: &TypeDef) -> String {
-        let base = ty.name.split('`').next().unwrap_or(&ty.name);
-        let name = if ty.generic_params.is_empty() || !ty.name.contains('`') {
-            base.to_owned()
-        } else {
-            format!("{base}<{}>", ty.generic_params.join(", "))
-        };
-        if ty.enclosing != 0
-            && ty.enclosing != row_of(ty.token)
-            && let Some(outer) = self.type_def(ty.enclosing)
-        {
-            return format!("{}.{name}", self.def_name(outer));
-        }
-        if ty.namespace.is_empty() { name } else { format!("{}.{name}", ty.namespace) }
-    }
-
-    /// `Type::Method` for a `MethodDef`, `MemberRef` or `MethodSpec` token.
-    pub fn method_name(&self, token: u32) -> String {
-        let t = &self.md.tables;
-        let h = &self.md.heaps;
-        let row = row_of(token);
-        match table_of(token) {
-            METHOD_DEF => self.method(token).map_or_else(
-                || format!("method_{token:08x}"),
-                |method| {
-                    let owner = self.type_def(method.owner).map(|ty| self.def_name(ty)).unwrap_or_default();
-                    format!("{owner}::{}", method.name)
-                },
-            ),
-            MEMBER_REF => {
-                let parent = t.coded(MEMBER_REF, row, 0);
-                let owner = match table_of(parent) {
-                    METHOD_DEF => return self.method_name(parent),
-                    super::tables::MODULE_REF => {
-                        h.string(t.get(super::tables::MODULE_REF, row_of(parent), 0)).to_owned()
-                    }
-                    _ => self.type_name(parent),
-                };
-                format!("{owner}::{}", h.string(t.get(MEMBER_REF, row, 1)))
-            }
-            METHOD_SPEC => {
-                let method = t.coded(METHOD_SPEC, row, 0);
-                let blob = h.blob(t.get(METHOD_SPEC, row, 1));
-                let args = Reader::new(blob, |inner| self.type_name(inner)).instantiation().unwrap_or_default();
-                format!("{}<{}>", self.method_name(method), args.join(", "))
-            }
-            _ => format!("token_{token:08x}"),
-        }
-    }
-
-    /// The signature of the method a `MethodDef`, `MemberRef` or `MethodSpec` token names.
-    pub fn method_sig(&self, token: u32) -> Option<MethodSig> {
-        let t = &self.md.tables;
-        let row = row_of(token);
-        let (blob, method_params, owner) = match table_of(token) {
-            METHOD_DEF => {
-                let method = self.method(token)?;
-                (method.signature, method.generic_params.clone(), self.type_def(method.owner))
-            }
-            MEMBER_REF => (t.get(MEMBER_REF, row, 2), Vec::new(), None),
-            METHOD_SPEC => return self.method_sig(t.coded(METHOD_SPEC, row, 0)),
-            _ => return None,
-        };
-        let mut reader = Reader::new(self.md.heaps.blob(blob), |inner| self.type_name(inner));
-        reader.method_params = method_params;
-        reader.type_params = owner.map(|ty| ty.generic_params.clone()).unwrap_or_default();
-        reader.method()
-    }
-
-    /// The parameter types of the method a call token names, with the type arguments of a generic
-    /// instance in place of its type's and method's generic parameters: `TKey` of
-    /// `Dictionary<Command, int>::Add` is `Command`.
-    pub fn instance_params(&self, token: u32) -> Option<Vec<String>> {
-        let t = &self.md.tables;
-        let (method, method_args) = if table_of(token) == METHOD_SPEC {
-            let row = row_of(token);
-            let blob = self.md.heaps.blob(t.get(METHOD_SPEC, row, 1));
-            (t.coded(METHOD_SPEC, row, 0), Reader::new(blob, |inner| self.type_name(inner)).instantiation()?)
-        } else {
-            (token, Vec::new())
-        };
-        let (blob, type_args) = match table_of(method) {
-            METHOD_DEF => {
-                let def = self.method(method)?;
-                (def.signature, self.type_def(def.owner).map(|ty| ty.generic_params.clone()).unwrap_or_default())
-            }
-            MEMBER_REF => {
-                let row = row_of(method);
-                let parent = t.coded(MEMBER_REF, row, 0);
-                let args = (table_of(parent) == super::tables::TYPE_SPEC)
-                    .then(|| {
-                        let blob = self.md.heaps.blob(t.get(super::tables::TYPE_SPEC, row_of(parent), 0));
-                        Reader::new(blob, |inner| self.type_name(inner)).generic_args()
-                    })
-                    .flatten()
-                    .unwrap_or_default();
-                (t.get(MEMBER_REF, row, 2), args)
-            }
-            _ => return None,
-        };
-        let mut reader = Reader::new(self.md.heaps.blob(blob), |inner| self.type_name(inner));
-        reader.type_params = type_args;
-        reader.method_params = method_args;
-        reader.method().map(|sig| sig.params)
-    }
-
-    /// `Type::Field` for a Field or `MemberRef` token.
-    pub fn field_name(&self, token: u32) -> String {
-        match table_of(token) {
-            FIELD => self.fields.get(row_of(token).wrapping_sub(1) as usize).map_or_else(
-                || format!("field_{token:08x}"),
-                |field| {
-                    let owner = self.type_def(field.owner).map(|ty| self.def_name(ty)).unwrap_or_default();
-                    format!("{owner}::{}", field.name)
-                },
-            ),
-            MEMBER_REF => self.method_name(token),
-            _ => format!("token_{token:08x}"),
-        }
-    }
-
-    /// A field's type.
-    pub fn field_type(&self, field: &FieldDef) -> String {
-        let mut reader = Reader::new(self.md.heaps.blob(field.signature), |inner| self.type_name(inner));
-        reader.type_params = self.type_def(field.owner).map(|ty| ty.generic_params.clone()).unwrap_or_default();
-        reader.field().unwrap_or_else(|| "?".to_owned())
-    }
-
-    /// The names of a method's parameters, by position (`Param` rows; sequence 0 is the return).
-    pub fn param_names(&self, method: &MethodDef) -> Vec<String> {
-        let t = &self.md.tables;
-        let mut names = Vec::new();
-        for row in method.params.clone() {
-            let sequence = t.get(super::tables::PARAM, row, 1) as usize;
-            if sequence == 0 {
-                continue;
-            }
-            if names.len() < sequence {
-                names.resize(sequence, String::new());
-            }
-            self.md.heaps.string(t.get(super::tables::PARAM, row, 2)).clone_into(&mut names[sequence - 1]);
-        }
-        names
-    }
-
-    /// The local types of a method.
-    pub fn locals(&self, method: &MethodDef) -> Vec<String> {
-        let Some((_, body)) = &method.body else { return Vec::new() };
-        if table_of(body.locals) != STAND_ALONE_SIG {
-            return Vec::new();
-        }
-        let blob = self.md.heaps.blob(self.md.tables.get(STAND_ALONE_SIG, row_of(body.locals), 0));
-        let mut reader = Reader::new(blob, |inner| self.type_name(inner));
-        reader.method_params.clone_from(&method.generic_params);
-        reader.type_params = self.type_def(method.owner).map(|ty| ty.generic_params.clone()).unwrap_or_default();
-        reader.locals().unwrap_or_default()
-    }
-
-    /// What a token names, as `asm` and `c` print it.
-    pub fn token_text(&self, token: u32) -> String {
-        match table_of(token) {
-            TYPE_DEF | TYPE_REF | TYPE_SPEC => self.type_name(token),
-            METHOD_DEF | METHOD_SPEC => self.method_name(token),
-            FIELD => self.field_name(token),
-            MEMBER_REF => {
-                // A MemberRef names a field when its signature starts with 0x06.
-                let blob = self.md.heaps.blob(self.md.tables.get(MEMBER_REF, row_of(token), 2));
-                if blob.first() == Some(&0x06) { self.field_name(token) } else { self.method_name(token) }
-            }
-            0x70 => self.md.heaps.user_string(row_of(token)).map_or_else(String::new, |text| format!("{text:?}")),
-            _ => format!("token_{token:08x}"),
-        }
-    }
-}
-
-/// The C# keyword of a `System` type.
-pub fn keyword(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "Void" => "void",
-        "Boolean" => "bool",
-        "Char" => "char",
-        "SByte" => "sbyte",
-        "Byte" => "byte",
-        "Int16" => "short",
-        "UInt16" => "ushort",
-        "Int32" => "int",
-        "UInt32" => "uint",
-        "Int64" => "long",
-        "UInt64" => "ulong",
-        "Single" => "float",
-        "Double" => "double",
-        "String" => "string",
-        "Object" => "object",
-        "IntPtr" => "nint",
-        "UIntPtr" => "nuint",
-        "Decimal" => "decimal",
-        _ => return None,
-    })
 }

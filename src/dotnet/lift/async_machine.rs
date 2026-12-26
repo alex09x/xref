@@ -55,13 +55,24 @@ pub(super) struct AsyncMachine {
 /// The name of the async method whose state machine's `MoveNext` `method` is.
 pub(super) fn machine_of(assembly: &Assembly, method: &MethodDef) -> Option<String> {
     let owner = assembly.type_def(method.owner)?;
-    let name = owner.name.strip_prefix('<')?.split_once(">d__")?.0.to_owned();
     let has_builder = owner
         .fields
         .clone()
         .filter_map(|row| assembly.fields.get(usize::try_from(row).ok()?.checked_sub(1)?))
         .any(|field| field.name == BUILDER);
-    (method.name == "MoveNext" && has_builder).then_some(name)
+    (method.name == "MoveNext" && has_builder).then(|| started_by(&owner.name).unwrap_or(&owner.name).to_owned())
+}
+
+/// The method a state machine type is named after: `Run` of `<Run>d__3`, `<Run>b__0` of the lambda's
+/// `<<Run>b__0>d`, `<Run>g__Inner|0` of a local function's (#466).
+fn started_by(ty: &str) -> Option<&str> {
+    let rest = ty.strip_prefix('<')?;
+    let mut depth = 1;
+    let end = rest.char_indices().find_map(|(at, c)| {
+        depth += i32::from(c == '<') - i32::from(c == '>');
+        (depth == 0).then_some(at)
+    })?;
+    rest[end + 1..].starts_with('d').then(|| &rest[..end])
 }
 
 /// For the method that starts an async state machine, the `MoveNext` that holds its body and
@@ -162,5 +173,20 @@ impl Lifter<'_> {
     pub(super) fn async_return(&mut self, indent: usize) {
         let value = self.pop();
         self.push_line(indent, &format!("return {};", unwrapped(&value)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::started_by;
+
+    #[test]
+    fn a_state_machine_is_named_after_its_method_lambda_or_local_function() {
+        assert_eq!(started_by("<Run>d__3"), Some("Run"));
+        assert_eq!(started_by("<<Run>b__0>d"), Some("<Run>b__0"));
+        assert_eq!(started_by("<<Run>g__Inner|0>d`1"), Some("<Run>g__Inner|0"));
+        assert_eq!(started_by("<<Main>$>d__0"), Some("<Main>$"));
+        assert_eq!(started_by("<>c__DisplayClass2_0"), None);
+        assert_eq!(started_by("Worker"), None);
     }
 }

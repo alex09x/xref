@@ -31,24 +31,27 @@ pub fn by_name(image: &Image, classes: &Classes) -> HashMap<String, u64> {
 pub fn call_result(value: &str, results: &HashMap<String, u64>) -> Option<u64> {
     let open = value.find('(')?;
     let callee = value[..open].trim_start_matches('$');
-    if callee.is_empty() || !callee.bytes().all(|b| is_word(b) || b == b'.' || b == b'$') {
+    if callee.is_empty() || !callee.bytes().all(|b| is_word(b) || b".$<>,".contains(&b)) {
         return None;
     }
-    // The parenthesis after the name closes at the end: one call, not `f(a) + g(b)`.
+    let known = results.get(callee).or_else(|| results.get(&value[..open])).copied();
+    known.filter(|_| is_whole_call(value))
+}
+
+/// Whether the first parenthesis of `value` closes at its end: one call, not `f(a) + g(b)`.
+pub(super) fn is_whole_call(value: &str) -> bool {
     let mut depth = 0_usize;
-    for (at, byte) in value.bytes().enumerate().skip(open) {
-        match byte {
-            b'(' => depth += 1,
-            b')' => {
-                depth = depth.checked_sub(1)?;
-                if depth == 0 && at + 1 != value.len() {
-                    return None;
-                }
-            }
-            _ => {}
-        }
-    }
-    results.get(callee).or_else(|| results.get(&value[..open])).copied()
+    value.find('(').is_some_and(|open| {
+        value.bytes().enumerate().skip(open).all(|(at, byte)| {
+            depth = match byte {
+                b'(' => depth + 1,
+                b')' if depth > 0 => depth - 1,
+                b')' => return false,
+                _ => depth,
+            };
+            depth > 0 || at + 1 == value.len()
+        })
+    })
 }
 
 /// `line` with every `((u64 *)CHAIN)[INDEX]` whose CHAIN `is_array` says is a dynamic array of

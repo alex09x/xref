@@ -39,6 +39,71 @@ fn forward_goto_guards_and_empty_sinks_survive_without_tail_calls() -> Result<()
 }
 
 #[test]
+fn a_loop_keeps_the_lines_that_leave_it_or_go_on() -> Result<(), Box<dyn std::error::Error>> {
+    let source = "void demo(u64 arg_0) {
+  u64 v_1 = arg_0;
+  u64 v_2 = 0;
+  while (1) {
+    switch (v_1) {
+      case 1 (0x1):
+        ignored();
+        break;
+    }
+    do {
+      if (v_1 == 3) break;
+      v_1 = (v_1 + 1);
+    } while (v_1 != 9);
+    target(v_1);
+    v_2 = next();
+    if (v_2 == 7) {
+      noted();
+      break;
+    }
+    if (v_2 == 6) continue;
+    if (v_2 == 5) break;
+  }
+}
+";
+    let slice = rendered(source, "target(")?;
+    let whole = "      case 1 (0x1):\n        target(1);\n        break;\n      case 2 (0x2):";
+    let switch = "void demo(u64 arg_0) {
+  u64 v_1 = arg_0;
+  while (v_1 != 0) {
+    ignored();
+    switch (v_1) {
+      case 1 (0x1):
+        target(1);
+        break;
+      case 2 (0x2):
+        ignored();
+        continue;
+      default:
+        ignored();
+        break;
+    }
+    v_2 = next();
+    v_1 = v_2;
+  }
+}
+";
+    let arms = rendered(switch, "target(")?;
+    assert!(arms.contains(whole) && arms.contains("        continue;\n"), "{arms}");
+    assert!(!arms.contains("ignored"), "{arms}");
+    for kept in [
+        "while (1) {",
+        "      if (v_1 == 3) break;",
+        "v_2 = next();",
+        "if (v_2 == 7) {\n      break;",
+        "    if (v_2 == 6) continue;",
+        "    if (v_2 == 5) break;",
+    ] {
+        assert!(slice.contains(kept), "{kept}: {slice}");
+    }
+    assert!(!slice.contains("switch") && !slice.contains("ignored") && !slice.contains("noted"), "{slice}");
+    Ok(())
+}
+
+#[test]
 fn goto_text_in_literals_and_multiline_comments_is_not_control_flow() -> Result<(), Box<dyn std::error::Error>> {
     let source = r#"/* goto L_fake;
 L_fake:

@@ -45,7 +45,7 @@ impl Analysis {
                 if cancel.checkpoint().is_err() {
                     return;
                 }
-                let is_call_branch = listing::is_call(ins, caller);
+                let is_call_branch = listing::goes_out(ins, caller);
                 if is_call_branch {
                     if let Some(target) = graph::call_target(&self.image, ins) {
                         if let Some(target_fde) = self.image.function_at(target) {

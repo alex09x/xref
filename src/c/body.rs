@@ -12,6 +12,7 @@
 //! slots, xmm registers), folded float temporaries and the slice/truncation markers.
 
 use std::collections::HashSet;
+use std::fmt::Write as _;
 use std::ops::Range;
 
 use super::{find_comment_outside_str, line_idents};
@@ -109,6 +110,19 @@ fn format_local_decls(ssa: &SsaCfg, tf: &TypeFacts, body_lines: &mut [String]) -
     decls
 }
 
+/// Says at each `goto` that its label is not in the listing, when it is not: code after data in a
+/// function can jump into the middle of what was read as one instruction.
+fn note_missing_labels(lines: &mut [String]) {
+    let set: std::collections::HashSet<u64> =
+        lines.iter().filter_map(|line| crate::text_lines::parse_label(line)).collect();
+    for line in lines {
+        let missing = crate::loops::stmt_gotos(std::slice::from_ref(line)).into_iter().find(|to| !set.contains(to));
+        if let Some(target) = missing {
+            let _ = write!(line, " /* L_{target:x} is not in this listing */");
+        }
+    }
+}
+
 pub(super) fn finish_c_body(
     ssa: &SsaCfg,
     tf: &TypeFacts,
@@ -122,6 +136,7 @@ pub(super) fn finish_c_body(
         crate::float_inline::inline_float_temps(&mut lines);
     }
     super::arg_objects::annotate_passed_objects(&ssa.stack, &mut lines);
+    note_missing_labels(&mut lines);
     let mut decls = format_local_decls(ssa, tf, &mut lines);
     crate::float_alu::merge_declarations(ssa, homes, &mut decls);
     if !decls.is_empty() {

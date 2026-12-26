@@ -19,7 +19,7 @@ use super::tracker::{Tracker, VOLATILE};
 use crate::expr::{ABI_ARGS, reg_name};
 use crate::graph::call_target;
 use crate::image::Image;
-use crate::listing::is_call;
+use crate::listing::goes_out;
 use crate::locations::{Location, locations};
 use crate::scan::{branch_target, decode};
 
@@ -205,7 +205,7 @@ fn evaluate_caller_sites(
     let mut has_call = false;
     let mut leaders = BTreeSet::new();
     decode(bytes, f.start, |instruction| {
-        if is_call(instruction, f) && reaches(instruction) {
+        if goes_out(instruction, f) && reaches(instruction) {
             has_call = true;
         }
         if let Some(dest) = branch_target(instruction)
@@ -232,7 +232,7 @@ fn evaluate_caller_sites(
             block_start_idx = idx;
         }
 
-        if is_call(ins, f) && reaches(ins) {
+        if goes_out(ins, f) && reaches(ins) {
             let block_insns = &all_insns[block_start_idx..idx];
             let mut resolved_snapshot = tracker.snapshot(4);
             enhance_snapshot_with_block_resolutions(image, locs, block_insns, &prior_writes, &mut resolved_snapshot);

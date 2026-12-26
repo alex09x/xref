@@ -43,6 +43,9 @@ pub enum FlagOp {
     FloatCmp,
     Adc(u8),
     Sbb(u8),
+    /// Only the carry and the zero flag are known: `ovf` and `lhs`, `rhs` hold the conditions that
+    /// say they are set and clear, and are empty for a flag that is not known.
+    Known,
 }
 
 impl FlagOp {
@@ -74,6 +77,29 @@ pub struct Flags {
 }
 
 impl Flags {
+    /// The carry and the zero flag, each as the condition for set and for clear.
+    pub fn known(carry: Option<(String, String)>, zero: Option<(String, String)>) -> Self {
+        let (lhs, rhs) = zero.unwrap_or_default();
+        Self { lhs, rhs, op: FlagOp::Known, bits: 64, ovf: carry, carry: None }
+    }
+
+    fn known_condition(&self, cc: ConditionCode) -> Option<String> {
+        let carry = self.ovf.as_ref();
+        if matches!(cc, ConditionCode::a | ConditionCode::be) && !self.lhs.is_empty() {
+            let (set, clear) = carry?;
+            let above = cc == ConditionCode::a;
+            return Some(if above { format!("({clear} && {})", self.rhs) } else { format!("({set} || {})", self.lhs) });
+        }
+        let text = match cc {
+            ConditionCode::b => &carry?.0,
+            ConditionCode::ae => &carry?.1,
+            ConditionCode::e => &self.lhs,
+            ConditionCode::ne => &self.rhs,
+            _ => return None,
+        };
+        (!text.is_empty()).then(|| text.clone())
+    }
+
     pub fn cmp_width(lhs: String, rhs: String, bits: u8) -> Self {
         Self { ovf: Some((lhs.clone(), rhs.clone())), lhs, rhs, op: FlagOp::Sub(bits), bits, carry: None }
     }
@@ -153,7 +179,7 @@ fn overflow_expr(negated: bool, flags: &Flags) -> String {
             FlagOp::Mul => return format!("{bang}mul_overflow({}, {})", i_term(a, flags.bits), i_term(b, flags.bits)),
             FlagOp::UMul => return format!("{bang}umul_overflow({a}, {b})"),
             FlagOp::Neg => return format!("{bang}neg_overflow({})", i_term(a, flags.bits)),
-            FlagOp::Other | FlagOp::Adc(_) | FlagOp::Sbb(_) | FlagOp::FloatCmp => {}
+            FlagOp::Other | FlagOp::Adc(_) | FlagOp::Sbb(_) | FlagOp::FloatCmp | FlagOp::Known => {}
         }
     }
     if flags.rhs == "0" {
@@ -169,6 +195,9 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     };
     if f.op == FlagOp::FloatCmp {
         return crate::float_alu::condition(cc, f);
+    }
+    if f.op == FlagOp::Known {
+        return f.known_condition(cc).unwrap_or_else(|| cond_expr(cc, None));
     }
     if let FlagOp::Adc(bits) | FlagOp::Sbb(bits) = f.op
         && let Some(s) = carry_cond_expr(cc, f, matches!(f.op, FlagOp::Adc(_)), bits)
@@ -282,10 +311,14 @@ pub fn has_call(stmt: &str) -> bool {
 
 pub fn invert_cond(cond: &str) -> String {
     let c = trim_parens(cond.trim());
+    let plain = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.".contains(&b));
     if let Some(rest) = c.strip_prefix('!')
-        && trim_parens(rest) != rest
+        && (trim_parens(rest) != rest || plain(rest))
     {
         return trim_parens(rest).to_owned();
+    }
+    if plain(c) {
+        return format!("!{c}");
     }
     if !c.contains("&&") && !c.contains("||") {
         for (op, inv) in
@@ -299,44 +332,6 @@ pub fn invert_cond(cond: &str) -> String {
         }
     }
     format!("!({c})")
-}
-
-pub fn parse_label(line: &str) -> Option<u64> {
-    u64::from_str_radix(line.trim().strip_prefix("L_")?.strip_suffix(':')?, 16).ok()
-}
-
-pub fn strip_trailing_continue_label(body: &mut Vec<String>) {
-    while let Some(addr) = body.last().and_then(|s| parse_label(s)) {
-        crate::loops::rewrite_continues(body, addr);
-        if crate::loops::stmt_gotos(body).contains(&addr) {
-            break;
-        }
-        body.pop();
-    }
-}
-
-pub fn split_top_stmts(seq: &[String]) -> Option<Vec<(usize, usize)>> {
-    let (mut out, mut i) = (Vec::new(), 0);
-    while i < seq.len() {
-        let pad = &seq[i][..seq[i].len() - seq[i].trim_start().len()];
-        let trim = seq[i].trim();
-        if trim.ends_with('{') {
-            let j = (i + 1..seq.len()).find(|&j| {
-                &seq[j][..seq[j].len() - seq[j].trim_start().len()] == pad
-                    && seq[j].trim().starts_with('}')
-                    && !seq[j].trim().ends_with('{')
-            })?;
-            out.push((i, j + 1));
-            i = j + 1;
-        } else {
-            if trim.starts_with('}') {
-                return None;
-            }
-            out.push((i, i + 1));
-            i += 1;
-        }
-    }
-    Some(out)
 }
 
 #[cfg(test)]

@@ -4,6 +4,8 @@ Direct calls and jumps to an address, and code taking its address or loading a s
 
 Inspects incoming call sites, outgoing direct/PLT calls, and register/stack argument values reaching every call to a target function.
 
+Starting with v0.14.6, `callers` of a .NET method also lists the calls of the interface method it implements and of the base method it overrides; see [.NET assemblies](../dotnet.md#calls-through-an-interface-or-a-base-class).
+
 ## Usage
 
 <!-- xref:usage callers -->

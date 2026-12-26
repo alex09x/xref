@@ -23,13 +23,13 @@ pub fn rewrite(image: &Image, start: u64, text: String, stated: &[(String, Strin
         .filter(|_| crate::il2cpp::il2cpp(image).is_none_or(|il2cpp| !il2cpp.is_static_at(start)));
     // Outside a method, the objects a cast with `as` gives still read their fields by name.
     // A call to a function whose DWARF returns an object gives an object of its class (#408).
-    let results = super::results::by_name(image, classes);
+    let calls = super::constructors::Calls::of(image, classes, start);
     // What the reader states with `--type`, checked before the listing was made.
     let types = super::stated::resolve(image, stated).unwrap_or_default();
     let mut notes = super::stated::notes(&text, stated);
-    let slot_note = |offset, class| super::slot_note(image, classes, offset, class);
+    let slot_note = |offset, object| super::slot_note(image, classes, offset, object);
     let object = method.map(|class| class.vmt);
-    let mut text = super::typed::name_typed(&text, classes, object, &results, &types, &slot_note);
+    let mut text = super::typed::name_typed(&text, classes, object, &calls, &types, &slot_note);
     notes.extend(super::stated::hints(&text, classes));
     if let Some(class) = method {
         let source = if crate::il2cpp::il2cpp(image).is_some() { "the IL2CPP metadata" } else { "its RTTI" };

@@ -199,7 +199,7 @@ fn decompiles_branches_calls_tables_ops_runtime_and_tuples() {
     assert!(text.contains("rdtsc"), "{text}");
     let (_, t2) = c_one(&image, &[], &rt, 0x1100, None, None).unwrap_or_default();
     assert!(t2.contains("switch (") && t2.contains("case 0 (0x0):") && t2.contains("puts(\"hello\", 5, 1)"));
-    assert!(t2.contains("zmm0 = 0;") && t2.contains("return __builtin_ctzll(rdi);"), "{t2}");
+    assert!(t2.contains("zmm0 = 0;") && t2.contains("return tzcnt64(rdi);"), "{t2}");
     assert!(c_one(&image, &[], &rt, 0x9999, None, None).is_err());
     let (_, sliced) = c_one(&image, &[], &rt, 0x1000, Some(0x1004), Some(0x1010)).unwrap_or_default();
     assert!(sliced.contains("slice from 0x1004") && sliced.contains("truncated at 0x1010"), "{sliced}");

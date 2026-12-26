@@ -27,7 +27,7 @@ use crate::runtime::RuntimeMap;
 use crate::scan::{branch_target, decode};
 use crate::sig::fn_sig;
 use crate::ssa_webs::SsaCfg;
-use crate::tables::{Table, tables};
+use crate::tables::{Table, tables_with_exits};
 use crate::type_facts::TypeFacts;
 
 pub const fn find_comment_outside_str(line: &str) -> Option<usize> {
@@ -107,7 +107,7 @@ fn count_cfg_preds(code: &[u8], f: &Range<u64>, leaders: &BTreeSet<u64>, jt: &[T
         {
             *preds.entry(bt).or_insert(0) += 1;
         } else if matches!(fc, FlowControl::UnconditionalBranch | FlowControl::IndirectBranch) {
-            if let Some(tbl) = jt.iter().find(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32) {
+            if let Some(tbl) = jt.iter().find(|t| t.jumps_at(ins.ip())) {
                 for &arm in &tbl.arms {
                     *preds.entry(arm).or_insert(0) += 1;
                 }
@@ -120,6 +120,53 @@ fn count_cfg_preds(code: &[u8], f: &Range<u64>, leaders: &BTreeSet<u64>, jt: &[T
         }
     });
     preds
+}
+
+/// A `switch` arm outside of `function` is a tail call: a block that only makes it. It stands behind a
+/// block that does not run on, the last one when it can.
+fn add_exits(image: &Image, blocks: &mut Vec<Block>, function: &Range<u64>, void: bool) {
+    let arms = blocks.iter().filter_map(|block| match &block.term {
+        Term::Switch { arms, .. } => Some(arms),
+        _ => None,
+    });
+    let exits: BTreeSet<u64> = arms.flatten().copied().filter(|arm| !function.contains(arm)).collect();
+    if exits.is_empty() {
+        return;
+    }
+    let count = u64::try_from(exits.len()).unwrap_or(u64::MAX);
+    let room = |at: usize| {
+        let next = blocks.get(at + 1).map_or(u64::MAX, |next| next.start);
+        !matches!(blocks[at].term, Term::Fall | Term::Cond { .. }) && next - blocks[at].start > count
+    };
+    let Some(at) = (0..blocks.len()).rev().find(|&at| room(at)) else { return };
+    // The places behind the function are free, and those between two blocks.
+    let first = if at + 1 == blocks.len() { function.end } else { blocks[at].start + 1 };
+    let places: Vec<(u64, u64)> = exits.into_iter().zip(first..).collect();
+    for block in blocks.iter_mut() {
+        let Term::Switch { arms, .. } = &mut block.term else { continue };
+        for arm in arms.iter_mut() {
+            if let Some((_, place)) = places.iter().find(|(start, _)| start == arm) {
+                *arm = *place;
+            }
+        }
+    }
+    let made = places.into_iter().map(|(start, place)| {
+        // The callee finds its arguments where the code before the `switch` left them.
+        let left = image.function_at(start).map(|callee| fn_sig(image, &callee).regs).unwrap_or_default();
+        let left: Vec<String> = left.into_iter().map(crate::expr::reg_name).collect();
+        let left = if left.is_empty() { String::new() } else { format!("/* {} as they are */", left.join(", ")) };
+        let call = format!("{}({left})", crate::names::c_name(image, start));
+        let (stmts, text) = if void {
+            (vec![format!("{call};")], "return;".to_owned())
+        } else {
+            (Vec::new(), format!("return {call};"))
+        };
+        Block { start: place, stmts, term: Term::Return(text) }
+    });
+    let made: Vec<Block> = made.collect();
+    let behind = blocks.split_off(at + 1);
+    blocks.extend(made);
+    blocks.extend(behind);
 }
 
 fn push_in_flags(map: &mut HashMap<u64, (usize, Option<Flags>)>, dst: u64, flags: Option<Flags>) {
@@ -173,7 +220,8 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         .function_or_span(addr, to)
         .and_then(|f| Some((f.clone(), img.code(&f)?)))
         .ok_or_else(|| format!("no function contains {addr:#x}"))?;
-    let (shown, sig, found_tables) = (from.unwrap_or(f.start)..to.unwrap_or(f.end), fn_sig(img, &f), tables(img, &f));
+    let (shown, sig, found_tables) =
+        (from.unwrap_or(f.start)..to.unwrap_or(f.end), fn_sig(img, &f), tables_with_exits(img, &f));
     let ssa = SsaCfg::analyze(img, rt, &f, &sig, &found_tables);
     if let Some(target) = only_paths_to {
         crate::only_paths::validate_target(target, &f, &ssa.ip_to_idx)?;
@@ -216,6 +264,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         in_prologue: from.is_none(),
         arg_base_rsp: sig.arg_base_rsp,
         uses_fp: sig.uses_fp,
+        arg_base_rbp: sig.arg_base_rbp,
         stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
         stack: ssa.stack.spill_to_arg.clone(),
         homes: homes.clone(),
@@ -256,6 +305,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
                 stack: ssa.stack.spill_to_arg.clone(),
                 arg_base_rsp: sig.arg_base_rsp,
                 uses_fp: sig.uses_fp,
+                arg_base_rbp: sig.arg_base_rbp,
                 stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
                 flags: merged_flags,
                 homes: homes.clone(),
@@ -303,6 +353,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     }
     flush_block_end(&ctx, &mut state, prev_ip, &mut cur.stmts);
     blocks.push(cur);
+    add_exits(img, &mut blocks, &f, tf.ret_kind == crate::type_facts::ReturnKind::VoidUnused);
     let blocks = if let Some(target) = only_paths_to {
         crate::only_paths::prune_to_only_paths(blocks, &f, target)?
     } else {

@@ -123,7 +123,7 @@ pub fn own_member(assembly: &Assembly, token: u32) -> u32 {
 }
 
 /// The `TypeDef` row a `TypeSpec` blob instantiates (`GENERICINST CLASS|VALUETYPE TypeDef ...`).
-fn generic_definition(blob: &[u8]) -> Option<u32> {
+pub fn generic_definition(blob: &[u8]) -> Option<u32> {
     let [0x15, 0x11 | 0x12, rest @ ..] = blob else { return None };
     // A compressed `TypeDefOrRef` coded index: tag in the low two bits.
     let (value, _) = match *rest.first()? {

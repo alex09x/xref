@@ -12,6 +12,8 @@
 //! parameters. A method signature adds a calling convention, the generic parameter and parameter
 //! counts, the return type and the parameter types; a locals signature lists the local types.
 
+use std::cell::RefCell;
+
 use super::heaps::compressed;
 use super::tables::type_def_or_ref;
 
@@ -91,11 +93,11 @@ impl<'a, F: Fn(u32) -> String> Reader<'a, F> {
             }
             0x13 => {
                 let index = self.number()? as usize;
-                self.type_params.get(index).cloned().unwrap_or_else(|| format!("T{index}"))
+                self.type_params.get(index).cloned().unwrap_or_else(|| in_scope(index, false))
             }
             0x1e => {
                 let index = self.number()? as usize;
-                self.method_params.get(index).cloned().unwrap_or_else(|| format!("M{index}"))
+                self.method_params.get(index).cloned().unwrap_or_else(|| in_scope(index, true))
             }
             0x14 => {
                 let element = self.read_type()?;
@@ -114,8 +116,7 @@ impl<'a, F: Fn(u32) -> String> Reader<'a, F> {
                 let generic = (self.name)(token);
                 let count = self.number()?;
                 let args = (0..count).map(|_| self.read_type()).collect::<Option<Vec<_>>>()?;
-                let base = generic_base(&generic);
-                format!("{base}<{}>", args.join(", "))
+                instance(&generic, &args)
             }
             0x16 => "TypedReference".to_owned(),
             0x18 => "nint".to_owned(),
@@ -211,27 +212,89 @@ impl<'a, F: Fn(u32) -> String> Reader<'a, F> {
     }
 }
 
-/// A generic type's name without its arity (a backtick and a number) or the parameters it was named with
-/// (`Iterator<TSource>`), so that its type arguments can follow.
-fn generic_base(name: &str) -> String {
-    let name = name.split('`').next().unwrap_or(name);
-    if !name.ends_with('>') {
-        return name.to_owned();
-    }
-    let mut depth = 0;
-    for (at, c) in name.char_indices().rev() {
-        match c {
-            '>' => depth += 1,
-            '<' => {
-                depth -= 1;
-                if depth == 0 {
-                    return name[..at].to_owned();
-                }
-            }
-            _ => {}
+/// The generic type `name` with the type arguments `args`. Each part of the name takes as many as it
+/// has parameters, which a backtick and a number or the names in brackets say: the `Enumerator`
+/// of `List<string>` is `List<string>.Enumerator` (#475).
+fn instance(name: &str, args: &[String]) -> String {
+    let mut left = args;
+    let mut take = |count: usize| {
+        let (taken, rest) = left.split_at(count.min(left.len()));
+        left = rest;
+        if taken.is_empty() { String::new() } else { format!("<{}>", taken.join(", ")) }
+    };
+    let mut out = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some(at) = rest.find(['`', '<']) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at + 1..];
+        if rest[at..].starts_with('`') {
+            let digits = tail.len() - tail.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            out.push_str(&take(tail[..digits].parse().unwrap_or(0)));
+            rest = &tail[digits..];
+            continue;
         }
+        let Some(close) = closing(tail) else { break };
+        // The brackets of a name the compiler made (`<Main>d__0`) follow no letter.
+        if out.ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            out.push_str(&take(top_commas(&tail[..close]) + 1));
+        } else {
+            out.push_str(&rest[at..at + close + 2]);
+        }
+        rest = &tail[close + 1..];
     }
-    name.to_owned()
+    out.push_str(rest);
+    out + &take(usize::MAX)
+}
+
+/// Where the bracket opened right before `text` closes.
+fn closing(text: &str) -> Option<usize> {
+    let mut depth = 1;
+    text.char_indices().find_map(|(at, c)| {
+        depth += i32::from(c == '<') - i32::from(c == '>');
+        (depth == 0).then_some(at)
+    })
+}
+
+fn top_commas(text: &str) -> usize {
+    let mut depth = 0;
+    text.chars()
+        .filter(|&c| {
+            depth += i32::from(c == '<') - i32::from(c == '>');
+            c == ',' && depth == 0
+        })
+        .count()
+}
+
+/// The names of the generic parameters of a type and of a method.
+type Params = (Vec<String>, Vec<String>);
+
+thread_local! {
+    static SCOPE: RefCell<Params> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
+
+/// While it lives, the tokens this thread reads name generic parameters as the code of one method
+/// does: a token in it says only their number.
+pub struct Scope(Params);
+
+impl Scope {
+    pub fn of(type_params: &[String], method_params: &[String]) -> Self {
+        Self(SCOPE.with(|scope| scope.replace((type_params.to_vec(), method_params.to_vec()))))
+    }
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        SCOPE.with(|scope| scope.replace(std::mem::take(&mut self.0)));
+    }
+}
+
+/// The name of the generic parameter `index` of the method (`of_method`) or type whose code is read.
+fn in_scope(index: usize, of_method: bool) -> String {
+    let known = SCOPE.with(|scope| {
+        let scope = scope.borrow();
+        if of_method { scope.1.get(index).cloned() } else { scope.0.get(index).cloned() }
+    });
+    known.unwrap_or_else(|| format!("{}{index}", if of_method { 'M' } else { 'T' }))
 }
 
 thread_local! {
@@ -261,7 +324,36 @@ pub const fn unnamed(_token: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{MethodSig, Reader};
+    use super::{MethodSig, Reader, instance};
+
+    #[test]
+    fn each_part_of_a_generic_name_takes_its_own_arguments() {
+        let args = |list: &[&str]| list.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>();
+        for (name, list, expected) in [
+            ("List`1.Enumerator", &["string"][..], "List<string>.Enumerator"),
+            ("Map`2.Node`1", &["K", "V", "int"], "Map<K, V>.Node<int>"),
+            ("Outer<T, U>.Inner", &["int", "List<A, B>"], "Outer<int, List<A, B>>.Inner"),
+            ("P.<Run>d__3<T>", &["int"], "P.<Run>d__3<int>"),
+            ("P.<<Run>b__0>d", &["int"], "P.<<Run>b__0>d<int>"),
+            ("a.b", &["int", "long"], "a.b<int, long>"),
+        ] {
+            assert_eq!(instance(name, &args(list)), expected);
+        }
+    }
+
+    #[test]
+    fn generic_parameters_read_by_the_names_of_the_code_around_them() {
+        // Box<!0, !!1>
+        let blob = [0x15, 0x12, 0x09, 2, 0x13, 0, 0x1e, 1];
+        let read = || Reader::new(&blob, |_| "Box`2".to_owned()).read_type().unwrap_or_default();
+        assert_eq!(read(), "Box<T0, M1>");
+        let names = |list: &[&str]| list.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        {
+            let _scope = super::Scope::of(&names(&["TKey"]), &names(&["A", "B"]));
+            assert_eq!(read(), "Box<TKey, B>");
+        }
+        assert_eq!(read(), "Box<T0, M1>");
+    }
 
     #[test]
     fn method_field_and_locals_signatures() {

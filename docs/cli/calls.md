@@ -4,6 +4,8 @@ Calls and tail jumps of the function containing an address, in code order.
 
 Inspects incoming call sites, outgoing direct/PLT calls, and register/stack argument values reaching every call to a target function.
 
+Starting with v0.14.6, a conditional jump to another function (`jb other`) is a call too, as a tail call under a condition: `calls`, [`tree`](tree.md), [`path`](path.md) and [`args`](args.md) follow it, and [`c`](c.md) prints `return other();` in its branch.
+
 ## Usage
 
 <!-- xref:usage calls -->

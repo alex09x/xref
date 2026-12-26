@@ -35,13 +35,56 @@ pub fn short_string(image: &Image, va: u64) -> Option<String> {
     identifier.then(|| text.to_owned())
 }
 
+/// The name of a type, a Pascal short string at `va`: an identifier, followed by the arguments for an
+/// instance of a generic type (`TList<System.LongInt>`, #474). The RTTI of such an instance has the
+/// compiler's own name for it, `TList$1$MGSEE3C5F7E2B314D4C`.
+pub fn type_string(image: &Image, va: u64) -> Option<String> {
+    let len = *image.read(va, 1)?.first()?;
+    let text = std::str::from_utf8(image.read(va + 1, usize::from(len))?).ok()?;
+    let plain = |text: &str| {
+        text.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
+    };
+    let arguments = |text: &str| {
+        let mut depth = 0_i32;
+        let inside = text.chars().all(|c| {
+            depth += i32::from(c == '<') - i32::from(c == '>');
+            depth > 0 && (c.is_ascii_alphanumeric() || "<>_.,$: []".contains(c))
+        });
+        inside && depth == 1
+    };
+    let named = match text.split_once('<') {
+        Some((name, rest)) => plain(name) && rest.ends_with('>') && arguments(&text[name.len()..text.len() - 1]),
+        None => plain(text),
+    };
+    named.then(|| text.to_owned())
+}
+
+/// Whether the RTTI of the class `name` may call it `internal`: by the same name, or for an instance
+/// of a generic class by the compiler's own one (`TList$1$...` for `TList<...>`).
+pub fn names_class(internal: &str, name: &str) -> bool {
+    let generic = name.split_once('<').and_then(|(base, _)| internal.strip_prefix(base));
+    internal == name || generic.is_some_and(|rest| rest.starts_with('$'))
+}
+
+/// The name of a unit at `va`, whose parts may be joined by dots (`Generics.Collections`).
+fn unit_string(image: &Image, va: u64) -> Option<String> {
+    let len = *image.read(va, 1)?.first()?;
+    let text = std::str::from_utf8(image.read(va + 1, usize::from(len))?).ok()?;
+    let part = |part: &str| {
+        part.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    text.split('.').all(part).then(|| text.to_owned())
+}
+
 /// The unit and own published properties of the class at `vmt`, from its RTTI at `type_info`.
 pub fn class_data(image: &Image, vmt: u64, type_info: u64, name: &str) -> Option<(Option<String>, Vec<Property>)> {
     let base = type_info + 2 + name.len() as u64;
     // `ClassType` points back at the VMT, right after the name or after an attribute table.
     let data = [0, 8].into_iter().map(|skip| base + skip).find(|&at| image.read_u64(at) == Some(vmt))?;
     let unit_at = data + 18;
-    let unit = short_string(image, unit_at);
+    let unit = unit_string(image, unit_at);
     let table = unit_at + 1 + u64::from(*image.read(unit_at, 1)?.first()?);
     let count = u16::from_le_bytes(image.read(table, 2)?.try_into().ok()?);
     let properties = (0..=MAX_GAP).find_map(|gap| properties(image, table + 2, count, gap))?;
@@ -69,14 +112,25 @@ pub fn field_table(image: &Image, table: u64, instance_size: u64) -> Vec<super::
         else {
             return fields;
         };
-        // `ClassTab`: a count, then references to the variables holding each class's VMT.
-        let class =
-            image.read_u64(class_tab + 2 + u64::from(index) * 8).and_then(|reference| image.read_u64(reference));
+        // `ClassTab`: a count, then references to the variables holding each class's VMT. The compiler
+        // counts them from 1 (#462).
+        let class = u64::from(index)
+            .checked_sub(1)
+            .and_then(|index| image.read_u64(class_tab + 2 + index * 8))
+            .and_then(|reference| image.read_u64(reference));
         at += 11 + name.len() as u64;
         fields.push(super::Field { name, offset, type_info: None, class });
     }
-    // Not an extended table after all: keep the published fields only.
-    fields.extend(extended_fields(image, at, instance_size).unwrap_or_default());
+    // Not an extended table after all: keep the published fields only. It lists them again.
+    for mut field in extended_fields(image, at, instance_size).unwrap_or_default() {
+        let same = |other: &super::Field| other.offset == field.offset && other.name.eq_ignore_ascii_case(&field.name);
+        if let Some(published) = fields.iter_mut().find(|other| same(other)) {
+            field.class = published.class;
+            *published = field;
+        } else {
+            fields.push(field);
+        }
+    }
     fields
 }
 
@@ -117,10 +171,10 @@ pub fn record(image: &Image, type_info: u64) -> Option<Record> {
     if image.read(type_info, 1)?.first() != Some(&TK_RECORD) {
         return None;
     }
-    let name = short_string(image, type_info + 1)?;
+    let name = type_string(image, type_info + 1)?;
     let same = |init: u64| {
         image.read(init, 1).is_some_and(|kind| kind[0] == TK_RECORD)
-            && short_string(image, init + 1).is_some_and(|other| other == name)
+            && type_string(image, init + 1).is_some_and(|other| other == name)
     };
     let base = type_info + 2 + name.len() as u64;
     let at = [8, 0].into_iter().map(|skip| base + skip).find(|&at| image.read_u64(at).is_some_and(same))?;
@@ -154,7 +208,7 @@ pub fn record_types(image: &Image) -> Vec<u64> {
 /// The name of the type whose RTTI is at `type_info`, of any kind.
 pub fn type_name(image: &Image, type_info: u64) -> Option<String> {
     image.read(type_info, 1).filter(|kind| kind[0] <= 32)?;
-    short_string(image, type_info + 1)
+    type_string(image, type_info + 1)
 }
 
 /// Bytes of a value of the type at `type_info`: a pointer for the types that are one, and the
@@ -190,7 +244,7 @@ pub fn type_info_name(image: &Image, va: u64) -> Option<String> {
     } else {
         va.is_multiple_of(8) && FPC_PASSED.contains(&kind)
     };
-    let name = short_string(image, va + 1).filter(|name| passed && name.len() >= 2)?;
+    let name = type_string(image, va + 1).filter(|name| passed && name.len() >= 2)?;
     Some(name)
 }
 
@@ -203,7 +257,7 @@ pub fn pointer_target(image: &Image, type_info: u64) -> Option<u64> {
     if image.read(type_info, 1)?.first() != Some(&TK_POINTER) {
         return None;
     }
-    let base = type_info + 2 + short_string(image, type_info + 1)?.len() as u64;
+    let base = type_info + 2 + type_string(image, type_info + 1)?.len() as u64;
     [8, 0].into_iter().find_map(|skip| self::type_info(image, image.read_u64(base + skip)?))
 }
 
@@ -236,8 +290,7 @@ pub fn method_table(image: &Image, table: u64, code: &[std::ops::Range<u64>]) ->
 
 /// The RTTI a type reference names: a `PPTypeInfo` (the variable holding it) or the RTTI itself.
 fn type_info(image: &Image, reference: u64) -> Option<u64> {
-    let is_rtti =
-        |at: u64| image.read(at, 1).is_some_and(|kind| kind[0] <= 32) && short_string(image, at + 1).is_some();
+    let is_rtti = |at: u64| image.read(at, 1).is_some_and(|kind| kind[0] <= 32) && type_string(image, at + 1).is_some();
     image.read_u64(reference).filter(|&at| is_rtti(at)).or_else(|| is_rtti(reference).then_some(reference))
 }
 

@@ -66,6 +66,18 @@ pub fn is_call(instruction: &Instruction, function: &Range<u64>) -> bool {
     }
 }
 
+/// A conditional jump leaving `function`: a tail call that runs when the condition holds (#472).
+pub fn is_conditional_tail_call(instruction: &Instruction, function: &Range<u64>) -> bool {
+    instruction.flow_control() == FlowControl::ConditionalBranch
+        && branch_target(instruction).is_some_and(|target| !function.contains(&target))
+}
+
+/// Whether `instruction` can go to another function: a call, or a tail call with or without a
+/// condition. Code behind a conditional one runs on with every register as it was.
+pub fn goes_out(instruction: &Instruction, function: &Range<u64>) -> bool {
+    is_call(instruction, function) || is_conditional_tail_call(instruction, function)
+}
+
 pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
     if image.metadata.arm64 {
         return crate::arm64::listing::calls(image, addr, out);
@@ -77,7 +89,7 @@ pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
     decode(code, f.start, |instruction| {
         // An indirect call or tail jump through constant records, with its possible targets.
         let dispatch = dispatches.iter().find(|d| d.ip == instruction.ip());
-        if is_call(instruction, &f) || dispatch.is_some() {
+        if goes_out(instruction, &f) || dispatch.is_some() {
             let kind = if instruction.flow_control() == FlowControl::Call
                 || instruction.flow_control() == FlowControl::IndirectCall
             {
@@ -98,7 +110,7 @@ pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
 }
 
 fn annotation(image: &Image, instruction: &Instruction, function: &Range<u64>) -> Option<String> {
-    if is_call(instruction, function) {
+    if goes_out(instruction, function) {
         return Some(describe_branch(image, instruction));
     }
     let noted = memory_address(instruction).and_then(|place| match image.slot(place) {

@@ -30,6 +30,7 @@ pub const STAND_ALONE_SIG: usize = 0x11;
 pub const PROPERTY_MAP: usize = 0x15;
 pub const PROPERTY: usize = 0x17;
 pub const TYPE_SPEC: usize = 0x1b;
+pub const METHOD_IMPL: usize = 0x19;
 pub const MODULE_REF: usize = 0x1a;
 pub const ASSEMBLY: usize = 0x20;
 pub const ASSEMBLY_REF: usize = 0x23;

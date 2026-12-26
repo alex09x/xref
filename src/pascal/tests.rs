@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 
+use super::typed::Value;
 use super::{Class, Classes, Field, Property, method_class, typed};
 
 type Properties<'a> = &'a [(&'a str, Option<u64>, Option<u64>)];
@@ -113,12 +114,12 @@ fn a_field_table_names_published_and_extended_fields() {
     put(&mut data, 0x1170, &1_u16.to_le_bytes());
     put(&mut data, 0x1172, &0x1180_u64.to_le_bytes());
     put(&mut data, 0x1180, &0x1300_u64.to_le_bytes());
-    // The table: one published field (offset 8, class 0, `FName`), then two extended entries.
+    // The table: one published field (offset 8, the first class, `FName`), then two extended entries.
     let table = 0x1000_u64;
     put(&mut data, table, &1_u16.to_le_bytes());
     put(&mut data, table + 2, &0x1170_u64.to_le_bytes());
     put(&mut data, table + 10, &8_u64.to_le_bytes());
-    put(&mut data, table + 18, &0_u16.to_le_bytes());
+    put(&mut data, table + 18, &1_u16.to_le_bytes());
     put(&mut data, table + 20, b"\x05FName");
     let extended = table + 26;
     put(&mut data, extended, &2_u16.to_le_bytes());
@@ -414,15 +415,18 @@ fn a_virtual_call_on_an_object_of_a_known_class_names_its_method() {
     let note = |object| slot_note(&image, &classes, 0x68, object).unwrap_or_default();
     assert_eq!(note(None), "virtual slot 1 (+0x68, NewInstance): TShape.Area, TCircle.Area, TRing.Area, TForm.Hide");
     assert_eq!(
-        note(Some(0x200)),
+        note(Some(Value::Object(0x200))),
         "virtual slot 1 (+0x68, NewInstance) of TCircle: TCircle.Area, overridden by TRing.Area"
     );
-    assert_eq!(note(Some(0x300)), "virtual slot 1 (+0x68, NewInstance) of TForm: TForm.Hide");
+    // What a constructor has just made is a TCircle and no TRing.
+    assert_eq!(note(Some(Value::Made(0x200))), "virtual slot 1 (+0x68, NewInstance) of TCircle: TCircle.Area");
+    assert_eq!(note(Some(Value::Object(0x300))), "virtual slot 1 (+0x68, NewInstance) of TForm: TForm.Hide");
     let listing = "  slot_8 = arg_0;\n  void *ptr_7 = slot_8;\n  *(u64 *)(*(u64 *)(ptr_7) + 104)(ptr_7);\n  \
                    *(u64 *)(*(u64 *)(arg_0->Owner) + 104)(arg_0->Owner);\n  *(u64 *)(*(u64 *)(v_1) + 104)(v_1);";
-    let results = HashMap::new();
-    let text = name_typed(listing, &classes, Some(0x200), &results, &HashMap::new(), &|offset, object| {
-        Some(format!("{offset} of {}", object.and_then(|vmt| classes.at(vmt)).map_or("?", |class| class.name.as_str())))
+    let calls = super::constructors::Calls::default();
+    let text = name_typed(listing, &classes, Some(0x200), &calls, &HashMap::new(), &|offset, object| {
+        let class = object.and_then(|object| classes.at(object.class()?));
+        Some(format!("{offset} of {}", class.map_or("?", |class| class.name.as_str())))
     });
     let notes: Vec<&str> = text.lines().filter_map(|line| line.split_once("/* ").map(|(_, note)| note)).collect();
     assert_eq!(notes, ["104 of TCircle */", "104 of TForm */", "104 of ? */"], "{text}");

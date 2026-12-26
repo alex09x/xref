@@ -2,7 +2,7 @@
 
 Parallel modular pseudo-C dump grouped by recovered Rust source paths (`<OUT>/crate/src/mod.c`).
 
-On a .NET assembly it writes one `.cs` file per method, and starting with v0.14.5 `--src` filters them by the method's name or its source file from a PDB.
+On a .NET assembly it writes one `.cs` file per method, and starting with v0.14.5 `--src` filters them by the method's name or its source file from a PDB. Starting with v0.14.6, methods that share one body are together in one file.
 
 Groups stripped functions by embedded Rust panic file paths and writes modular .c files in parallel. Stdout and generated file preview are shown separately below.
 

@@ -107,6 +107,29 @@ fn loop_heads(lines: &mut Vec<String>) {
     }
 }
 
+/// A label at the end of the body of the loop `at..end`, right before the step of a `for`: a `goto`
+/// there from the body is `continue;`. A loop inside has its own.
+fn continues(lines: &mut Vec<String>, at: usize, end: usize) {
+    let Some(name) = lines[end - 1].trim().strip_suffix(':').filter(|name| name.starts_with("IL_")) else { return };
+    let jump = format!("goto {name};");
+    let mut inner = 0;
+    for index in at + 1..end - 1 {
+        let text = lines[index].trim_start();
+        let looped = ["while (", "for (", "foreach (", "do {"].iter().any(|head| text.starts_with(head));
+        if index >= inner && looped {
+            inner = closing(lines, index).unwrap_or(end);
+        }
+        if index >= inner
+            && let Some(before) = lines[index].strip_suffix(&jump)
+        {
+            lines[index] = format!("{before}continue;");
+        }
+    }
+    if !lines.iter().any(|line| line.ends_with(&jump)) {
+        lines.remove(end - 1);
+    }
+}
+
 /// `i = a; while (i < n) { ...; i = (i + 1); }` as `for (i = a; i < n; i++) { ... }`.
 fn for_loops(lines: &mut Vec<String>) {
     let mut at = 1;
@@ -134,6 +157,7 @@ fn for_loops(lines: &mut Vec<String>) {
         })();
         if let Some((end, head)) = shape {
             lines.remove(end - 1);
+            continues(lines, at, end - 1);
             lines[at] = head;
             lines.remove(at - 1);
             continue;

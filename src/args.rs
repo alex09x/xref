@@ -19,7 +19,7 @@ use rayon::prelude::*;
 use crate::commands::Res;
 use crate::graph::{call_target, resolve_addr};
 use crate::image::Image;
-use crate::listing::is_call;
+use crate::listing::goes_out;
 use crate::locations::{Location, locations};
 use crate::scan::{branch_target, decode};
 
@@ -62,7 +62,7 @@ pub fn analyze_caller_by(
     let mut has_call = false;
     let mut leaders = BTreeSet::new();
     decode(bytes, f.start, |instruction| {
-        if is_call(instruction, f) && reaches(instruction) {
+        if goes_out(instruction, f) && reaches(instruction) {
             has_call = true;
         }
         if let Some(dest) = branch_target(instruction)
@@ -89,12 +89,14 @@ pub fn analyze_caller_by(
             block_start_idx = idx;
         }
 
-        if is_call(ins, f) && reaches(ins) {
+        if goes_out(ins, f) && reaches(ins) {
             let block_insns = &all_insns[block_start_idx..idx];
             let mut snapshot = tracker.snapshot(max_stack);
             preflight::enhance_snapshot_with_block_resolutions(image, locs, block_insns, &prior_writes, &mut snapshot);
             if crate::abi::current() == crate::abi::Abi::I386 {
-                i386::trim(image, ins, all_insns.get(idx + 1), &mut snapshot);
+                // What follows a jump is no code the callee returns to.
+                let after = all_insns.get(idx + 1).filter(|_| ins.flow_control() != FlowControl::ConditionalBranch);
+                i386::trim(image, ins, after, &mut snapshot);
             }
             sites.push((ins.ip(), f.clone(), snapshot));
         }

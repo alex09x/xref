@@ -26,7 +26,7 @@ use crate::cli::parse_number;
 use crate::commands::{Res, function};
 use crate::debug_lines::LineTable;
 use crate::image::{Image, Slot};
-use crate::listing::is_call;
+use crate::listing::{goes_out, is_call};
 use crate::locations::{Location, locations};
 use crate::scan::{branch_target, decode, memory_address};
 use crate::source::location_at;
@@ -96,7 +96,7 @@ impl CallGraph {
                     {
                         out.push(if is_call(instruction, f) { Site::SlotCalled(place) } else { Site::SlotRead(place) });
                     }
-                    if is_call(instruction, f)
+                    if goes_out(instruction, f)
                         && let Some(callee) = callee
                     {
                         out.push(Site::Edge(f.start, instruction.ip(), callee.start));

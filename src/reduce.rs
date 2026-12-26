@@ -12,8 +12,9 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use crate::cfg::{Block, Term, can_fall, indent};
+use crate::cfg::{Block, Term, can_fall};
 pub use crate::cond::{has_call, trim_parens};
+use crate::loop_shape::{tested_at_end, tested_at_head};
 
 pub fn is_stub(block: &Block, allow_empty: bool) -> bool {
     (allow_empty || !block.stmts.is_empty())
@@ -144,13 +145,6 @@ pub fn coalesce_switches(blocks: &mut Vec<Block>) {
     }
 }
 
-fn wrap_while(cond: &str, body: &[String]) -> Vec<String> {
-    let mut out = vec![format!("while ({}) {{", trim_parens(cond))];
-    out.extend(indent(body));
-    out.push("}".to_owned());
-    out
-}
-
 fn step_jumps_and_conds(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
     for i in 0..blocks.len() {
         let ret_target = match blocks[i].term {
@@ -187,6 +181,8 @@ fn step_jumps_and_conds(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
             && !can_fall(blocks, t)
             && p[t] == 1
             && !matches!(blocks[t].term, Term::Cond { .. })
+            // The last block may end by falling out of the code: only from the end does that stay so.
+            && (blocks[t].term != Term::Fall || t + 1 < blocks.len() || i + 1 == t)
         {
             let fall_next = (blocks[t].term == Term::Fall).then(|| blocks.get(t + 1).map(|b| b.start)).flatten();
             let blk = blocks.remove(t);
@@ -239,17 +235,16 @@ pub fn step_loops_and_jumps(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
         return true;
     }
     for i in 0..blocks.len() {
-        if let Term::Cond { ref cond, target, .. } = blocks[i].term
-            && target == blocks[i].start
+        let head = blocks[i].start;
+        if let Term::Cond { ref cond, ref neg, target } = blocks[i].term
+            && target == head
         {
-            let cond = cond.clone();
+            let (cond, neg) = (cond.clone(), neg.clone());
             if let Some(nx) = blocks.get(i + 1).map(|b| b.start) {
                 rewrite_breaks(&mut blocks[i].stmts, nx);
             }
-            let mut body = vec!["do {".to_owned()];
-            body.extend(indent(&blocks[i].stmts));
-            body.push(format!("}} while ({});", trim_parens(&cond)));
-            blocks[i].stmts = body;
+            let body = std::mem::take(&mut blocks[i].stmts);
+            blocks[i].stmts = tested_at_end(body, head, &cond, &neg);
             blocks[i].term = Term::Fall;
             return true;
         }
@@ -264,27 +259,20 @@ pub fn step_loops_and_jumps(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
             let neg = neg.clone();
             let mut body = blocks.remove(i + 1);
             rewrite_breaks(&mut body.stmts, exit);
-            blocks[i].stmts = wrap_while(&neg, &body.stmts);
+            blocks[i].stmts = tested_at_head(body.stmts, head, &neg);
             blocks[i].term = Term::Jump(exit);
             return true;
         }
-        if blocks[i].term == Term::Jump(blocks[i].start) {
-            if let Some(nx) = blocks.get(i + 1).map(|b| b.start)
-                && rewrite_breaks(&mut blocks[i].stmts, nx)
-            {
-                blocks[i].stmts = wrap_while("1", &blocks[i].stmts);
-                blocks[i].term = Term::Fall;
-                return true;
-            }
-            let (head, tail) = blocks.split_at_mut(i + 1);
-            let stmts = &mut head[i].stmts;
-            if let Some(exit) = tail.iter().map(|b| b.start).find(|&e| rewrite_breaks(stmts, e)) {
-                blocks[i].stmts = wrap_while("1", &blocks[i].stmts);
-                blocks[i].term = Term::Jump(exit);
-                return true;
-            }
-            blocks[i].stmts = wrap_while("1", &blocks[i].stmts);
-            blocks[i].term = Term::Return(String::new());
+        if blocks[i].term == Term::Jump(head) {
+            let mut body = std::mem::take(&mut blocks[i].stmts);
+            // The block behind the loop is the first one a `break;` can go to.
+            let exit = blocks[i + 1..].iter().map(|b| b.start).find(|&exit| rewrite_breaks(&mut body, exit));
+            blocks[i].stmts = tested_at_head(body, head, "1");
+            blocks[i].term = match exit {
+                Some(exit) if exit == blocks[i + 1].start => Term::Fall,
+                Some(exit) => Term::Jump(exit),
+                None => Term::Return(String::new()),
+            };
             return true;
         }
     }

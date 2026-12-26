@@ -33,11 +33,11 @@ plus its RVA), named `Namespace.Type::Method`. A type reads as C# names it:
 | --- | --- |
 | `stats` | Format, runtime version, flags, assembly name and version, counts of types, methods, fields, member references and user strings, the referenced assemblies, the entry point, ReadyToRun and portable PDB status. |
 | `sym PATTERN` | Each method whose `Type::Method` holds the pattern: address, name and C# declaration. |
-| `func ADDR` | The method holding an address, its token, the IL offset and, with a PDB, the source line. |
-| `classes [PATTERN]` | Each type with its kind (`class`, `static class`, `struct`, `interface`, `enum`, `delegate`), base type and token; `--fields`, `--methods` and `--properties` list its members with their types. Starting with v0.14.5, `--fields` prints the value of an enum member or a `const` field (`static Kind Trade = 12`), and `--exact` takes the pattern as the whole name, with or without the namespace. |
+| `func ADDR` | The method holding an address, its token, the IL offset and, with a PDB, the source line. Starting with v0.14.6, all the methods that share one body, here and in `c`, `asm`, `callers` and `dump`. |
+| `classes [PATTERN]` | Each type with its kind (`class`, `static class`, `struct`, `interface`, `enum`, `delegate`), base type and token; `--fields`, `--methods` and `--properties` list its members with their types. Starting with v0.14.5, `--fields` prints the value of an enum member or a `const` field (`static Kind Trade = 12`), and `--exact` takes the pattern as the whole name, with or without the namespace. Starting with v0.14.6, the interfaces follow the base type (`Net  class : object, ISink`). |
 | `refs TEXT` | The user strings (`#US`) holding the text, the `ldstr` instructions that load them, and the types, methods and fields whose names hold it. |
 | `refs ADDR` | The instructions that use the method at an address, or the member a token names. |
-| `callers SPEC` | The `call`, `callvirt`, `newobj`, `ldftn`, `ldvirtftn` and `jmp` instructions that use a method, given by address, token or name; a method of another assembly is found by its name (`System.Console::WriteLine`). Starting with v0.14.5, a method of a generic class is also found where the code calls it through an instance (`Box<int>::Restart`); `calls` and `refs` follow such a call or field access too. |
+| `callers SPEC` | The `call`, `callvirt`, `newobj`, `ldftn`, `ldvirtftn` and `jmp` instructions that use a method, given by address, token or name; a method of another assembly is found by its name (`System.Console::WriteLine`). Starting with v0.14.5, a method of a generic class is also found where the code calls it through an instance (`Box<int>::Restart`); `calls` and `refs` follow such a call or field access too. Starting with v0.14.6, the calls of the interface method it implements and of the base method it overrides follow under a line of their own; see [Calls through an interface or a base class](#calls-through-an-interface-or-a-base-class). |
 | `calls ADDR` | The calls of a method in code order, with the address of each target the assembly defines. |
 | `asm ADDR` | The IL of a method: its declaration, maximum stack and locals, each instruction with its operand resolved (a method, field, type, string, argument or local by name, a branch target), source lines from a PDB, and the try blocks with their handlers. |
 | `c ADDR` | Pseudo-C#: the evaluation stack lifted into expressions and statements, locals typed from the locals signature, calls as `obj.Method(a)` or `Type.Method(a)`, property accessors and indexers as properties and `[]`, `try`, `catch`, `finally` and filter blocks around their code. Starting with v0.13.1 the code is structured: `if`/`else`, `while`, `do`/`while`, `for`, `foreach` over an array or an enumerator, `switch` for the IL `switch`, and `goto` only for what does not structure. Starting with v0.13.3, `c ADDR...` reads an obfuscated assembly's strings once for all the methods it is given, and `c --out DIR ADDR...` writes each method to `DIR/<start>.cs` in parallel. |
@@ -65,14 +65,13 @@ static string Describe(int which, double size)
     }
     try {
         try {
-            V_1 = shape.ToString();
+            return shape.ToString();
         } catch (System.FormatException ex) {
-            V_1 = "format error";
+            return "format error";
         }
     } finally {
         Shape.Count = (Shape.Count - 1);
     }
-    return V_1;
 }
 ```
 
@@ -110,6 +109,40 @@ called method of the assembly stores, the arrays it writes, and whether it may
 reach unknown code (a virtual call, a delegate). A new object that no other code
 knows yet does not count. The end of a `try` block is where its branches
 join, so an `if`/`else` that ends the block keeps its `else`.
+
+Starting with v0.14.6, a jump out of a `try`, `lock` or `foreach` goes where the
+IL goes. A `return value;` in one is a store and a `leave` in IL, and prints as
+the `return` it was. A `leave` to a place that no other branch reaches starts a
+block there, so the loop or the statements behind a `foreach` are in the listing.
+A retry loop around a `try` prints as `while (1)`, and a jump to the next round
+as `continue;`:
+
+```text
+static bool Retry(int n)
+{
+    bool V_0;
+    while (1) {
+        try {
+            if (n == 0) {
+                return false;
+            }
+            Console.WriteLine((100 / (n - 3)));
+            return true;
+        } catch (System.DivideByZeroException ex) {
+            n = (n - 1);
+        }
+    }
+}
+```
+
+What is left as a `goto` has its label in the listing. xref checks that at the
+end: a `goto` without one would say `is not in this listing`, and `dump` would
+count such methods. IL that nothing reaches, which obfuscators put in front of a
+method, adds nothing to the listing.
+
+In the code of a generic method or type, the generic parameters have their names
+(`new ExpressionFieldDefinition<TDocument>(field)`, v0.14.6), and a type nested in
+a generic one keeps its own (`List<string>.Enumerator`).
 
 A value still on the evaluation stack where two paths join (a `?:`, a `??`)
 gets one temporary, `tN`, that each incoming path assigns; when that temporary is
@@ -167,9 +200,40 @@ every store to `<>1__state`; prints each awaiter round-trip
 try/finally blocks of the source stay. `ConfigureAwait(false)` and a `ValueTask`
 kept in a local before `GetAwaiter` read as `await x.ConfigureAwait(false)` and
 `await x`; `Task`, `Task<T>`, `ValueTask<T>` and `async void` builders all read
-the same way. Fields read as in an iterator. A state machine of another shape
-prints as before with a header line `async: the state machine of NAME, not read
-back`.
+the same way. Fields read as in an iterator. Starting with v0.14.6 the state
+machines of async lambdas (`<<Run>b__0>d`) and async local functions
+(`<<Run>g__Inner|0>d`) read back too. A state machine of another shape prints as
+before with a header line `async: the state machine of NAME, not read back`.
+
+## Calls through an interface or a base class
+
+A call names the interface method or the base method, not the one that runs.
+Starting with v0.14.6, `callers` of a method lists those calls as well, under a
+line that says which method they name:
+
+```text
+$ xref -b Members.dll callers Net::Send
+0 callers
+through Xref.Members.ISink::Send, which Xref.Members.Net::Send implements (a call may reach another implementation):
+0x4020c7  in 0x4020c0 Xref.Members.Program::Run  callvirt Xref.Members.ISink::Send
+0x4020d2  in 0x4020c0 Xref.Members.Program::Run  callvirt Xref.Members.ISink::Send
+2 callers
+```
+
+The connection comes from the `InterfaceImpl` and `MethodImpl` tables and the base
+types: an explicit implementation, a method with the name and parameters of the
+interface method, also one inherited from a base class, and an `override`. It works
+for interfaces and base types of other assemblies, such as
+`System.IDisposable::Dispose`, when the assembly calls them. When a name stands for
+more than 16 methods, the slots are left out.
+
+## Methods that share a body
+
+A compiler may store equal bodies once: Mono's `csc` does so in a release build
+without `-deterministic`. The methods then have one address. Starting with v0.14.6,
+`c` prints each of them with its own declaration, `asm` names them above the IL,
+`callers` and `refs` answer for all of them, and `dump` writes them to one file. A
+`MethodDef` token instead of the address takes one: `c 0x06000002`.
 
 ## Single-file bundles
 
@@ -562,8 +626,10 @@ behaves as the function its `Invoke` signature names (`VirtualAlloc`'s or
 `WriteProcessMemory`'s). Module handles, procedure addresses, the JIT's
 interface and a hook's function pointer are fake pointers, and reads and writes
 through them (`ReadIntPtr`, `WriteIntPtr` on the vtable) do nothing but stay
-consistent. After the initializer returns, each table entry whose key is a
-stub's IL address gives that method its code: the method keeps its header (the
+consistent. After the initializer returns, each table entry whose key is the
+address of a method's IL gives that method its code, whatever its placeholder
+looks like (v0.14.6; before, only a placeholder that returns a default value was
+replaced): the method keeps its header (the
 locals and max stack belong to the real body) and `c`, `asm`, `calls`, `refs`
 and the lifter read the swapped-in code. A stub with no entry keeps its reason.
 
@@ -571,15 +637,19 @@ and the lifter read the swapped-in code. A stub with no entry keeps its reason.
 $ xref -b JitBodies.dll stats
 stub bodies: 7 of 17 methods
 stub bodies restored: 6 through the JIT hook table <Module>::.cctor built, 1 left
+JIT hook table: 6 entries, 0 at no method's code
 stub body Xref.JitBodies.Ledger::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
 ```
 
+The placeholder of a `bool` method can be `return true;`, which is also what
+ordinary code does. In an assembly with stubs left, `stats` counts such methods as
+`maybe stub bodies`, and `c` says so in each.
+
 ## Limits
 
-- Control flow that does not structure (a jump into a loop, a `leave` out of a
-  try block to a place other than where the try statement continues) stays as
-  an `IL_xxxx:` label and `goto`. A short return the structurer copies into
-  each branch is printed in each branch, as in the native pseudo-C.
+- Control flow that does not structure (a jump into a loop) stays as an
+  `IL_xxxx:` label and `goto`. A short return the structurer copies into each
+  branch is printed in each branch, as in the native pseudo-C.
 - `for` and `foreach` are read back from the shapes the C# compiler emits; a
   loop written otherwise prints as `while` or `do`/`while`. `foreach` over a
   string, a span or a multi-dimensional array prints as the loop the compiler
@@ -685,3 +755,12 @@ block, values read before the statement that changes them, a generic class
 called through two instances, and enums and constants of each type. `Stack.dll`
 is assembled from `Stack.il` by the `ilasm` of Mono 6.12, for the orders of
 instructions the C# compiler never emits.
+
+`Flow.dll`, `Members.dll`, `Generated.dll` and `Hooked.dll` are built from their
+`.cs` files by `build_flow.sh` with the `csc` of Mono 6.12, and `Dead.dll` and
+`Placeholders.dll` from `.il` files with its `ilasm`: the ways out of a `try`
+block, methods called through an interface or a base class, methods that share a
+body, generated names in a generic type, a table of method bodies as a JIT hook
+keeps it, instructions that never run, and placeholder bodies without a table.
+`Members.dll` is built without `-deterministic`, which is when equal bodies are
+stored once.

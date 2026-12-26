@@ -30,7 +30,7 @@ use crate::pascal::cli::Show;
 pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn Write) -> Result<Res, Box<Command>> {
     // A ReadyToRun x86-64 image also holds native code: an address outside the IL goes to it.
     let native = assembly.r2r.as_ref().is_some_and(|r2r| r2r.machine == Machine::X64);
-    let il = |va: u64| !native || assembly.method_at(va).is_some();
+    let il = |va: u64| !native || !assembly.methods_named(va).is_empty();
     let il_spec = |spec: &str| crate::cli::hex_address(spec).is_none_or(il);
     Ok(match command {
         Command::Stats => stats(image, assembly, out),
@@ -58,8 +58,10 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
         // Every method to its own file, with the obfuscation read once (a sweep of the assembly).
         Command::Dump { out: dir, src, fields: false, keep_gotos: false } if !native => {
             let wanted = |row: u32| src.as_deref().is_none_or(|text| method_matches(assembly, row, text));
-            let starts: Vec<u64> =
+            let mut starts: Vec<u64> =
                 assembly.bodies.iter().filter(|(_, row)| wanted(*row)).map(|(range, _)| range.start).collect();
+            // One file for the methods that share a body (#465).
+            starts.dedup();
             if starts.is_empty() {
                 let text = src.unwrap_or_default();
                 return Ok(Err(format!("no method whose name or source file contains {text:?}").into()));
@@ -179,6 +181,13 @@ fn stub_stats(assembly: &Assembly, out: &mut dyn Write) -> Res {
                 stubs.hooked
             )?;
         }
+        if stubs.entries > 0 {
+            writeln!(out, "JIT hook table: {} entries, {} at no method's code", stubs.entries, stubs.unmatched)?;
+        }
+    }
+    if !stubs.only_true.is_empty() {
+        let count = stubs.only_true.len();
+        writeln!(out, "maybe stub bodies: {count} more, `return true;` and nothing else, each marked in `c`")?;
     }
     for (&row, (shape, reason)) in stubs.left.iter().take(SHOWN) {
         let token = (super::tables::METHOD_DEF as u32) << 24 | row;
@@ -241,14 +250,26 @@ fn guid_text(guid: [u8; 16]) -> String {
 
 fn func(assembly: &Assembly, addrs: &[u64], out: &mut dyn Write) -> Res {
     for &va in addrs {
-        let Some(method) = assembly.method_at(va) else {
+        let methods = assembly.methods_named(va);
+        if methods.is_empty() {
             match assembly.native_name_at(va) {
                 Some(name) => writeln!(out, "{va:#x}  ReadyToRun code of {name}")?,
                 None => writeln!(out, "{va:#x}  no method body")?,
             }
-            continue;
-        };
-        let Some((start, body)) = &method.body else { continue };
+        }
+        for method in methods {
+            // A token says nothing about a place in the method: its start.
+            let named = assembly.methods_at(va).is_empty();
+            let at = method.body.as_ref().filter(|_| named).map_or(va, |(start, _)| *start);
+            method_line(assembly, method, at, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// Where `method`, whose body holds `va`, starts and ends, and the source line of `va`.
+fn method_line(assembly: &Assembly, method: &super::assembly::MethodDef, va: u64, out: &mut dyn Write) -> Res {
+    if let Some((start, body)) = &method.body {
         let end = start + (body.header_size + body.code.len()) as u64;
         let code = start + body.header_size as u64;
         let mut line = format!(

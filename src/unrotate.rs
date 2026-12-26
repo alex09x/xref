@@ -10,11 +10,13 @@
 
 //! Detection and structuring of compiler loop-rotated regions (`goto L_entry; L_latch: ... L_entry:`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::cfg::{Block, Term, structure};
+use crate::loop_region::exit_counts;
 use crate::loops::{rewrite_continues, stmt_gotos};
 use crate::reduce::{rewrite_breaks, trim_parens};
+use crate::text_lines::strip_trailing_continue_label;
 
 #[derive(Clone, Copy, Debug)]
 pub struct RotatedLoop {
@@ -96,15 +98,7 @@ pub fn find_best_rotated(blocks: &[Block], targets: &[Vec<u64>]) -> Option<Rotat
 }
 
 fn choose_rotated_exit(blocks: &[Block], targets: &[Vec<u64>], h: usize, l: usize) -> Option<u64> {
-    let region: BTreeSet<u64> = blocks[h..=l].iter().map(|b| b.start).collect();
-    let mut counts: BTreeMap<u64, usize> = BTreeMap::new();
-    for bt in &targets[h..=l] {
-        for &t in bt {
-            if !region.contains(&t) {
-                *counts.entry(t).or_default() += 1;
-            }
-        }
-    }
+    let mut counts = exit_counts(blocks, targets, h, l);
     let next_start = blocks.get(l + 1).map(|b| b.start);
     if matches!(blocks[l].term, Term::Fall | Term::Cond { .. })
         && let Some(nx) = next_start
@@ -119,8 +113,10 @@ fn choose_rotated_exit(blocks: &[Block], targets: &[Vec<u64>], h: usize, l: usiz
     counts.into_iter().max_by_key(|&(_, c)| c).map(|(addr, _)| addr)
 }
 
-fn exit_stmt(target: u64, exit_opt: Option<u64>) -> String {
-    if Some(target) == exit_opt { "break;".to_owned() } else { format!("goto L_{target:x};") }
+/// Leaves the loop or starts its next round. Only when the text of the whole loop is there does it
+/// show whether that is a `break;`: a loop inside it has its own.
+fn goto_stmt(target: u64) -> String {
+    format!("goto L_{target:x};")
 }
 
 fn remap_latch_gotos(lines: &mut [String], latch_map: &[(u64, u64)]) {
@@ -163,7 +159,6 @@ struct LowerCtx<'a> {
     l: usize,
     entry_addr: u64,
     after_l: u64,
-    exit_opt: Option<u64>,
     has_do_while: bool,
     region: &'a BTreeSet<u64>,
     latch_map: &'a [(u64, u64)],
@@ -177,18 +172,18 @@ impl LowerCtx<'_> {
     fn lower_term(&self, idx: usize, term: &Term, stmts: &mut Vec<String>) -> Term {
         if idx == self.l {
             return match term {
-                Term::Fall => Term::Return(exit_stmt(self.after_l, self.exit_opt)),
+                Term::Fall => Term::Return(goto_stmt(self.after_l)),
                 Term::Return(ret) => Term::Return(ret.clone()),
-                Term::Jump(t) if *t == self.entry_addr => Term::Return("continue;".to_owned()),
+                Term::Jump(t) if *t == self.entry_addr => Term::Return(goto_stmt(*t)),
                 Term::Jump(t) if self.region.contains(t) => Term::Jump(self.remap(*t)),
-                Term::Jump(t) => Term::Return(exit_stmt(*t, self.exit_opt)),
+                Term::Jump(t) => Term::Return(goto_stmt(*t)),
                 Term::Cond { cond, neg, target } => {
                     if self.region.contains(target) {
-                        stmts.push(format!("if ({}) {}", trim_parens(neg), exit_stmt(self.after_l, self.exit_opt)));
+                        stmts.push(format!("if ({}) {}", trim_parens(neg), goto_stmt(self.after_l)));
                         Term::Jump(self.remap(*target))
                     } else {
-                        stmts.push(format!("if ({}) {}", trim_parens(cond), exit_stmt(*target, self.exit_opt)));
-                        Term::Return(exit_stmt(self.after_l, self.exit_opt))
+                        stmts.push(format!("if ({}) {}", trim_parens(cond), goto_stmt(*target)));
+                        Term::Return(goto_stmt(self.after_l))
                     }
                 }
                 Term::Switch { .. } => Term::Fall,
@@ -199,10 +194,10 @@ impl LowerCtx<'_> {
                 Term::Fall | Term::Switch { .. } => Term::Fall,
                 Term::Return(ret) => Term::Return(ret.clone()),
                 Term::Jump(t) if *t == self.entry_addr => Term::Fall,
-                Term::Jump(t) => Term::Return(exit_stmt(*t, self.exit_opt)),
+                Term::Jump(t) => Term::Return(goto_stmt(*t)),
                 Term::Cond { cond, target, .. } => {
                     if !self.has_do_while && *target != self.entry_addr {
-                        stmts.push(format!("if ({}) {}", trim_parens(cond), exit_stmt(*target, self.exit_opt)));
+                        stmts.push(format!("if ({}) {}", trim_parens(cond), goto_stmt(*target)));
                     }
                     Term::Fall
                 }
@@ -211,17 +206,17 @@ impl LowerCtx<'_> {
         match term {
             Term::Fall | Term::Switch { .. } => Term::Fall,
             Term::Return(ret) => Term::Return(ret.clone()),
-            Term::Jump(t) if *t == self.entry_addr => Term::Return("continue;".to_owned()),
+            Term::Jump(t) if *t == self.entry_addr => Term::Return(goto_stmt(*t)),
             Term::Jump(t) if self.region.contains(t) => Term::Jump(self.remap(*t)),
-            Term::Jump(t) => Term::Return(exit_stmt(*t, self.exit_opt)),
+            Term::Jump(t) => Term::Return(goto_stmt(*t)),
             Term::Cond { cond, neg, target } => {
                 if *target == self.entry_addr {
-                    stmts.push(format!("if ({}) continue;", trim_parens(cond)));
+                    stmts.push(format!("if ({}) {}", trim_parens(cond), goto_stmt(*target)));
                     Term::Fall
                 } else if self.region.contains(target) {
                     Term::Cond { cond: cond.clone(), neg: neg.clone(), target: self.remap(*target) }
                 } else {
-                    stmts.push(format!("if ({}) {}", trim_parens(cond), exit_stmt(*target, self.exit_opt)));
+                    stmts.push(format!("if ({}) {}", trim_parens(cond), goto_stmt(*target)));
                     Term::Fall
                 }
             }
@@ -251,7 +246,6 @@ pub fn reduce_rotated(blocks: &mut Vec<Block>, targets: &[Vec<u64>], rot: Rotate
         l,
         entry_addr,
         after_l: blocks.get(l + 1).map_or(0, |b| b.start),
-        exit_opt,
         has_do_while: do_while_neg.is_some(),
         region: &region,
         latch_map: &latch_map,
@@ -259,12 +253,9 @@ pub fn reduce_rotated(blocks: &mut Vec<Block>, targets: &[Vec<u64>], rot: Rotate
 
     let mut sub_blocks = Vec::with_capacity(l - h + 1);
     for idx in (m..=l).chain(h..m) {
-        let start = ctx.remap(blocks[idx].start);
+        // Inside the body a jump to the entry leaves the body, so no block there has that address.
+        let start = if idx == m { entry_addr - 1 } else { ctx.remap(blocks[idx].start) };
         let mut stmts = blocks[idx].stmts.clone();
-        rewrite_continues(&mut stmts, entry_addr);
-        if let Some(exit) = exit_opt {
-            rewrite_breaks(&mut stmts, exit);
-        }
         remap_latch_gotos(&mut stmts, &latch_map);
         let term = ctx.lower_term(idx, &blocks[idx].term, &mut stmts);
         sub_blocks.push(Block { start, stmts, term });
@@ -272,7 +263,14 @@ pub fn reduce_rotated(blocks: &mut Vec<Block>, targets: &[Vec<u64>], rot: Rotate
 
     let mut body = structure(sub_blocks);
     unmap_synth_labels(&mut body, &latch_map);
-    crate::goto_elim::strip_trailing_continue_label(&mut body);
+    if let Some(exit) = exit_opt {
+        rewrite_breaks(&mut body, exit);
+    }
+    rewrite_continues(&mut body, entry_addr);
+    strip_trailing_continue_label(&mut body);
+    if stmt_gotos(&body).contains(&entry_addr) {
+        body.insert(0, format!("  L_{entry_addr:x}:"));
+    }
     if let Some(neg) = do_while_neg {
         blocks[p_idx].stmts.push("do {".to_owned());
         blocks[p_idx].stmts.extend(body);

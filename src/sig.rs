@@ -16,12 +16,13 @@ use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
-use crate::expr::{ABI_ARGS, CALLEE_SAVED};
+use crate::expr::ABI_ARGS;
 use crate::graph::call_target;
 use crate::image::Image;
-use crate::listing::is_call;
-use crate::scan::{branch_target, decode, immediates};
-use crate::tables::tables;
+use crate::listing::{is_call, is_conditional_tail_call};
+use crate::prologue::Prologue;
+use crate::scan::{branch_target, decode};
+use crate::tables::{arms_within, tables_with_exits};
 
 mod float_ret;
 mod reads;
@@ -39,6 +40,8 @@ pub struct FnSig {
     pub stack_args: Vec<usize>,
     pub arg_base_rsp: Option<i64>,
     pub uses_fp: bool,
+    /// Where the first stack argument stands above `rbp`, with a frame pointer.
+    pub arg_base_rbp: Option<i64>,
     pub exact: bool,
     /// `xmm0`..`xmm7` read before written, in register order.
     pub float_params: Vec<FloatParam>,
@@ -47,37 +50,9 @@ pub struct FnSig {
 }
 
 pub fn has_frame_pointer(bytes: &[u8], start: u64) -> bool {
-    prologue_frame(bytes, start).0
-}
-
-fn prologue_frame(bytes: &[u8], start: u64) -> (bool, Option<i64>) {
-    let (mut pushes, mut sub_rsp, mut uses_fp, mut in_pro) = (0i64, 0i64, false, true);
-    decode(bytes, start, |ins| {
-        if !in_pro {
-            return;
-        }
-        let (m, dst) = (ins.mnemonic(), ins.op0_register().full_register());
-        if matches!(m, Mnemonic::Endbr64 | Mnemonic::Nop) {
-        } else if m == Mnemonic::Push
-            && ins.op0_kind() == OpKind::Register
-            && (CALLEE_SAVED.contains(&dst) || dst == Register::RAX)
-        {
-            pushes += 1;
-        } else if m == Mnemonic::Mov && dst == Register::RBP && ins.op1_register().full_register() == Register::RSP {
-            uses_fp = true;
-        } else if m == Mnemonic::Sub
-            && dst == Register::RSP
-            && sub_rsp == 0
-            && let Some(imm) = immediates(ins).next()
-        {
-            sub_rsp = imm.cast_signed();
-            in_pro = false;
-        } else {
-            in_pro = false;
-        }
-    });
-    let base = (!uses_fp && (pushes > 0 || sub_rsp > 0)).then_some((pushes + 1) * crate::abi::ptr() + sub_rsp);
-    (uses_fp, base)
+    let mut insns = Vec::new();
+    decode(bytes, start, |ins| insns.push(*ins));
+    Prologue::read(&insns).rbp_sp.is_some()
 }
 
 fn abi_bit(reg: Register) -> Option<u8> {
@@ -92,7 +67,7 @@ pub fn zero_idiom_reg(ins: &Instruction) -> Option<Register> {
     .then(|| ins.op0_register().full_register())
 }
 
-fn caller_stack_slot(ins: &Instruction, uses_fp: bool, arg_base_rsp: Option<i64>) -> Option<usize> {
+fn caller_stack_slot(ins: &Instruction, prologue: &Prologue) -> Option<usize> {
     if ins.is_ip_rel_memory_operand() || ins.memory_index() != Register::None {
         return None;
     }
@@ -102,9 +77,14 @@ fn caller_stack_slot(ins: &Instruction, uses_fp: bool, arg_base_rsp: Option<i64>
     // On 32-bit x86 the saved frame pointer, the return address and each slot take 4 bytes.
     let shadow = i64::try_from(crate::abi::shadow()).unwrap_or(0);
     let ptr = crate::abi::ptr();
-    let idx = if uses_fp && base == Register::RBP && disp >= 2 * ptr + shadow && (disp - 2 * ptr) % ptr == 0 {
-        (disp - 2 * ptr - shadow) / ptr
-    } else if let Some(ab) = arg_base_rsp
+    let disp = if base == Register::RSP { disp + prologue.above_frame(ins.ip()) } else { disp };
+    let idx = if let Some(above) = prologue.arg_base_rbp()
+        && base == Register::RBP
+        && disp >= above + shadow
+        && (disp - above) % ptr == 0
+    {
+        (disp - above - shadow) / ptr
+    } else if let Some(ab) = prologue.arg_base()
         && base == Register::RSP
         && disp >= ab + shadow
         && (disp - ab) % ptr == 0
@@ -229,14 +209,14 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
             stack_args: Vec::new(),
             arg_base_rsp: None,
             uses_fp: false,
+            arg_base_rbp: None,
             exact: false,
             float_params: Vec::new(),
             float_ret: None,
         };
     };
-    let (uses_fp, arg_base_rsp) = prologue_frame(bytes, function.start);
-    let jt = tables(image, function);
-    let mut leaders: BTreeSet<u64> = jt.iter().flat_map(|t| t.arms.iter().copied()).collect();
+    let jt = tables_with_exits(image, function);
+    let mut leaders = arms_within(&jt, function);
     leaders.insert(function.start);
     let mut insns = Vec::new();
     decode(bytes, function.start, |ins| {
@@ -251,6 +231,8 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         }
         insns.push(*ins);
     });
+    let prologue = Prologue::read(&insns);
+    let (uses_fp, arg_base_rsp) = (prologue.rbp_sp.is_some(), prologue.arg_base());
     // A frame pointer set from rsp after the allocation reads as rsp (#338).
     crate::frame_alias::canonical(&mut insns);
 
@@ -271,7 +253,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         let (mut w, mut r) = (0u8, 0u8);
         let xb = &mut xblocks[b];
         for ins in insns.iter().filter(|i| i.ip() >= b_start && i.ip() < b_end) {
-            if let Some(k) = caller_stack_slot(ins, uses_fp, arg_base_rsp) {
+            if let Some(k) = caller_stack_slot(ins, &prologue) {
                 // `push [ebp+12]` reads the argument to pass it on.
                 if ins.op0_kind() == OpKind::Memory && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Push) {
                     stack_written.insert(k);
@@ -287,11 +269,14 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                     (w, xb.written) = (ALL_ABI, ALL_XMM);
                 }
                 FlowControl::ConditionalBranch => {
+                    if is_conditional_tail_call(ins, function) {
+                        calls.push((b, call_target(image, ins), w, xb.written, ins.ip()));
+                    }
                     succs[b].extend(branch_target(ins).and_then(idx_of));
                     succs[b].extend((b + 1 < n).then_some(b + 1));
                 }
                 FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
-                    if let Some(tbl) = jt.iter().find(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32) {
+                    if let Some(tbl) = jt.iter().find(|t| t.jumps_at(ins.ip())) {
                         succs[b].extend(tbl.arms.iter().filter_map(|&arm| idx_of(arm)));
                     } else if is_call(ins, function) || ins.flow_control() == FlowControl::IndirectBranch {
                         calls.push((b, call_target(image, ins), w, xb.written, ins.ip()));
@@ -365,7 +350,16 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         has_tail,
     }
     .run();
-    FnSig { regs, stack_args: stack_args.into_iter().collect(), arg_base_rsp, uses_fp, exact, float_params, float_ret }
+    FnSig {
+        regs,
+        stack_args: stack_args.into_iter().collect(),
+        arg_base_rsp,
+        uses_fp,
+        arg_base_rbp: prologue.arg_base_rbp(),
+        exact,
+        float_params,
+        float_ret,
+    }
 }
 
 pub fn import_arity(raw_name: &str) -> Option<usize> {

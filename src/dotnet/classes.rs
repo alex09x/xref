@@ -72,6 +72,7 @@ pub fn run(assembly: &Assembly, pattern: Option<&str>, exact: bool, show: Show, 
     let mut count = 0;
     let constants = if show.fields { super::enums::constants(assembly) } else { HashMap::new() };
     let enums = if show.fields { super::enums::own(assembly) } else { HashMap::new() };
+    let interfaces = super::slots::Interfaces::read(assembly);
     for ty in &assembly.types {
         let name = assembly.def_name(ty);
         let wanted = pattern.is_none_or(|pattern| if exact { named(&name, pattern) } else { name.contains(pattern) });
@@ -79,7 +80,12 @@ pub fn run(assembly: &Assembly, pattern: Option<&str>, exact: bool, show: Show, 
             continue;
         }
         let kind = type_kind(assembly, ty.flags, ty.extends);
-        let base = if ty.extends == 0 { String::new() } else { format!(" : {}", assembly.type_name(ty.extends)) };
+        // The base type and the interfaces, as C# lists them.
+        let parents: Vec<String> = (Some(ty.extends).filter(|&base| base != 0).into_iter())
+            .chain(interfaces.of(ty).iter().copied())
+            .map(|token| super::slots::named_in(assembly, &ty.generic_params, token).0)
+            .collect();
+        let base = if parents.is_empty() { String::new() } else { format!(" : {}", parents.join(", ")) };
         writeln!(
             out,
             "{name}  {kind}{base}  token {:#010x}, {} fields, {} methods",

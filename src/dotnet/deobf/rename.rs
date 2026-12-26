@@ -86,18 +86,19 @@ fn plain<'a>(analysis: &'a Analysis, method: &MethodDef) -> Vec<&'a Instruction>
     analysis.code(row_of(method.token)).iter().filter(|instruction| instruction.name != "nop").collect()
 }
 
-fn field_of(instruction: &Instruction, name: &str) -> Option<u32> {
-    match (&instruction.operand, instruction.name == name) {
-        (Operand::Token(token), true) if table_of(*token) == FIELD => Some(*token),
-        _ => None,
-    }
+/// The field of this assembly that `instruction` uses with the opcode `name`. A generic type names its
+/// own field through a reference (#464).
+fn field_of(analysis: &Analysis, instruction: &Instruction, name: &str) -> Option<u32> {
+    let Operand::Token(token) = instruction.operand else { return None };
+    let own = analysis.own_member(token);
+    (instruction.name == name && table_of(own) == FIELD).then_some(own)
 }
 
 /// The field an instance getter only returns: `ldarg.0; ldfld F; ret`.
 fn returned_field(analysis: &Analysis, method: &MethodDef) -> Option<u32> {
     match plain(analysis, method).as_slice() {
         [this, load, ret] if method.flags & 0x10 == 0 && this.name == "ldarg.0" && ret.name == "ret" => {
-            field_of(load, "ldfld")
+            field_of(analysis, load, "ldfld")
         }
         _ => None,
     }
@@ -111,7 +112,7 @@ fn stored_field(analysis: &Analysis, method: &MethodDef) -> Option<u32> {
     }
     match plain(analysis, method).as_slice() {
         [this, value, store, ret] if this.name == "ldarg.0" && value.name == "ldarg.1" && ret.name == "ret" => {
-            field_of(store, "stfld")
+            field_of(analysis, store, "stfld")
         }
         _ => None,
     }
@@ -128,6 +129,7 @@ fn accessor(analysis: &Analysis, method: &MethodDef) -> Option<(u32, bool)> {
     let (mut field, mut combine) = (None, None);
     for instruction in plain(analysis, method) {
         let Operand::Token(token) = instruction.operand else { continue };
+        let token = analysis.own_member(token);
         match instruction.name {
             "ldfld" | "ldflda" | "stfld" if table_of(token) == FIELD => {
                 if field.is_some_and(|known| known != token) {
@@ -219,7 +221,9 @@ fn name_type(analysis: &Analysis, row: u32, names: &mut HashMap<u32, String>) {
             returned.insert(field, property.to_owned());
         }
         for instruction in plain(analysis, method) {
-            if let Some(field) = field_of(instruction, "ldfld").or_else(|| field_of(instruction, "ldsfld")) {
+            if let Some(field) =
+                field_of(analysis, instruction, "ldfld").or_else(|| field_of(analysis, instruction, "ldsfld"))
+            {
                 readers.entry(field).or_default().insert(property.to_owned());
             }
         }

@@ -64,8 +64,6 @@ pub const UNARY_OPS: &[(Mnemonic, &str, &str)] = &[
     (Mnemonic::Neg, "(-", ")"),
     (Mnemonic::Not, "(~", ")"),
     (Mnemonic::Bswap, "__builtin_bswap64(", ")"),
-    (Mnemonic::Tzcnt, "__builtin_ctzll(", ")"),
-    (Mnemonic::Lzcnt, "__builtin_clzll(", ")"),
     (Mnemonic::Popcnt, "__builtin_popcountll(", ")"),
 ];
 
@@ -101,7 +99,10 @@ pub struct State {
     pub read_webs: Vec<(Register, usize)>,
     pub arg_base_rsp: Option<i64>,
     pub cur_norm_sp: Option<i64>,
+    /// Where above the frame the current instruction reads or writes a stack argument.
+    pub cur_arg_sp: Option<i64>,
     pub uses_fp: bool,
+    pub arg_base_rbp: Option<i64>,
     pub in_prologue: bool,
     /// Variable standing for a non-GPR register between blocks (`arg_f0` for a float parameter in
     /// `xmm0`); registers not listed use their own name.
@@ -114,6 +115,8 @@ pub struct State {
     /// On 32-bit x86, the values stored at `[esp+N]` since `esp` last moved: the outgoing stack
     /// arguments of the next call, by `N`.
     pub outgoing: std::collections::BTreeMap<i64, String>,
+    /// The calls whose text waits in an expression that is not printed yet.
+    pub pending_calls: Vec<crate::inlined_calls::Pending>,
 }
 
 impl State {
@@ -238,8 +241,12 @@ fn caller_arg_name(state: &State, base: Register, disp: i64) -> Option<String> {
     let abi = crate::abi::current();
     let shadow = i64::try_from(abi.shadow()).unwrap_or(0);
     let ptr = abi.ptr();
-    let idx = if state.uses_fp && base == Register::RBP && disp >= 2 * ptr + shadow && (disp - 2 * ptr) % ptr == 0 {
-        (disp - 2 * ptr - shadow) / ptr
+    let idx = if let Some(above) = state.arg_base_rbp
+        && base == Register::RBP
+        && disp >= above + shadow
+        && (disp - above) % ptr == 0
+    {
+        (disp - above - shadow) / ptr
     } else if let Some(ab) = state.arg_base_rsp
         && base == Register::RSP
         && disp >= ab + shadow
@@ -270,7 +277,8 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
     if seg.is_none()
         && !is_lea
         && index == Register::None
-        && let Some(arg) = caller_arg_name(state, base.full_register(), disp)
+        && (base.full_register() != Register::RSP || state.cur_norm_sp.is_none())
+        && let Some(arg) = caller_arg_name(state, base.full_register(), state.cur_arg_sp.unwrap_or(disp))
     {
         return arg;
     }

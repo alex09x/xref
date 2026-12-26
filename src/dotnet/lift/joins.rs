@@ -27,6 +27,18 @@ pub(super) fn unchanged(values: BTreeMap<String, Value>) -> Option<Value> {
 }
 
 impl Lifter<'_> {
+    /// The stack at the start of the block at `offset`. When only later code jumps there with values
+    /// on the stack, the first pass has seen how many.
+    pub(super) fn entered_with(&mut self, offset: u32) -> Vec<Value> {
+        if !self.entry.contains_key(&offset)
+            && let Some(same) = self.same.get(&offset).cloned()
+        {
+            let slots = same.into_iter().map(|slot| slot.unwrap_or_else(|| self.temp().into())).collect();
+            self.entry.insert(offset, slots);
+        }
+        self.entry.get(&offset).cloned().unwrap_or_default()
+    }
+
     /// Hand the values on the stack to the block at `target`: as they are when this block is
     /// the only one falling into it, else in the temporaries every edge into it assigns.
     pub(super) fn hand_over(&mut self, flow: &Flow<'_>, target: u32, fall: bool) {

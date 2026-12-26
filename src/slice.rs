@@ -30,6 +30,7 @@ use crate::slice_parse::{
 const SLICE_MARK: &str = "/* @xref_slice_target */";
 
 mod control;
+mod jumps;
 use control::Control;
 
 pub mod field;
@@ -120,7 +121,7 @@ pub fn slice_rendered_c(f: &Range<u64>, target: &str, hints: &[String], full_c: 
         return Err(format!("slice target {target:?} not found in {:#x}..{:#x}", f.start, f.end).into());
     }
     let (stack_ptr_vars, spans) = (collect_stack_ptr_vars(&lines), build_block_spans(&lines, sig_idx));
-    let control = Control::new(&lines);
+    let (control, needed) = (Control::new(&lines), jumps::needed(&lines, &spans));
     let selected = keep.clone();
     let _ = control.propagate(&lines, sig_idx, &selected, &mut keep);
     let top_ret = (sig_idx + 1..lines.len() - 1)
@@ -156,6 +157,13 @@ pub fn slice_rendered_c(f: &Range<u64>, target: &str, hints: &[String], full_c: 
     let (mut ever_used, mut changed): (HashSet<String>, bool) = (HashSet::new(), true);
     while changed {
         changed = control.propagate(&lines, sig_idx, &selected, &mut keep);
+        for arm in &needed {
+            if keep[arm.with.clone()].contains(&true) {
+                for &line in &arm.lines {
+                    changed |= !std::mem::replace(&mut keep[line], true);
+                }
+            }
+        }
         let mut live: HashSet<String> = HashSet::new();
         for idx in (sig_idx + 1..lines.len() - 1).rev() {
             let trimmed = strip_comment(lines[idx]);

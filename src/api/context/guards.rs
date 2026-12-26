@@ -91,12 +91,18 @@ pub(super) fn guards(
         }
         let target = flow.successors[i].iter().copied().find(|&n| insns[n].ip() == ins.near_branch_target());
         let fall = flow.successors[i].iter().copied().find(|&n| insns[n].ip() == ins.next_ip());
-        let (Some(target), Some(fall)) = (target, fall) else {
+        let Some(fall) = fall else {
             complete = false;
             continue;
         };
-        let t = flow.reaches(target, call, Some(i), &mut budget);
-        let f = flow.reaches(fall, call, Some(i), &mut budget);
+        // A target outside of the function is a tail call: the call asked about, or another way out.
+        let (t, f) = match target {
+            None if i == call => (Some(true), Some(false)),
+            None => (Some(false), flow.reaches(fall, call, Some(i), &mut budget)),
+            Some(target) => {
+                (flow.reaches(target, call, Some(i), &mut budget), flow.reaches(fall, call, Some(i), &mut budget))
+            }
+        };
         let edge = match (t, f) {
             (Some(true), Some(false)) => "taken",
             (Some(false), Some(true)) => "fallthrough",

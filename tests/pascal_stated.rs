@@ -33,10 +33,11 @@ fn listing(args: &[&str]) -> Result<String, Error> {
 #[test]
 fn a_stated_class_names_the_fields_of_a_variable() -> Result<(), Error> {
     let plain = listing(&["c", ADD])?;
-    assert!(plain.contains("(v_1 + 8, arg_1)") && !plain.contains("--type"), "{plain}");
-    let typed = listing(&["c", ADD, "--type", "v_1=TItem"])?;
-    assert!(typed.contains("(&v_1->Name, arg_1)"), "{typed}");
-    assert!(typed.contains(" *   v_1: a TItem, stated with --type\n"), "{typed}");
+    // The constructor that makes `v_1` is given its class (#469).
+    assert!(plain.contains("(&v_1->Name, arg_1)") && !plain.contains("--type"), "{plain}");
+    let typed = listing(&["c", ADD, "--type", "v_1=TItems"])?;
+    assert!(typed.contains("(&v_1->FList, arg_1)"), "{typed}");
+    assert!(typed.contains(" *   v_1: a TItems, stated with --type\n"), "{typed}");
     let absent = listing(&["c", ADD, "--type", "arg_40=TItem"])?;
     assert!(absent.contains("arg_40: stated with --type, but this function has no arg_40"), "{absent}");
     Ok(())

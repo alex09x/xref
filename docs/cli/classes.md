@@ -35,6 +35,10 @@ finalizes a record with strings or arrays in it. [`c`](c.md) then reads the
 fields of such a global by name (`TConfig_202530.Server.Port`, called after its
 type and address unless the debug information names it).
 
+Starting with v0.14.6, an instance of a generic class (`TList<System.LongInt>`) is a
+class like any other, each published field has the class its class table gives it,
+and a class with extended RTTI lists such a field once.
+
 The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
 reads `arg_0` as the object, and the header says so. A field the RTTI names
@@ -57,7 +61,11 @@ address reads as its class. A call through a VMT slot, in `c`,
 [`calls`](calls.md) and [`asm`](asm.md), says which methods that slot holds
 in the classes that have it. Starting with v0.14.5, `c` names only the method of
 the object's own class when that class is known, and the classes inheriting from
-it that override the method.
+it that override the method. Starting with v0.14.6, an object that a constructor
+makes (`TCircle.Create`, `fn_412aa0(TCircle, 1)` in a listing without names) is of
+the class the constructor is given, so its fields read by name and a virtual call on
+it has one target. A field is named only by an access of its size: a store of eight
+bytes over three small fields reads `*(u64 *)(&ptr_1->Side) = 0`.
 
 A binary with neither `.symtab` nor DWARF names still gets some from the
 RTTI: a published method is `TClass.Method`, and a virtual method a class

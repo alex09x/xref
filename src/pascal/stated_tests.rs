@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 
 use super::{hints, notes, parse};
+use crate::pascal::constructors::Calls;
 use crate::pascal::typed::{Value, name_typed};
 use crate::pascal::{Class, Classes, Field};
 
@@ -61,7 +62,7 @@ fn stated_parameters_slots_and_members_read_their_fields_by_name() {
     let settings = Value::Object(0x100);
     let stated: HashMap<String, Value> =
         ["arg_1", "slot_80", "arg_0->Owner"].into_iter().map(|var| (var.to_owned(), settings)).collect();
-    let named = name_typed(LISTING, &classes(), None, &HashMap::new(), &stated, &|_, _| None);
+    let named = name_typed(LISTING, &classes(), None, &Calls::default(), &stated, &|_, _| None);
     for line in [
         "f64 a = arg_1->Threshold + arg_1->Step;",
         "arg_1->Limit = a;",

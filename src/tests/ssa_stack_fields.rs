@@ -29,6 +29,7 @@ fn default_sig() -> FnSig {
         stack_args: Vec::new(),
         arg_base_rsp: None,
         uses_fp: false,
+        arg_base_rbp: None,
         exact: false,
         float_params: Vec::new(),
         float_ret: None,

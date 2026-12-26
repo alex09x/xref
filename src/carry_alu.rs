@@ -13,9 +13,11 @@
 
 use iced_x86::{ConditionCode, FlowControl, Instruction, Mnemonic, OpKind};
 
+use crate::bit_ops::{shifted_out, shifts_by_zero};
 use crate::c_step::{FnCtx, assign};
 use crate::cfg::Block;
 use crate::expr::{BIN_OPS, FlagOp, Flags, State, UNARY_OPS, cond_expr, wrap_unary};
+use crate::idents::{has_ident, replace_ident};
 use crate::scan::branch_target;
 use crate::simplify::{grouped, simplify_linear};
 use crate::wide_alu::{op_byte_width, wrap_atom};
@@ -37,39 +39,10 @@ pub const KEEPS_CF: &[Mnemonic] = &[
     Mnemonic::Cwd,
 ];
 
-fn has_ident(expr: &str, ident: &str) -> bool {
-    !ident.is_empty()
-        && expr.match_indices(ident).any(|(idx, _)| {
-            let prev_ok =
-                idx == 0 || !expr.as_bytes()[idx - 1].is_ascii_alphanumeric() && expr.as_bytes()[idx - 1] != b'_';
-            let end = idx + ident.len();
-            let next_ok =
-                end == expr.len() || !expr.as_bytes()[end].is_ascii_alphanumeric() && expr.as_bytes()[end] != b'_';
-            prev_ok && next_ok
-        })
-}
-
-fn replace_ident(expr: &str, ident: &str, rep: &str) -> String {
-    if !has_ident(expr, ident) {
-        return expr.to_owned();
-    }
-    let (mut out, mut last) = (String::with_capacity(expr.len()), 0);
-    for (idx, _) in expr.match_indices(ident) {
-        let prev_ok = idx == 0 || !expr.as_bytes()[idx - 1].is_ascii_alphanumeric() && expr.as_bytes()[idx - 1] != b'_';
-        let end = idx + ident.len();
-        let next_ok =
-            end == expr.len() || !expr.as_bytes()[end].is_ascii_alphanumeric() && expr.as_bytes()[end] != b'_';
-        if prev_ok && next_ok {
-            out.push_str(&expr[last..idx]);
-            out.push_str(rep);
-            last = end;
-        }
-    }
-    out.push_str(&expr[last..]);
-    out
-}
-
 fn kills_cf_without_read(ins: &Instruction) -> bool {
+    if shifts_by_zero(ins) {
+        return false;
+    }
     if matches!(
         ins.flow_control(),
         FlowControl::Return
@@ -164,7 +137,7 @@ fn flag_lifetime_mutations(ctx: &FnCtx<'_>, ins_idx: usize) -> (bool, Vec<String
     (any_read || !killed, all_mut, later_mut, mem)
 }
 
-fn bin_flag_needs(ctx: &FnCtx<'_>, ins_idx: usize, is_sub: bool) -> (bool, bool, Vec<String>, Vec<String>, bool) {
+pub fn bin_flag_needs(ctx: &FnCtx<'_>, ins_idx: usize, is_sub: bool) -> (bool, bool, Vec<String>, Vec<String>, bool) {
     let (mut cf, mut ovf, mut killed, mut mem) = (false, false, false, false);
     let (mut all_mut, mut later_mut) = (Vec::new(), Vec::new());
     push_insn_writes(ctx, ins_idx, &mut all_mut, &mut mem);
@@ -195,7 +168,7 @@ fn bin_flag_needs(ctx: &FnCtx<'_>, ins_idx: usize, is_sub: bool) -> (bool, bool,
     (cf, ovf, all_mut, later_mut, mem)
 }
 
-fn is_dirty(expr: &str, webs: &[String], mem: bool) -> bool {
+pub fn is_dirty(expr: &str, webs: &[String], mem: bool) -> bool {
     (mem && expr.contains('*')) || webs.iter().any(|w| has_ident(expr, w))
 }
 
@@ -225,8 +198,18 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
     let fop = FlagOp::from_bin_width(m, bits);
     if !matches!(m, Mnemonic::Add | Mnemonic::Sub) {
+        let shifted = matches!(m, Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar);
+        if shifts_by_zero(ins) {
+            // A shift by 0 changes neither the value nor the flags.
+            let _ = assign(ctx, state, ins, ins_idx, lhs, &mut block.stmts);
+            return true;
+        }
+        let carry = (shifted && bin_flag_needs(ctx, ins_idx, false).0)
+            .then(|| shifted_out(ins, &lhs, u64::from(bits), &mut block.stmts));
         let emitted = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
-        state.flags = Some(Flags::arith_width(fop, bits, emitted.unwrap_or(expr), lhs, rhs));
+        let mut flags = Flags::arith_width(fop, bits, emitted.unwrap_or(expr), lhs, rhs);
+        flags.carry = carry;
+        state.flags = Some(flags);
         return true;
     }
     let is_sub = m == Mnemonic::Sub;

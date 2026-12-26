@@ -131,12 +131,20 @@ pub fn declaration(assembly: &Assembly, method: &MethodDef, names: &Names) -> St
 
 /// `xref asm ADDR`: the IL of the method holding `va`, from `from` to `to` when given.
 pub fn asm(image: &Image, assembly: &Assembly, va: u64, range: (Option<u64>, Option<u64>), out: &mut dyn Write) -> Res {
-    let method = assembly.method_at(va).ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
+    let methods = assembly.methods_named(va);
+    let method = *methods.first().ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
     let Some((start, body)) = &method.body else { return Ok(()) };
     let end = start + (body.header_size + body.code.len()) as u64;
+    let _scope = assembly.scope(method);
     let names = Names::of(assembly, method);
     writeln!(out, "{}  {start:#x}..{end:#x}  token {:#010x}", assembly.method_name(method.token), method.token)?;
     writeln!(out, "  {}", declaration(assembly, method, &names))?;
+    // The other methods that share this body (#465).
+    for other in methods.iter().skip(1) {
+        let _scope = assembly.scope(other);
+        let decl = declaration(assembly, other, &Names::of(assembly, other));
+        writeln!(out, "  same body: {}  token {:#010x}  {decl}", assembly.method_name(other.token), other.token)?;
+    }
     let locals: Vec<String> =
         names.local_types.iter().enumerate().map(|(slot, ty)| format!("{ty} {}", names.local(slot))).collect();
     let init = if body.init_locals { "init " } else { "" };

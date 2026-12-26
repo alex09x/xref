@@ -91,11 +91,10 @@ fn asm_and_c_read_the_il() -> Result<(), Box<dyn Error>> {
         "shape = new Circle(size);",
         "shape = new Rect(size, (size * 2.0));",
         "throw new ArgumentOutOfRangeException(\"which\", \"unknown shape\");",
-        "V_1 = shape.ToString();",
+        "            return shape.ToString();\n        } catch (System.FormatException ex) {",
         "} catch (System.FormatException ex) {",
         "} finally {",
         "Shape.Count = (Shape.Count - 1);",
-        "return V_1;",
     ] {
         assert!(c.contains(expected), "{expected}\n{c}");
     }

@@ -21,7 +21,7 @@ use crate::cli::{hex_address, parse_number};
 use crate::commands::Res;
 use crate::graph::{call_target, resolve_addr};
 use crate::image::Image;
-use crate::listing::is_call;
+use crate::listing::goes_out;
 use crate::locations::locations;
 use crate::reach::{reach, windows};
 use crate::scan::{Query, decode, matches};
@@ -77,7 +77,7 @@ struct InstructionHits {
 impl Pred {
     fn matches_inst(&self, image: &Image, f: &Range<u64>, instruction: &Instruction) -> bool {
         match &self.kind {
-            PredKind::Calls(target) => is_call(instruction, f) && call_target(image, instruction) == Some(*target),
+            PredKind::Calls(target) => goes_out(instruction, f) && call_target(image, instruction) == Some(*target),
             PredKind::Refs(targets) => crate::data_access::reference(image, instruction, targets).is_some(),
             PredKind::Imm { value, store, cmp } => {
                 matches(&Query::Imm { value: *value, store: *store, cmp: *cmp }, instruction)

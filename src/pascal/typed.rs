@@ -17,9 +17,11 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::access::{address, chain_len, deref, is_word};
+use super::access::{chain_len, is_word};
+use super::constructors::Calls;
 use super::flow;
-use super::record_paths::{record_address, record_path};
+use super::named_access::{first_fields, rewrite_line};
+use super::record_paths::{Name, record_address, record_path};
 use super::{Classes, Field, Member};
 
 /// The most rounds of naming and typing temporaries.
@@ -30,12 +32,24 @@ const ROUNDS: usize = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Value {
     Object(u64),
+    /// An object a constructor has just made: of this class and of none that inherits from it.
+    Made(u64),
     Record(u64),
+}
+
+impl Value {
+    /// The class of the object it is.
+    pub const fn class(self) -> Option<u64> {
+        match self {
+            Self::Object(class) | Self::Made(class) => Some(class),
+            Self::Record(_) => None,
+        }
+    }
 }
 
 /// Where a chain leads: a value, or a record held in place (reached with `.`).
 #[derive(Clone, Copy)]
-enum At {
+pub(super) enum At {
     Value(Value),
     Inline(u64),
     /// A dynamic array of objects of the class at a VMT.
@@ -43,7 +57,7 @@ enum At {
 }
 
 /// The values of expressions in one function.
-struct Types<'a> {
+pub(super) struct Types<'a> {
     classes: &'a Classes,
     /// Temporaries every assignment of which gives the same value, and `arg_0` in a method.
     vars: HashMap<String, Value>,
@@ -51,8 +65,7 @@ struct Types<'a> {
     /// the listing gives.
     stated: &'a HashMap<String, Value>,
     fields: HashMap<u64, BTreeMap<u64, Member<'a>>>,
-    /// The class of the object each function named returns, by VMT.
-    results: &'a HashMap<String, u64>,
+    calls: &'a Calls,
 }
 
 impl<'a> Types<'a> {
@@ -75,7 +88,7 @@ impl<'a> Types<'a> {
 
     /// Where `chain` (`var`, `var->A->B`, `var->A.B`) leads, its temporary's value taken from
     /// `local` (the assignment reaching this line) or `vars`.
-    fn place(&mut self, chain: &str, local: &dyn Fn(&str) -> Option<Value>) -> Option<At> {
+    pub(super) fn place(&mut self, chain: &str, local: &dyn Fn(&str) -> Option<Value>) -> Option<At> {
         let classes = self.classes;
         let word = |text: &str| text.bytes().take_while(|&b| is_word(b)).count();
         // The longest part of the chain the reader stated a class for, else its variable.
@@ -107,7 +120,7 @@ impl<'a> Types<'a> {
             let (name, next) = after.split_at(word(after));
             rest = next;
             at = match (at, arrow) {
-                (At::Value(Value::Object(class)), true) => {
+                (At::Value(Value::Object(class) | Value::Made(class)), true) => {
                     let member = self.fields(class).values().find(|member| member.name == name).copied()?;
                     if let Some(elements) = member.elements {
                         at = At::Array(elements);
@@ -145,35 +158,37 @@ impl<'a> Types<'a> {
                 At::Inline(_) | At::Array(_) => None,
             };
         }
-        as_cast(expression, self.classes)
-            .or_else(|| super::results::call_result(expression, self.results))
-            .map(Value::Object)
+        as_cast(expression, self.classes).map(Value::Object).or_else(|| self.calls.value(expression, self.classes))
     }
 
     /// What `offset` read through a base holding `value` names: a field, through records held in
     /// place (`Content.Price`), and `f_<offset>` in a record past what its RTTI names.
-    fn name_in(&mut self, value: Value, offset: u64) -> Option<String> {
+    pub(super) fn name_in(&mut self, value: Value, offset: u64) -> Option<Name> {
         let classes = self.classes;
-        match value {
-            Value::Object(class) => {
-                let (&start, &member) = self.fields(class).range(..=offset).next_back()?;
-                match member.record.and_then(|record| classes.record(record)) {
-                    Some(record) => {
-                        Some(format!("{}.{}", member.name, record_path(classes, record, offset - start, 0)?))
-                    }
-                    None => (start == offset).then(|| member.name.to_owned()),
-                }
-            }
-            Value::Record(record) => record_path(classes, classes.record(record)?, offset, 0),
+        if let Value::Record(record) = value {
+            return record_path(classes, classes.record(record)?, offset, 0);
         }
+        let class = value.class()?;
+        let size = classes.at(class).map(|class| class.instance_size).filter(|&size| size > offset);
+        let fields = self.fields(class);
+        let next =
+            fields.range(offset.checked_add(1)?..).next().map_or_else(|| size.unwrap_or(u64::MAX), |(&at, _)| at);
+        let (&start, &member) = fields.range(..=offset).next_back()?;
+        if let Some(record) = member.record.and_then(|record| classes.record(record)) {
+            let mut name = record_path(classes, record, offset - start, 0)?;
+            name.text = format!("{}.{}", member.name, name.text);
+            return Some(name);
+        }
+        let room = next - offset;
+        (start == offset).then(|| Name { text: member.name.to_owned(), width: member.width, room })
     }
 
     /// The field starting `offset` past a base holding `value`, outermost first (a record held in
     /// place rather than its first field), and the address's value when that field is a record.
-    fn address_in(&mut self, value: Value, offset: u64) -> Option<(String, Option<Value>)> {
+    pub(super) fn address_in(&mut self, value: Value, offset: u64) -> Option<(String, Option<Value>)> {
         let classes = self.classes;
         match value {
-            Value::Object(class) => {
+            Value::Object(class) | Value::Made(class) => {
                 let (&start, &member) = self.fields(class).range(..=offset).next_back()?;
                 if start == offset {
                     return Some((member.name.to_owned(), member.record.map(Value::Record)));
@@ -191,23 +206,23 @@ impl<'a> Types<'a> {
 /// everything reached from it, cast with `as` or pointed to by a typed pointer, named.
 #[cfg(test)]
 pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
-    name_typed(text, classes, vmt, &HashMap::new(), &HashMap::new(), &|_, _| None)
+    name_typed(text, classes, vmt, &Calls::default(), &HashMap::new(), &|_, _| None)
 }
 
-/// The fields of `text` named as `name_fields` names them; the result of a call to a function
-/// `results` names is an object of its class too, and the temporary declared with it its type.
+/// The fields of `text` named as `name_fields` names them; the result of a call that `calls` knows is
+/// an object of its class too, and the temporary declared with it its type.
 /// `stated` holds what the reader says variables hold. A call through a VMT slot ends with what
 /// `slot_note` says of the slot's offset and the class of the object, when that is known.
 pub fn name_typed(
     text: &str,
     classes: &Classes,
     vmt: Option<u64>,
-    results: &HashMap<String, u64>,
+    calls: &Calls,
     stated: &HashMap<String, Value>,
-    slot_note: &dyn Fn(u64, Option<u64>) -> Option<String>,
+    slot_note: &dyn Fn(u64, Option<Value>) -> Option<String>,
 ) -> String {
     let vars = vmt.map(|vmt| ("arg_0".to_owned(), Value::Object(vmt))).into_iter().collect();
-    let mut types = Types { classes, vars, stated, fields: HashMap::new(), results };
+    let mut types = Types { classes, vars, stated, fields: HashMap::new(), calls };
     let mut text = text.to_owned();
     for _ in 0..ROUNDS {
         // Each pass names the innermost access of a nested one: repeat until nothing changes.
@@ -223,18 +238,18 @@ pub fn name_typed(
     }
     let noted = flow_pass(&text, &mut types, &|line, types, local| {
         let (object, offset) = super::c_names::slot_call(line)?;
-        let class = match types.place(object, local) {
-            Some(At::Value(Value::Object(class))) => Some(class),
+        let object = match types.place(object, local) {
+            Some(At::Value(value)) if value.class().is_some() => Some(value),
             _ => None,
         };
-        Some(format!("{line} /* {} */", slot_note(offset, class)?))
+        Some(format!("{line} /* {} */", slot_note(offset, object)?))
     });
     let text = noted.unwrap_or(text);
-    super::results::declare(&text, |value| super::results::call_result(value, results), classes)
+    super::results::declare(&text, |value| calls.value(value, classes)?.class(), classes)
 }
 
 /// The value of a temporary at a line.
-type Local<'l> = dyn Fn(&str) -> Option<Value> + 'l;
+pub(super) type Local<'l> = dyn Fn(&str) -> Option<Value> + 'l;
 /// What a pass makes of a line; none leaves it as it is.
 type Edit<'e> = dyn Fn(&str, &mut Types<'_>, &Local<'_>) -> Option<String> + 'e;
 
@@ -278,80 +293,6 @@ fn flow_pass(text: &str, types: &mut Types<'_>, edit: &Edit<'_>) -> Option<Strin
         out.push(text);
     }
     changed.then(|| out.join("\n"))
-}
-
-/// `line` with every `*(T *)(BASE + OFF)` read and every `BASE + OFF` address whose BASE's value
-/// names OFF written by name; none when nothing changes.
-fn rewrite_line(line: &str, types: &mut Types<'_>, local: &dyn Fn(&str) -> Option<Value>) -> Option<String> {
-    let mut out = String::with_capacity(line.len());
-    let mut copied = 0;
-    let mut changed = false;
-    let mut from = 0;
-    while let Some(found) = line[from..].find(" + ") {
-        let plus = from + found;
-        from = plus + 3;
-        // A read: `*(T *)(BASE + OFF)`, BASE starting after the cast's `)(`.
-        let read = line[..plus].rfind("*(").filter(|&start| start >= copied).and_then(|start| {
-            let (base, offset, end) = deref(&line[start..])?;
-            (start + end > plus).then_some((start, base, offset, end))
-        });
-        if let Some((start, base, offset, end)) = read {
-            let Some(At::Value(value)) = types.place(base, local) else { continue };
-            let Some(name) = types.name_in(value, offset) else { continue };
-            out.push_str(&line[copied..start]);
-            out.push_str(base);
-            out.push_str("->");
-            out.push_str(&name);
-            copied = start + end;
-            from = copied;
-            changed = true;
-            continue;
-        }
-        // An address: `(BASE + OFF)`, or `BASE + OFF` as an argument or an assigned value.
-        let Some((start, end, base, offset)) = address(line, plus).filter(|&(start, ..)| start >= copied) else {
-            continue;
-        };
-        let Some(At::Value(value)) = types.place(base, local) else { continue };
-        let Some((name, _)) = types.address_in(value, offset).filter(|(name, _)| !name.contains("f_")) else {
-            continue;
-        };
-        out.push_str(&line[copied..start]);
-        out.push('&');
-        out.push_str(base);
-        out.push_str("->");
-        out.push_str(&name);
-        copied = end;
-        from = copied;
-        changed = true;
-    }
-    out.push_str(&line[copied..]);
-    changed.then_some(out)
-}
-
-/// `line` with every `*(T *)(BASE)` read whose BASE holds the address of a record as its first
-/// field; none when nothing changes. At the start of an object stands its VMT.
-fn first_fields(line: &str, types: &mut Types<'_>, local: &Local<'_>) -> Option<String> {
-    let mut out = String::with_capacity(line.len());
-    let mut copied = 0;
-    for (start, _) in line.match_indices("*(") {
-        let Some(at) = line[start..].find(" *)(").map(|at| start + at + 4) else { break };
-        let base = &line[at..at + chain_len(&line[at..])];
-        let cast = &line[start + 2..at - 4];
-        let end = at + base.len();
-        if start < copied || base.is_empty() || !cast.bytes().all(is_word) || !line[end..].starts_with(')') {
-            continue;
-        }
-        let Some(At::Value(value @ Value::Record(_))) = types.place(base, local) else { continue };
-        let Some(name) = types.name_in(value, 0).filter(|name| name != "f_0" && !name.ends_with(".f_0")) else {
-            continue;
-        };
-        out.push_str(&line[copied..start]);
-        out.push_str(base);
-        out.push_str("->");
-        out.push_str(&name);
-        copied = end + 1;
-    }
-    (copied > 0).then(|| out + &line[copied..])
 }
 
 /// `fpc_do_as(VMT, x)` (Free Pascal) or `System.@AsClass(x, VMT)` (Delphi), the code of

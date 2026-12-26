@@ -29,7 +29,7 @@ pub fn leaders_and_stack(
     function: &Range<u64>,
     tables: &[Table],
 ) -> (BTreeSet<u64>, BTreeSet<u64>, bool) {
-    let mut targets: BTreeSet<u64> = tables.iter().flat_map(|t| t.arms.iter().copied()).collect();
+    let mut targets = crate::tables::arms_within(tables, function);
     let mut leaders = targets.clone();
     let mut stack_lea = false;
     decode(bytes, function.start, |instruction| {

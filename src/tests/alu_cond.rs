@@ -15,14 +15,12 @@ use iced_x86::{ConditionCode, Instruction, MemorySize, Mnemonic, Register};
 use crate::c::c_one;
 use crate::c_step::flush_non_gpr_dirty;
 use crate::carry_cond::{i_term, u_term};
-use crate::cond::{
-    FlagOp, Flags, cond_expr, has_call, invert_cond, neg_cond_expr, split_top_stmts, strip_trailing_continue_label,
-    trim_parens,
-};
+use crate::cond::{FlagOp, Flags, cond_expr, has_call, invert_cond, neg_cond_expr, trim_parens};
 use crate::expr::{State, mem_expr};
 use crate::image::{Image, Segment};
 use crate::runtime::RuntimeMap;
 use crate::scan::decode;
+use crate::text_lines::{split_top_stmts, strip_trailing_continue_label};
 
 fn build_img(fns: &[&[u8]]) -> (Image, Vec<u64>) {
     let (mut data, mut functions, mut starts, mut off) = (vec![0xccu8; 0x800], Vec::new(), Vec::new(), 0usize);

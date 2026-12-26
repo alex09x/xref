@@ -15,7 +15,7 @@ use iced_x86::{FlowControl, Instruction, Mnemonic};
 use super::model::{CalleeCall, IndirectCall, PanicCall};
 use crate::graph::call_target;
 use crate::image::Image;
-use crate::listing::{describe_branch, is_call};
+use crate::listing::{describe_branch, goes_out};
 use crate::runtime::RuntimeMap;
 use crate::scan::decode;
 
@@ -116,7 +116,7 @@ pub fn analyze_calls(image: &Image, function: &Range<u64>) -> (Vec<CalleeCall>, 
 
     decode(bytes, function.start, |ins| {
         insns.push(*ins);
-        if is_call(ins, function) {
+        if goes_out(ins, function) {
             if let Some(target) = call_target(image, ins) {
                 direct_calls.push((ins.ip(), target));
             } else if ins.flow_control() == FlowControl::IndirectCall
@@ -152,6 +152,8 @@ pub fn analyze_calls(image: &Image, function: &Range<u64>) -> (Vec<CalleeCall>, 
         let followed_by_ud2 = insns
             .iter()
             .position(|i| i.ip() == ip)
+            // Behind a conditional tail call the trap is on the other way.
+            .filter(|&pos| insns[pos].mnemonic() == Mnemonic::Call)
             .and_then(|pos| insns.get(pos + 1))
             .is_some_and(|next| next.mnemonic() == Mnemonic::Ud2);
 

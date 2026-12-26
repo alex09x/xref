@@ -18,9 +18,10 @@
 use std::io::Write;
 
 use super::assembly::{Assembly, MethodDef};
+use super::deobf::tokens::own_member;
 use super::il::{Instruction, Operand};
 use super::listing::{Names, declaration};
-use super::tables::row_of;
+use super::tables::{METHOD_SPEC, row_of, table_of};
 use crate::commands::Res;
 
 /// `  generated (was NAME)` for a member with a generated name, else nothing.
@@ -33,7 +34,12 @@ pub fn mark(assembly: &Assembly, token: u32) -> String {
 pub fn header(assembly: &Assembly, method: &MethodDef, code: &[Instruction]) -> Option<String> {
     let mut seen = Vec::new();
     let tokens = code.iter().filter_map(|instruction| match instruction.operand {
-        Operand::Token(token) => Some(token),
+        // The definition behind a generic method or a member of a generic type (#464).
+        Operand::Token(token) => {
+            let spec = table_of(token) == METHOD_SPEC;
+            let method = if spec { assembly.md.tables.coded(METHOD_SPEC, row_of(token), 0) } else { token };
+            Some(own_member(assembly, method))
+        }
         _ => None,
     });
     for token in std::iter::once(method.token).chain(tokens) {

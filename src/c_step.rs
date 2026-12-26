@@ -16,25 +16,27 @@ use std::ops::Range;
 
 use iced_x86::{ConditionCode, FlowControl, Instruction, Mnemonic, OpKind, Register};
 
-use crate::callee_meta::{describe_callee, is_target_noreturn};
-use crate::calls::{call_expr, call_expr_abi};
+use crate::callee_meta::is_target_noreturn;
+use crate::calls::call_expr_abi;
 use crate::cfg::{Block, Term};
 use crate::expr::{Flags, MOVES, State, cond_expr, mem_expr, neg_cond_expr, op_expr, stack_name};
 use crate::image::Image;
-use crate::listing::is_call;
+use crate::listing::{is_call, is_conditional_tail_call};
 use crate::locations::Location;
 use crate::runtime::RuntimeMap;
-use crate::scan::{branch_target, format};
+use crate::scan::branch_target;
 use crate::sig::import_arity;
 use crate::simplify::simplify_ternary;
 use crate::slice_parse::MarkKind;
 use crate::ssa_cfg::gpr_idx;
 
 mod moves;
+mod notes;
 use crate::ssa_webs::SsaCfg;
 use crate::tables::Table;
 use crate::type_facts::ReturnKind;
 use moves::{step_move, step_stack};
+use notes::{push_callee_note, push_dispatch_note, tail_call};
 
 pub struct FnCtx<'a> {
     pub image: &'a Image,
@@ -82,6 +84,7 @@ impl FnCtx<'_> {
 
 fn sync_insn_reads(ssa: &SsaCfg, state: &mut State, ins_idx: usize, ip: u64) {
     state.cur_norm_sp = ssa.stack.norm_by_ip.get(&ip).copied();
+    state.cur_arg_sp = ssa.stack.arg_by_ip.get(&ip).copied();
     let meta = &ssa.metas[ins_idx];
     state.read_webs.clear();
     state.read_webs.extend_from_slice(&meta.read_webs[..usize::from(meta.read_cnt)]);
@@ -200,25 +203,6 @@ pub fn assign(
     None
 }
 
-/// An indirect call through constant records: `/* targets: {0x1100 (when edi == 3), ...} via record ... */`.
-fn push_dispatch_note(ctx: &FnCtx<'_>, instruction: &Instruction, target: Option<u64>, stmts: &mut Vec<String>) {
-    if target.is_none()
-        && let Some(dispatch) = ctx.dispatches.iter().find(|d| d.ip == instruction.ip())
-    {
-        stmts.push(format!("/* targets: {} */", crate::vtables::describe(dispatch)));
-    }
-}
-
-fn push_callee_note(ctx: &FnCtx<'_>, state: &mut State, target: Option<u64>, stmts: &mut Vec<String>) {
-    if let Some(t) = target
-        && !state.noted_callees.contains(&t)
-        && let Some(note) = describe_callee(ctx.image, ctx.locations, ctx.runtime, t)
-    {
-        state.noted_callees.push(t);
-        stmts.push(format!("/* {note} */"));
-    }
-}
-
 fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     match instruction.flow_control() {
         FlowControl::Return => {
@@ -261,6 +245,7 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
                 state.set_reg(Register::ZMM0, name);
                 let _ = state.reg(Register::ZMM0);
             } else if meta.can_inline && !ctx.is_marked(instruction) && call.len() <= 56 {
+                state.pending_calls.push(crate::inlined_calls::Pending::new(&call, block.stmts.len()));
                 state.inline_regs.insert(Register::RAX, call);
             } else if meta.call_ret_used.1 {
                 let wa = meta.def_web.map_or("rax", |w| ctx.ssa.webs[w].name.as_str());
@@ -277,23 +262,32 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
             let cc = instruction.condition_code();
             // Flush first: carrying xmm values may rename what the pending flags read.
             flush_block_end(ctx, state, Some(instruction.ip()), &mut block.stmts);
-            let (cond, neg) = (cond_expr(cc, state.flags.as_ref()), neg_cond_expr(cc, state.flags.as_ref()));
+            let (mut cond, neg) = (cond_expr(cc, state.flags.as_ref()), neg_cond_expr(cc, state.flags.as_ref()));
+            if is_conditional_tail_call(instruction, ctx.function) {
+                let mut lines = Vec::new();
+                // The way that does not jump goes on with every register and argument as it was.
+                let kept = (state.regs.clone(), state.pushed.clone(), state.outgoing.clone());
+                let call = tail_call(ctx, state, instruction, ins_idx, &mut lines);
+                (state.regs, state.pushed, state.outgoing) = kept;
+                if ctx.ret_kind == ReturnKind::VoidUnused {
+                    lines.extend([format!("{call};"), "return;".to_owned()]);
+                } else {
+                    lines.push(format!("return {call};"));
+                }
+                crate::inlined_calls::name_in(state, block, instruction.ip(), &mut cond, &mut lines);
+                block.stmts.extend(crate::cfg::wrap_if(&cond, &lines, None));
+                return true;
+            }
             block.term = Term::Cond { cond, neg, target: instruction.near_branch_target() };
         }
         FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
-            if let Some(table) =
-                ctx.tables.iter().find(|t| t.dispatch <= instruction.ip() && instruction.ip() - t.dispatch <= 32)
-            {
+            if let Some(table) = ctx.tables.iter().find(|t| t.jumps_at(instruction.ip())) {
                 let fallback = ctx.op(state, instruction, 0);
                 let idx = state.switch_idx.take().unwrap_or(fallback);
                 flush_block_end(ctx, state, Some(instruction.ip()), &mut block.stmts);
                 block.term = Term::Switch { idx, base: table.base, arms: table.arms.clone() };
             } else if is_call(instruction, ctx.function) || instruction.flow_control() == FlowControl::IndirectBranch {
-                let meta = &ctx.ssa.metas[ins_idx];
-                let (target, call) =
-                    call_expr(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(&meta.call_arg_regs));
-                push_callee_note(ctx, state, target, &mut block.stmts);
-                push_dispatch_note(ctx, instruction, target, &mut block.stmts);
+                let call = tail_call(ctx, state, instruction, ins_idx, &mut block.stmts);
                 flush_block_end(ctx, state, Some(instruction.ip()), &mut block.stmts);
                 if ctx.ret_kind == ReturnKind::VoidUnused {
                     block.stmts.push(format!("{call};"));
@@ -317,6 +311,10 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     // current value.
     let note = if ctx.chrono.found.is_empty() { None } else { crate::chrono_ms::before(ctx, state, instruction) };
     step_instruction(ctx, state, instruction, ins_idx, block);
+    if !crate::bit_ops::sets_known_flags(instruction) {
+        state.flags = None;
+    }
+    crate::inlined_calls::keep(ctx.ssa, ins_idx, state, block);
     block.stmts.extend(note);
 }
 
@@ -400,11 +398,12 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
         step_move(ctx, state, instruction, ins_idx, dst_reg, block);
         return;
     }
-    if crate::wide_alu::step_wide_or_carry(ctx, state, instruction, ins_idx, block)
+    if crate::bit_ops::step(ctx, state, instruction, ins_idx, block)
+        || crate::wide_alu::step_wide_or_carry(ctx, state, instruction, ins_idx, block)
         || crate::carry_alu::step_bin(ctx, state, instruction, ins_idx, block)
         || crate::carry_alu::step_unary(ctx, state, instruction, ins_idx, block)
     {
         return;
     }
-    block.stmts.push(format!("/* {} */", format(instruction)));
+    crate::bit_ops::comment(ctx, state, instruction, block);
 }

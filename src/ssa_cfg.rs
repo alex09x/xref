@@ -10,7 +10,6 @@
 
 //! Machine-level CFG & GPR liveness foundation (`SsaGraph`) for intra-procedural Def-Use Webs.
 
-use std::collections::BTreeSet;
 use std::ops::Range;
 
 use iced_x86::{ConditionCode, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
@@ -19,11 +18,11 @@ use crate::caller_ret::CallerRetStats;
 use crate::expr::{ABI_ARGS, CALLEE_SAVED, IGNORED};
 use crate::graph::call_target;
 use crate::image::{Image, Slot};
-use crate::listing::is_call;
+use crate::listing::{is_call, is_conditional_tail_call};
 use crate::runtime::{RuntimeFn, RuntimeMap};
 use crate::scan::{branch_target, decode};
 use crate::sig::{FnSig, call_reads_rdx, fn_sig, import_arity, zero_idiom_reg};
-use crate::tables::Table;
+use crate::tables::{Table, arms_within};
 
 pub const GPRS: [Register; 15] = [
     Register::RAX,
@@ -204,7 +203,7 @@ impl SsaGraph {
         rax_unused: bool,
     ) -> Option<Self> {
         let bytes = image.code(function)?;
-        let mut leaders: BTreeSet<u64> = jt.iter().flat_map(|t| t.arms.iter().copied()).collect();
+        let mut leaders = arms_within(jt, function);
         leaders.insert(function.start);
         let mut insns = Vec::new();
         decode(bytes, function.start, |ins| {
@@ -306,8 +305,9 @@ impl SsaGraph {
                     }
                     let (ins, fc) = (&self.insns[i], self.insns[i].flow_control());
                     let is_tail = matches!(fc, FlowControl::UnconditionalBranch | FlowControl::IndirectBranch)
-                        && !jt.iter().any(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32)
-                        && (is_call(ins, function) || fc == FlowControl::IndirectBranch);
+                        && !jt.iter().any(|t| t.jumps_at(ins.ip()))
+                        && (is_call(ins, function) || fc == FlowControl::IndirectBranch)
+                        || is_conditional_tail_call(ins, function);
                     if matches!(fc, FlowControl::Call | FlowControl::IndirectCall) || is_tail {
                         let cregs =
                             resolve_call_regs(image, runtime, sig, ins, (active_abi, killed_abi, unreferenced_abi));
@@ -342,8 +342,7 @@ impl SsaGraph {
                             self.succs[b].extend((b + 1 < b_cnt).then_some(b + 1));
                         }
                         FlowControl::UnconditionalBranch | FlowControl::IndirectBranch if first_pass => {
-                            if let Some(tbl) = jt.iter().find(|t| t.dispatch <= ins.ip() && ins.ip() - t.dispatch <= 32)
-                            {
+                            if let Some(tbl) = jt.iter().find(|t| t.jumps_at(ins.ip())) {
                                 self.succs[b].extend(tbl.arms.iter().filter_map(|&a| idx_of(a)));
                             } else if !is_tail {
                                 self.succs[b].extend(branch_target(ins).and_then(idx_of));

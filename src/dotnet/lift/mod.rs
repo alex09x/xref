@@ -20,19 +20,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
-use std::path::Path;
-use std::time::{Duration, Instant};
 
-use rayon::prelude::*;
-
-use super::assembly::Assembly;
+use super::assembly::{Assembly, MethodDef};
 use super::deobf::Analysis;
 use super::deobf::effects::Place;
 use super::deobf::fold::ldc_text;
 use super::il::{Instruction, Operand};
 use super::listing::{Names, declaration};
 use super::xrefs::instructions;
-use crate::commands::Res;
 use crate::image::Image;
 
 mod async_machine;
@@ -42,12 +37,19 @@ mod flow;
 mod idioms;
 mod iterator;
 mod joins;
+mod keys;
 mod literals;
 mod loops;
 mod names;
 mod ops;
 mod order;
+mod region;
+mod returns;
+mod run;
 mod temps;
+mod terms;
+
+pub use run::methods;
 
 /// The lifter's state for one method.
 struct Lifter<'a> {
@@ -57,6 +59,8 @@ struct Lifter<'a> {
     /// The token of the method being lifted.
     current: u32,
     names: Names,
+    /// The regions of the code being lifted, from the method to the innermost try block or handler.
+    frames: Vec<keys::Frame>,
     stack: Vec<order::Value>,
     /// What the current instruction reads, stores and calls, with what it popped.
     uses: order::Uses,
@@ -89,43 +93,17 @@ struct Lifter<'a> {
     fields: HashMap<u32, String>,
 }
 
-/// One method of `c --out`: where it starts, its text and how long it took, or why it failed.
-type Rendered = Result<(u64, Vec<u8>, Duration), String>;
-
-/// `xref c ADDR...` on an assembly: each method holding an address as pseudo-C#, with what the
-/// obfuscation hides read once for all of them (#371). With `dir`, each method goes to
-/// `<dir>/<start>.cs`, lifted in parallel, and a line per file says its path, size and time.
-pub fn methods(image: &Image, assembly: &Assembly, addrs: &[u64], dir: Option<&Path>, out: &mut dyn Write) -> Res {
-    let deobf = Analysis::new(image, assembly);
-    let Some(dir) = dir else {
-        return addrs.iter().try_for_each(|&va| c(image, assembly, &deobf, va, out));
-    };
-    // The run-time pass runs once, before the methods that read its keys and texts.
-    deobf.decrypted();
-    let rendered: Vec<Rendered> = addrs
-        .par_iter()
-        .map(|&va| {
-            let started = Instant::now();
-            let start = assembly.method_at(va).and_then(|method| method.body.as_ref()).map_or(va, |(start, _)| *start);
-            let mut text = Vec::new();
-            c(image, assembly, &deobf, va, &mut text).map_err(|error| error.to_string())?;
-            Ok((start, text, started.elapsed()))
-        })
-        .collect();
-    std::fs::create_dir_all(dir)?;
-    for item in rendered {
-        let (start, text, elapsed) = item?;
-        let path = dir.join(format!("{start:#x}.cs"));
-        std::fs::write(&path, &text)?;
-        writeln!(out, "{}  {} bytes  {elapsed:.1?}", path.display(), text.len())?;
-    }
-    Ok(())
-}
-
-/// The method holding `va` as pseudo-C#, read with `deobf`.
-pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mut dyn Write) -> Res {
-    let method = assembly.method_at(va).ok_or_else(|| format!("{va:#x}: no method body holds this address"))?;
-    let Some((start, body)) = &method.body else { return Ok(()) };
+/// `method` as pseudo-C#, read with `deobf`. Returns how many of its gotos go to a place the listing
+/// does not show.
+fn c(
+    image: &Image,
+    assembly: &Assembly,
+    deobf: &Analysis,
+    method: &MethodDef,
+    out: &mut dyn Write,
+) -> Result<usize, Box<dyn std::error::Error>> {
+    let Some((start, body)) = &method.body else { return Ok(0) };
+    let _names = assembly.scope(method);
     let names = Names::of(assembly, method);
     writeln!(out, "/*")?;
     writeln!(out, " * {}  {start:#x}  token {:#010x}", assembly.method_name(method.token), method.token)?;
@@ -160,7 +138,11 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
         // A stub of a body restored at run time is no code of the method (#413).
         writeln!(out, "    // stub body ({shape}), not the method's code: {reason}")?;
         writeln!(out, "}}")?;
-        return Ok(());
+        return Ok(0);
+    }
+    if assembly.body_stubs.as_ref().is_some_and(|stubs| stubs.only_true.contains(&super::tables::row_of(method.token)))
+    {
+        writeln!(out, "    // maybe a stub body: this assembly has stubs, and `return true;` is all there is")?;
     }
     for (slot, ty) in names.local_types.iter().enumerate() {
         let hidden =
@@ -179,6 +161,7 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
         deobf,
         current: method.token,
         names,
+        frames: Vec::new(),
         stack: Vec::new(),
         uses: order::Uses::default(),
         shared: HashSet::new(),
@@ -197,15 +180,17 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
     };
     let lines = lifter.lift_body(&code, &clauses);
     let mut lines = idioms::finish(lines, &lifter.switches);
+    lifter.fold_returns(&mut lines);
     // A void method's closing `return;` says nothing, nor does an iterator's closing `yield break;`.
     if lines.last().is_some_and(|line| line == "    return;" || line == "    yield break;") {
         lines.pop();
     }
+    let missing = keys::missing_labels(&mut lines);
     for line in lines {
         writeln!(out, "{line}")?;
     }
     writeln!(out, "}}")?;
-    Ok(())
+    Ok(missing)
 }
 
 impl Lifter<'_> {

@@ -172,6 +172,22 @@ fn card_handles_indirect_calls_panics_and_globals() {
     assert_eq!(card.panic_callees[0].name, "abort");
 }
 
+/// The trap behind a conditional tail call is on the other way: the callee is no panic.
+#[test]
+fn card_takes_no_conditional_tail_call_for_a_panic() {
+    let code = &[
+        0x85, 0xff, // 0x1000: test edi, edi
+        0x0f, 0x84, 0x1a, 0x00, 0x00, 0x00, // 0x1002: je 0x1022
+        0x0f, 0x0b, // 0x1008: ud2
+    ];
+    let range = 0x1000..0x100a;
+    let mut img = make_img(code, range.clone(), None);
+    img.symbols.push((0x1022, "other".to_owned()));
+    let card = analyze_card(&img, &range);
+    assert_eq!(card.callees.iter().map(|call| (call.ip, call.name.as_str())).collect::<Vec<_>>(), [(0x1002, "other")]);
+    assert!(card.panic_callees.is_empty(), "{:?}", card.panic_callees);
+}
+
 #[test]
 fn card_partial_zeroing_of_rax_is_not_a_known_zero() {
     let code = &[

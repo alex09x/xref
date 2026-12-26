@@ -26,11 +26,13 @@ mod layout;
 mod lift;
 mod listing;
 mod metadata;
+mod names;
 mod opcodes;
 pub mod pdb;
 pub mod r2r;
 mod r2r_instances;
 mod signature;
+mod slots;
 pub mod stubs;
 mod tables;
 mod xrefs;
@@ -102,7 +104,8 @@ pub fn image(data: Vec<u8>) -> Result<Image, Box<dyn Error>> {
 fn restore_bodies(data: Vec<u8>, assembly: Assembly) -> (Vec<u8>, Assembly) {
     let found = stubs::detect(&assembly, &data);
     let methods = assembly.bodies.len();
-    if found.is_empty() {
+    // `return true;` alone says nothing; the table of a hook names its methods (#461).
+    if found.is_empty() && (stubs::only_true(&assembly, &data).is_empty() || !stubs::writes_image(&assembly)) {
         return (data, assembly);
     }
     let report = stubs::BodyStubs { before: found.len(), methods, ..stubs::BodyStubs::default() };
@@ -144,11 +147,20 @@ fn restore_bodies(data: Vec<u8>, assembly: Assembly) -> (Vec<u8>, Assembly) {
     let count = found.keys().filter(|row| !left.contains_key(row)).count();
     // A JIT hook's table gives the code of stubs the image keeps (#413).
     let (mut data, mut assembly) = (data, assembly);
-    let hooked = stubs::swap_in(&mut data, &mut assembly, &left, &restored.hooked);
-    for row in &hooked {
+    let swapped = stubs::swap_in(&mut data, &mut assembly, &restored.hooked);
+    for row in &swapped.rows {
         left.remove(row);
     }
-    let report = stubs::BodyStubs { restorer: Some((restored.initializer, count)), hooked: hooked.len(), ..report };
+    if left.is_empty() && count == 0 && swapped.rows.is_empty() {
+        return (data, assembly);
+    }
+    let report = stubs::BodyStubs {
+        restorer: Some((restored.initializer, count)),
+        hooked: swapped.rows.len(),
+        entries: restored.hooked.len(),
+        unmatched: swapped.unmatched,
+        ..report
+    };
     assembly.digest = Some(digest);
     finish(data, assembly, report, &left, &reason)
 }
@@ -161,6 +173,9 @@ fn finish(
     left: &std::collections::BTreeMap<u32, &'static str>,
     reason: &str,
 ) -> (Vec<u8>, Assembly) {
+    if !left.is_empty() {
+        report.only_true = stubs::only_true(&assembly, &data);
+    }
     report.left = left.iter().map(|(&row, &shape)| (row, (shape, reason.to_owned()))).collect();
     assembly.body_stubs = Some(Box::new(report));
     (data, assembly)

@@ -31,9 +31,8 @@ impl Flow {
                 FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch => {
                     if let Some(&t) = scan::branch_target(ins).and_then(|ip| indexes.get(&ip)) {
                         successors[i].push(t);
-                    } else if ins.flow_control() == FlowControl::ConditionalBranch
-                        || scan::branch_target(ins).is_none_or(|ip| function.contains(&ip))
-                    {
+                    } else if scan::branch_target(ins).is_none_or(|ip| function.contains(&ip)) {
+                        // A jump out of the function is a tail call and ends the way through it.
                         incomplete = true;
                     }
                     if ins.flow_control() == FlowControl::ConditionalBranch

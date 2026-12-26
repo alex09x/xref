@@ -362,7 +362,7 @@ mod fused;
 pub mod guards;
 mod mask;
 mod u64_idiom;
-mod x87;
+pub mod x87;
 pub use u64_idiom::step_u64_conversion_idiom;
 
 /// Adds `f64 zmmN;` (`f32` when every lifted use is single precision) for xmm registers used by

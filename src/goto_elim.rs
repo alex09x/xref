@@ -8,94 +8,43 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! Post-structuring `goto` elimination: trailing loop-latch `continue` rewriting, return-stub
-//! `goto` inlining, inward label sinking, short forward-chain inlining, and scoped synthetic
+//! Post-structuring `goto` elimination: trailing loop-latch `continue` rewriting, inward label sinking, short forward-chain inlining, and scoped synthetic
 //! skip-flag structuring for multi-level loop/guard exits.
 
-use std::collections::HashMap;
+use crate::cfg::{indent, wrap_if};
+use crate::cond::invert_cond;
+use crate::loops::{rewrite_continues, stmt_gotos};
+use crate::text_lines::{opens_block, parse_label, split_top_stmts};
 
-use crate::cfg::{Block, Term, can_fall, indent, wrap_if};
-pub use crate::cond::{invert_cond, parse_label, split_top_stmts, strip_trailing_continue_label};
-use crate::loops::{block_targets, rewrite_continues, stmt_gotos};
-use crate::reduce::{has_call, prune_unreachable};
-
-fn leading_pad(line: &str) -> &str {
+pub fn leading_pad(line: &str) -> &str {
     &line[..line.len() - line.trim_start().len()]
 }
 
-fn pad_lines(pad: &str, lines: Vec<String>) -> Vec<String> {
+pub fn pad_lines(pad: &str, lines: Vec<String>) -> Vec<String> {
     lines.into_iter().map(|s| format!("{pad}{s}")).collect()
-}
-
-pub fn inline_stmt_return_gotos(blocks: &mut Vec<Block>) -> bool {
-    let mut ref_counts: HashMap<u64, usize> = HashMap::new();
-    for (idx, b) in blocks.iter().enumerate() {
-        for gt in block_targets(b) {
-            *ref_counts.entry(gt).or_default() += 1;
-        }
-        if b.term == Term::Fall && idx + 1 < blocks.len() {
-            *ref_counts.entry(blocks[idx + 1].start).or_default() += 1;
-        }
-    }
-    let mut eligible: HashMap<u64, Vec<String>> = HashMap::new();
-    for (t, b) in blocks.iter().enumerate() {
-        let is_single = t > 0 && !can_fall(blocks, t) && ref_counts.get(&b.start).copied() == Some(1);
-        let term_line = match &b.term {
-            Term::Return(ret) if !ret.is_empty() => ret.clone(),
-            Term::Jump(j) if is_single && *j != b.start => format!("goto L_{j:x};"),
-            _ => continue,
-        };
-        let is_short_stub = matches!(b.term, Term::Return(_))
-            && b.stmts.len() <= 6
-            && b.stmts.iter().all(|s| !s.trim_end().ends_with('{') && !has_call(s) && !s.contains("goto "));
-        if !b.stmts.iter().any(|s| parse_label(s).is_some())
-            && (is_short_stub || (is_single && !b.stmts.iter().any(|s| s.contains(&format!("L_{:x}", b.start)))))
-        {
-            let mut body = b.stmts.clone();
-            body.push(term_line);
-            eligible.insert(b.start, body);
-        }
-    }
-    if eligible.is_empty() {
-        return false;
-    }
-    let mut changed = false;
-    for b in blocks.iter_mut() {
-        let mut new_stmts = Vec::with_capacity(b.stmts.len());
-        for line in &b.stmts {
-            let (pad, trim) = (leading_pad(line), line.trim());
-            let parsed = trim.strip_prefix("goto L_").and_then(|s| Some((None, s.strip_suffix(';')?))).or_else(|| {
-                let (c, h) = trim.strip_prefix("if (")?.rsplit_once(") goto L_")?;
-                Some((Some(c), h.strip_suffix(';')?))
-            });
-            if let Some((opt_cond, hex)) = parsed
-                && let Ok(addr) = u64::from_str_radix(hex, 16)
-                && addr != b.start
-                && let Some(body) = eligible.get(&addr)
-            {
-                let lines = opt_cond.map_or_else(|| body.clone(), |c| wrap_if(c, body, None));
-                new_stmts.extend(pad_lines(pad, lines));
-                changed = true;
-                continue;
-            }
-            new_stmts.push(line.clone());
-        }
-        b.stmts = new_stmts;
-    }
-    if changed {
-        prune_unreachable(blocks);
-    }
-    changed
 }
 
 fn is_uncond_term(t: &str) -> bool {
     t.starts_with("return") || t.starts_with("goto L_") || t == "break;" || t == "continue;"
 }
 
+/// Where the block with a closing line at `before` starts; for an `else` the line of its `if`.
 fn find_open(lines: &[String], before: usize, pad: &str) -> Option<usize> {
-    (0..before)
-        .rev()
-        .find(|&k| leading_pad(&lines[k]) == pad && lines[k].trim().ends_with('{') && !lines[k].trim().starts_with('}'))
+    (0..before).rev().find(|&k| {
+        let text = lines[k].trim();
+        leading_pad(&lines[k]) == pad && opens_block(text) && !text.starts_with('}')
+    })
+}
+
+/// Whether the jump at `from` to the label at `label` only skips code that returns, while the code
+/// behind the label, up to `end`, goes on elsewhere: `if (!c) { ...; return; }` reads better there
+/// than the longer way moved into an `if (c)`, and needs no flag.
+fn skips_an_exit(lines: &[String], from: usize, label: usize, end: usize) -> bool {
+    from + 1 < label
+        && leading_pad(&lines[from]) == leading_pad(&lines[label])
+        && lines[end].trim().starts_with("goto L_")
+        && !lines[label - 1].trim().starts_with("goto L_")
+        && lines[from + 1..label].iter().all(|line| parse_label(line).is_none())
 }
 
 fn sink_labels_inward(lines: &mut Vec<String>) -> bool {
@@ -131,6 +80,7 @@ fn sink_labels_inward(lines: &mut Vec<String>) -> bool {
                 && let Some(gt_idx) =
                     (0..lines.len()).find(|&k| !(i..=end_idx).contains(&k) && lines[k].contains(&needle))
                 && (fall_lbl.is_none() || gt_idx < i)
+                && !skips_an_exit(lines, gt_idx, i, end_idx)
             {
                 let (gt_pad, gt_trim) = (leading_pad(&lines[gt_idx]).to_owned(), lines[gt_idx].trim().to_owned());
                 let mut body: Vec<String> =
@@ -195,9 +145,9 @@ fn rewrite_loop_gotos(loop_lines: &[String], target: u64, flag: &str) -> Option<
         if trim.starts_with('}') {
             nested = nested.saturating_sub(1);
         }
-        if ["do {", "while (", "switch ("].iter().any(|p| trim.starts_with(p))
-            || (nested > 0 && trim.ends_with('{') && !trim.starts_with('}'))
-        {
+        // `} else {` closes one block and opens the next.
+        let breakable = ["do {", "while (", "switch ("].iter().any(|p| trim.starts_with(p));
+        if breakable || (nested > 0 && trim.ends_with('{')) {
             nested += 1;
         }
         if !line.contains(&needle) {
@@ -297,7 +247,7 @@ fn step_eliminate_forward_label(lines: &mut Vec<String>) -> bool {
         };
         let scope_open = (0..=first_gt).rev().find(|&k| {
             let kp = leading_pad(&lines[k]);
-            lines[k].trim().ends_with('{')
+            opens_block(&lines[k])
                 && !lines[k + 1..lbl_idx]
                     .iter()
                     .any(|s| leading_pad(s) == kp && s.trim().starts_with('}') && !s.trim().ends_with('{'))

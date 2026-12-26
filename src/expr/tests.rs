@@ -77,6 +77,8 @@ fn registers_memory_operands_tls_caller_args_and_conditions() {
         assert_eq!(op_expr(&image, &[], &mut state, &one(bytes), 1), exp);
     }
     state.uses_fp = true;
+    state.arg_base_rbp = Some(16);
+    state.arg_base_rbp = Some(16);
     assert_eq!(op_expr(&image, &[], &mut state, &one(&[0x48, 0x8b, 0x45, 0x10]), 1), "arg_6");
     state.clear_scratch();
     assert!(state.rodata_ptrs.is_empty());

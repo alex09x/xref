@@ -12,7 +12,7 @@
 //! the method's RVA when the module initializer runs. `detect` finds the stubs; `BodyStubs` keeps
 //! them with what restoring them reached, for `stats` and `c`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::assembly::Assembly;
 use super::tables::row_of;
@@ -28,8 +28,14 @@ pub struct BodyStubs {
     pub left: BTreeMap<u32, (&'static str, String)>,
     /// The initializer that wrote bodies into the image, and how many stubs it replaced.
     pub restorer: Option<(String, usize)>,
-    /// How many stubs the table of the initializer's JIT hook gave the code of.
+    /// How many methods the table of the initializer's JIT hook gave their code.
     pub hooked: usize,
+    /// How many entries that table has, and how many of them are at no method's code.
+    pub entries: usize,
+    pub unmatched: usize,
+    /// The methods that only return `true`, in an assembly with stubs left: a stub of a `bool`
+    /// method may look like this too (#461).
+    pub only_true: BTreeSet<u32>,
 }
 
 impl BodyStubs {
@@ -70,33 +76,61 @@ pub fn detect(assembly: &Assembly, data: &[u8]) -> BTreeMap<u32, &'static str> {
         .collect()
 }
 
-/// Give each stub in `stubs` whose IL code is at an address of `hooked` the code the hook swaps in:
-/// the code goes after the end of `data` and the method's body reads it from there, keeping its
-/// header (locals and max stack belong to the real body). The rows given their code.
-pub fn swap_in(
-    data: &mut Vec<u8>,
-    assembly: &mut Assembly,
-    stubs: &BTreeMap<u32, &'static str>,
-    hooked: &[(u64, Vec<u8>)],
-) -> Vec<u32> {
-    // The stub whose IL code is at each address, the first when methods share one.
-    let mut at = HashMap::new();
+/// The `bool` methods of `assembly` (read from `data`) that are only `return true;`, by row.
+pub fn only_true(assembly: &Assembly, data: &[u8]) -> BTreeSet<u32> {
+    let returns_true = |code: &[u8]| {
+        let code = &code[code.iter().take_while(|&&byte| byte == 0x00).count()..];
+        code == [0x17, 0x2a]
+    };
+    assembly
+        .methods
+        .iter()
+        .filter(|method| {
+            let code = method.body.as_ref().and_then(|(_, body)| data.get(body.code.clone()));
+            code.is_some_and(returns_true) && assembly.method_sig(method.token).is_some_and(|sig| sig.ret == "bool")
+        })
+        .map(|method| row_of(method.token))
+        .collect()
+}
+
+/// What the table of a JIT hook gave.
+#[derive(Debug, Default)]
+pub struct Swapped {
+    /// The methods given their code, by row.
+    pub rows: Vec<u32>,
+    /// The entries at no method's code.
+    pub unmatched: usize,
+}
+
+/// Give each method whose IL code is at an address of `hooked` the code the hook swaps in, whatever
+/// its placeholder looks like (#461): the code goes after the end of `data` and the method's body
+/// reads it from there, keeping its header (locals and max stack belong to the real body).
+pub fn swap_in(data: &mut Vec<u8>, assembly: &mut Assembly, hooked: &[(u64, Vec<u8>)]) -> Swapped {
+    // The methods whose IL code is at each address: several when they share a body.
+    let mut at: HashMap<u64, Vec<usize>> = HashMap::new();
     for (index, method) in assembly.methods.iter().enumerate() {
-        if let Some((va, body)) = method.body.as_ref().filter(|_| stubs.contains_key(&row_of(method.token))) {
-            at.entry(va + body.header_size as u64).or_insert(index);
+        if let Some((va, body)) = &method.body {
+            at.entry(va + body.header_size as u64).or_default().push(index);
         }
     }
-    let mut rows = Vec::new();
+    let mut swapped = Swapped::default();
     for (address, code) in hooked {
-        let Some(method) = at.get(address).and_then(|&index| assembly.methods.get_mut(index)) else { continue };
-        let Some((_, body)) = method.body.as_mut() else { continue };
+        let Some(methods) = at.get(address) else {
+            swapped.unmatched += 1;
+            continue;
+        };
         let start = data.len().next_multiple_of(4);
         data.resize(start, 0);
         data.extend_from_slice(code);
-        body.code = start..data.len();
-        rows.push(row_of(method.token));
+        for &index in methods {
+            let method = &mut assembly.methods[index];
+            if let Some((_, body)) = method.body.as_mut() {
+                body.code = start..data.len();
+                swapped.rows.push(row_of(method.token));
+            }
+        }
     }
-    rows
+    swapped
 }
 
 /// Whether stubs found with no restorer are many enough to report: clean code has the odd empty

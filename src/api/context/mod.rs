@@ -52,7 +52,7 @@ impl Analysis {
             return Err(ApiError::new("context_budget", "call context supports at most 2048 instructions"));
         }
         let call =
-            insns.iter().position(|ins| ins.ip() == site && listing::is_call(ins, &function)).ok_or_else(|| {
+            insns.iter().position(|ins| ins.ip() == site && listing::goes_out(ins, &function)).ok_or_else(|| {
                 ApiError::new(
                     "invalid_call_site",
                     "call_site must name a decoded call or tail-jump instruction in the selected FDE",

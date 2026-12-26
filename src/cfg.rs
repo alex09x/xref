@@ -86,7 +86,9 @@ fn lower_switch(blocks: &mut Vec<Block>, i: usize, p: &[usize]) {
         }
     }
     let arm_cand = |arm: u64| {
-        blocks.binary_search_by_key(&arm, |b| b.start).ok().filter(|&t| t != i && !can_fall(blocks, t) && p[t] == 1)
+        // The first block also runs without the switch, so it cannot move into an arm.
+        let alone = |&t: &usize| t > 0 && t != i && !can_fall(blocks, t) && p[t] == 1;
+        blocks.binary_search_by_key(&arm, |b| b.start).ok().filter(alone)
     };
     let inlined: BTreeSet<u64> = groups
         .iter()
@@ -279,7 +281,7 @@ fn step_structured(blocks: &mut Vec<Block>) -> bool {
 }
 
 fn step_fallback(blocks: &mut Vec<Block>) -> bool {
-    if crate::loops::step_region_loop(blocks) {
+    if crate::loop_region::step_region_loop(blocks) {
         return true;
     }
     let p = preds(blocks);
@@ -297,12 +299,35 @@ pub fn structure(blocks: Vec<Block>) -> Vec<String> {
     structure_with_gotos(blocks, false)
 }
 
+/// The blocks of a part of the code, as a try block. The last block is where the code behind the
+/// part starts, and `leave` the statement that goes there from any place, if there is one: it is
+/// used when the way there would need a flag.
+pub fn structure_part(blocks: Vec<Block>, leave: Option<&str>) -> Vec<String> {
+    let end = blocks.last().map_or(0, |block| block.start);
+    let mut lines = structure_with_gotos(blocks, true);
+    let mut out = lines.clone();
+    crate::goto_elim::eliminate_forward_gotos(&mut out);
+    let (jump, flag) = (format!("goto L_{end:x};"), format!("skip_{end:x}"));
+    if let Some(leave) = leave
+        && out.iter().any(|line| line.contains(&jump) || line.contains(&flag))
+    {
+        for line in &mut lines {
+            if let Some(before) = line.strip_suffix(&jump) {
+                *line = format!("{before}{leave}");
+            }
+        }
+        crate::goto_elim::eliminate_forward_gotos(&mut lines);
+        return lines;
+    }
+    out
+}
+
 pub fn structure_with_gotos(mut blocks: Vec<Block>, keep_gotos: bool) -> Vec<String> {
     prune_unreachable(&mut blocks);
     coalesce_switches(&mut blocks);
     while step_structured(&mut blocks)
         || step_fallback(&mut blocks)
-        || crate::goto_elim::inline_stmt_return_gotos(&mut blocks)
+        || crate::return_stubs::inline_stmt_return_gotos(&mut blocks)
     {}
     for block in &mut blocks {
         match &block.term {
@@ -316,8 +341,8 @@ pub fn structure_with_gotos(mut blocks: Vec<Block>, keep_gotos: bool) -> Vec<Str
     }
     let gotos: BTreeSet<u64> = blocks.iter().flat_map(|b| crate::loops::stmt_gotos(&b.stmts)).collect();
     let mut out = Vec::new();
-    for (idx, block) in blocks.into_iter().enumerate() {
-        if idx > 0 && gotos.contains(&block.start) {
+    for block in blocks {
+        if gotos.contains(&block.start) {
             out.push(format!("L_{:x}:", block.start));
         }
         out.extend(indent(&block.stmts));
@@ -329,69 +354,5 @@ pub fn structure_with_gotos(mut blocks: Vec<Block>, keep_gotos: bool) -> Vec<Str
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Block, Term, structure, trim_parens};
-
-    fn blk(start: u64, stmt: &str, term: Term) -> Block {
-        Block { start, stmts: if stmt.is_empty() { Vec::new() } else { vec![stmt.to_owned()] }, term }
-    }
-
-    fn cnd(start: u64, stmt: &str, cond: &str, neg: &str, target: u64) -> Block {
-        blk(start, stmt, Term::Cond { cond: cond.to_owned(), neg: neg.to_owned(), target })
-    }
-
-    #[test]
-    fn structures_diamonds_loops_cold_returns_and_switches() {
-        assert_eq!(trim_parens("(a == 0) || (b == 0)"), "(a == 0) || (b == 0)");
-        let sw = Term::Switch { idx: "k".to_owned(), base: 0x2000, arms: vec![0x78, 0x78, 0x7c, 0x84, 0x94, 0x98] };
-        let blocks = vec![
-            cnd(0x10, "a = 1;", "x == 0", "x != 0", 0x30),
-            blk(0x20, "b = 2;", Term::Jump(0x34)),
-            blk(0x30, "b = 3;", Term::Fall),
-            cnd(0x34, "chk();", "ok != 0", "ok == 0", 0x40),
-            blk(0x38, "fail();", Term::Return("return 0;".to_owned())),
-            cnd(0x40, "i += 1;", "i > 9", "i <= 9", 0x90),
-            cnd(0x50, "s += i;", "i < 5", "i >= 5", 0x40),
-            cnd(0x60, "c = 4;", "err != 0", "err == 0", 0x80),
-            cnd(0x68, "c2 = 4;", "cold != 0", "cold == 0", 0x88),
-            blk(0x70, "d = 5;", sw),
-            blk(0x78, "e = 6;", Term::Jump(0x90)),
-            blk(0x7c, "e2 = 7;", Term::Jump(0x98)),
-            blk(0x80, "cleanup();", Term::Return("unreachable();".to_owned())),
-            blk(0x84, "done();", Term::Return("return 3;".to_owned())),
-            blk(0x88, "log_cold();", Term::Jump(0x70)),
-            blk(0x90, "f = 7;", Term::Fall),
-            cnd(0x94, "g = 8;", "g > 0", "g <= 0", 0x90),
-            blk(0x98, "g2 = 8;", Term::Jump(0x90)),
-        ];
-        let text = structure(blocks).join("\n");
-        assert!(text.contains("if (x != 0) {\n    b = 2;\n  } else {\n    b = 3;\n  }"));
-        assert!(text.contains("do {\n    i += 1;\n    if (i > 9) goto L_90;\n    s += i;\n  } while (i < 5);"));
-        assert!(text.contains("cleanup();\n    unreachable();") && text.contains("if (g > 0) goto L_90;"));
-        assert!(text.contains("case 0 (0x0): case 1 (0x1):\n      e = 6;\n      break;"));
-        let text2 = structure(vec![
-            cnd(0x10, "a = 0;", "p == 0", "p != 0", 0x50),
-            cnd(0x18, "b = 1;", "q != 0", "q == 0", 0x40),
-            cnd(0x20, "c = 2;", "r == 0", "r != 0", 0x50),
-            blk(0x28, "d = 3;", Term::Fall),
-            blk(0x30, "r8 = 1;", Term::Jump(0x52)),
-            cnd(0x40, "work();", "ok == 0", "ok != 0", 0x30),
-            blk(0x50, "r8 = 0;", Term::Fall),
-            cnd(0x52, "mid();", "n == 0", "n != 0", 0x5c),
-            cnd(0x56, "chk2();", "m != 0", "m == 0", 0x88),
-            blk(0x5c, "r9 = 0;", Term::Fall),
-            cnd(0x60, "use(r8);", "z == 0", "z != 0", 0x80),
-            cnd(0x61, "g0();", "v == 0", "v != 0", 0x64),
-            blk(0x62, "g1();", Term::Fall),
-            cnd(0x64, "chk3();", "u == 0", "u != 0", 0x99),
-            cnd(0x66, "chk4();", "u2 == 0", "u2 != 0", 0x80),
-            cnd(0x68, "more();", "w != 0", "w == 0", 0x78),
-            blk(0x70, "fin();", Term::Jump(0x80)),
-            blk(0x78, "alt();", Term::Jump(0x80)),
-            blk(0x80, "", Term::Return("return rax;".to_owned())),
-            blk(0x88, "only();", Term::Jump(0x60)),
-        ])
-        .join("\n");
-        assert!(text2.contains("r8 = 1;") && text2.contains("g1();") && text2.contains("only();"), "{text2}");
-    }
-}
+#[path = "cfg_tests.rs"]
+mod tests;

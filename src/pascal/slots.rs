@@ -11,6 +11,7 @@
 //! may reach: those of every class that has it, or, when the object's class is known, that class's
 //! own and those of the classes inheriting from it.
 
+use super::typed::Value;
 use super::{Class, Classes, METHOD_START};
 use crate::image::Image;
 use crate::image_format::Pascal;
@@ -27,8 +28,9 @@ const SHOWN_TARGETS: usize = 4;
 /// What a call through the VMT at `offset` reaches: `virtual slot 13 (+0xc8): TShape.Area,
 /// TCircle.Area`, the methods of every class with that slot. When the object is of the class at
 /// `object`, its own method and those of the classes that inherit from it and override it:
-/// `virtual slot 13 (+0xc8) of TCircle: TCircle.Area, overridden by TRing.Area`.
-pub fn slot_note(image: &Image, classes: &Classes, offset: u64, object: Option<u64>) -> Option<String> {
+/// `virtual slot 13 (+0xc8) of TCircle: TCircle.Area, overridden by TRing.Area`. An object just made
+/// is of no other class, so there the overrides are left out.
+pub fn slot_note(image: &Image, classes: &Classes, offset: u64, object: Option<Value>) -> Option<String> {
     let (start, standard_names) = slot_layout(image);
     let slot = offset.checked_sub(start).filter(|at| at % 8 == 0)? / 8;
     let index = usize::try_from(slot).ok()?;
@@ -50,11 +52,13 @@ pub fn slot_note(image: &Image, classes: &Classes, offset: u64, object: Option<u
         targets
     };
     let standard = standard_names.get(index).map_or_else(String::new, |name| format!(", {name}"));
-    let known = object.and_then(|vmt| classes.at(vmt)).and_then(|class| Some((class, method(class)?)));
+    let made = matches!(object, Some(Value::Made(_)));
+    let known = object.and_then(|object| classes.at(object.class()?)).and_then(|class| Some((class, method(class)?)));
     if let Some((class, own)) = known {
         let inherits =
             |other: &&Class| other.vmt != class.vmt && classes.lineage(other.vmt).any(|c| c.vmt == class.vmt);
-        let overrides = classes.iter().filter(inherits).filter_map(method).filter(|&target| target != own);
+        let overrides =
+            classes.iter().filter(|_| !made).filter(inherits).filter_map(method).filter(|&target| target != own);
         let overrides = distinct(overrides.collect());
         let others =
             if overrides.is_empty() { String::new() } else { format!(", overridden by {}", named(&overrides)) };

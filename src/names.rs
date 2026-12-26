@@ -117,8 +117,58 @@ pub fn c_ident(raw: &str, qualified: bool) -> Option<String> {
     if !qualified {
         return (base.len() <= MAX_IDENT && word(base, false)).then(|| base.to_owned());
     }
-    let mut parts = base.split("::").flat_map(|part| part.split('.'));
-    (base.len() <= MAX_QUALIFIED && parts.all(|part| word(part, true))).then(|| base.to_owned())
+    let longest = if base.contains('<') { 2 * MAX_QUALIFIED } else { MAX_QUALIFIED };
+    (base.len() <= longest && qualified_name(base)).then(|| base.to_owned())
+}
+
+/// Whether `name` is one DWARF gives a function: identifiers joined by `.` or `::`, each with
+/// template or generic arguments or not, a destructor (`List<long>::~List`) or an operator
+/// (`Counter::operator+=`) at the end (#467).
+fn qualified_name(name: &str) -> bool {
+    let mut rest = name;
+    loop {
+        if let Some(symbol) = rest.strip_prefix("operator").filter(|symbol| !symbol.starts_with(is_ident)) {
+            let allowed = |c: char| is_ident(c) || " <>=!+-*/%^&|~,()[]:\"".contains(c);
+            return !symbol.is_empty() && symbol.chars().all(allowed);
+        }
+        let end = rest.find(['<', '.', ':']).unwrap_or(rest.len());
+        let part = &rest[..end];
+        if !word(part.strip_prefix('~').unwrap_or(part), true) {
+            return false;
+        }
+        rest = &rest[end..];
+        if rest.starts_with('<') {
+            let Some(after) = arguments(rest) else { return false };
+            rest = after;
+        }
+        if rest.is_empty() {
+            return true;
+        }
+        let Some(next) = rest.strip_prefix("::").or_else(|| rest.strip_prefix('.')) else { return false };
+        rest = next;
+    }
+}
+
+/// What follows the `<...>` at the start of `text`, when it holds types and constants only.
+fn arguments(text: &str) -> Option<&str> {
+    let mut depth = 0_usize;
+    for (at, c) in text.char_indices() {
+        match c {
+            '<' => depth += 1,
+            // `->` closes nothing.
+            '>' if !text[..at].ends_with('-') => depth -= 1,
+            c if is_ident(c) || " ,:.*&()[]$-+>'".contains(c) => {}
+            _ => return None,
+        }
+        if depth == 0 {
+            return Some(&text[at + 1..]);
+        }
+    }
+    None
+}
+
+const fn is_ident(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
 /// An identifier: letters, digits and `_`, not starting with a digit. Free Pascal names its
@@ -163,7 +213,22 @@ mod tests {
         assert_eq!(c_ident("ns::Box::size", true).as_deref(), Some("ns::Box::size"));
         assert_eq!(c_ident("$main", true).as_deref(), Some("$main"));
         assert_eq!(c_ident("$main", false), None);
-        assert_eq!(c_ident("operator<", true), None);
+        // Template arguments, operators and destructors as DWARF writes them.
+        for name in [
+            "List<long>::add",
+            "Counter::operator+=",
+            "largest<long>",
+            "List<long>::~List",
+            "TList<System.LongInt>.Sort",
+            "operator<",
+            "ns::Map<ns::Key, List<int> >::operator[]",
+            "Box::operator bool",
+        ] {
+            assert_eq!(c_ident(name, true).as_deref(), Some(name));
+        }
+        for name in ["List<long", "f<{closure#0}>", "a b", "operator", "f<int>x", "impl {run}"] {
+            assert_eq!(c_ident(name, true), None, "{name}");
+        }
         assert_eq!(c_ident("a..b", true), None);
         assert_eq!(c_ident(&"x".repeat(60), false), None);
         // An inferred Delphi helper keeps its `@`; a version suffix is still cut.
