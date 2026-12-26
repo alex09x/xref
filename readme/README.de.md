@@ -1,7 +1,7 @@
-<!-- translation-source: fae4e7f73a8922160cc660a57dfe97e777f87621 -->
+<!-- translation-source: 64dceca042c90be1d715f9bc583fc4dc762372ca -->
 
 > [!NOTE]
-> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit fae4e7f](https://github.com/alex09x/xref/blob/fae4e7f73a8922160cc660a57dfe97e777f87621/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
+> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit 64dceca](https://github.com/alex09x/xref/blob/64dceca042c90be1d715f9bc583fc4dc762372ca/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
 
 <div align="center">
 
