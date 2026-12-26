@@ -83,7 +83,7 @@ a:hover { text-decoration: underline; }
 .metric-lbl { font-size: 13px; color: var(--muted); margin-top: 4px; }
 
 .install-wrap { margin-top: 20px; }
-.install-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-family: var(--mono); }
+.install-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; font-family: var(--mono); }
 .install-title { font-size: 13px; font-weight: 600; color: var(--prose); letter-spacing: 0.02em; }
 .install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .install-card { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: 14px 16px; min-width: 0; }
@@ -408,8 +408,10 @@ pre, code, .code-view, .cli-box { font-variant-ligatures: none; font-feature-set
 .workbench-section { padding: 44px 0 40px; }
 .workbench-section + .workbench-section { border-top: 1px solid #1d2128; }
 .install-wrap, .live-teaser { background: #13161c; border: 1px solid #22262e; border-radius: 12px; }
+.install-wrap { padding: 16px 18px 18px; }
 .install-card { background: #0a0c0f; border: 1px solid #22262e; border-radius: 10px; }
 .install-pre, .cli-box { background: #0a0c0f; border: 1px solid #22262e; border-radius: 10px; color: #e6e8ee; font-size: 13.5px; }
+.install-pre { padding: 10px 12px; }
 .live-chain li { font-family: var(--mono); background: #0a0c0f; border: 1px solid #22262e; border-radius: 8px; }
 .live-cta { font-family: var(--mono); background: var(--ok); color: #121419; border-radius: 8px; padding: 8px 14px; }
 .workbench { background: #0a0c0f; border: 1px solid #22262e; border-radius: 12px; }
