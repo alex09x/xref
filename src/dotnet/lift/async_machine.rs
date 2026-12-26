@@ -148,11 +148,13 @@ impl Lifter<'_> {
     /// printed.
     pub(super) fn await_value(&mut self, indent: usize, void: bool) {
         let value = self.pop();
+        // Any code may run before the method goes on.
+        self.calls("call", 0);
         let text = format!("await {}", value.strip_suffix(".GetAwaiter()").unwrap_or(&value));
         if void {
             self.push_line(indent, &format!("{text};"));
         } else {
-            self.stack.push(text);
+            self.push(text);
         }
     }
 

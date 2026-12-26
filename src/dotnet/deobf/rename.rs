@@ -177,6 +177,32 @@ fn property_of(name: &str) -> Option<String> {
     chars.next().map(|first| format!("{}{}", first.to_uppercase(), chars.as_str()))
 }
 
+/// Numbers the names that several of the members `tokens` got, or that a member keeping its name
+/// (`kept`) has: `_price1`, `_price2`, in token order. None of them reads as the only one.
+fn number(names: &mut HashMap<u32, String>, mut tokens: Vec<u32>, kept: &HashSet<&str>) {
+    tokens.sort_unstable();
+    let mut uses: HashMap<String, usize> = HashMap::new();
+    for name in tokens.iter().filter_map(|token| names.get(token)) {
+        *uses.entry(name.clone()).or_default() += 1;
+    }
+    let mut taken: HashSet<String> = uses.keys().cloned().chain(kept.iter().map(|&name| name.to_owned())).collect();
+    for token in tokens {
+        let Some(name) = names.get_mut(&token) else { continue };
+        if uses.get(name.as_str()) == Some(&1) && !kept.contains(name.as_str()) {
+            continue;
+        }
+        // `<Price>k__BackingField` is numbered inside, so that its property still reads.
+        let (head, tail) = name.find('>').map_or((name.as_str(), ""), |at| name.split_at(at));
+        // One of these is free: there are more of them than names taken.
+        let numbered =
+            (1..=taken.len() + 1).map(|count| format!("{head}{count}{tail}")).find(|name| !taken.contains(name));
+        if let Some(numbered) = numbered {
+            taken.insert(numbered.clone());
+            *name = numbered;
+        }
+    }
+}
+
 fn name_type(analysis: &Analysis, row: u32, names: &mut HashMap<u32, String>) {
     let assembly = analysis.assembly;
     let Some(ty) = assembly.type_def(row) else { return };
@@ -220,6 +246,14 @@ fn name_type(analysis: &Analysis, row: u32, names: &mut HashMap<u32, String>) {
         }
         field_names.insert(field.token, name);
     }
+    // One getter may read several fields: each keeps a name of its own.
+    let is_field = |token: &u32| field_names.contains_key(token);
+    let kept =
+        ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)).filter(|f| !is_field(&f.token));
+    number(names, field_names.keys().copied().collect(), &kept.map(|field| field.name.as_str()).collect());
+    for (token, name) in &mut field_names {
+        *name = names.get(token).cloned();
+    }
     // Event accessors: each add with the first remove over the same field.
     let mut removes: BTreeMap<u32, u32> = BTreeMap::new();
     let mut adds = Vec::new();
@@ -249,10 +283,38 @@ fn name_type(analysis: &Analysis, row: u32, names: &mut HashMap<u32, String>) {
     }
     // Every other renamed method, in row order.
     let mut count = 0;
-    for method in renamed {
+    for method in &renamed {
         if let std::collections::hash_map::Entry::Vacant(slot) = names.entry(method.token) {
             slot.insert(format!("{short}_m{count}"));
             count += 1;
         }
+    }
+    let tokens: Vec<u32> = renamed.iter().map(|method| method.token).collect();
+    let kept = methods.iter().filter(|method| !tokens.contains(&method.token)).map(|method| method.name.as_str());
+    number(names, tokens.clone(), &kept.collect());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number;
+    use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn members_that_got_one_name_are_numbered_in_token_order() {
+        let generated = [
+            (7, "_level"),
+            (3, "_level"),
+            (5, "_label"),
+            (9, "<Price>k__BackingField"),
+            (8, "<Price>k__BackingField"),
+            (4, "_size"),
+        ];
+        let mut names: HashMap<u32, String> = generated.iter().map(|&(token, name)| (token, name.to_owned())).collect();
+        // `_level1` and `_size` are the names of members that keep theirs.
+        number(&mut names, vec![3, 4, 5, 7, 8, 9], &HashSet::from(["_level1", "_size"]));
+        let read = |token: u32| names[&token].as_str();
+        assert_eq!([read(3), read(7)], ["_level2", "_level3"]);
+        assert_eq!([read(8), read(9)], ["<Price1>k__BackingField", "<Price2>k__BackingField"]);
+        assert_eq!([read(4), read(5)], ["_size1", "_label"]);
     }
 }

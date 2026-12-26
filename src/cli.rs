@@ -93,18 +93,23 @@ pub enum Command {
         data: bool,
     },
     /// Classes: each Free Pascal or Delphi VMT with its class name, instance size, parent and unit,
-    /// the types of a .NET assembly or of a Unity IL2CPP game's metadata, and their fields,
-    /// properties and methods when asked.
+    /// the records whose extended RTTI names their fields, the types of a .NET assembly or of a Unity
+    /// IL2CPP game's metadata, and their fields, properties and methods when asked.
     Classes {
         /// Substring of the class name; all classes when omitted.
         pattern: Option<String>,
+        /// Take the pattern as the whole name: `TMarket` lists `TMarket` alone. A .NET type answers to
+        /// its full name and to its name without the namespace.
+        #[arg(long, requires = "pattern")]
+        exact: bool,
         /// List each class's published properties and the fields they read and write.
         #[arg(long)]
         properties: bool,
         /// List each class's virtual methods by VMT slot.
         #[arg(long)]
         methods: bool,
-        /// List the fields its RTTI names: published fields, and every field with extended RTTI.
+        /// List the fields its RTTI names: published fields, and every field with extended RTTI; of a
+        /// .NET type each field, with the value of a constant.
         #[arg(long)]
         fields: bool,
     },
@@ -440,7 +445,7 @@ pub enum Command {
         /// Emit only basic blocks that can reach this instruction address.
         #[arg(long = "only-paths-to", value_name = "ADDR", value_parser = parse_number)]
         only_paths_to: Option<u64>,
-        /// Read a variable as an object of a class `classes` lists, its fields by name: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`. Repeat for several.
+        /// Read a variable as an object of a class `classes` lists, its fields by name: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`; or an address as a record: `0x4302c0=TConfig`. Repeat for several.
         #[arg(long = "type", value_name = "VAR=CLASS", value_parser = crate::pascal::stated::parse)]
         types: Vec<(String, String)>,
     },

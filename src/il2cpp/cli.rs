@@ -40,9 +40,15 @@ pub fn stats(il2cpp: &Il2Cpp, out: &mut dyn Write) -> Res {
     Ok(())
 }
 
-/// `xref classes` on an IL2CPP binary: each type whose name holds `pattern`, with its fields and
-/// methods when asked.
-pub fn classes(il2cpp: &Il2Cpp, pattern: Option<&str>, (methods, fields): (bool, bool), out: &mut dyn Write) -> Res {
+/// `xref classes` on an IL2CPP binary: each type whose name holds `pattern` (with `exact`, is it, in
+/// full or without the namespace), with its fields and methods when asked.
+pub fn classes(
+    il2cpp: &Il2Cpp,
+    pattern: Option<&str>,
+    exact: bool,
+    (methods, fields): (bool, bool),
+    out: &mut dyn Write,
+) -> Res {
     let metadata = &il2cpp.metadata;
     let mut code_of = std::collections::HashMap::new();
     for &(address, method) in &il2cpp.code {
@@ -51,7 +57,10 @@ pub fn classes(il2cpp: &Il2Cpp, pattern: Option<&str>, (methods, fields): (bool,
     let mut count = 0;
     for (index, ty) in metadata.types.iter().enumerate() {
         let name = metadata.type_name(index);
-        if pattern.is_some_and(|pattern| !name.contains(pattern)) || name == "<Module>" {
+        let wanted = pattern.is_none_or(|pattern| {
+            if exact { name == pattern || name.rsplit('.').next() == Some(pattern) } else { name.contains(pattern) }
+        });
+        if !wanted || name == "<Module>" {
             continue;
         }
         let kind = if ty.flags & 0x20 != 0 { "interface" } else { "class" };

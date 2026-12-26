@@ -97,7 +97,8 @@ impl Analysis {
             return Err(ApiError::new("invalid_window", "back must be at most 64 bytes"));
         }
         let mut rows = Rows::new(page)?;
-        let targets = crate::reach::reach(&self.image, std::iter::once(address.saturating_sub(back)..=address));
+        let asked = address.saturating_sub(back)..=address;
+        let targets = crate::reach::reach(&self.image, std::iter::once(asked.clone()));
         let query = crate::scan::Query::Ref(targets.addresses);
         for function in &self.image.functions {
             cancel.checkpoint()?;
@@ -110,6 +111,9 @@ impl Analysis {
                     rva: format!("{:#x}", fact.ip.saturating_sub(self.base)),
                     function: self.function_info(function),
                     memory_address: format!("{:#x}", fact.memory.unwrap_or_default()),
+                    access: (fact.access())
+                        .filter(|_| fact.memory.is_some_and(|at| asked.contains(&at)))
+                        .map(crate::data_access::Access::name),
                     text: format(fact),
                 });
             }

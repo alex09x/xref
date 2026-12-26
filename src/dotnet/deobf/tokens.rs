@@ -16,7 +16,8 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::OnceLock;
 
 use super::Analysis;
-use crate::dotnet::tables::{FIELD, MEMBER_REF, METHOD_SPEC, TYPE_DEF, TYPE_SPEC, row_of, table_of};
+use crate::dotnet::assembly::{Assembly, FieldDef, MethodDef};
+use crate::dotnet::tables::{MEMBER_REF, METHOD_SPEC, TYPE_DEF, TYPE_SPEC, row_of, table_of};
 
 /// A map and a set keyed by tokens, rows or indexes of the evaluator's own.
 pub type TokenMap<K, V> = HashMap<K, V, BuildHasherDefault<TokenHasher>>;
@@ -72,48 +73,53 @@ impl Analysis<'_> {
             return token;
         }
         let known = self.owned.get(row_of(token).wrapping_sub(1) as usize);
-        known.map_or(token, |known| *known.get_or_init(|| self.read_own_member(token)))
+        known.map_or(token, |known| *known.get_or_init(|| own_member(self.assembly, token)))
     }
+}
 
-    fn read_own_member(&self, token: u32) -> u32 {
-        let assembly = self.assembly;
-        let t = &assembly.md.tables;
-        let row = row_of(token);
-        let parent = t.coded(MEMBER_REF, row, 0);
-        let owner = match table_of(parent) {
-            TYPE_DEF => row_of(parent),
-            TYPE_SPEC => match generic_definition(assembly.md.heaps.blob(t.get(TYPE_SPEC, row_of(parent), 0))) {
-                Some(owner) => owner,
-                None => return token,
-            },
-            _ => return token,
-        };
-        let Some(ty) = assembly.type_def(owner) else { return token };
-        let name = assembly.md.heaps.string(t.get(MEMBER_REF, row, 1));
-        let blob = assembly.md.heaps.blob(t.get(MEMBER_REF, row, 2));
-        // A field signature starts with 0x06; anything else is a method's.
-        if blob.first() == Some(&0x06) {
-            return ty
-                .fields
-                .clone()
-                .find(|&field| {
-                    assembly.fields.get(field as usize - 1).is_some_and(|def| {
-                        // A generated name replaced the one the reference still spells (#387).
-                        def.name == name || assembly.obfuscated_name(def.token) == Some(name)
-                    })
-                })
-                .map_or(token, |field| (u32::try_from(FIELD).unwrap_or(4) << 24) | field);
-        }
-        let count = assembly.method_sig(token).map(|sig| sig.params.len());
-        ty.methods
-            .clone()
-            .filter_map(|method| assembly.methods.get(method as usize - 1))
-            .find(|def| {
-                (def.name == name || assembly.obfuscated_name(def.token) == Some(name))
-                    && assembly.method_sig(def.token).map(|sig| sig.params.len()) == count
-            })
-            .map_or(token, |def| def.token)
+/// The `MethodDef` or `Field` token the `MemberRef` `token` names; `token` itself for any other
+/// token and when its parent is no type of `assembly`.
+pub fn own_member(assembly: &Assembly, token: u32) -> u32 {
+    if table_of(token) != MEMBER_REF {
+        return token;
     }
+    let t = &assembly.md.tables;
+    let row = row_of(token);
+    let parent = t.coded(MEMBER_REF, row, 0);
+    let owner = match table_of(parent) {
+        TYPE_DEF => row_of(parent),
+        TYPE_SPEC => match generic_definition(assembly.md.heaps.blob(t.get(TYPE_SPEC, row_of(parent), 0))) {
+            Some(owner) => owner,
+            None => return token,
+        },
+        _ => return token,
+    };
+    let Some(ty) = assembly.type_def(owner) else { return token };
+    let name = assembly.md.heaps.string(t.get(MEMBER_REF, row, 1));
+    let blob = assembly.md.heaps.blob(t.get(MEMBER_REF, row, 2));
+    // A field signature starts with 0x06; anything else is a method's.
+    if blob.first() == Some(&0x06) {
+        let fields: Vec<&FieldDef> = (ty.fields.clone())
+            .filter_map(|field| assembly.fields.get(field as usize - 1))
+            // A generated name replaced the one the reference still spells (#387).
+            .filter(|def| def.name == name || assembly.obfuscated_name(def.token) == Some(name))
+            .collect();
+        // An obfuscator gives one name to fields of different types.
+        let same = fields.iter().find(|def| assembly.md.heaps.blob(def.signature) == blob);
+        return same.or_else(|| fields.first()).map_or(token, |def| def.token);
+    }
+    let overloads: Vec<&MethodDef> = (ty.methods.clone())
+        .filter_map(|method| assembly.methods.get(method as usize - 1))
+        .filter(|def| def.name == name || assembly.obfuscated_name(def.token) == Some(name))
+        .collect();
+    // A reference spells the signature of the definition, type parameters included; another
+    // compiler may spell it differently, and then the number of parameters decides.
+    let same = overloads.iter().find(|def| assembly.md.heaps.blob(def.signature) == blob);
+    same.or_else(|| {
+        let count = assembly.method_sig(token).map(|sig| sig.params.len());
+        overloads.iter().find(|def| assembly.method_sig(def.token).map(|sig| sig.params.len()) == count)
+    })
+    .map_or(token, |def| def.token)
 }
 
 /// The `TypeDef` row a `TypeSpec` blob instantiates (`GENERICINST CLASS|VALUETYPE TypeDef ...`).

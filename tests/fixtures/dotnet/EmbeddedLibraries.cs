@@ -1,4 +1,4 @@
-// XRef - the libraries of the Embedded fixture: Ledger and Routing are packed into its resources, Spare is not (#412)
+// XRef - the libraries of the Embedded fixture: Ledger, Routing and Weights are packed into its resources, Spare is not (#412)
 // Copyright (c) 2026 Alexander Panasenko
 // Contact: alex@prod.codes
 // Author: https://prod.codes/about/
@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //
 // build_embedded.sh compiles each library from the part of this file under its symbol (LEDGER,
-// ROUTING, SPARE) into its own assembly.
+// ROUTING, WEIGHTS, SPARE) into its own assembly. Only Routing references Weights.
 using System.Collections.Generic;
 
 #if LEDGER
@@ -70,6 +70,8 @@ namespace Xref.Routing
 
         public int Nodes => edges.Length;
 
+        public int Cost(int hops) => Xref.Weights.Table.PerHop * hops;
+
         public void Connect(int from, int to)
         {
             edges[from].Add(to);
@@ -105,6 +107,16 @@ namespace Xref.Routing
             }
             return distance[to];
         }
+    }
+}
+#endif
+
+#if WEIGHTS
+namespace Xref.Weights
+{
+    public static class Table
+    {
+        public static int PerHop => new int[] { 3, 5, 8 }[1];
     }
 }
 #endif

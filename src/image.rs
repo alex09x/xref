@@ -367,21 +367,26 @@ impl Image {
         }
         symbols.sort_unstable();
         // A position-dependent executable has no relocations to say where data holds pointers.
-        if pointers.is_empty()
-            && file.kind() == object::ObjectKind::Executable
-            && metadata.kind == crate::image_format::Kind::Elf
-        {
-            pointers =
-                crate::abs_pointers::scan_width(&data, &metadata.load_segments, &functions, metadata.pointer_size());
-            metadata.scanned_pointers = pointers.len();
-        }
+        let position_dependent = file.kind() == object::ObjectKind::Executable;
         drop(file);
         let mut image = Self { data, segments, functions, pointers, imports, symbols, metadata };
+        let has_thunks = image.metadata.pascal == crate::image_format::Pascal::Fpc && image.metadata.bitness() == 64;
+        let thunks = if has_thunks { crate::adjust_thunks::add(&mut image) } else { Vec::new() };
+        if image.pointers.is_empty() && position_dependent && image.metadata.kind == crate::image_format::Kind::Elf {
+            image.pointers = crate::abs_pointers::scan_width(
+                &image.data,
+                &image.metadata.load_segments,
+                &image.functions,
+                image.metadata.pointer_size(),
+            );
+            image.metadata.scanned_pointers = image.pointers.len();
+        }
         // A Free Pascal binary with neither still names some methods in its RTTI.
         if image.symbols.is_empty() && image.metadata.pascal == crate::image_format::Pascal::Fpc {
             image.symbols = crate::pascal::names::rtti_names(&image);
             image.metadata.rtti_names = image.symbols.len();
         }
+        crate::adjust_thunks::name(&mut image, &thunks);
         Ok(image)
     }
 

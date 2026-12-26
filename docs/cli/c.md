@@ -40,7 +40,7 @@ Each address may point anywhere inside a function; the whole function (its exact
 | `--fields` | Rewrite raw pointer offsets as inferred `->f_<off>` field hints using layout recovery. |  |
 | `--goto` | Keep residual labels and gotos instead of introducing skip flags; retain structured loops and branches. |  |
 | `--only-paths-to <ADDR>` | Emit only basic blocks that can reach this instruction address. |  |
-| `--type <VAR=CLASS>` | Read a variable as an object of a class `classes` lists, its fields by name: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`. Repeat for several. |  |
+| `--type <VAR=CLASS>` | Read a variable as an object of a class `classes` lists, its fields by name: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`; or an address as a record: `0x4302c0=TConfig`. Repeat for several. |  |
 <!-- /xref -->
 
 ## Examples
@@ -252,6 +252,10 @@ class:
 ```text
  *   arg_1: fits TSettings (14 of 14 offsets named); --type arg_1=TSettings names them
 ```
+
+Starting with v0.14.5, `--type` also takes a record that [`classes`](classes.md) lists: a variable
+that holds the address of one (`--type arg_1=TServer`), or an address where one stands
+(`--type 0x202530=TConfig`).
 
 The hint needs at least three different offsets. If only heirs of one class share the fields, it
 names their ancestor, and it stays silent when two unrelated classes fit.

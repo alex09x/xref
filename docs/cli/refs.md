@@ -136,6 +136,37 @@ xref: load 677.1µs, total 2.3ms
 Direct `call`/`jmp` instructions to a function are not listed here; use
 `xref callers ADDRESS` for call sites.
 
+### Which code reads a variable and which writes it
+
+Starting with v0.14.5, each hit for an address says what the instruction does
+with it: `read`, `write`, `read+write` (`add [x], 1`) or `address` (a `lea`, or
+the address as an immediate), and the last line counts them. Code linked at a
+fixed address names its globals by a 32-bit displacement without a base
+register, or in the `movabs` forms; those are found as well, and so is an
+element of a global array (`[rdi*4+0x2022a8]`):
+
+<!-- xref:run -->
+```console
+$ xref -b globals.x86_64.elf refs 0x2022a4
+```
+
+```text output
+0x20125e  in 0x20124b reader  mov ecx, [0x2022a4]  ; read
+0x201266  in 0x201266 writer  mov dword ptr [0x2022a4], 5  ; write
+0x201271  in 0x201266 writer  mov [0x2022a4], eax  ; write
+0x20127a  in 0x201266 writer  add dword ptr [0x2022a4], 1  ; read+write
+0x201282  in 0x201266 writer  mov rsi, 0x2022a4  ; address
+5 hits: 1 read, 2 write, 1 read+write, 1 address
+```
+
+```stderr
+xref: load 211.5µs, total 263.0µs
+```
+<!-- /xref -->
+
+The `refs` operation of [`query`](query.md) and MCP gives the same in the
+`access` field of each reference.
+
 ### Find text built from immediate stores
 
 Short strings are often not in `.rodata` at all: the compiler writes their bytes
@@ -249,6 +280,9 @@ note are direct references, the others were found through their template.
 - `text ADDR "…"`: one occurrence of the searched text in the image.
 - `INSN_ADDR  in FN_START  INSTRUCTION`: an instruction that names the target.
   `FN_START` is the start of the containing function from `.eh_frame`.
+- `; read`, `; write`, `; read+write`, `; address`: what the instruction does
+  with the address asked for. A hit through a data slot that holds the address
+  has no mark: it reads the slot.
 - `; likely fmt template START, piece N`: the instruction loads the start of
   a `format!` byte template whose piece `N` (from 0) contains the text. The
   template was parsed completely, but a byte sequence can follow the grammar
@@ -256,13 +290,15 @@ note are direct references, the others were found through their template.
 - `; likely fmt pieces array START, piece N`: older rustc output, a
   relocated array of `(pointer, length)` pairs, one of which points at the
   text; the instruction loads an element of that array.
-- `N hits`: number of reference lines.
+- `N hits`: number of reference lines, with the number of each mark after it.
 - stderr `xref: load …, total …`: time to map the image and run the query.
 
 ## Limits
 
-- Only references whose address is computed directly (`lea`, RIP-relative
-  operands, absolute pointer slots) are found. Addresses built arithmetically at
+- Only references whose address is computed directly (`lea`, RIP-relative and
+  absolute operands, immediates in code linked at a fixed address, absolute
+  pointer slots) are found. An access inside a structure (`[config+16]`) is a
+  reference to that address, not to the start of the structure. Addresses built arithmetically at
   run time are not.
 - Text search is a byte search: the same bytes inside a longer string match too.
 - Template lookup runs only for up to 64 copies of a text and looks back at

@@ -258,6 +258,7 @@
         </details>
 <p>Instructions reading or writing struct fields: non-stack memory operands with these displacements.</p>
 <p>Locates loads, stores, and lea field-pointer computations at exact byte displacements, optionally intersecting offsets or filtering by SIB scale/stride.</p>
+<p>Starting with v0.14.5, an operand without a base register counts when its displacement is the address of a global (<code>mov ecx, [0x2022a4]</code> in code linked at a fixed address); <a href="/docs/cli/refs"><code>refs</code></a> also says which of them write.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref disp [OPTIONS] &lt;VALUES&gt;...</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>

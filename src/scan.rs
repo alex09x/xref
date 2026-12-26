@@ -18,13 +18,16 @@ use iced_x86::{
 };
 use rayon::prelude::*;
 
+use crate::data_access::{Access, reference};
 use crate::image::Image;
 
 pub struct Hit {
     pub ip: u64,
     pub function: Range<u64>,
-    /// The RIP-relative memory address the instruction names.
+    /// The data address the instruction names.
     pub memory: Option<u64>,
+    /// What it does with that address, when that is known.
+    pub access: Option<Access>,
     pub text: String,
 }
 
@@ -130,18 +133,20 @@ pub fn branch_target(instruction: &Instruction) -> Option<u64> {
     .map(|_| instruction.near_branch_target())
 }
 
-/// The data address an instruction names: its RIP-relative memory operand, or on 32-bit code an
-/// absolute one (`[0x404000]`: no base or index register, no segment override).
+/// The data address an instruction names: its RIP-relative memory operand, or an absolute one
+/// (`[0x404000]`, `movabs al, [0x404000]`: no base or index register, no segment override).
 pub fn memory_address(instruction: &Instruction) -> Option<u64> {
     if instruction.is_ip_rel_memory_operand() {
         return Some(instruction.ip_rel_memory_address());
     }
-    (instruction.code_size() == iced_x86::CodeSize::Code32
-        && (0..instruction.op_count()).any(|index| instruction.op_kind(index) == OpKind::Memory)
+    ((0..instruction.op_count()).any(|index| instruction.op_kind(index) == OpKind::Memory)
         && instruction.memory_base() == Register::None
         && instruction.memory_index() == Register::None
         && !matches!(instruction.segment_prefix(), Register::FS | Register::GS))
-    .then(|| u64::from(instruction.memory_displacement32()))
+    .then(|| match instruction.code_size() {
+        iced_x86::CodeSize::Code32 => u64::from(instruction.memory_displacement32()),
+        _ => instruction.memory_displacement64(),
+    })
 }
 
 /// The address an instruction names that is one of the sorted `targets`: its memory operand, or on
@@ -173,7 +178,8 @@ pub fn matches(query: &Query, instruction: &Instruction) -> bool {
             let base = instruction.memory_base().full_register();
             memory.is_some_and(|index| {
                 !instruction.is_ip_rel_memory_operand()
-                    && base != Register::None
+                    // Without a base only a global named by its address, not `[rdi*8+0x10]`.
+                    && (base != Register::None || crate::data_access::names_global(instruction))
                     && base != Register::RSP
                     && instruction.memory_displacement64() == *value
                     && match (*write, *lea) {
@@ -198,18 +204,21 @@ pub fn search_in(image: &Image, functions: &[Range<u64>], query: &Query) -> Vec<
             let mut found = Vec::new();
             if let Some(bytes) = image.code(function) {
                 decode(bytes, function.start, |instruction| {
-                    if matches(query, instruction) {
-                        let memory = match query {
-                            Query::Ref(targets) => named_address(instruction, targets),
-                            _ => memory_address(instruction),
-                        };
-                        found.push(Hit {
-                            ip: instruction.ip(),
-                            function: function.clone(),
-                            memory,
-                            text: format(instruction),
-                        });
-                    }
+                    let (memory, access) = match query {
+                        Query::Ref(targets) => match reference(image, instruction, targets) {
+                            Some((address, access)) => (Some(address), Some(access)),
+                            None => return,
+                        },
+                        _ if matches(query, instruction) => (memory_address(instruction), None),
+                        _ => return,
+                    };
+                    found.push(Hit {
+                        ip: instruction.ip(),
+                        function: function.clone(),
+                        memory,
+                        access,
+                        text: format(instruction),
+                    });
                 });
             }
             found

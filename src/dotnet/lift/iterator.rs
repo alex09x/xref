@@ -441,6 +441,8 @@ impl Lifter<'_> {
     pub(super) fn yield_return(&mut self, indent: usize) {
         let value = self.pop();
         self.pop();
+        // The caller runs before the next statement.
+        self.calls("call", 0);
         self.push_line(indent, &format!("yield return {};", unwrapped(&value)));
     }
 
@@ -449,19 +451,25 @@ impl Lifter<'_> {
     pub(super) fn iterator_field(&mut self, indent: usize, instruction: &Instruction, token: u32) {
         let depth = if instruction.name == "stfld" { 2 } else { 1 };
         let at = self.stack.len().checked_sub(depth);
-        let on_this = at.and_then(|at| self.stack.get(at)).is_some_and(|object| object == "this");
+        let on_this = at.and_then(|at| self.stack.get(at)).is_some_and(|object| object.text == "this");
         let Some(field) = self.fields.get(&token).filter(|_| on_this).cloned() else {
             self.token(indent, instruction, token);
             return;
         };
+        let place = self.deobf.field_place(token);
         if instruction.name == "stfld" {
             let value = self.pop();
             self.pop();
+            self.writes(&[place]);
             self.push_line(indent, &format!("{field} = {value};"));
         } else {
             self.pop();
-            let prefix = if instruction.name == "ldflda" { "ref " } else { "" };
-            self.stack.push(format!("{prefix}{field}"));
+            if instruction.name == "ldflda" {
+                self.push_ref(&field, vec![place]);
+            } else {
+                self.reads(&[place]);
+                self.push(field);
+            }
         }
     }
 }

@@ -15,14 +15,77 @@ use std::io::Write;
 use crate::globals::{self, Global};
 use crate::image::Image;
 
-/// The pseudo-C `text` with every load and store at a known global's address named.
-pub fn rewrite(image: &Image, text: &str) -> String {
-    if !text.contains("*)(0x") || globals::globals(image).is_empty() {
+/// The pseudo-C `text` with every load and store at a known global's address named, those of the
+/// `stated` ones first.
+pub fn rewrite(image: &Image, text: &str, stated: &[Global]) -> String {
+    if !text.contains("0x") || (stated.is_empty() && globals::globals(image).is_empty()) {
         return text.to_owned();
     }
-    name_accesses(text, |addr| {
-        globals::containing(image, addr).map(|global| (global.describe(addr), global.width(addr)))
+    let holding =
+        |addr| stated.iter().find(|global| global.contains(addr)).or_else(|| globals::containing(image, addr));
+    let text = name_accesses(text, |addr| holding(addr).map(|global| (global.describe(addr), global.width(addr))));
+    // The address of a structure or of one of its members, passed on or kept.
+    name_addresses(&text, |addr| {
+        let global = holding(addr).filter(|global| !global.members.is_empty())?;
+        let offset = addr - global.addr;
+        if offset == 0 {
+            return Some(global.name.clone());
+        }
+        let member = global.members.iter().find(|member| member.offset == offset)?;
+        Some(format!("{}.{}", global.name, outermost(global, &member.name, offset)))
     })
+}
+
+/// The outermost structure starting where its member `name`, at `offset`, does: `Server` for
+/// `Server.Host`, the first field of `Server`.
+fn outermost<'n>(global: &Global, mut name: &'n str, offset: u64) -> &'n str {
+    while let Some((parent, _)) = name.rsplit_once('.') {
+        let inside = |member: &str| member.strip_prefix(parent).is_some_and(|rest| rest.starts_with('.'));
+        if global.members.iter().any(|member| member.offset < offset && inside(&member.name)) {
+            break;
+        }
+        name = parent;
+    }
+    name
+}
+
+/// Each `0xADDR` that stands alone as an argument or an assigned value and that `name` knows, as
+/// `&NAME`.
+fn name_addresses(text: &str, name: impl Fn(u64) -> Option<String>) -> String {
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut at = 0;
+    while at < bytes.len() {
+        match (bytes[at], bytes.get(at + 1)) {
+            (b'"' | b'\'', _) => at = past_literal(bytes, at),
+            (b'/', Some(b'*')) => at = text[at + 2..].find("*/").map_or(bytes.len(), |end| at + 2 + end + 2),
+            (b'/', Some(b'/')) => at = text[at..].find('\n').map_or(bytes.len(), |end| at + end),
+            (b'0', Some(b'x')) => {
+                let digits = text[at + 2..].bytes().take_while(u8::is_ascii_hexdigit).count();
+                let end = at + 2 + digits;
+                // `f(0x..`, `, 0x..` and `= 0x..`, not a cast's `)(0x..` nor a sum.
+                let before = match (at.checked_sub(1).map(|i| bytes[i]), at.checked_sub(2).map(|i| bytes[i])) {
+                    (Some(b'('), Some(b)) => b.is_ascii_alphanumeric() || b == b'_',
+                    (Some(b' '), Some(b)) => b == b',' || (b == b'=' && at >= 4 && bytes[at - 3] == b' '),
+                    _ => false,
+                };
+                let named = (before && matches!(bytes.get(end), Some(b')' | b',' | b';')))
+                    .then(|| u64::from_str_radix(&text[at + 2..end], 16).ok().and_then(&name))
+                    .flatten();
+                if let Some(named) = named {
+                    out.push_str(&text[copied..at]);
+                    out.push('&');
+                    out.push_str(&named);
+                    copied = end;
+                }
+                at = end;
+            }
+            _ => at += 1,
+        }
+    }
+    out.push_str(&text[copied..]);
+    out
 }
 
 /// Each `*(T *)(0xADDR)` or `*(T *)(0xADDR + N)` in code that `name` knows, as the name it gives
@@ -139,7 +202,23 @@ pub fn sym(image: &Image, pattern: &str, out: &mut dyn Write) -> Result<(), Box<
 
 #[cfg(test)]
 mod tests {
-    use super::name_accesses;
+    use super::{name_accesses, name_addresses};
+
+    #[test]
+    fn an_address_passed_on_reads_as_the_member_it_is_of() {
+        let named = name_addresses(
+            "  load(0x4000, v_1, 0x4010);\n  v_2 = 0x4010;\n  v_3 = v_1 + 0x4010; /* f(0x4010) */\n  if (v_2 == 0x4010) x(\"(0x4010)\");",
+            |addr| match addr {
+                0x4000 => Some("TConfig_4000".to_owned()),
+                0x4010 => Some("TConfig_4000.Server".to_owned()),
+                _ => None,
+            },
+        );
+        assert_eq!(
+            named,
+            "  load(&TConfig_4000, v_1, &TConfig_4000.Server);\n  v_2 = &TConfig_4000.Server;\n  v_3 = v_1 + 0x4010; /* f(0x4010) */\n  if (v_2 == 0x4010) x(\"(0x4010)\");"
+        );
+    }
 
     fn name(addr: u64) -> Option<(String, Option<u64>)> {
         match addr {

@@ -24,12 +24,16 @@ const MIN_OFFSETS: usize = 3;
 /// The most records held in one another that are looked into.
 const MAX_NESTING: usize = 8;
 
-/// `VAR=CLASS`: `arg_1=TSettings`, `slot_80=TRequest` or `arg_0->Owner=TForm`.
+/// `VAR=CLASS`: `arg_1=TSettings`, `slot_80=TRequest`, `arg_0->Owner=TForm`, or `0x202530=TConfig`
+/// for the record at an address.
 pub fn parse(text: &str) -> Result<(String, String), String> {
     let (var, class) = text.split_once('=').ok_or("expected VAR=CLASS, as in arg_1=TSettings")?;
     let (var, class) = (var.trim(), class.trim());
-    if var.is_empty() || super::access::chain_len(var) != var.len() {
-        return Err(format!("{var:?} is no variable or member of the listing, as in arg_1, slot_80 or arg_0->Owner"));
+    let place = crate::cli::hex_address(var).is_some();
+    if var.is_empty() || (!place && super::access::chain_len(var) != var.len()) {
+        return Err(format!(
+            "{var:?} is no variable or member of the listing, as in arg_1, slot_80 or arg_0->Owner, and no address"
+        ));
     }
     if class.is_empty() {
         return Err(format!("no class is given for {var}"));
@@ -45,11 +49,20 @@ pub fn resolve(image: &Image, stated: &[(String, String)]) -> Result<HashMap<Str
     let classes = super::classes(image).ok_or(
         "--type needs the classes `xref classes` lists, and this binary has none (Free Pascal, Delphi, IL2CPP)",
     )?;
-    let value = |(var, name): &(String, String)| {
-        let class = classes.named(name).ok_or_else(|| format!("no class is named {name:?}; see `xref classes`"))?;
-        Ok((var.clone(), Value::Object(class.vmt)))
-    };
-    stated.iter().map(value).collect()
+    let mut values = HashMap::new();
+    for (var, name) in stated {
+        let unknown = |kind| format!("no {kind} is named {name:?}; see `xref classes`");
+        // At an address stands the record itself (`record_globals` names it), and a variable holds
+        // the address of one.
+        if crate::cli::hex_address(var).is_some() {
+            classes.record_named(name).ok_or_else(|| unknown("record"))?;
+            continue;
+        }
+        let object = classes.named(name).map(|class| Value::Object(class.vmt));
+        let value = object.or_else(|| classes.record_named(name).map(|(type_info, _)| Value::Record(type_info)));
+        values.insert(var.clone(), value.ok_or_else(|| unknown("class"))?);
+    }
+    Ok(values)
 }
 
 /// The header lines about the stated variables of `text`, the listing before any naming.
@@ -57,7 +70,7 @@ pub fn notes(text: &str, stated: &[(String, String)]) -> Vec<String> {
     let used: BTreeSet<&str> = text.split(|c: char| !c.is_ascii() || !is_word(c as u8)).collect();
     let line = |(var, class): &(String, String)| {
         let root = var.split(['-', '.', '[']).next().unwrap_or(var);
-        if used.contains(root) {
+        if used.contains(root) || crate::cli::hex_address(var).is_some() {
             format!("{var}: a {class}, stated with --type")
         } else {
             format!("{var}: stated with --type, but this function has no {root}")

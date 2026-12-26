@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 
 use super::decode::{Kind, decode};
+use crate::data_access::Access;
 
 /// One instruction and the addresses it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +37,17 @@ pub struct Fact {
 }
 
 impl Fact {
+    /// What the instruction does with the address it names.
+    pub const fn access(&self) -> Option<Access> {
+        match (self.memory, self.kind) {
+            (None, _) => None,
+            (_, Kind::Memory { load: true, .. } | Kind::Literal { load: true, .. }) => Some(Access::Read),
+            // `prfm` neither loads nor stores.
+            (_, Kind::Memory { load: false, .. }) if self.word & 0xffc0_0000 != 0xf980_0000 => Some(Access::Write),
+            _ => Some(Access::Address),
+        }
+    }
+
     /// The direct target of a call or jump.
     pub const fn target(&self) -> Option<u64> {
         match self.kind {

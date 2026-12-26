@@ -49,7 +49,7 @@ pub fn describe_branch(image: &Image, instruction: &Instruction) -> String {
         && instruction.memory_base() != iced_x86::Register::None
         && instruction.memory_index() == iced_x86::Register::None
         && let Some(classes) = crate::pascal::classes(image)
-        && let Some(note) = crate::pascal::slot_note(image, classes, instruction.memory_displacement64())
+        && let Some(note) = crate::pascal::slot_note(image, classes, instruction.memory_displacement64(), None)
     {
         return format!("indirect: {} -> {note}", format(instruction));
     }

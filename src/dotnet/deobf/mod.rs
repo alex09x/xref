@@ -28,6 +28,7 @@ mod clr;
 mod container;
 mod crypto;
 mod dispatch;
+pub mod effects;
 pub mod embedded;
 mod eval;
 mod exec;
@@ -53,7 +54,7 @@ mod saved;
 mod session;
 mod statics;
 mod structs;
-mod tokens;
+pub mod tokens;
 mod values;
 mod walk;
 
@@ -130,6 +131,10 @@ pub struct Analysis<'a> {
     runtime: OnceLock<session::Runtime>,
     /// The assembly's own enum types with their members, read on first use (#400).
     enums: OnceLock<HashMap<String, crate::dotnet::enums::Members>>,
+    /// What each method does, by row - 1, once read (#447).
+    effects: Vec<OnceLock<effects::Effect>>,
+    /// The fields stored outside constructors, read on first use (#447).
+    changed: OnceLock<HashSet<u32>>,
 }
 
 /// The texts decryptor calls returned, by method and arguments; `None` where the evaluation stopped.
@@ -159,6 +164,8 @@ impl<'a> Analysis<'a> {
             image,
             assembly,
             lowered: code.iter().map(|_| OnceLock::new()).collect(),
+            effects: code.iter().map(|_| OnceLock::new()).collect(),
+            changed: OnceLock::new(),
             owned: (0..assembly.md.tables.rows[MEMBER_REF]).map(|_| OnceLock::new()).collect(),
             code,
             stores,
@@ -290,7 +297,7 @@ impl<'a> Analysis<'a> {
                     Sym::Method(target) => {
                         self.delegates.insert(field, target);
                     }
-                    Sym::Unknown | Sym::Static(_) => {}
+                    Sym::Unknown | Sym::Static(_) | Sym::First => {}
                 }
             }
         }

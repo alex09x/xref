@@ -34,14 +34,14 @@ plus its RVA), named `Namespace.Type::Method`. A type reads as C# names it:
 | `stats` | Format, runtime version, flags, assembly name and version, counts of types, methods, fields, member references and user strings, the referenced assemblies, the entry point, ReadyToRun and portable PDB status. |
 | `sym PATTERN` | Each method whose `Type::Method` holds the pattern: address, name and C# declaration. |
 | `func ADDR` | The method holding an address, its token, the IL offset and, with a PDB, the source line. |
-| `classes [PATTERN]` | Each type with its kind (`class`, `static class`, `struct`, `interface`, `enum`, `delegate`), base type and token; `--fields`, `--methods` and `--properties` list its members with their types. |
+| `classes [PATTERN]` | Each type with its kind (`class`, `static class`, `struct`, `interface`, `enum`, `delegate`), base type and token; `--fields`, `--methods` and `--properties` list its members with their types. Starting with v0.14.5, `--fields` prints the value of an enum member or a `const` field (`static Kind Trade = 12`), and `--exact` takes the pattern as the whole name, with or without the namespace. |
 | `refs TEXT` | The user strings (`#US`) holding the text, the `ldstr` instructions that load them, and the types, methods and fields whose names hold it. |
 | `refs ADDR` | The instructions that use the method at an address, or the member a token names. |
-| `callers SPEC` | The `call`, `callvirt`, `newobj`, `ldftn`, `ldvirtftn` and `jmp` instructions that use a method, given by address, token or name; a method of another assembly is found by its name (`System.Console::WriteLine`). |
+| `callers SPEC` | The `call`, `callvirt`, `newobj`, `ldftn`, `ldvirtftn` and `jmp` instructions that use a method, given by address, token or name; a method of another assembly is found by its name (`System.Console::WriteLine`). Starting with v0.14.5, a method of a generic class is also found where the code calls it through an instance (`Box<int>::Restart`); `calls` and `refs` follow such a call or field access too. |
 | `calls ADDR` | The calls of a method in code order, with the address of each target the assembly defines. |
 | `asm ADDR` | The IL of a method: its declaration, maximum stack and locals, each instruction with its operand resolved (a method, field, type, string, argument or local by name, a branch target), source lines from a PDB, and the try blocks with their handlers. |
 | `c ADDR` | Pseudo-C#: the evaluation stack lifted into expressions and statements, locals typed from the locals signature, calls as `obj.Method(a)` or `Type.Method(a)`, property accessors and indexers as properties and `[]`, `try`, `catch`, `finally` and filter blocks around their code. Starting with v0.13.1 the code is structured: `if`/`else`, `while`, `do`/`while`, `for`, `foreach` over an array or an enumerator, `switch` for the IL `switch`, and `goto` only for what does not structure. Starting with v0.13.3, `c ADDR...` reads an obfuscated assembly's strings once for all the methods it is given, and `c --out DIR ADDR...` writes each method to `DIR/<start>.cs` in parallel. |
-| `dump --out DIR` | Starting with v0.13.3, every method body as pseudo-C# to `DIR/<start>.cs`, in parallel, with a line per file: a sweep of the whole assembly in one command. |
+| `dump --out DIR` | Starting with v0.13.3, every method body as pseudo-C# to `DIR/<start>.cs`, in parallel, with a line per file: a sweep of the whole assembly in one command. Starting with v0.14.5, `--src TEXT` keeps the methods whose name (`Type::Method`) or source file, from a PDB, holds the text. |
 | `resources` | The managed resources held in the file, with their sizes. |
 | `data` | Reads the image's bytes at an address, as on any other image. |
 
@@ -91,9 +91,30 @@ inside each of them is structured on its own. Then the C# shapes are read back:
   `foreach (x in source)`;
 - `switch` prints its cases, with the case after the table as `default:`.
 
+Starting with v0.14.5, a listing keeps the order the IL computes in. A value
+loaded on the stack before a statement that changes what it was read from goes
+into a temporary above that statement, so `bytes[count++] = value` and
+`old = buffer; buffer = null; return old;` read as they run:
+
+```text
+byte[] Take()
+{
+    var t1 = this.buffer;
+    this.buffer = null;
+    return t1;
+}
+```
+
+To keep temporaries rare, xref reads what the statement does: the fields a
+called method of the assembly stores, the arrays it writes, and whether it may
+reach unknown code (a virtual call, a delegate). A new object that no other code
+knows yet does not count. The end of a `try` block is where its branches
+join, so an `if`/`else` that ends the block keeps its `else`.
+
 A value still on the evaluation stack where two paths join (a `?:`, a `??`)
 gets one temporary, `tN`, that each incoming path assigns; when that temporary is
-used once right after an `if`/`else` that sets it, it prints as `(c ? a : b)`.
+used once right after an `if`/`else` that sets it, it prints as `(c ? a : b)`,
+and a value replaced when it is null as `(a ?? b)` (v0.14.5).
 The cached delegate the compiler makes for a lambda prints as
 `cache ?? (cache = new Func<int, int>(...))`:
 
@@ -110,7 +131,10 @@ constant passed to a parameter, stored to a field or local, or returned, reads
 as `true` or `false` when that type is `bool`, and as the enum member with that
 value when it is an enum: one the assembly defines, read from its literal
 fields, or a common one of the base class library (`ConsoleColor`,
-`StringComparison`, `DayOfWeek`, `FileMode` and others). A value no member has
+`StringComparison`, `DayOfWeek`, `FileMode` and others). Starting with v0.14.5, a
+constant compared with a value of an enum type, or combined with one by `&`,
+`|` or `^`, reads as the member too (`if (kind == Kind.Depth)`), and so do the
+cases of a `switch` on such a value. A value no member has
 reads as a cast, `(Command)5`, and the bits of a flags enum are joined with
 `|`. A parameter of a generic instance takes its type argument, so
 `dictionary.Add(11, handler)` on a `Dictionary<Command, ...>` reads as
@@ -359,7 +383,9 @@ methods and the entry point all keep theirs. The rules apply in this order:
   the field is visible, else `<Type>_e<N>`.
 - **Field.** A field a getter `get_X` only returns becomes
   `<X>k__BackingField`; a field read by exactly one getter `get_X` that does
-  more than return it becomes `_x`. Other fields keep their names.
+  more than return it becomes `_x`. Other fields keep their names. Starting with
+  v0.14.5, fields that would share a name are numbered in token order
+  (`_x1`, `_x2`), and so are methods.
 - **Method.** Every other renamed method becomes `<Type>_m<N>`, with `N`
   counting those methods of the type in metadata order from 0.
 
@@ -398,10 +424,13 @@ the bytes reaching `Assembly.Load` or `File.WriteAllBytes`.
 
 `stats` names the handler and lists the recovered assemblies with their
 resource and size, and each reference it could not recover with the reason and
-where the run stopped (method, IL offset, instruction and callee):
+where the run stopped (method, IL offset, instruction and callee). Starting with
+v0.14.5, the references of each recovered assembly are asked for as well: a
+library that only another packed library uses is a member too (`Weights` below,
+which `Routing` references):
 
 ```text
-embedded assemblies 2 recovered through the AssemblyResolve handler Xref.Embedded.Loader::Resolve: Ledger (asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=, 5120 bytes), Routing (asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=, 5120 bytes)
+embedded assemblies 3 recovered through the AssemblyResolve handler Xref.Embedded.Loader::Resolve: Ledger (asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=, 5120 bytes), Routing (asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=, 5120 bytes), Weights (asm.PKpOCmejxrRLYYsmeuPXL3Z9G1c=, 4608 bytes)
 embedded assembly Spare not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs= (the run stopped in Xref.Embedded.Loader::Resolve at IL_…: ret)
 ```
 
@@ -416,8 +445,9 @@ recovery gave is kept on disk for the next command; see
 $ xref -b Embedded.dll members
 Ledger  resource asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=  5120 bytes  -b Embedded.dll!Ledger
 Routing  resource asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=  5120 bytes  -b Embedded.dll!Routing
-Spare  resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=  not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=
-3 members, 2 recovered
+Spare  resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs=  not recovered: no resource asm.2BMfZkztDElF8S4HWvGkqqJ+AZs= (the run stopped in Xref.Embedded.Loader::Resolve at IL_0052: ret)
+Weights  resource asm.PKpOCmejxrRLYYsmeuPXL3Z9G1c=  4608 bytes  -b Embedded.dll!Weights
+4 members, 3 recovered
 $ xref -b 'Embedded.dll!Ledger' sym Book::Post
 ```
 
@@ -554,6 +584,10 @@ stub body Xref.JitBodies.Ledger::Spare (ldc.i4.0; ret): <Module>::.cctor returne
   loop written otherwise prints as `while` or `do`/`while`. `foreach` over a
   string, a span or a multi-dimensional array prints as the loop the compiler
   wrote for it.
+- What a method of another assembly changes is judged by its name and parameters:
+  a library call is taken to change its own objects and the arrays it is given,
+  not the fields of the assembly. An address kept in a local (`ref` locals) is not
+  followed.
 - Mixed-mode (C++/CLI) assemblies are read for their IL only.
 - Composite ReadyToRun images (several assemblies compiled into one file) and
   instantiations whose types come from another module name those types by module
@@ -635,11 +669,19 @@ json stored as is. The bundle with deflated members is written by the test
 
 `Embedded.dll` is built from `Embedded.cs` by `build_embedded.sh` with the .NET
 7 SDK (7.0.317), source paths mapped to `/src` and no PDB. The script first
-compiles three small libraries, Ledger, Routing and Spare, from
-`EmbeddedLibraries.cs`. Python deflates Ledger and Routing and encrypts them,
-Ledger with the XOR mask of the app's `MaskStream` and Routing with AES-128-CBC
-under the app's key and IV, each after a method byte, and names each resource
-`asm.` plus the Base64 of the SHA-1 of its UTF-16 name. The app references all
-three; Spare is packed nowhere. Only `Embedded.dll` is committed, so the
+compiles four small libraries, Ledger, Weights, Routing and Spare, from
+`EmbeddedLibraries.cs`. Python deflates the first three and encrypts them,
+Ledger with the XOR mask of the app's `MaskStream`, Routing and Weights with
+AES-128-CBC under the app's key and IV, each after a method byte, and names each
+resource `asm.` plus the Base64 of the SHA-1 of its UTF-16 name. The app
+references Ledger, Routing and Spare, and only Routing references Weights; Spare
+is packed nowhere. Only `Embedded.dll` is committed, so the
 libraries exist only inside its resources. The build is deterministic, and the
 tests read the file and never run it.
+
+`Order.dll` is built from `Order.cs` by `build_order.sh` with the .NET 7 SDK
+(7.0.317), source paths mapped to `/src` and no PDB: branches that end a `try`
+block, values read before the statement that changes them, a generic class
+called through two instances, and enums and constants of each type. `Stack.dll`
+is assembled from `Stack.il` by the `ilasm` of Mono 6.12, for the orders of
+instructions the C# compiler never emits.

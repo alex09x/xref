@@ -31,6 +31,9 @@ pub struct ReferenceRow {
     pub rva: String,
     pub function: FunctionInfo,
     pub memory_address: String,
+    /// What the instruction does with the address: `read`, `write`, `read+write` or `address` (it
+    /// takes the address).
+    pub access: Option<&'static str>,
     pub text: String,
 }
 

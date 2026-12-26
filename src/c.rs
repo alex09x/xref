@@ -317,7 +317,8 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A Free Pascal method names its object's fields and the classes it refers to.
     let text = crate::pascal::c_names::rewrite(img, f.start, text, &types);
     // A load or store at a global variable's address reads as its name (#409).
-    Ok((f.start, crate::globals_c::rewrite(img, &text)))
+    let stated = crate::pascal::record_globals::stated(img, &types);
+    Ok((f.start, crate::globals_c::rewrite(img, &text, &stated)))
 }
 
 mod arg_objects;

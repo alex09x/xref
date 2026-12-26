@@ -103,6 +103,8 @@ const TK_RECORD: u8 = 13;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
     pub name: String,
+    /// The short RTTI with the managed fields only, which code passes to the runtime.
+    pub init: u64,
     pub size: u64,
     pub fields: Vec<super::Field>,
 }
@@ -122,13 +124,55 @@ pub fn record(image: &Image, type_info: u64) -> Option<Record> {
     };
     let base = type_info + 2 + name.len() as u64;
     let at = [8, 0].into_iter().map(|skip| base + skip).find(|&at| image.read_u64(at).is_some_and(same))?;
+    let init = image.read_u64(at)?;
     let size = u64::from(read_u32(image, at + 8)?);
     let managed = read_u32(image, at + 12)?;
     if size == 0 || size > super::MAX_INSTANCE || managed > u32::from(MAX_FIELDS) {
         return None;
     }
     let fields = extended_fields(image, at + 16 + u64::from(managed) * 16, size).unwrap_or_default();
-    Some(Record { name, size, fields })
+    Some(Record { name, init, size, fields })
+}
+
+/// The RTTI of every record type in the data of `image`.
+pub fn record_types(image: &Image) -> Vec<u64> {
+    let mut found = Vec::new();
+    for segment in image.metadata.load_segments.iter().filter(|segment| !segment.executable) {
+        let start = segment.va.next_multiple_of(8);
+        let bytes = usize::try_from(segment.file_size.saturating_sub(start - segment.va)).ok();
+        let Some(bytes) = bytes.and_then(|len| image.read(start, len)) else { continue };
+        for (index, chunk) in bytes.as_chunks::<8>().0.iter().enumerate() {
+            // The kind, the length of the name and its first letter.
+            if chunk[0] == TK_RECORD && chunk[1] != 0 && (chunk[2].is_ascii_alphabetic() || chunk[2] == b'_') {
+                found.push(start + index as u64 * 8);
+            }
+        }
+    }
+    found
+}
+
+/// The name of the type whose RTTI is at `type_info`, of any kind.
+pub fn type_name(image: &Image, type_info: u64) -> Option<String> {
+    image.read(type_info, 1).filter(|kind| kind[0] <= 32)?;
+    short_string(image, type_info + 1)
+}
+
+/// Bytes of a value of the type at `type_info`: a pointer for the types that are one, and the
+/// sizes of the usual ordinal and real types.
+pub fn width(image: &Image, type_info: u64) -> Option<u64> {
+    // Strings, interfaces, classes, 64-bit integers, dynamic arrays, class references, pointers.
+    const POINTERS: [u8; 11] = [8, 9, 10, 14, 15, 19, 20, 21, 24, 28, TK_POINTER];
+    if POINTERS.contains(image.read(type_info, 1)?.first()?) {
+        return Some(8);
+    }
+    let name = type_name(image, type_info)?.to_ascii_lowercase();
+    Some(match name.as_str() {
+        "boolean" | "bytebool" | "byte" | "shortint" | "ansichar" | "char" => 1,
+        "word" | "smallint" | "widechar" | "wordbool" => 2,
+        "integer" | "longint" | "cardinal" | "longword" | "dword" | "single" | "longbool" => 4,
+        "double" | "tdatetime" | "currency" | "comp" => 8,
+        _ => return None,
+    })
 }
 
 /// The kinds whose RTTI code passes to the runtime (to initialize, copy or free a value): the

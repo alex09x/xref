@@ -188,6 +188,7 @@ xref: load 54.9µs, total 900.9µs
 
 ## Limits
 
+- Starting with v0.14.5, code linked at a fixed address that passes a function as an immediate (`mov rdi, 0x401000`) is listed under `address taken`, and the thunks through which a Free Pascal interface calls a method (`sub rdi, 0x38; jmp TEvent.WaitFor`) are functions of their own, named `thunk_38_TEvent.WaitFor`: `callers` of the method lists them, and `refs` of a thunk finds the interface table that holds it.
 - A call through a pointer computed at run time is found only when the pointer comes from a slot or `lea` xref can see; dynamically built pointers are not.
 - For callers across builds use [`match`](match.md); for whole chains use [`path`](path.md) and [`tree`](tree.md).
 

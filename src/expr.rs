@@ -93,8 +93,12 @@ pub struct State {
     pub flags: Option<Flags>,
     pub switch_idx: Option<String>,
     pub rodata_ptrs: HashMap<Register, u64>,
-    pub const_saved: HashMap<Register, String>,
-    pub fn_saved: HashMap<Register, String>,
+    /// The constant (0 or -1) each web with one definition holds, by web.
+    pub const_saved: HashMap<usize, String>,
+    /// The function address each web with one definition holds, by web.
+    pub fn_saved: HashMap<usize, String>,
+    /// The webs the current instruction reads, by register.
+    pub read_webs: Vec<(Register, usize)>,
     pub arg_base_rsp: Option<i64>,
     pub cur_norm_sp: Option<i64>,
     pub uses_fp: bool,
@@ -113,6 +117,14 @@ pub struct State {
 }
 
 impl State {
+    /// What `known` (`const_saved` or `fn_saved`) holds for the web the current instruction reads in
+    /// `reg`.
+    pub fn saved(&self, known: &HashMap<usize, String>, reg: Register) -> Option<String> {
+        let full = reg.full_register();
+        let &(_, web) = self.read_webs.iter().find(|(read, _)| *read == full)?;
+        known.get(&web).cloned()
+    }
+
     pub fn reg(&mut self, reg: Register) -> String {
         let full = reg.full_register();
         self.dirty.retain(|r| *r != full);

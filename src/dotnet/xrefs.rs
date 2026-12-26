@@ -19,9 +19,10 @@ use std::io::Write;
 use rayon::prelude::*;
 
 use super::assembly::{Assembly, MethodDef};
+use super::deobf::tokens::own_member;
 use super::deobf::{Analysis, report};
 use super::il::{Instruction, Operand, decode};
-use super::tables::{MEMBER_REF, METHOD_DEF, METHOD_SPEC, row_of, table_of};
+use super::tables::{FIELD, MEMBER_REF, METHOD_DEF, METHOD_SPEC, row_of, table_of};
 use crate::commands::Res;
 use crate::image::Image;
 
@@ -70,11 +71,30 @@ pub const fn is_call(instruction: &Instruction) -> bool {
     matches!(instruction.code, 0x27 | 0x28 | 0x29 | 0x6f | 0x73 | 0xfe06 | 0xfe07)
 }
 
-/// The tokens code uses for the method `token`: itself, its generic instantiations and, for a
-/// `MemberRef`, the other `MemberRef`s with the same parent, name and signature.
+/// The `MemberRef` tokens naming the field or method `token` of this assembly: code names a member
+/// of a generic type through one on each instance (`Box<int>::Restart`, #448).
+fn instance_refs(assembly: &Assembly, token: u32) -> impl Iterator<Item = u32> {
+    let t = &assembly.md.tables;
+    let name = match table_of(token) {
+        METHOD_DEF => assembly.method(token).map(|method| method.name.as_str()),
+        FIELD => assembly.fields.get(row_of(token).wrapping_sub(1) as usize).map(|field| field.name.as_str()),
+        _ => None,
+    };
+    // A generated name replaced the one the reference still spells.
+    let spelled = assembly.obfuscated_name(token).or(name);
+    (1..=t.rows[MEMBER_REF])
+        .filter(move |&row| spelled.is_some_and(|name| assembly.md.heaps.string(t.get(MEMBER_REF, row, 1)) == name))
+        .map(|row| (MEMBER_REF as u32) << 24 | row)
+        .filter(move |&member| own_member(assembly, member) == token)
+}
+
+/// The tokens code uses for the method `token`: itself, its generic instantiations, the references
+/// to it through an instance of its generic type and, for a `MemberRef`, the other `MemberRef`s
+/// with the same parent, name and signature.
 pub fn method_tokens(assembly: &Assembly, token: u32) -> Vec<u32> {
     let t = &assembly.md.tables;
     let mut tokens = vec![token];
+    tokens.extend(instance_refs(assembly, token));
     if table_of(token) == MEMBER_REF {
         let key = |row: u32| {
             (t.get(MEMBER_REF, row, 0), t.get(MEMBER_REF, row, 1), assembly.md.heaps.blob(t.get(MEMBER_REF, row, 2)))
@@ -137,7 +157,8 @@ pub fn target_text(assembly: &Assembly, token: u32) -> String {
     let name = assembly.method_name(token);
     let defined = match table_of(token) {
         METHOD_DEF => Some(token),
-        METHOD_SPEC => Some(assembly.md.tables.coded(METHOD_SPEC, row_of(token), 0)),
+        METHOD_SPEC => Some(own_member(assembly, assembly.md.tables.coded(METHOD_SPEC, row_of(token), 0))),
+        MEMBER_REF => Some(own_member(assembly, token)),
         _ => None,
     };
     match defined.and_then(|token| assembly.method(token)).and_then(|method| method.body.as_ref()) {
@@ -228,9 +249,12 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
     let mut decrypted_hits = 0;
     for target in targets {
         if crate::cli::hex_address(target).is_some() {
-            match resolve(image, assembly, target) {
-                Ok(found) => tokens.extend(found),
-                Err(_) => tokens.push(u32::try_from(crate::cli::hex_address(target).unwrap_or(0)).unwrap_or(0)),
+            if let Ok(found) = resolve(image, assembly, target) {
+                tokens.extend(found);
+            } else {
+                let token = u32::try_from(crate::cli::hex_address(target).unwrap_or(0)).unwrap_or(0);
+                tokens.push(token);
+                tokens.extend(instance_refs(assembly, token));
             }
             continue;
         }

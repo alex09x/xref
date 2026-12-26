@@ -22,9 +22,12 @@ mod dwarf_types;
 mod flow;
 pub mod names;
 pub mod pe_resources;
+pub mod record_globals;
+mod record_paths;
 pub mod resources;
 mod results;
 mod rtti;
+mod slots;
 pub mod stated;
 pub mod strings;
 pub mod symtab;
@@ -34,6 +37,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::image::Image;
 use crate::image_format::Pascal;
+pub use slots::{slot_layout, slot_note};
 
 /// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
 const PARENT: u64 = 0x10;
@@ -118,6 +122,8 @@ pub struct Classes {
     dwarf_fields: HashMap<u64, Vec<(Field, Option<u64>)>>,
     /// The class each function with code returns an object of, by VMT, by the function's start.
     results: HashMap<u64, u64>,
+    /// The global records by address, with their types' RTTI, once asked (`record_globals`).
+    globals: std::sync::OnceLock<BTreeMap<u64, u64>>,
     /// The offsets each class has a field at, by VMT, once asked (`stated`).
     starts: std::sync::OnceLock<Vec<(u64, std::collections::BTreeSet<u64>)>>,
 }
@@ -177,8 +183,31 @@ impl Classes {
         classes
     }
 
+    /// Whether it has neither a class nor a record with named fields.
     pub fn is_empty(&self) -> bool {
-        self.all.is_empty()
+        self.all.is_empty() && self.named_records().next().is_none()
+    }
+
+    /// The record types whose RTTI names their fields, with its address.
+    fn named_records(&self) -> impl Iterator<Item = (u64, &rtti::Record)> {
+        self.records.iter().filter(|(_, record)| !record.fields.is_empty()).map(|(&at, record)| (at, record))
+    }
+
+    /// The record types whose RTTI names their fields, by the address of the RTTI.
+    pub fn records(&self) -> Vec<(u64, &rtti::Record)> {
+        let mut records: Vec<_> = self.named_records().collect();
+        records.sort_unstable_by_key(|(at, _)| *at);
+        records
+    }
+
+    /// The record type called `name`, the largest when several units have one.
+    pub fn record_named(&self, name: &str) -> Option<(u64, &rtti::Record)> {
+        self.named_records().filter(|(_, record)| record.name == name).max_by_key(|(at, record)| (record.size, *at))
+    }
+
+    /// The global records of `image` by address, with the RTTI of their types.
+    pub fn globals(&self, image: &Image) -> &BTreeMap<u64, u64> {
+        self.globals.get_or_init(|| record_globals::find(image, self))
     }
 
     /// Classes another runtime describes (Unity IL2CPP), keyed by their `vmt`.
@@ -276,8 +305,9 @@ impl Classes {
 /// The most record types read from one binary.
 const MAX_RECORDS: usize = 1 << 16;
 
-/// The record types the fields of `classes` hold or point to, and those their fields hold or point
-/// to in turn, by RTTI, with the typed pointers; each field of one that is a class says so.
+/// The record types in the data, those the fields of `classes` hold or point to and those their
+/// fields hold or point to in turn, by RTTI, with the typed pointers; each field of one that is a
+/// class says so.
 fn records(
     image: &Image,
     classes: &BTreeMap<u64, Class>,
@@ -287,6 +317,7 @@ fn records(
     let mut pointers = HashMap::new();
     let mut pending: Vec<u64> =
         classes.values().flat_map(|class| &class.fields).filter_map(|field| field.type_info).collect();
+    pending.extend(rtti::record_types(image));
     let mut seen = std::collections::HashSet::new();
     while let Some(type_info) = pending.pop() {
         if records.len() >= MAX_RECORDS || !seen.insert(type_info) || class_of.contains_key(&type_info) {
@@ -370,39 +401,6 @@ fn vmt_at(image: &Image, va: u64) -> Option<Class> {
         methods: Vec::new(),
         published: Vec::new(),
     })
-}
-
-/// The VMT offset of virtual slot 0 (`+0x60` in Free Pascal, `+0` in Delphi), and the names of
-/// the slots every class has from `TObject` (Delphi keeps those at negative offsets).
-pub fn slot_layout(image: &Image) -> (u64, &'static [&'static str]) {
-    if image.metadata.pascal == Pascal::Delphi { (0, &[]) } else { (METHOD_START, &cli::TOBJECT_SLOTS) }
-}
-
-/// The most methods a virtual slot note names; the rest are counted.
-const SHOWN_TARGETS: usize = 4;
-
-/// What a call through the VMT at `offset` reaches: `virtual slot 13 (+0xc8): TShape.Area,
-/// TCircle.Area`, the methods of every class with that slot (the object's class is not known).
-pub fn slot_note(image: &Image, classes: &Classes, offset: u64) -> Option<String> {
-    let (start, standard_names) = slot_layout(image);
-    let slot = offset.checked_sub(start).filter(|at| at % 8 == 0)? / 8;
-    let mut targets: Vec<u64> =
-        classes.iter().filter_map(|class| class.methods.get(usize::try_from(slot).ok()?).copied()).collect();
-    targets.sort_unstable();
-    targets.dedup();
-    if targets.is_empty() {
-        return None;
-    }
-    let standard = standard_names.get(usize::try_from(slot).ok()?).map_or_else(String::new, |name| format!(", {name}"));
-    let mut shown: Vec<String> = targets
-        .iter()
-        .take(SHOWN_TARGETS)
-        .map(|&target| crate::names::at(image, target).map_or_else(|| format!("{target:#x}"), crate::names::shown))
-        .collect();
-    if targets.len() > SHOWN_TARGETS {
-        shown.push(format!("{} more", targets.len() - SHOWN_TARGETS));
-    }
-    Some(format!("virtual slot {slot} (+{offset:#x}{standard}): {}", shown.join(", ")))
 }
 
 /// The class a method belongs to, from its qualified name (`TShape.Area`). A routine nested in a

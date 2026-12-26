@@ -20,9 +20,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 
 use super::super::il::{Clause, Handler, Instruction, Operand};
-use super::idioms::is_temp;
+use super::Lifter;
+use super::conditions::comparison;
 use super::iterator::YIELD_BREAK;
-use super::{Lifter, comparison, is_simple};
+use super::order::{Uses, Value};
 use crate::cfg::{Block, Term};
 
 /// The clauses that share one try block: one statement of the code around them.
@@ -36,11 +37,11 @@ struct Group<'c> {
 }
 
 /// What the lifter knows about the whole method while it lifts one region.
-struct Flow<'c> {
+pub(super) struct Flow<'c> {
     code: &'c [Instruction],
     groups: Vec<Group<'c>>,
     /// The number of edges into each instruction.
-    preds: HashMap<u32, usize>,
+    pub(super) preds: HashMap<u32, usize>,
 }
 
 /// Whether control never goes from `name` to the next instruction.
@@ -125,21 +126,12 @@ impl Lifter<'_> {
         self.same = std::mem::take(&mut self.seen)
             .into_iter()
             .map(|(target, slots)| {
-                let same = slots
-                    .into_iter()
-                    .map(|values| {
-                        // A temporary of the first pass has another number in the second.
-                        let only = values
-                            .iter()
-                            .next()
-                            .filter(|value| values.len() == 1 && is_simple(value) && !is_temp(value));
-                        only.cloned()
-                    })
-                    .collect();
+                let same = slots.into_iter().map(super::joins::unchanged).collect();
                 (target, same)
             })
             .collect();
         self.temps = 0;
+        self.shared.clear();
         self.entry.clear();
         self.out.clear();
         self.stack.clear();
@@ -148,7 +140,7 @@ impl Lifter<'_> {
 
     /// The code in `range` structured, entered with `entry` on the stack; a jump to `exit` leaves
     /// through the end of the range.
-    fn region(&mut self, flow: &Flow<'_>, range: Range<u32>, entry: Vec<String>, exit: Option<u32>) -> Vec<String> {
+    fn region(&mut self, flow: &Flow<'_>, range: Range<u32>, entry: Vec<Value>, exit: Option<u32>) -> Vec<String> {
         let inside: Vec<&Group<'_>> = flow
             .groups
             .iter()
@@ -226,6 +218,7 @@ impl Lifter<'_> {
                     self.close(&mut blocks, start, term);
                 }
             } else {
+                self.next = code.get(index + 1).map_or("", |next| next.name);
                 self.step(0, instruction);
             }
         }
@@ -233,7 +226,8 @@ impl Lifter<'_> {
             self.hand_over(flow, range.end, true);
             self.close(&mut blocks, start, Term::Fall);
         }
-        blocks.push(Block { start: u64::from(range.end), stmts: Vec::new(), term: Term::Return(String::new()) });
+        // Where the code after the range goes on: a jump there is no return (#446).
+        blocks.push(Block { start: u64::from(range.end), stmts: Vec::new(), term: Term::Fall });
         crate::cfg::structure(blocks)
     }
 
@@ -246,7 +240,7 @@ impl Lifter<'_> {
     fn group(&mut self, flow: &Flow<'_>, group: &Group<'_>) -> Vec<String> {
         let mut lines = vec!["try {".to_owned()];
         lines.extend(self.region(flow, group.try_range.clone(), Vec::new(), group.exit));
-        let ex = || vec!["ex".to_owned()];
+        let ex = || vec![Value::from("ex".to_owned())];
         for clause in &group.clauses {
             let (head, entry) = match clause.handler {
                 Handler::Catch(token) => (format!("}} catch ({} ex) {{", self.assembly.type_name(token)), ex()),
@@ -268,50 +262,13 @@ impl Lifter<'_> {
         lines
     }
 
-    /// Hand the values on the stack to the block at `target`: as they are when this block is
-    /// the only one falling into it, else in the temporaries every edge into it assigns.
-    fn hand_over(&mut self, flow: &Flow<'_>, target: u32, fall: bool) {
-        if self.stack.is_empty() {
-            return;
-        }
-        let values = std::mem::take(&mut self.stack);
-        if fall && flow.preds.get(&target) == Some(&1) && !self.entry.contains_key(&target) {
-            self.entry.insert(target, values);
-            return;
-        }
-        let seen = self.seen.entry(target).or_default();
-        seen.resize_with(seen.len().max(values.len()), BTreeSet::new);
-        for (slot, value) in values.iter().enumerate() {
-            seen[slot].insert(value.clone());
-        }
-        let slots = if let Some(slots) = self.entry.get(&target) {
-            slots.clone()
-        } else {
-            let same = self.same.get(&target).cloned().unwrap_or_default();
-            let slots: Vec<String> = (0..values.len())
-                .map(|slot| same.get(slot).cloned().flatten().unwrap_or_else(|| self.temp()))
-                .collect();
-            self.entry.insert(target, slots.clone());
-            slots
-        };
-        let same = self.same.get(&target).cloned().unwrap_or_default();
-        let mut stack = Vec::with_capacity(values.len());
-        for (slot, (name, value)) in slots.iter().zip(values).enumerate() {
-            if name != &value && same.get(slot).is_none_or(Option::is_none) {
-                self.out.push(format!("{name} = {value};"));
-            }
-            // What stays on this side of the edge: a plain value as it is, else its temporary.
-            stack.push(if is_simple(&value) { value } else { name.clone() });
-        }
-        self.stack = stack;
-    }
-
     /// The end of a block that the instruction at `index` makes, if it ends one.
     fn terminator(&mut self, flow: &Flow<'_>, index: usize, map: &dyn Fn(u32) -> u64, end: u32) -> Option<Term> {
         let code = flow.code;
         let instruction = &code[index];
         let name = instruction.name;
         let next = code.get(index + 1).map(|next| next.offset);
+        self.uses = Uses::default();
         let term = match (&instruction.operand, name) {
             (_, "ret") => {
                 let text = match self.return_type() {
@@ -335,14 +292,18 @@ impl Lifter<'_> {
             }
             (Operand::Target(target), _) if name.starts_with('b') => {
                 let (cond, neg) = if name.starts_with("brtrue") || name.starts_with("brfalse") {
-                    let value = self.pop();
+                    let value = self.pop_value();
                     let want = name.starts_with("brtrue");
                     (self.truth(&value, want), self.truth(&value, !want))
                 } else {
-                    let [left, right]: [String; 2] = self.pop_n(2).try_into().unwrap_or_default();
+                    let right = self.pop_value();
+                    let left = self.pop_value();
                     let (op, opposite) = comparison(name);
+                    let (left, right) = self.named_constants(op, left, right);
                     (format!("{left} {op} {right}"), format!("{left} {opposite} {right}"))
                 };
+                // The values below were computed before the condition, and are assigned before it.
+                self.settle(0);
                 self.hand_over(flow, *target, false);
                 if let Some(next) = next {
                     self.hand_over(flow, next, true);
@@ -350,12 +311,14 @@ impl Lifter<'_> {
                 Term::Cond { cond, neg, target: map(*target) }
             }
             (Operand::Targets(targets), "switch") => {
-                let value = self.pop();
+                let value = self.pop_value();
+                let (value, names) = self.switched(value, targets.len());
                 // The default case: what follows, or where a `br` right after the switch goes.
                 let default = match code.get(index + 1) {
                     Some(Instruction { operand: Operand::Target(target), name: "br" | "br.s", .. }) => Some(*target),
                     other => other.map(|next| next.offset),
                 };
+                self.settle(0);
                 let mut arms: Vec<u64> = Vec::new();
                 for target in targets.iter().chain(&default) {
                     let saved = self.stack.clone();
@@ -366,7 +329,8 @@ impl Lifter<'_> {
                 if let Some(next) = next {
                     self.hand_over(flow, next, true);
                 }
-                let cases = u64::try_from(targets.len()).unwrap_or(u64::MAX);
+                // The number of cases, which is the number of the default case, and the names of theirs.
+                let cases = u64::try_from(targets.len()).unwrap_or(u64::MAX) | names << 32;
                 Term::Switch { idx: value, base: if default.is_some() { cases } else { u64::MAX }, arms }
             }
             _ => return None,

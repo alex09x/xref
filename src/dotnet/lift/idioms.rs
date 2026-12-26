@@ -14,12 +14,15 @@
 
 use std::fmt::Write as _;
 
-/// The lines of `lift_body` as C#.
-pub(super) fn finish(lines: Vec<String>) -> Vec<String> {
-    let mut lines: Vec<String> = cases(lines).iter().map(|line| reindent(&labels(line))).collect();
+use super::literals::CaseNames;
+
+/// The lines of `lift_body` as C#; `names` are those of the cases of its `switch`es on enums.
+pub(super) fn finish(lines: Vec<String>, names: &[CaseNames]) -> Vec<String> {
+    let mut lines: Vec<String> = cases(lines, names).iter().map(|line| reindent(&labels(line))).collect();
     copies(&mut lines);
     coalesce(&mut lines);
     ternaries(&mut lines);
+    super::temps::shorten(&mut lines);
     else_ifs(&mut lines);
     super::loops::read_back(&mut lines);
     unreachable_returns(&mut lines);
@@ -82,9 +85,10 @@ fn labels(line: &str) -> String {
     out
 }
 
-/// `switch (v) { // table 0xN` with `case k (0xk):` labels as C#: case N is the default.
-fn cases(lines: Vec<String>) -> Vec<String> {
-    let mut open: Vec<(usize, u64)> = Vec::new();
+/// `switch (v) { // table 0xN` with `case k (0xk):` labels as C#: case N is the default; the high
+/// half of N says which of `names` the cases have.
+fn cases(lines: Vec<String>, names: &[CaseNames]) -> Vec<String> {
+    let mut open: Vec<(usize, u64, Option<&CaseNames>)> = Vec::new();
     let mut out = Vec::with_capacity(lines.len());
     for line in lines {
         let indent = pad(&line);
@@ -92,17 +96,19 @@ fn cases(lines: Vec<String>) -> Vec<String> {
         if text.starts_with("switch (")
             && let Some((head, count)) = text.rsplit_once(" // table 0x")
         {
-            open.push((indent, u64::from_str_radix(count, 16).unwrap_or(u64::MAX)));
+            let count = u64::from_str_radix(count, 16).unwrap_or(u64::MAX);
+            let members = usize::try_from(count >> 32).ok().and_then(|at| names.get(at.checked_sub(1)?));
+            open.push((indent, if count == u64::MAX { count } else { count & 0xffff_ffff }, members));
             out.push(format!("{}{head}", &line[..indent]));
             continue;
         }
-        if open.last().is_some_and(|&(at, _)| at == indent) && text == "}" {
+        if open.last().is_some_and(|&(at, ..)| at == indent) && text == "}" {
             open.pop();
         }
-        if let Some(&(_, default)) = open.last()
+        if let Some(&(_, default, members)) = open.last()
             && text.starts_with("case ")
         {
-            out.push(format!("{}{}", &line[..indent], case_labels(text, default)));
+            out.push(format!("{}{}", &line[..indent], case_labels(text, default, members)));
             continue;
         }
         out.push(line);
@@ -110,7 +116,7 @@ fn cases(lines: Vec<String>) -> Vec<String> {
     out
 }
 
-fn case_labels(mut text: &str, default: u64) -> String {
+fn case_labels(mut text: &str, default: u64, names: Option<&CaseNames>) -> String {
     let mut out = String::new();
     while let Some(rest) = text.strip_prefix("case ")
         && let Some((number, after)) = rest.split_once(" (0x")
@@ -120,7 +126,8 @@ fn case_labels(mut text: &str, default: u64) -> String {
         if case == default {
             out.push_str("default:");
         } else {
-            let _ = write!(out, "case {case}:");
+            let label = names.map_or_else(|| case.to_string(), |names| names.of(case));
+            let _ = write!(out, "case {label}:");
         }
         text = after.strip_prefix(' ').unwrap_or(after);
         if !text.starts_with("case ") && !text.is_empty() {
@@ -152,7 +159,7 @@ pub(super) fn closing(lines: &[String], open: usize) -> Option<usize> {
 }
 
 /// The name and value of a `name = value;` or `var name = value;` line.
-fn assigned(line: &str) -> Option<(&str, &str, bool)> {
+pub(super) fn assigned(line: &str) -> Option<(&str, &str, bool)> {
     let text = line.trim();
     let declared = text.starts_with("var ");
     assignment(text.strip_prefix("var ").unwrap_or(text)).map(|(name, value)| (name, value, declared))
@@ -242,7 +249,7 @@ fn coalesce(lines: &mut Vec<String>) {
 }
 
 /// `use` with the one stand-alone `name` in it as `value`.
-fn substitute(line: &str, name: &str, value: &str) -> Option<String> {
+pub(super) fn substitute(line: &str, name: &str, value: &str) -> Option<String> {
     let mut found = line.match_indices(name).filter(|(at, _)| {
         !line[..*at].chars().next_back().is_some_and(is_word)
             && !line[at + name.len()..].chars().next().is_some_and(is_word)
@@ -349,7 +356,7 @@ mod tests {
         .map(str::to_owned)
         .to_vec();
         assert_eq!(
-            finish(lines),
+            finish(lines, &[]),
             [
                 "var t1 = new Dictionary<int, Func<int>>();",
                 "t1.Add(39, C.cache0 ?? (C.cache0 = new Func<int>(C.instance, &C::Make0)));",

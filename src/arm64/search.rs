@@ -122,7 +122,8 @@ pub fn search_in(image: &Image, functions: &[Range<u64>], query: &Query) -> Vec<
         .par_iter()
         .flat_map_iter(|range| {
             let found = function_facts(image, range);
-            let hit = |fact: &Fact, text| Hit { ip: fact.ip, function: range.clone(), memory: None, text };
+            let hit =
+                |fact: &Fact, text| Hit { ip: fact.ip, function: range.clone(), memory: None, access: None, text };
             match *query {
                 Query::Imm { value, store, cmp } => {
                     let all = uses(&found);

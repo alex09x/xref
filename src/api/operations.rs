@@ -148,7 +148,8 @@ impl Analysis {
             return Err(ApiError::new("invalid_window", "back must be at most 64 bytes"));
         }
         let mut rows = Rows::new(page)?;
-        let targets = reach::reach(&self.image, std::iter::once(address.saturating_sub(back)..=address));
+        let asked = address.saturating_sub(back)..=address;
+        let targets = reach::reach(&self.image, std::iter::once(asked.clone()));
         let named = targets.addresses;
         for function in &self.image.functions {
             cancel.checkpoint()?;
@@ -156,13 +157,18 @@ impl Analysis {
                 continue;
             };
             scan::decode(code, function.start, |ins| {
-                // On 32-bit code the address may be an immediate (`push 0x40200c`).
-                if let Some(address) = scan::named_address(ins, &named).filter(|_| cancel.checkpoint().is_ok()) {
+                // The address may be an immediate: `push 0x40200c`, `mov edi, 0x425018`.
+                let found = crate::data_access::reference(&self.image, ins, &named)
+                    .or_else(|| crate::imm_refs::names(&self.image, ins, &asked))
+                    .filter(|_| cancel.checkpoint().is_ok());
+                if let Some((address, access)) = found {
                     rows.insert(ins.ip(), || ReferenceRow {
                         address: format!("{:#x}", ins.ip()),
                         rva: format!("{:#x}", ins.ip().saturating_sub(self.base)),
                         function: self.function_info(function),
                         memory_address: format!("{address:#x}"),
+                        // A load through a slot that holds the address reads the slot.
+                        access: asked.contains(&address).then(|| access.name()),
                         text: scan::format(ins),
                     });
                 }

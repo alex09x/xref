@@ -37,7 +37,7 @@ fn method(target: &str, name: &str) -> Result<String, Box<dyn Error>> {
 fn stats_lists_the_assemblies_the_handler_loads_and_the_one_it_cannot() -> Result<(), Box<dyn Error>> {
     let stats = run("Embedded.dll", &["stats"])?;
     let line = stats.lines().find(|line| line.starts_with("embedded assemblies")).unwrap_or_default();
-    assert!(line.contains("2 recovered through the AssemblyResolve handler Xref.Embedded.Loader::Resolve"), "{stats}");
+    assert!(line.contains("3 recovered through the AssemblyResolve handler Xref.Embedded.Loader::Resolve"), "{stats}");
     assert!(line.contains("Ledger (asm.Clm2hDPE+u17T1Q8Tu5NWFotW8w=, "), "{stats}");
     assert!(line.contains("Routing (asm.iOakQ4nz3FY8WJWpv43ZjYbSXvY=, "), "{stats}");
     assert!(stats.contains("embedded assembly Spare not recovered: no resource asm."), "{stats}");
@@ -56,7 +56,7 @@ fn members_lists_each_with_its_resource_size_and_target() -> Result<(), Box<dyn 
         members.contains("Spare  resource asm.") && members.contains("not recovered: no resource asm."),
         "{members}"
     );
-    assert!(members.contains("3 members, 2 recovered"), "{members}");
+    assert!(members.contains("4 members, 3 recovered"), "{members}");
     Ok(())
 }
 
@@ -71,6 +71,9 @@ fn a_member_opens_as_a_target() -> Result<(), Box<dyn Error>> {
     assert!(routing.contains("Xref.Routing.Planner::Hops"), "{routing}");
     let stats = run("Embedded.dll!Routing", &["stats"])?;
     assert!(stats.contains("assembly Routing 1.0.0.0"), "{stats}");
+    // Only Routing references Weights: the main assembly does not name it.
+    let weights = run("Embedded.dll!Weights", &["sym", "Table"])?;
+    assert!(weights.contains("Xref.Weights.Table::get_PerHop"), "{weights}");
     Ok(())
 }
 

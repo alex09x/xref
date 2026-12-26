@@ -111,7 +111,7 @@ mod tests {
     fn hit(ip: u64, offset: u64, base: Register, anchors: &[(u64, i64)]) -> DispHit {
         let start = ip & !0xfff;
         DispHit {
-            hit: Hit { ip, function: start..start + 0x100, memory: None, text: String::new() },
+            hit: Hit { ip, function: start..start + 0x100, memory: None, access: None, text: String::new() },
             offset,
             base,
             stack: base == Register::RSP,

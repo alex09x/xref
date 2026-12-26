@@ -4,6 +4,8 @@ Instructions reading or writing struct fields: non-stack memory operands with th
 
 Locates loads, stores, and lea field-pointer computations at exact byte displacements, optionally intersecting offsets or filtering by SIB scale/stride.
 
+Starting with v0.14.5, an operand without a base register counts when its displacement is the address of a global (`mov ecx, [0x2022a4]` in code linked at a fixed address); [`refs`](refs.md) also says which of them write.
+
 ## Usage
 
 <!-- xref:usage disp -->

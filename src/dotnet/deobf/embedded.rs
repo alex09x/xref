@@ -13,8 +13,10 @@
 //! method whose delegate is passed to `add_AssemblyResolve`. For each assembly reference that is
 //! not a framework assembly and has no file next to the main one, the evaluator calls the handler
 //! with a `ResolveEventArgs` named by the reference, never the CLR, under its step budget, and
-//! keeps the bytes the handler loads (`resolve`).
+//! keeps the bytes the handler loads (`resolve`). An assembly it gave may reference others that
+//! only it uses: the handler is asked for those too.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::Analysis;
@@ -30,6 +32,10 @@ use crate::recovered_cache::{Kept, digest};
 
 /// The most instructions one handler run may take: decrypting an assembly of megabytes.
 const RESOLVE_STEPS: u64 = 6_000_000_000;
+/// The most assemblies asked for because an embedded one references them.
+const MOST_REFERENCED: usize = 4096;
+/// Why there is no assembly when the handler has none of that name.
+const NOT_LOADED: &str = "the handler returned without loading an assembly";
 /// The elements a handler run may allocate beyond the run-time budget.
 const RESOLVE_ALLOCATION: usize = 512 << 20;
 
@@ -127,8 +133,9 @@ pub fn plain_name(name: &str) -> &str {
     name.strip_suffix(".dll").or_else(|| name.strip_suffix(".exe")).unwrap_or(name)
 }
 
-/// The assemblies the `AssemblyResolve` handler loads, one run per reference (only the one named
-/// `only`, when given); `None` when the assembly registers no handler. What was kept from an
+/// The assemblies the `AssemblyResolve` handler loads, one run per reference of the assembly and of
+/// those it embeds (only the one named `only`, when given); `None` when the assembly registers no
+/// handler. What was kept from an
 /// earlier command is not run again (#439).
 pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
     let assembly = analysis.assembly;
@@ -138,26 +145,68 @@ pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
     // Two references of one name differ in their versions, which an entry does not tell apart.
     let cache = |name: &str| {
         let same = references.iter().filter(|(other, _)| other.eq_ignore_ascii_case(name)).count();
-        kept.as_ref().filter(|_| same == 1)
+        kept.as_ref().filter(|_| same <= 1)
     };
-    let (asked, others): (Vec<_>, Vec<_>) = references.iter().partition(|(name, _)| {
+    let is_only = |name: &str| {
         only.is_none_or(|only| name.eq_ignore_ascii_case(only) || name.eq_ignore_ascii_case(plain_name(only)))
-    });
+    };
     let mut runs = Runs { analysis, handler, machine: None, steps: 0 };
-    let members = asked
-        .into_iter()
-        .map(|(name, display)| {
-            let cache = cache(name);
-            let known = cache.and_then(|kept| Recovered::kept(kept, name, only.is_none()));
-            known.filter(|known| known.display == *display).unwrap_or_else(|| {
-                let found = runs.recover(name, display, RESOLVE_STEPS);
-                if let Some(kept) = cache {
-                    found.keep(kept, only.is_none());
-                }
-                found
-            })
+    let ask = |runs: &mut Runs<'_, '_>, name: &str, display: &str, all: bool| {
+        let cache = cache(name);
+        let known = cache.and_then(|kept| Recovered::kept(kept, name, all));
+        known.filter(|known| known.display == display).unwrap_or_else(|| {
+            let found = runs.recover(name, display, RESOLVE_STEPS);
+            if let Some(kept) = cache {
+                found.keep(kept, all);
+            }
+            found
         })
-        .collect();
+    };
+    let (mut asked, others): (Vec<_>, Vec<_>) = references.iter().partition(|(name, _)| is_only(name));
+    // One the assembly does not reference itself: an embedded one may.
+    let indirect = only.is_some() && asked.is_empty();
+    if indirect {
+        asked = references.iter().collect();
+    }
+    let mut members: Vec<Recovered> =
+        asked.into_iter().map(|(name, display)| ask(&mut runs, name, display, only.is_none())).collect();
+    if only.is_none() || indirect {
+        let recovered = members.iter().filter(|member| member.bytes.is_ok());
+        let mut seen: HashSet<String> = recovered.map(|member| member.name.to_ascii_lowercase()).collect();
+        let mut tried: HashSet<String> = references.iter().map(|(_, display)| display.clone()).collect();
+        let mut failed: Option<Recovered> = None;
+        let mut at = 0;
+        while let Some(member) = members.get(at).filter(|_| at < MOST_REFERENCED) {
+            at += 1;
+            let Some(inner) = member.bytes.as_ref().ok().and_then(|bytes| Assembly::parse(bytes)) else { continue };
+            for (name, display) in self::references(&inner, assembly.location.as_deref()) {
+                // A member opens by its simple name: one version of each is enough.
+                if seen.contains(&name.to_ascii_lowercase()) || !tried.insert(display.clone()) {
+                    continue;
+                }
+                let found = ask(&mut runs, &name, &display, only.is_none());
+                if found.bytes.is_ok() {
+                    seen.insert(name.to_ascii_lowercase());
+                }
+                if indirect && is_only(&name) {
+                    if found.bytes.is_ok() {
+                        return Some(Embedded { handler: assembly.method_name(handler), members: vec![found] });
+                    }
+                    // Another assembly may reference a version that is there.
+                    failed = failed.or(Some(found));
+                    continue;
+                }
+                // A library may reference what the app does not ship.
+                let absent = |reason: &String| reason == NOT_LOADED || reason.starts_with("no resource ");
+                if !found.bytes.as_ref().is_err_and(absent) {
+                    members.push(found);
+                }
+            }
+        }
+        if indirect {
+            return Some(Embedded { handler: assembly.method_name(handler), members: failed.into_iter().collect() });
+        }
+    }
     // Setting the handler up is most of a run: the other references take little more now, and
     // each is a full run for the command that asks for it later.
     let mut left = runs.steps / 2;
@@ -221,7 +270,7 @@ impl Runs<'_, '_> {
             (Some(bytes), _) if Assembly::parse(&bytes).is_some() => Ok(bytes),
             (Some(bytes), _) => Err(format!("the {} bytes loaded are not a .NET assembly", bytes.len())),
             (None, Some((resource, false))) => Err(format!("no resource {resource} (the run stopped in {stopped})")),
-            (None, _) if finished => Err("the handler returned without loading an assembly".to_owned()),
+            (None, _) if finished => Err(NOT_LOADED.to_owned()),
             (None, Some((resource, true))) => Err(format!("the evaluator stopped reading {resource}: {stopped}")),
             (None, None) => Err(format!("the evaluator stopped before the handler opened a resource: {stopped}")),
         };

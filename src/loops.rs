@@ -223,7 +223,9 @@ pub fn step_region_loop(blocks: &mut Vec<Block>) -> bool {
 
 pub fn step_cond_prep(blocks: &mut Vec<Block>, p: &[usize]) -> bool {
     for i in 0..blocks.len().saturating_sub(1) {
-        if p[i + 1] == 0 && blocks[i + 1].stmts.is_empty() && blocks[i + 1].term == Term::Fall {
+        // An empty last block stays: it is where a loop before it ends.
+        let last = i + 2 == blocks.len();
+        if !last && p[i + 1] == 0 && blocks[i + 1].stmts.is_empty() && blocks[i + 1].term == Term::Fall {
             blocks.remove(i + 1);
             return true;
         }

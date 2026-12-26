@@ -83,6 +83,8 @@ impl FnCtx<'_> {
 fn sync_insn_reads(ssa: &SsaCfg, state: &mut State, ins_idx: usize, ip: u64) {
     state.cur_norm_sp = ssa.stack.norm_by_ip.get(&ip).copied();
     let meta = &ssa.metas[ins_idx];
+    state.read_webs.clear();
+    state.read_webs.extend_from_slice(&meta.read_webs[..usize::from(meta.read_cnt)]);
     for &(reg, wid) in &meta.read_webs[..usize::from(meta.read_cnt)] {
         let val = state.inline_regs.remove(&reg).unwrap_or_else(|| ssa.webs[wid].name.clone());
         state.regs.insert(reg, val);
@@ -139,14 +141,15 @@ pub fn assign(
         }
         let wid = meta.def_web?;
         let web = &ctx.ssa.webs[wid];
-        if web.defs.len() == 1 {
-            state.const_saved.remove(&full);
+        // Only a web one instruction defines, with no value from the caller and no bytes kept, holds
+        // the same value at every read.
+        if web.defs.len() == 1 && web.is_param.is_none() && web.init_from_arg.is_none() && meta.partial_merge.is_none()
+        {
             if matches!(rhs.as_str(), "-1" | "0xffffffffffffffff" | "0") {
-                state.const_saved.insert(full, rhs.clone());
+                state.const_saved.insert(wid, rhs.clone());
             }
-            state.fn_saved.remove(&full);
             if import_arity(&rhs).is_some() || rhs.starts_with("fn_") {
-                state.fn_saved.insert(full, rhs.clone());
+                state.fn_saved.insert(wid, rhs.clone());
             }
         }
         if let Some(bits) = meta.partial_merge {
@@ -325,7 +328,10 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     if ctx.tables.iter().any(|t| t.dispatch == instruction.ip()) {
         let _ = state.reg(instruction.memory_base());
         state.switch_idx = Some(state.reg(instruction.memory_index()));
-        return;
+        // `jmp [rax*8+T]` dispatches and jumps in one instruction.
+        if instruction.flow_control() != FlowControl::IndirectBranch {
+            return;
+        }
     }
     if step_flow(ctx, state, instruction, ins_idx, block) {
         return;
@@ -360,9 +366,9 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
         } else {
             let (prev, mut src) = (ctx.op(state, instruction, 0), ctx.op(state, instruction, 1));
             if instruction.op1_kind() == OpKind::Register
-                && let Some(c) = state.const_saved.get(&instruction.op1_register().full_register())
+                && let Some(c) = state.saved(&state.const_saved, instruction.op1_register())
             {
-                src.clone_from(c);
+                src = c;
             }
             simplify_ternary(&cond, &src, &prev)
         };

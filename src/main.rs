@@ -13,6 +13,7 @@
 
 mod abi;
 mod abs_pointers;
+mod adjust_thunks;
 mod api;
 mod args;
 mod arm64;
@@ -35,6 +36,7 @@ mod cond;
 mod const_bytes;
 mod const_value;
 mod data;
+mod data_access;
 mod debug_info;
 mod debug_lines;
 mod diffc;

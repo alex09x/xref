@@ -1,0 +1,55 @@
+/*
+ * XRef — the name of an offset inside a Pascal record, through the records it holds
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! A record may hold other records in place, so an offset in it reads as a path of fields
+//! (`Content.Price`).
+
+use super::Classes;
+use super::rtti::Record;
+use super::typed::Value;
+
+/// The most records nested in one another that a name follows.
+const MAX_NESTING: usize = 8;
+
+/// The name of `offset` in `record`: its field there, through nested records; `f_<offset>` when no
+/// field starts there; none past the record.
+pub(super) fn record_path(classes: &Classes, record: &Record, offset: u64, depth: usize) -> Option<String> {
+    if offset >= record.size {
+        return None;
+    }
+    let field = record.fields.iter().filter(|field| field.offset <= offset).max_by_key(|field| field.offset);
+    if let Some(field) = field {
+        let nested = field.type_info.and_then(|type_info| classes.record(type_info)).filter(|_| depth < MAX_NESTING);
+        if let Some(path) = nested.and_then(|nested| record_path(classes, nested, offset - field.offset, depth + 1)) {
+            return Some(format!("{}.{path}", field.name));
+        }
+        if field.offset == offset {
+            return Some(field.name.clone());
+        }
+    }
+    Some(format!("f_{offset:x}"))
+}
+
+/// The field of `record` starting at `offset`, the outermost one (`sc`, not its first field), and
+/// the record it holds in place; none when no field starts there.
+pub(super) fn record_address(
+    classes: &Classes,
+    record: &Record,
+    offset: u64,
+    depth: usize,
+) -> Option<(String, Option<Value>)> {
+    let field = record.fields.iter().filter(|field| field.offset <= offset).max_by_key(|field| field.offset)?;
+    let nested = field.type_info.filter(|&type_info| classes.record(type_info).is_some());
+    if field.offset == offset {
+        return Some((field.name.clone(), nested.map(Value::Record)));
+    }
+    let inner = classes.record(nested?).filter(|_| depth < MAX_NESTING)?;
+    let (path, value) = record_address(classes, inner, offset - field.offset, depth + 1)?;
+    Some((format!("{}.{path}", field.name), value))
+}

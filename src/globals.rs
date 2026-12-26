@@ -85,18 +85,20 @@ pub fn containing(image: &Image, addr: u64) -> Option<&Global> {
 }
 
 fn read(image: &Image) -> Vec<Global> {
-    if image.metadata.kind != Kind::Elf {
-        return Vec::new();
-    }
-    let Ok(file) = object::File::parse(image.data.as_slice()) else { return Vec::new() };
     let mut by_addr: BTreeMap<u64, Global> = BTreeMap::new();
-    for global in symtab_objects(&file) {
-        by_addr.insert(global.addr, global);
+    if image.metadata.kind == Kind::Elf
+        && let Ok(file) = object::File::parse(image.data.as_slice())
+    {
+        for global in symtab_objects(&file) {
+            by_addr.insert(global.addr, global);
+        }
+        // DWARF names the same address better: its own name, a size and a type.
+        for global in dwarf_variables(image, &file) {
+            by_addr.insert(global.addr, global);
+        }
     }
-    // DWARF names the same address better: its own name, a size and a type.
-    for global in dwarf_variables(image, &file) {
-        by_addr.insert(global.addr, global);
-    }
+    // The global records of a Pascal program, by their RTTI (#450).
+    crate::pascal::record_globals::add(image, &mut by_addr);
     by_addr.into_values().collect()
 }
 

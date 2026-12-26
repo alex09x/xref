@@ -19,11 +19,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::access::{address, chain_len, deref, is_word};
 use super::flow;
-use super::rtti::Record;
+use super::record_paths::{record_address, record_path};
 use super::{Classes, Field, Member};
-
-/// The most records nested in one another that a name follows.
-const MAX_NESTING: usize = 8;
 
 /// The most rounds of naming and typing temporaries.
 const ROUNDS: usize = 8;
@@ -194,18 +191,20 @@ impl<'a> Types<'a> {
 /// everything reached from it, cast with `as` or pointed to by a typed pointer, named.
 #[cfg(test)]
 pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
-    name_typed(text, classes, vmt, &HashMap::new(), &HashMap::new())
+    name_typed(text, classes, vmt, &HashMap::new(), &HashMap::new(), &|_, _| None)
 }
 
 /// The fields of `text` named as `name_fields` names them; the result of a call to a function
 /// `results` names is an object of its class too, and the temporary declared with it its type.
-/// `stated` holds what the reader says variables hold.
+/// `stated` holds what the reader says variables hold. A call through a VMT slot ends with what
+/// `slot_note` says of the slot's offset and the class of the object, when that is known.
 pub fn name_typed(
     text: &str,
     classes: &Classes,
     vmt: Option<u64>,
     results: &HashMap<String, u64>,
     stated: &HashMap<String, Value>,
+    slot_note: &dyn Fn(u64, Option<u64>) -> Option<String>,
 ) -> String {
     let vars = vmt.map(|vmt| ("arg_0".to_owned(), Value::Object(vmt))).into_iter().collect();
     let mut types = Types { classes, vars, stated, fields: HashMap::new(), results };
@@ -213,7 +212,7 @@ pub fn name_typed(
     for _ in 0..ROUNDS {
         // Each pass names the innermost access of a nested one: repeat until nothing changes.
         for _ in 0..ROUNDS * 4 {
-            let Some(next) = flow_pass(&text, &mut types) else { break };
+            let Some(next) = flow_pass(&text, &mut types, &name_line) else { break };
             text = next;
         }
         let found = typed_vars(&text, &mut types);
@@ -222,12 +221,36 @@ pub fn name_typed(
         }
         types.vars.extend(found);
     }
+    let noted = flow_pass(&text, &mut types, &|line, types, local| {
+        let (object, offset) = super::c_names::slot_call(line)?;
+        let class = match types.place(object, local) {
+            Some(At::Value(Value::Object(class))) => Some(class),
+            _ => None,
+        };
+        Some(format!("{line} /* {} */", slot_note(offset, class)?))
+    });
+    let text = noted.unwrap_or(text);
     super::results::declare(&text, |value| super::results::call_result(value, results), classes)
 }
 
-/// One pass over the lines, each temporary taking the value of the assignment that reaches the
-/// line; none when nothing changes.
-fn flow_pass(text: &str, types: &mut Types<'_>) -> Option<String> {
+/// The value of a temporary at a line.
+type Local<'l> = dyn Fn(&str) -> Option<Value> + 'l;
+/// What a pass makes of a line; none leaves it as it is.
+type Edit<'e> = dyn Fn(&str, &mut Types<'_>, &Local<'_>) -> Option<String> + 'e;
+
+/// `line` with its fields and the elements of its arrays named.
+fn name_line(line: &str, types: &mut Types<'_>, local: &Local<'_>) -> Option<String> {
+    let text = rewrite_line(line, types, local);
+    let text = first_fields(text.as_deref().unwrap_or(line), types, local).or(text);
+    let indexed = super::results::index_elements(text.as_deref().unwrap_or(line), |chain| {
+        matches!(types.place(chain, local), Some(At::Array(_)))
+    });
+    indexed.or(text)
+}
+
+/// One pass of `edit` over the lines, each temporary taking the value of the assignment that
+/// reaches the line; none when nothing changes.
+fn flow_pass(text: &str, types: &mut Types<'_>, edit: &Edit<'_>) -> Option<String> {
     let lines = flow::lines(text);
     let loops = flow::loops(&lines);
     let assigned = flow::assigned(&lines);
@@ -242,11 +265,7 @@ fn flow_pass(text: &str, types: &mut Types<'_>) -> Option<String> {
                 .filter(|&(_, def)| flow::reaches(&loops, &assigned, var, def, index))
                 .map(|(value, _)| value)
         };
-        let text = rewrite_line(line.text, types, &local);
-        let indexed = super::results::index_elements(text.as_deref().unwrap_or(line.text), |chain| {
-            matches!(types.place(chain, &local), Some(At::Array(_)))
-        });
-        let text = indexed.or(text);
+        let text = edit(line.text, types, &local);
         changed |= text.is_some();
         let text = text.unwrap_or_else(|| line.text.to_owned());
         let assigned_here = flow::assignment(line.text).map(|(var, value)| {
@@ -309,36 +328,28 @@ fn rewrite_line(line: &str, types: &mut Types<'_>, local: &dyn Fn(&str) -> Optio
     changed.then_some(out)
 }
 
-/// The name of `offset` in `record`: its field there, through nested records; `f_<offset>` when no
-/// field starts there; none past the record.
-fn record_path(classes: &Classes, record: &Record, offset: u64, depth: usize) -> Option<String> {
-    if offset >= record.size {
-        return None;
-    }
-    let field = record.fields.iter().filter(|field| field.offset <= offset).max_by_key(|field| field.offset);
-    if let Some(field) = field {
-        let nested = field.type_info.and_then(|type_info| classes.record(type_info)).filter(|_| depth < MAX_NESTING);
-        if let Some(path) = nested.and_then(|nested| record_path(classes, nested, offset - field.offset, depth + 1)) {
-            return Some(format!("{}.{path}", field.name));
+/// `line` with every `*(T *)(BASE)` read whose BASE holds the address of a record as its first
+/// field; none when nothing changes. At the start of an object stands its VMT.
+fn first_fields(line: &str, types: &mut Types<'_>, local: &Local<'_>) -> Option<String> {
+    let mut out = String::with_capacity(line.len());
+    let mut copied = 0;
+    for (start, _) in line.match_indices("*(") {
+        let Some(at) = line[start..].find(" *)(").map(|at| start + at + 4) else { break };
+        let base = &line[at..at + chain_len(&line[at..])];
+        let cast = &line[start + 2..at - 4];
+        let end = at + base.len();
+        if start < copied || base.is_empty() || !cast.bytes().all(is_word) || !line[end..].starts_with(')') {
+            continue;
         }
-        if field.offset == offset {
-            return Some(field.name.clone());
-        }
+        let Some(At::Value(value @ Value::Record(_))) = types.place(base, local) else { continue };
+        let Some(name) = types.name_in(value, 0).filter(|name| !name.contains("f_")) else { continue };
+        out.push_str(&line[copied..start]);
+        out.push_str(base);
+        out.push_str("->");
+        out.push_str(&name);
+        copied = end + 1;
     }
-    Some(format!("f_{offset:x}"))
-}
-
-/// The field of `record` starting at `offset`, the outermost one (`sc`, not its first field), and
-/// the record it holds in place; none when no field starts there.
-fn record_address(classes: &Classes, record: &Record, offset: u64, depth: usize) -> Option<(String, Option<Value>)> {
-    let field = record.fields.iter().filter(|field| field.offset <= offset).max_by_key(|field| field.offset)?;
-    let nested = field.type_info.filter(|&type_info| classes.record(type_info).is_some());
-    if field.offset == offset {
-        return Some((field.name.clone(), nested.map(Value::Record)));
-    }
-    let inner = classes.record(nested?).filter(|_| depth < MAX_NESTING)?;
-    let (path, value) = record_address(classes, inner, offset - field.offset, depth + 1)?;
-    Some((format!("{}.{path}", field.name), value))
+    (copied > 0).then(|| out + &line[copied..])
 }
 
 /// `fpc_do_as(VMT, x)` (Free Pascal) or `System.@AsClass(x, VMT)` (Delphi), the code of

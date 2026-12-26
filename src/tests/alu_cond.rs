@@ -328,3 +328,26 @@ fn decompiles_issue_31_hex_loop_and_carry_alu_variants() {
     assert_eq!(neg_idx_ins.memory_size(), MemorySize::UInt64);
     assert_eq!(mem_expr(&img, &[], &mut st, &neg_idx_ins), "((u64 *)rdi)[rsi - 2]");
 }
+
+/// The source of a conditional move is a register several instructions set: the zero an earlier
+/// `xor` left in the same register is no longer there.
+#[test]
+fn a_conditional_move_takes_what_the_register_holds_now() {
+    let code = [
+        0x31, 0xc9, // xor ecx, ecx
+        0x89, 0x0f, // mov [rdi], ecx
+        0x85, 0xf6, // test esi, esi
+        0x74, 0x04, // je +4
+        0x8b, 0x0a, // mov ecx, [rdx]
+        0xeb, 0x03, // jmp +3
+        0x8b, 0x4a, 0x04, // mov ecx, [rdx+4]
+        0x44, 0x89, 0xc0, // mov eax, r8d
+        0x39, 0xc8, // cmp eax, ecx
+        0x0f, 0x4c, 0xc1, // cmovl eax, ecx
+        0xc3,
+    ];
+    let (image, starts) = build_img(&[&code]);
+    let text = c_one(&image, &[], &RuntimeMap::default(), starts[0], None, None).unwrap_or_default().1;
+    assert!(text.contains("*(u32 *)(arg_0) = 0;"), "{text}");
+    assert!(text.contains(" ? ") && !text.contains("? 0 :"), "{text}");
+}

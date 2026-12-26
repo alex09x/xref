@@ -26,6 +26,15 @@ name; a property read or written through a field names that field. The
 [Delphi and C++Builder images](../pe.md#delphi-and-cbuilder-images)), types
 its result by the class it casts to, as `fpc_do_as` does. Other binaries have no classes to list. Starting with v0.13.0, on a .NET assembly `classes` lists its types from the metadata; see [.NET assemblies](../dotnet.md). On a Unity IL2CPP game it lists the types of `global-metadata.dat` with their field offsets; see [Unity IL2CPP games](../il2cpp.md).
 
+Starting with v0.14.5, the records of a Free Pascal 3.3 binary whose extended
+RTTI names their fields are listed after the classes, each with its size, its
+fields when asked, and the global variables of that type. A global's type is not
+in the RTTI: xref finds the globals through the calls that pass a writable
+address together with the RTTI of a record, which is how a unit initializes and
+finalizes a record with strings or arrays in it. [`c`](c.md) then reads the
+fields of such a global by name (`TConfig_202530.Server.Port`, called after its
+type and address unless the debug information names it).
+
 The same classes name things in other commands. In [`c`](c.md), a method
 named `TClass.Method` (from DWARF, see [Names from DWARF](../dwarf-names.md))
 reads `arg_0` as the object, and the header says so. A field the RTTI names
@@ -46,7 +55,9 @@ several values reads each by its own type; where the reaching value depends
 on a path (a flag set in one branch and tested later), it stays unnamed. A VMT
 address reads as its class. A call through a VMT slot, in `c`,
 [`calls`](calls.md) and [`asm`](asm.md), says which methods that slot holds
-in the classes that have it.
+in the classes that have it. Starting with v0.14.5, `c` names only the method of
+the object's own class when that class is known, and the classes inheriting from
+it that override the method.
 
 A binary with neither `.symtab` nor DWARF names still gets some from the
 RTTI: a published method is `TClass.Method`, and a virtual method a class
@@ -81,10 +92,11 @@ xref classes [OPTIONS] [PATTERN]
 
 | Option | Description | Default |
 | --- | --- | --- |
+| `--exact` | Take the pattern as the whole name: `TMarket` lists `TMarket` alone. A .NET type answers to its full name and to its name without the namespace. |  |
 | `--properties` | List each class's published properties and the fields they read and write. |  |
 | `--arch <ARCH>` | The slice of a universal Mach-O to read: `x86_64`, `arm64` or `arm64e`. By default the host's architecture, else the only readable slice. On a thin input it must name its architecture. Environment: `XREF_ARCH`. |  |
 | `--methods` | List each class's virtual methods by VMT slot. |  |
-| `--fields` | List the fields its RTTI names: published fields, and every field with extended RTTI. |  |
+| `--fields` | List the fields its RTTI names: published fields, and every field with extended RTTI; of a .NET type each field, with the value of a constant. |  |
 <!-- /xref -->
 
 ## Examples
@@ -154,6 +166,58 @@ xref: load 257.7µs, total 1.6ms
 <!-- /xref -->
 
 The object is `arg_0`, and its fields read as the properties that use them.
+
+### A record and the global of its type
+
+`records.x86_64.elf` holds the RTTI Free Pascal 3.3 writes for two records and
+one global `TConfig`. `--exact` keeps other names that contain `TConfig` out:
+
+<!-- xref:run -->
+```console
+$ xref -b records.x86_64.elf classes TConfig --exact --fields
+```
+
+```text output
+0x2002a0  TConfig  record  size 0x20  3 fields  global at 0x202530
+  +0x0  Enabled  Boolean
+  +0x8  Server  TServer (record, 0x10 bytes, 2 named)
+  +0x18  Limit  LongInt
+0 classes, 1 record
+```
+
+```stderr
+xref: load 215.0µs, total 305.6µs
+```
+<!-- /xref -->
+
+A function that reads the global names its fields:
+
+<!-- xref:run -->
+```console
+$ xref -b records.x86_64.elf c 0x2014d0
+```
+
+```c output
+/*
+ * check — 0x2014d0..0x2014f5 (37 bytes, 1 direct caller; ELF symbol)
+ *   return: void (rax proven unread at 1 direct call site)
+ */
+void check(void) {
+  if (TConfig_202530.Enabled != 0) {
+    TConfig_202530.Limit = TConfig_202530.Server.Port;
+    connect(&TConfig_202530.Server);
+  }
+  return; /* callers ignore rax */
+}
+```
+
+```stderr
+xref: load 213.1µs, total 2.2ms
+```
+<!-- /xref -->
+
+When nothing passes the global to the runtime, `c --type 0x202530=TConfig` says
+what stands at the address.
 
 ### Virtual methods by slot
 
@@ -225,6 +289,8 @@ a candidate, the runtime's own included.
   DWARF or `.symtab` gets no field names. A class method (`class function`)
   gets its class in `arg_0`, not an object, and its name does not say so: its
   reads of `arg_0` may be named as fields.
+- Records come from Free Pascal's extended RTTI only: Free Pascal 3.2 writes none,
+  and the records of a Delphi image are not listed.
 - Delphi binaries are read only as Win64 images with a `.didata` section.
   The `TObject` methods a Delphi VMT keeps at negative offsets are not listed
   as slots.

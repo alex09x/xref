@@ -15,6 +15,8 @@ use super::super::signature::Reader;
 use super::super::tables::{FIELD, MEMBER_REF, row_of, table_of};
 use super::Lifter;
 use super::ops::short_type;
+use super::order::{Source, Value};
+use crate::dotnet::enums::Members;
 
 impl Lifter<'_> {
     /// `value` as a constant of type `ty` reads: unchanged unless it is an integer literal and
@@ -78,5 +80,83 @@ impl Lifter<'_> {
     /// The return type of the method being lifted.
     pub(super) fn return_type(&self) -> Option<String> {
         self.assembly.method_sig(self.current).map(|sig| sig.ret)
+    }
+
+    /// The enum type `source` gives, with its members.
+    fn enum_of(&self, source: Option<Source>) -> Option<(String, Members)> {
+        let ty = match source? {
+            Source::Arg(index) => self.names.arg_types.get(index)?.clone(),
+            Source::Local(index) => self.names.local_types.get(index)?.clone(),
+            Source::Field(token) => self.field_type_of(token)?,
+            Source::Call(token) => self.assembly.method_sig(token)?.ret,
+        };
+        let members = self.deobf.enum_members(&ty)?;
+        Some((ty, members))
+    }
+
+    /// The operands of `op` as text, a constant next to a value of an enum type as its member
+    /// (`kind == Kind.Depth`, `flags & Flags.Hidden`) (#449).
+    pub(super) fn named_constants(&self, op: &str, left: Value, right: Value) -> (String, String) {
+        let bits = matches!(op, "&" | "|" | "^");
+        if !bits && !matches!(op, "==" | "!=" | "<" | ">" | "<=" | ">=") {
+            return (left.text, right.text);
+        }
+        let name = |of: &Value, constant: &Value| {
+            let number: i64 = constant.text.parse().ok()?;
+            let (ty, members) = self.enum_of(of.source)?;
+            let text = crate::dotnet::enums::member_text(short_type(&ty), &members, number);
+            // A mask that is no member stays a number.
+            (!bits || !text.starts_with('(')).then_some(text)
+        };
+        let grouped = |text: String| if text.contains(" | ") { format!("({text})") } else { text };
+        if let Some(text) = name(&left, &right) {
+            return (left.text, grouped(text));
+        }
+        if let Some(text) = name(&right, &left) {
+            return (grouped(text), right.text);
+        }
+        (left.text, right.text)
+    }
+
+    /// The member with value 0 of the enum `value` is of, which a branch on its truth tests.
+    pub(super) fn enum_zero(&self, value: &Value) -> Option<String> {
+        let (ty, members) = self.enum_of(value.source)?;
+        members.iter().find(|(number, _)| *number == 0).map(|(_, name)| format!("{}.{name}", short_type(&ty)))
+    }
+
+    /// The text a `switch` on `value` with `cases` cases tests, and the number of the names its
+    /// cases get when it is of an enum type (0: none). C# compiles a `switch` on an enum whose
+    /// first case is not 0 as `value - first`.
+    pub(super) fn switched(&mut self, value: Value, cases: usize) -> (String, u64) {
+        let (text, source, first) = match value.minus {
+            Some(minus) => (minus.0, Some(minus.1), minus.2),
+            None => (value.text.clone(), value.source, 0),
+        };
+        let Some((ty, members)) = self.enum_of(source) else { return (value.text, 0) };
+        let last = first.saturating_add(i64::try_from(cases).unwrap_or(i64::MAX));
+        if !members.iter().any(|(member, _)| (first..last).contains(member)) {
+            return (value.text, 0);
+        }
+        let names = CaseNames { ty: short_type(&ty).to_owned(), first, members };
+        let known = self.switches.iter().position(|other| *other == names).unwrap_or_else(|| {
+            self.switches.push(names);
+            self.switches.len() - 1
+        });
+        (text, known as u64 + 1)
+    }
+}
+
+/// How the cases of a `switch` on an enum read: case 0 is `first`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct CaseNames {
+    ty: String,
+    first: i64,
+    members: Members,
+}
+
+impl CaseNames {
+    pub fn of(&self, case: u64) -> String {
+        let number = self.first.saturating_add(i64::try_from(case).unwrap_or(i64::MAX));
+        crate::dotnet::enums::member_text(&self.ty, &self.members, number)
     }
 }

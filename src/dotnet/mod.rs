@@ -15,6 +15,7 @@
 
 pub mod assembly;
 pub mod bundle;
+mod classes;
 pub mod cli;
 mod deobf;
 mod enums;

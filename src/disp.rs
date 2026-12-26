@@ -184,7 +184,8 @@ pub fn search(image: &Image, functions: &[Range<u64>], offsets: &[u64], options:
 
                 if let Some(mem_idx) = memory
                     && !instruction.is_ip_rel_memory_operand()
-                    && base != Register::None
+                    // Without a base only a global named by its address, not `[rdi*8+0x10]`.
+                    && (base != Register::None || crate::data_access::names_global(instruction))
                 {
                     let is_stack = base == Register::RSP || (has_fp && base == Register::RBP);
                     let stack_allowed = !is_stack || options.stack;
@@ -222,7 +223,13 @@ pub fn search(image: &Image, functions: &[Range<u64>], offsets: &[u64], options:
                             }
                         }
                         found.push(DispHit {
-                            hit: Hit { ip: instruction.ip(), function: function.clone(), memory: None, text },
+                            hit: Hit {
+                                ip: instruction.ip(),
+                                function: function.clone(),
+                                memory: None,
+                                access: None,
+                                text,
+                            },
                             offset: off,
                             base,
                             stack: is_stack,

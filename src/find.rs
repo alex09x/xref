@@ -46,7 +46,8 @@ pub struct FindSpec {
 enum PredKind {
     Calls(u64),
     /// `Query::Ref` of the reached addresses, built once.
-    Refs(Query),
+    /// Sorted addresses.
+    Refs(Vec<u64>),
     Imm {
         value: u64,
         store: bool,
@@ -77,7 +78,7 @@ impl Pred {
     fn matches_inst(&self, image: &Image, f: &Range<u64>, instruction: &Instruction) -> bool {
         match &self.kind {
             PredKind::Calls(target) => is_call(instruction, f) && call_target(image, instruction) == Some(*target),
-            PredKind::Refs(query) => matches(query, instruction),
+            PredKind::Refs(targets) => crate::data_access::reference(image, instruction, targets).is_some(),
             PredKind::Imm { value, store, cmp } => {
                 matches(&Query::Imm { value: *value, store: *store, cmp: *cmp }, instruction)
             }
@@ -136,7 +137,7 @@ fn build_preds(image: &Image, spec: &FindSpec, bounds: Bounds<'_>) -> Result<Vec
             };
             reach(image, windows(&hits, spec.back))
         };
-        preds.push(Pred { label: format!("refs:{r}"), kind: PredKind::Refs(Query::Ref(reached.addresses)) });
+        preds.push(Pred { label: format!("refs:{r}"), kind: PredKind::Refs(reached.addresses) });
     }
     for &value in &spec.imm {
         let (store, cmp) = spec.imm_mode;

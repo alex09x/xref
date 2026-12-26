@@ -86,13 +86,13 @@ pub fn run(image: &Image, command: Command, out: &mut dyn Write) -> Res {
         Command::Func { addrs } => func(image, &addrs, out),
         Command::Resources { pattern } => crate::pascal::resources::run(image, pattern.as_deref(), out),
         Command::Members { out: dir, .. } => crate::members::run(image, dir.as_deref(), out),
-        Command::Classes { pattern, methods, fields, .. } if crate::il2cpp::il2cpp(image).is_some() => {
+        Command::Classes { pattern, methods, fields, exact, .. } if crate::il2cpp::il2cpp(image).is_some() => {
             let il2cpp = crate::il2cpp::il2cpp(image).ok_or("no IL2CPP metadata")?;
-            crate::il2cpp::cli::classes(il2cpp, pattern.as_deref(), (methods, fields), out)
+            crate::il2cpp::cli::classes(il2cpp, pattern.as_deref(), exact, (methods, fields), out)
         }
-        Command::Classes { pattern, properties, methods, fields } => {
+        Command::Classes { pattern, properties, methods, fields, exact } => {
             let show = crate::pascal::cli::Show { properties, methods, fields };
-            crate::pascal::cli::run(image, pattern.as_deref(), show, out)
+            crate::pascal::cli::run(image, pattern.as_deref(), exact, show, out)
         }
         Command::Refs { targets, back: _, inline: true } | Command::Istr { targets } => {
             crate::inline::refs_inline(image, &targets, out)
@@ -464,6 +464,10 @@ fn stats(image: &Image, out: &mut dyn Write) -> Res {
         image.imports.len(),
         image.symbols.len()
     )?;
+    if image.metadata.adjusting_thunks > 0 {
+        let count = image.metadata.adjusting_thunks;
+        writeln!(out, "interface thunks {count} found between the functions (`sub rdi, N; jmp METHOD`)")?;
+    }
     if image.metadata.scanned_pointers > 0 {
         writeln!(out, "pointers: function starts found in data (no relocations in a position-dependent executable)")?;
     }
@@ -666,15 +670,20 @@ fn refs(image: &Image, targets: &[String], back: u64, out: &mut dyn Write) -> Re
     let by_immediate = crate::imm_refs::search(image, &immediates);
     rows.extend(by_immediate.into_iter().filter(|hit| !known.contains(&hit.ip)).map(|hit| (hit, None)));
     rows.sort_by_key(|(hit, _)| hit.ip);
+    // For an address, what each instruction does with it; a hit through a slot reads the slot.
+    let wanted: Vec<u64> = targets.iter().filter_map(|target| hex_address(target)).collect();
+    let mut accesses = Vec::new();
     for (hit, template) in &rows {
+        let access = hit.access.filter(|_| hit.memory.is_some_and(|address| wanted.contains(&address)));
+        accesses.extend(access);
+        let access = access.map_or_else(String::new, |access| format!("  ; {}", access.name()));
         let pieces = crate::pieces::hit_suffix(&reach.pieces, hit.memory);
         let template =
             template.map(|t| format!("  ; likely fmt template {:#x}, piece {}", t.start, t.piece)).unwrap_or_default();
         let name = crate::names::suffix(image, hit.function.start);
-        writeln!(out, "{:#x}  in {:#x}{name}  {}{pieces}{template}", hit.ip, hit.function.start, hit.text)?;
+        writeln!(out, "{:#x}  in {:#x}{name}  {}{access}{pieces}{template}", hit.ip, hit.function.start, hit.text)?;
     }
-    let hits = rows;
-    writeln!(out, "{} hits", hits.len())?;
+    writeln!(out, "{} hits{}", rows.len(), crate::data_access::summary(&accesses))?;
     Ok(())
 }
 
@@ -710,7 +719,11 @@ fn callers(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
         writeln!(out, "slot {place:#x} -> {addr:#x}")?;
     }
     writeln!(out, "address taken")?;
-    print_hits(image, out, &scan::search(image, &Query::Ref(reach.addresses)))
+    let mut taken = scan::search(image, &Query::Ref(reach.addresses));
+    // Code linked at a fixed address passes a function as an immediate: `mov rdi, 0x401000`.
+    taken.extend(crate::imm_refs::search(image, &[addr]));
+    taken.sort_by_key(|hit| hit.ip);
+    print_hits(image, out, &taken)
 }
 
 /// The jump-table arm of `tables` closest before `ip`: `(distance, table, indices, arm)`.

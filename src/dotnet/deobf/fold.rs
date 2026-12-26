@@ -102,15 +102,15 @@ pub fn apply(name: &str, operands: &[Const]) -> Option<Const> {
 }
 
 /// Fold the operator `name` over the literal texts on top of `stack`, in place; whether it folded.
-pub fn fold_texts(name: &str, stack: &mut Vec<String>) -> bool {
+pub fn fold_texts<T: AsRef<str> + From<String>>(name: &str, stack: &mut Vec<T>) -> bool {
     let Some(count) = arity(name) else { return false };
     let Some(start) = stack.len().checked_sub(count) else { return false };
-    let Some(operands) = stack[start..].iter().map(|text| literal(text)).collect::<Option<Vec<_>>>() else {
+    let Some(operands) = stack[start..].iter().map(|text| literal(text.as_ref())).collect::<Option<Vec<_>>>() else {
         return false;
     };
     let Some(result) = apply(name, &operands) else { return false };
     stack.truncate(start);
-    stack.push(result.text());
+    stack.push(result.text().into());
     true
 }
 

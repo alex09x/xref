@@ -174,6 +174,7 @@ fn record_fields_and_as_casts_read_by_name() {
         0x5000,
         Record {
             name: "TContent".to_owned(),
+            init: 0,
             size: 0x30,
             fields: vec![
                 field("Market", 0, Some(0x1100), Some(0x100)),
@@ -182,9 +183,10 @@ fn record_fields_and_as_casts_read_by_name() {
             ],
         },
     );
-    classes
-        .records
-        .insert(0x6000, Record { name: "TInner".to_owned(), size: 0x10, fields: vec![field("Count", 8, None, None)] });
+    classes.records.insert(
+        0x6000,
+        Record { name: "TInner".to_owned(), init: 0, size: 0x10, fields: vec![field("Count", 8, None, None)] },
+    );
     let text = "\
   void *ptr_1 = $fpc_do_as(0x100, arg_1);
   f64 a = *(f64 *)(ptr_1 + 0x10);
@@ -287,12 +289,13 @@ fn addresses_pointers_and_temporaries_reused_for_several_values() {
     let mut classes = classes(vec![bot]);
     classes.records.insert(
         0x5000,
-        Record { name: "TContent".to_owned(), size: 0x30, fields: vec![field("Found", 8, None, None)] },
+        Record { name: "TContent".to_owned(), init: 0, size: 0x30, fields: vec![field("Found", 8, None, None)] },
     );
     classes.records.insert(
         0x8000,
         Record {
             name: "TOrder".to_owned(),
+            init: 0,
             size: 0x90,
             fields: vec![field("Price", 0x50, None, None), field("Closed", 0x81, None, None)],
         },
@@ -381,4 +384,46 @@ fn rtti_addresses_read_as_type_info() {
     // An integer's RTTI is not what code passes to the runtime; unaligned is no RTTI.
     assert_eq!(super::rtti::type_info_name(&image, 0x1010), None);
     assert_eq!(super::rtti::type_info_name(&image, 0x1001), None);
+}
+
+/// A call through the VMT of an object whose class is known names that class's method and those of
+/// the classes inheriting from it; the object is followed through temporaries.
+#[test]
+fn a_virtual_call_on_an_object_of_a_known_class_names_its_method() {
+    use super::slot_note;
+    use super::typed::name_typed;
+    use crate::image::Image;
+    let with = |mut class: Class, methods: &[u64]| {
+        class.methods = methods.to_vec();
+        class
+    };
+    let classes = classes(vec![
+        with(class(0x100, "TShape", None, &[], &[]), &[0x10, 0x20]),
+        with(class(0x200, "TCircle", Some(0x100), &[], &[("Owner", 8, Some(0x300))]), &[0x10, 0x21]),
+        with(class(0x280, "TRing", Some(0x200), &[], &[]), &[0x10, 0x22]),
+        with(class(0x300, "TForm", None, &[], &[]), &[0x30, 0x31]),
+    ]);
+    let symbols = [
+        (0x20, "TShape.Area"),
+        (0x21, "TCircle.Area"),
+        (0x22, "TRing.Area"),
+        (0x30, "TForm.Show"),
+        (0x31, "TForm.Hide"),
+    ];
+    let image = Image { symbols: symbols.map(|(at, name)| (at, name.to_owned())).to_vec(), ..Image::default() };
+    let note = |object| slot_note(&image, &classes, 0x68, object).unwrap_or_default();
+    assert_eq!(note(None), "virtual slot 1 (+0x68, NewInstance): TShape.Area, TCircle.Area, TRing.Area, TForm.Hide");
+    assert_eq!(
+        note(Some(0x200)),
+        "virtual slot 1 (+0x68, NewInstance) of TCircle: TCircle.Area, overridden by TRing.Area"
+    );
+    assert_eq!(note(Some(0x300)), "virtual slot 1 (+0x68, NewInstance) of TForm: TForm.Hide");
+    let listing = "  slot_8 = arg_0;\n  void *ptr_7 = slot_8;\n  *(u64 *)(*(u64 *)(ptr_7) + 104)(ptr_7);\n  \
+                   *(u64 *)(*(u64 *)(arg_0->Owner) + 104)(arg_0->Owner);\n  *(u64 *)(*(u64 *)(v_1) + 104)(v_1);";
+    let results = HashMap::new();
+    let text = name_typed(listing, &classes, Some(0x200), &results, &HashMap::new(), &|offset, object| {
+        Some(format!("{offset} of {}", object.and_then(|vmt| classes.at(vmt)).map_or("?", |class| class.name.as_str())))
+    });
+    let notes: Vec<&str> = text.lines().filter_map(|line| line.split_once("/* ").map(|(_, note)| note)).collect();
+    assert_eq!(notes, ["104 of TCircle */", "104 of TForm */", "104 of ? */"], "{text}");
 }

@@ -18,7 +18,7 @@
 //! in one `tN` temporary assigned on each incoming edge. Try blocks print around their handlers,
 //! with the code inside each structured.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -27,6 +27,7 @@ use rayon::prelude::*;
 
 use super::assembly::Assembly;
 use super::deobf::Analysis;
+use super::deobf::effects::Place;
 use super::deobf::fold::ldc_text;
 use super::il::{Instruction, Operand};
 use super::listing::{Names, declaration};
@@ -35,13 +36,18 @@ use crate::commands::Res;
 use crate::image::Image;
 
 mod async_machine;
+mod calls;
+mod conditions;
 mod flow;
 mod idioms;
 mod iterator;
+mod joins;
 mod literals;
 mod loops;
 mod names;
 mod ops;
+mod order;
+mod temps;
 
 /// The lifter's state for one method.
 struct Lifter<'a> {
@@ -51,16 +57,28 @@ struct Lifter<'a> {
     /// The token of the method being lifted.
     current: u32,
     names: Names,
-    stack: Vec<String>,
+    stack: Vec<order::Value>,
+    /// What the current instruction reads, stores and calls, with what it popped.
+    uses: order::Uses,
+    /// The new objects other code may know, by temporary.
+    shared: HashSet<usize>,
+    /// The names of the cases of each `switch` on an enum.
+    switches: Vec<literals::CaseNames>,
+    /// How many values were duplicated.
+    twins: usize,
+    /// The name of the next instruction.
+    next: &'static str,
+    /// The declared types of the temporaries that keep a variable's value.
+    temp_types: HashMap<String, String>,
     out: Vec<String>,
     temps: usize,
     /// The stack a block is entered with: the values a single predecessor falls through with, or
     /// the temporaries every incoming edge assigns.
-    entry: HashMap<u32, Vec<String>>,
-    /// The values each edge into a join hands over, by stack slot, from a first pass.
-    seen: HashMap<u32, Vec<BTreeSet<String>>>,
+    entry: HashMap<u32, Vec<order::Value>>,
+    /// The values each edge into a join hands over, by stack slot and text, from a first pass.
+    seen: HashMap<u32, Vec<BTreeMap<String, order::Value>>>,
     /// The join slots every edge fills with the same plain name, which need no temporary.
-    same: HashMap<u32, Vec<Option<String>>>,
+    same: HashMap<u32, Vec<Option<order::Value>>>,
     /// The IL offset of the instruction with a token being lifted, which a call site's stub
     /// target depends on.
     offset: u32,
@@ -162,6 +180,12 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
         current: method.token,
         names,
         stack: Vec::new(),
+        uses: order::Uses::default(),
+        shared: HashSet::new(),
+        switches: Vec::new(),
+        twins: 0,
+        next: "",
+        temp_types: HashMap::new(),
         out: Vec::new(),
         temps: 0,
         entry: HashMap::new(),
@@ -171,7 +195,8 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
         last_static: None,
         fields,
     };
-    let mut lines = idioms::finish(lifter.lift_body(&code, &clauses));
+    let lines = lifter.lift_body(&code, &clauses);
+    let mut lines = idioms::finish(lines, &lifter.switches);
     // A void method's closing `return;` says nothing, nor does an iterator's closing `yield break;`.
     if lines.last().is_some_and(|line| line == "    return;" || line == "    yield break;") {
         lines.pop();
@@ -184,24 +209,31 @@ pub fn c(image: &Image, assembly: &Assembly, deobf: &Analysis, va: u64, out: &mu
 }
 
 impl Lifter<'_> {
+    /// Print a statement, after the values on the stack it would change went into temporaries.
     fn push_line(&mut self, indent: usize, text: &str) {
+        self.settle(indent);
         self.out.push(format!("{}{text}", "    ".repeat(indent)));
     }
 
-    fn pop(&mut self) -> String {
-        self.stack.pop().unwrap_or_else(|| "stack_underflow".to_owned())
-    }
-
-    fn pop_n(&mut self, count: usize) -> Vec<String> {
-        let mut values: Vec<String> = (0..count).map(|_| self.pop()).collect();
-        values.reverse();
-        values
+    /// Push the argument or local `place`, printed as `name`.
+    fn load(&mut self, place: Place, name: String) {
+        // `this` never changes.
+        if name != "this" {
+            self.reads(&[place]);
+        }
+        let source = match place {
+            Place::Arg(index) => order::Source::Arg(index),
+            Place::Local(index) => order::Source::Local(index),
+            _ => return self.push(name),
+        };
+        self.push_from(name, source);
     }
 
     /// Lift one instruction that does not end a basic block (`flow` lifts those).
     fn step(&mut self, indent: usize, instruction: &Instruction) {
         let name = instruction.name;
         let assembly = self.assembly;
+        self.uses = order::Uses::default();
         match (&instruction.operand, name) {
             (_, "nop" | "break" | "volatile." | "tail." | "readonly." | "unaligned." | "no." | "constrained.") => {}
             (_, iterator::YIELD_RETURN) => self.yield_return(indent),
@@ -211,72 +243,59 @@ impl Lifter<'_> {
             (_, async_machine::RETURN) => self.async_return(indent),
             (Operand::None, _) if name.starts_with("ldarg.") => {
                 let index = short_index(name);
-                self.stack.push(self.names.arg(index));
+                self.load(Place::Arg(index), self.names.arg(index));
             }
             (Operand::None, _) if name.starts_with("ldloc.") => {
                 let index = short_index(name);
-                self.stack.push(self.names.local(index));
+                self.load(Place::Local(index), self.names.local(index));
             }
-            (Operand::None, _) if name.starts_with("stloc.") => {
-                let value = self.pop();
-                let slot = short_index(name);
-                let value = self.local_typed(slot, value);
-                let target = self.names.local(slot);
-                self.push_line(indent, &format!("{target} = {value};"));
+            (Operand::None, _) if name.starts_with("stloc.") => self.store_local(indent, short_index(name)),
+            (Operand::Var(index), "ldarg.s" | "ldarg") => {
+                let index = usize::from(*index);
+                self.load(Place::Arg(index), self.names.arg(index));
             }
-            (Operand::Var(index), "ldarg.s" | "ldarg") => self.stack.push(self.names.arg(usize::from(*index))),
             (Operand::Var(index), "ldarga.s" | "ldarga") => {
-                self.stack.push(format!("ref {}", self.names.arg(usize::from(*index))));
+                let index = usize::from(*index);
+                self.push_ref(&self.names.arg(index), vec![Place::Arg(index)]);
             }
             (Operand::Var(index), "starg.s" | "starg") => {
-                let value = self.pop();
-                let value = match self.arg_type(usize::from(*index)) {
-                    Some(ty) => self.typed(&ty, value),
-                    None => value,
+                let order::Value { text, twin, .. } = self.pop_value();
+                let index = usize::from(*index);
+                let value = match self.arg_type(index) {
+                    Some(ty) => self.typed(&ty, text),
+                    None => text,
                 };
-                let target = self.names.arg(usize::from(*index));
-                self.push_line(indent, &format!("{target} = {value};"));
+                self.store(indent, Place::Arg(index), &self.names.arg(index), &value, twin);
             }
-            (Operand::Var(index), "ldloc.s" | "ldloc") => self.stack.push(self.names.local(usize::from(*index))),
+            (Operand::Var(index), "ldloc.s" | "ldloc") => {
+                let index = usize::from(*index);
+                self.load(Place::Local(index), self.names.local(index));
+            }
             (Operand::Var(index), "ldloca.s" | "ldloca") => {
-                self.stack.push(format!("ref {}", self.names.local(usize::from(*index))));
+                let index = usize::from(*index);
+                self.push_ref(&self.names.local(index), vec![Place::Local(index)]);
             }
-            (Operand::Var(index), "stloc.s" | "stloc") => {
-                let value = self.pop();
-                let value = self.local_typed(usize::from(*index), value);
-                let target = self.names.local(usize::from(*index));
-                self.push_line(indent, &format!("{target} = {value};"));
-            }
-            (_, "ldnull") => self.stack.push("null".to_owned()),
-            (_, "arglist") => self.stack.push("__arglist".to_owned()),
+            (Operand::Var(index), "stloc.s" | "stloc") => self.store_local(indent, usize::from(*index)),
+            (_, "ldnull") => self.push("null".to_owned()),
+            (_, "arglist") => self.push("__arglist".to_owned()),
             (_, "refanytype") => {
                 let value = self.pop();
-                self.stack.push(format!("__reftype({value})"));
+                self.push(format!("__reftype({value})"));
             }
             (_, "cpblk" | "initblk") => {
                 let [target, source, size]: [String; 3] = self.pop_n(3).try_into().unwrap_or_default();
                 let call = if name == "cpblk" { "Unsafe.CopyBlock" } else { "Unsafe.InitBlock" };
+                self.writes(&[Place::Memory]);
                 self.push_line(indent, &format!("{call}({target}, {source}, {size});"));
             }
             (Operand::None, _) if name.starts_with("ldc.i4.") => {
                 let value = if name == "ldc.i4.m1" { -1 } else { i64::try_from(short_index(name)).unwrap_or(0) };
-                self.stack.push(value.to_string());
+                self.push(value.to_string());
             }
-            (Operand::Int(value), _) if name.starts_with("ldc.") => self.stack.push(ldc_text(name, *value)),
-            (Operand::Float(value), _) => self.stack.push(format!("{value:?}")),
-            (Operand::Token(token), "ldstr") => self.stack.push(assembly.token_text(*token)),
-            (_, "dup") => {
-                let value = self.pop();
-                if is_simple(&value) {
-                    self.stack.push(value.clone());
-                    self.stack.push(value);
-                } else {
-                    let temp = self.temp();
-                    self.push_line(indent, &format!("var {temp} = {value};"));
-                    self.stack.push(temp.clone());
-                    self.stack.push(temp);
-                }
-            }
+            (Operand::Int(value), _) if name.starts_with("ldc.") => self.push(ldc_text(name, *value)),
+            (Operand::Float(value), _) => self.push(format!("{value:?}")),
+            (Operand::Token(token), "ldstr") => self.push(assembly.token_text(*token)),
+            (_, "dup") => self.duplicate(indent),
             (_, "pop") => {
                 // A dropped name or constant (an unused caught exception) does nothing.
                 let value = self.pop();
@@ -291,6 +310,29 @@ impl Lifter<'_> {
             (Operand::None, _) => self.operator(indent, name),
             _ => self.push_line(indent, &format!("/* {name} */")),
         }
+    }
+
+    fn store_local(&mut self, indent: usize, slot: usize) {
+        let order::Value { text, twin, .. } = self.pop_value();
+        let value = self.local_typed(slot, text);
+        self.store(indent, Place::Local(slot), &self.names.local(slot), &value, twin);
+    }
+
+    /// `dup`: a plain value or an address computed without a call is repeated; anything else goes
+    /// into a temporary first. The value of a property goes to the variable that takes a copy next.
+    fn duplicate(&mut self, indent: usize) {
+        let value = self.pop_value();
+        let stored = self.next.starts_with("stloc") || self.next.starts_with("starg");
+        if (is_simple(&value.text) && (stored || !value.calls())) || (!value.place.is_empty() && !value.calls()) {
+            self.push_twins(value);
+            return;
+        }
+        // What waits below goes into temporaries first.
+        self.settle(indent);
+        let temp = self.temp();
+        let by_ref = if value.text.starts_with("ref ") { "ref " } else { "" };
+        self.out.push(format!("{}{by_ref}var {temp} = {};", "    ".repeat(indent), value.text));
+        self.push_twins(self.kept(&value));
     }
 
     /// A fresh `tN` temporary.
@@ -310,61 +352,4 @@ fn is_simple(value: &str) -> bool {
     // `<>` stands in the names the compiler makes, such as a lambda's cache `<>c.<>9__0_0`.
     value.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '"' | '-' | '<' | '>'))
         || value.parse::<f64>().is_ok()
-}
-
-/// The C# integer types, which a branch on truth compares with 0.
-const INTEGERS: [&str; 11] =
-    ["int", "uint", "long", "ulong", "short", "ushort", "byte", "sbyte", "char", "nint", "nuint"];
-
-impl Lifter<'_> {
-    /// `value` as a condition that holds (`want`) or fails: an integer compares with 0, a string,
-    /// object or array with `null`, anything else reads as a truth value.
-    fn truth(&self, value: &str, want: bool) -> String {
-        let equal = if want { "!=" } else { "==" };
-        match self.type_of(value) {
-            Some(ty) if INTEGERS.contains(&ty) => format!("{value} {equal} 0"),
-            Some(ty) if ty == "string" || ty == "object" || ty.ends_with(']') => format!("{value} {equal} null"),
-            _ if want => value.to_owned(),
-            _ => negate(value),
-        }
-    }
-
-    /// The declared type of an argument or local named `value`.
-    pub(super) fn type_of(&self, value: &str) -> Option<&str> {
-        let names = &self.names;
-        let arg = names.args.iter().position(|name| name == value).and_then(|index| names.arg_types.get(index));
-        let local =
-            || names.locals.iter().position(|name| name == value).and_then(|index| names.local_types.get(index));
-        arg.or_else(local).map(String::as_str)
-    }
-}
-
-/// `!(x)`, or the opposite comparison.
-fn negate(value: &str) -> String {
-    for (op, opposite) in [(" == ", " != "), (" != ", " == "), (" < ", " >= "), (" > ", " <= ")] {
-        if let Some(inner) = value.strip_prefix('(').and_then(|v| v.strip_suffix(')'))
-            && inner.matches(op).count() == 1
-            && !inner.contains('(')
-        {
-            return format!("({})", inner.replace(op, opposite));
-        }
-    }
-    if is_simple(value) { format!("!{value}") } else { format!("!({})", strip_parens(value)) }
-}
-
-fn strip_parens(value: &str) -> &str {
-    value.strip_prefix('(').and_then(|v| v.strip_suffix(')')).filter(|inner| !inner.contains('(')).unwrap_or(value)
-}
-
-/// The operator of a two-operand branch, and the operator of its opposite.
-fn comparison(name: &str) -> (&'static str, &'static str) {
-    match name.trim_end_matches(".s").trim_end_matches(".un") {
-        "beq" => ("==", "!="),
-        "bne" => ("!=", "=="),
-        "bge" => (">=", "<"),
-        "bgt" => (">", "<="),
-        "ble" => ("<=", ">"),
-        "blt" => ("<", ">="),
-        _ => ("?", "!?"),
-    }
 }

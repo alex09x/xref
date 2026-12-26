@@ -12,8 +12,12 @@
 //! A Free Pascal string constant has a 24-byte header (code page, element size, reference count,
 //! length) in front of its characters; an immediate pointing at the header counts for the text.
 
+use std::ops::RangeInclusive;
+
+use iced_x86::Instruction;
 use rayon::prelude::*;
 
+use crate::data_access::{Access, holds_addresses};
 use crate::image::Image;
 use crate::scan::{self, Hit};
 
@@ -37,11 +41,21 @@ fn mapped(image: &Image, value: u64) -> bool {
     image.segments.iter().any(|s| value >= s.va && value - s.va < s.size as u64)
 }
 
+/// The mapped address in `targets` that an immediate of the x86-64 `instruction` is, with what the
+/// instruction does with it.
+pub fn names(image: &Image, instruction: &Instruction, targets: &RangeInclusive<u64>) -> Option<(u64, Access)> {
+    if image.metadata.i386 || !holds_addresses(image) || scan::branch_target(instruction).is_some() {
+        return None;
+    }
+    let value = scan::immediates(instruction).find(|value| targets.contains(value) && mapped(image, *value))?;
+    Some((value, Access::Address))
+}
+
 /// Every x86-64 instruction whose immediate operand is one of `targets` (each mapped in the
 /// image), with the matched address as its memory. 32-bit code already matches immediates through
-/// [`scan::named_address`]; ARM64 code has no such immediates.
+/// [`scan::named_address`]; ARM64 code has no such immediates, nor has an image the loader may move.
 pub fn search(image: &Image, targets: &[u64]) -> Vec<Hit> {
-    if image.metadata.arm64 || image.metadata.i386 {
+    if image.metadata.arm64 || image.metadata.i386 || !holds_addresses(image) {
         return Vec::new();
     }
     let mut targets: Vec<u64> = targets.iter().copied().filter(|&t| t != 0 && mapped(image, t)).collect();
@@ -68,6 +82,7 @@ pub fn search(image: &Image, targets: &[u64]) -> Vec<Hit> {
                             ip: instruction.ip(),
                             function: function.clone(),
                             memory: Some(value),
+                            access: Some(Access::Address),
                             text: scan::format(instruction),
                         });
                     }

@@ -72,6 +72,9 @@ pub struct Metadata {
     /// How many `pointers` were found by scanning data: a position-dependent executable has no
     /// relocations to give them.
     pub scanned_pointers: usize,
+    /// The thunks found between the functions that move `self` for a method called through an
+    /// interface.
+    pub adjusting_thunks: usize,
     /// How many function names came from Free Pascal RTTI: the binary has no `.symtab` or DWARF names.
     pub rtti_names: usize,
     /// How many Delphi System helpers were named by the shape of their code (`System.@AsClass`).

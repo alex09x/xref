@@ -13,7 +13,9 @@ An assembly that registers an `AppDomain.AssemblyResolve` handler loads the
 assemblies it references at run time, often from resources it decrypts.
 Starting with v0.14.0, xref runs that handler in its IL evaluator once for each
 reference, as the CLR would call it, and keeps what the handler passes to
-`Assembly.Load`. When the resource the handler asks for is not in the assembly,
+`Assembly.Load`. Starting with v0.14.5, it asks for the references of each
+recovered assembly too, so a library that only another packed library uses is
+listed and opens like the rest. When the resource the handler asks for is not in the assembly,
 the `ResourceResolve` handler runs as the CLR raises it: it decrypts and
 decompresses a container assembly, and the resource is read from there. Nothing
 of the assembly is executed. A reference that does not come out is listed with

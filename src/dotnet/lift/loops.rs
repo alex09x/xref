@@ -89,7 +89,8 @@ fn loop_heads(lines: &mut Vec<String>) {
                 exit.pop();
             }
             let leaves = |line: &String| line.trim() == "break;" || line.ends_with(" break;");
-            if lines[last + 1..end].iter().any(leaves)
+            // With nothing to do on the way out, another `break` goes to the same place.
+            if (!exit.is_empty() && lines[last + 1..end].iter().any(leaves))
                 || exit.iter().any(leaves)
                 || exit.iter().any(|l| l.contains("continue;"))
             {

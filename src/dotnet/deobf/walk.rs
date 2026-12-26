@@ -26,6 +26,8 @@ pub enum Sym {
     Method(u32),
     /// A static field (`ldsfld`) not known to hold a constant, or its address (`ldsflda`).
     Static(u32),
+    /// Argument 0: `this` in an instance method.
+    First,
 }
 
 /// What the walk knows: the static fields holding a constant, and the fields of a struct held in
@@ -112,6 +114,7 @@ fn step(assembly: &Assembly, instruction: &Instruction, known: &Known, stack: &m
         _ if name.starts_with("stloc.") => {
             pop(stack);
         }
+        "ldarg.0" => stack.push(Sym::First),
         _ if name.starts_with("ldarg") || name.starts_with("ldloc") => stack.push(Sym::Unknown),
         "ldnull" | "ldstr" | "ldtoken" => stack.push(Sym::Unknown),
         "ldsflda" => stack.push(Sym::Static(token)),

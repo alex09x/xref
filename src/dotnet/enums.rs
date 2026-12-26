@@ -124,17 +124,65 @@ fn value(kind: u32, blob: &[u8]) -> Option<i64> {
     })
 }
 
-/// Every enum type the assembly defines, by full name, with its members by value.
-pub fn own(assembly: &Assembly) -> HashMap<String, Members> {
+/// The constant of a literal field as C# writes it: a member of the enum `members` describes when
+/// the field is of that type, a text, a character, a truth value, a number or `null`.
+pub fn constant_text(assembly: &Assembly, kind: u32, blob: u32, members: Option<(&str, &Members)>) -> Option<String> {
+    let bytes = assembly.md.heaps.blob(blob);
+    let float = |ty: &str, value: f64, digits: String| match value {
+        _ if value.is_nan() => format!("{ty}.NaN"),
+        f64::INFINITY => format!("{ty}.PositiveInfinity"),
+        f64::NEG_INFINITY => format!("{ty}.NegativeInfinity"),
+        _ if digits.contains(['.', 'e']) => digits,
+        _ => format!("{digits}.0"),
+    };
+    Some(match kind {
+        0x02 => (*bytes.first()? != 0).to_string(),
+        0x03 => {
+            let unit = u32::try_from(value(kind, bytes)?).ok()?;
+            // Half of a surrogate pair is a `char` in C#.
+            char::from_u32(unit).map_or_else(|| format!("'\\u{unit:04X}'"), |letter| format!("{letter:?}"))
+        }
+        0x0b if members.is_none() => u64::from_le_bytes(bytes.get(..8)?.try_into().ok()?).to_string(),
+        0x0c => {
+            let value = f32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
+            float("float", value.into(), value.to_string())
+        }
+        0x0d => {
+            let value = f64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
+            float("double", value, value.to_string())
+        }
+        0x0e => {
+            let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
+            format!("{:?}", String::from_utf16_lossy(&units))
+        }
+        // A reference: only `null` can be a constant.
+        0x12 => "null".to_owned(),
+        _ => {
+            let number = value(kind, bytes)?;
+            match members {
+                Some((full, members)) => member_text(full.rsplit('.').next().unwrap_or(full), members, number),
+                None => number.to_string(),
+            }
+        }
+    })
+}
+
+/// The constant of each literal field, by the field's token: its element type and its blob.
+pub fn constants(assembly: &Assembly) -> HashMap<u32, (u32, u32)> {
     let t = &assembly.md.tables;
-    // The constant of each field, read once.
-    let mut constants: HashMap<u32, (u32, u32)> = HashMap::new();
+    let mut constants = HashMap::new();
     for row in 1..=t.rows[CONSTANT] {
         let parent = t.coded(CONSTANT, row, 1);
         if table_of(parent) == FIELD {
             constants.insert(parent, (t.get(CONSTANT, row, 0) & 0xff, t.get(CONSTANT, row, 2)));
         }
     }
+    constants
+}
+
+/// Every enum type the assembly defines, by full name, with its members by value.
+pub fn own(assembly: &Assembly) -> HashMap<String, Members> {
+    let constants = constants(assembly);
     let mut enums = HashMap::new();
     for ty in &assembly.types {
         if ty.extends == 0 || assembly.type_name(ty.extends) != "System.Enum" {

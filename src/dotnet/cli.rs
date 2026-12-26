@@ -18,12 +18,12 @@ use std::io::Write;
 
 use super::assembly::Assembly;
 use super::layout::CLI_FLAGS;
-use super::listing::{Names, declaration};
 use super::r2r::Machine;
-use super::tables::{MEMBER_REF, PROPERTY, PROPERTY_MAP, row_of};
+use super::tables::{MEMBER_REF, row_of};
 use crate::cli::Command;
 use crate::commands::Res;
 use crate::image::Image;
+use crate::pascal::cli::Show;
 
 /// The answer to `command` on a .NET assembly; the command back for one that reads the image's
 /// bytes and answers as on any other image.
@@ -36,8 +36,8 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
         Command::Stats => stats(image, assembly, out),
         Command::Sym { pattern, data: false } => super::generated::sym(assembly, &pattern, out),
         Command::Func { addrs } if addrs.iter().all(|&va| il(va)) => func(assembly, &addrs, out),
-        Command::Classes { pattern, properties, methods, fields } => {
-            classes(assembly, pattern.as_deref(), (properties, methods, fields), out)
+        Command::Classes { pattern, properties, methods, fields, exact } => {
+            super::classes::run(assembly, pattern.as_deref(), exact, Show { properties, methods, fields }, out)
         }
         Command::Refs { targets, .. } if targets.iter().all(|target| il_spec(target)) => {
             super::xrefs::refs(image, assembly, &targets, out)
@@ -56,8 +56,14 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
             super::lift::methods(image, assembly, &addrs, dir.as_deref(), out)
         }
         // Every method to its own file, with the obfuscation read once (a sweep of the assembly).
-        Command::Dump { out: dir, src: None, fields: false, keep_gotos: false } if !native => {
-            let starts: Vec<u64> = assembly.bodies.iter().map(|(range, _)| range.start).collect();
+        Command::Dump { out: dir, src, fields: false, keep_gotos: false } if !native => {
+            let wanted = |row: u32| src.as_deref().is_none_or(|text| method_matches(assembly, row, text));
+            let starts: Vec<u64> =
+                assembly.bodies.iter().filter(|(_, row)| wanted(*row)).map(|(range, _)| range.start).collect();
+            if starts.is_empty() {
+                let text = src.unwrap_or_default();
+                return Ok(Err(format!("no method whose name or source file contains {text:?}").into()));
+            }
             super::lift::methods(image, assembly, &starts, Some(&dir), out)
         }
         command @ Command::Members { .. } => return Err(Box::new(command)),
@@ -68,9 +74,17 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
     })
 }
 
+/// Whether the method of `MethodDef` row `row` has `text` in its name (`Namespace.Type::Method`) or
+/// in the path of its source file, which a portable PDB gives.
+fn method_matches(assembly: &Assembly, row: u32, text: &str) -> bool {
+    let token = (super::tables::METHOD_DEF as u32) << 24 | row;
+    assembly.method_name(token).contains(text)
+        || (assembly.pdb.as_ref().and_then(|pdb| pdb.first_line(row))).is_some_and(|(file, _)| file.contains(text))
+}
+
 /// What a native-code command says on an assembly.
 const NATIVE_ONLY: &str = "this command reads native code, and a .NET assembly holds IL: \
-     stats, sym, func, classes, refs, callers, calls, asm, c, dump --out DIR and data answer on it";
+     stats, sym, func, classes, refs, callers, calls, asm, c, dump --out DIR (--src TEXT) and data answer on it";
 
 fn stats(image: &Image, assembly: &Assembly, out: &mut dyn Write) -> Res {
     let il: usize = assembly.methods.iter().filter_map(|m| m.body.as_ref()).map(|(_, b)| b.code.len()).sum();
@@ -254,95 +268,6 @@ fn func(assembly: &Assembly, addrs: &[u64], out: &mut dyn Write) -> Res {
         writeln!(out, "{line}")?;
     }
     Ok(())
-}
-
-/// The words a type's flags give: its kind and modifiers.
-fn type_kind(assembly: &Assembly, flags: u32, extends: u32) -> String {
-    let base = if extends == 0 { String::new() } else { assembly.type_name(extends) };
-    let kind = match () {
-        () if flags & 0x20 != 0 => "interface",
-        () if base == "System.Enum" => "enum",
-        () if base == "System.ValueType" => "struct",
-        () if base == "System.MulticastDelegate" => "delegate",
-        () => "class",
-    };
-    // Abstract and sealed together is how C# compiles a static class.
-    match (kind, flags & 0x80 != 0, flags & 0x100 != 0) {
-        ("class", true, true) => "static class".to_owned(),
-        ("class", true, false) => "abstract class".to_owned(),
-        ("class", false, true) => "sealed class".to_owned(),
-        (kind, ..) => kind.to_owned(),
-    }
-}
-
-fn classes(
-    assembly: &Assembly,
-    pattern: Option<&str>,
-    (properties, methods, fields): (bool, bool, bool),
-    out: &mut dyn Write,
-) -> Res {
-    let mut count = 0;
-    for ty in &assembly.types {
-        let name = assembly.def_name(ty);
-        if pattern.is_some_and(|pattern| !name.contains(pattern)) || name == "<Module>" {
-            continue;
-        }
-        let kind = type_kind(assembly, ty.flags, ty.extends);
-        let base = if ty.extends == 0 { String::new() } else { format!(" : {}", assembly.type_name(ty.extends)) };
-        writeln!(
-            out,
-            "{name}  {kind}{base}  token {:#010x}, {} fields, {} methods",
-            ty.token,
-            ty.fields.len(),
-            ty.methods.len()
-        )?;
-        if fields {
-            for field in ty.fields.clone().filter_map(|row| assembly.fields.get(row as usize - 1)) {
-                let modifier = if field.flags & 0x10 != 0 { "static " } else { "" };
-                writeln!(
-                    out,
-                    "  field {:#010x}  {modifier}{} {}{}",
-                    field.token,
-                    assembly.field_type(field),
-                    field.name,
-                    super::generated::mark(assembly, field.token)
-                )?;
-            }
-        }
-        if methods {
-            for method in ty.methods.clone().filter_map(|row| assembly.methods.get(row as usize - 1)) {
-                let names = Names::of(assembly, method);
-                let at = method.body.as_ref().map_or_else(|| "-".repeat(10), |(va, _)| format!("{va:#x}"));
-                let mark = super::generated::mark(assembly, method.token);
-                writeln!(out, "  method {at}  {}{mark}", declaration(assembly, method, &names))?;
-            }
-        }
-        if properties {
-            for (name, ty) in type_properties(assembly, row_of(ty.token)) {
-                writeln!(out, "  property {ty} {name}")?;
-            }
-        }
-        count += 1;
-    }
-    writeln!(out, "{count} types")?;
-    Ok(())
-}
-
-/// The properties of `TypeDef` row `row`: name and type.
-fn type_properties(assembly: &Assembly, row: u32) -> Vec<(String, String)> {
-    let t = &assembly.md.tables;
-    let Some(map) = (1..=t.rows[PROPERTY_MAP]).find(|&map| t.get(PROPERTY_MAP, map, 0) == row) else {
-        return Vec::new();
-    };
-    t.list(PROPERTY_MAP, map, 1, PROPERTY)
-        .map(|property| {
-            let name = assembly.md.heaps.string(t.get(PROPERTY, property, 1)).to_owned();
-            let blob = assembly.md.heaps.blob(t.get(PROPERTY, property, 2));
-            let ty =
-                super::signature::Reader::new(blob, |inner| assembly.type_name(inner)).property().unwrap_or_default();
-            (name, ty)
-        })
-        .collect()
 }
 
 /// `xref resources` on an assembly: its managed resources (`ManifestResource` rows) held in the

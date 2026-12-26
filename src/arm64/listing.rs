@@ -50,7 +50,10 @@ pub fn search_in(image: &Image, functions: &[Range<u64>], query: &Query) -> Vec<
             found
                 .into_iter()
                 .filter(|fact| matches(query, fact))
-                .map(|fact| Hit { ip: fact.ip, function: range.clone(), memory: fact.memory, text: format(&fact) })
+                .map(|fact| {
+                    let access = fact.access().filter(|_| matches!(query, Query::Ref(_)));
+                    Hit { ip: fact.ip, function: range.clone(), memory: fact.memory, access, text: format(&fact) }
+                })
                 .collect::<Vec<_>>()
         })
         .collect();

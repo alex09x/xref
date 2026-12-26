@@ -141,6 +141,15 @@ pub fn call_expr_abi(
     let rip_ptr = (instruction.op0_kind() == OpKind::Memory)
         .then(|| crate::scan::memory_address(instruction).and_then(|place| img.slot(place)))
         .flatten();
+    // A variable in writable data that x86-64 code names by its address holds what the program puts
+    // there: the function it starts with is a note, not the callee.
+    let variable = !instruction.is_ip_rel_memory_operand()
+        && instruction.code_size() == iced_x86::CodeSize::Code64
+        && crate::scan::memory_address(instruction).is_some_and(|place| is_writable(img, place));
+    let (rip_ptr, starts_as) = match rip_ptr {
+        Some(Slot::Pointer(target)) if variable => (None, Some(target)),
+        slot => (slot, None),
+    };
     let target = branch_target(instruction).or(if let Some(Slot::Pointer(t)) = rip_ptr { Some(t) } else { None });
     let rt_kind = target.and_then(|t| runtime.get(t));
     let name = if let Some(t) = target {
@@ -150,7 +159,7 @@ pub fn call_expr_abi(
         import.to_owned()
     } else if instruction.op0_kind() == OpKind::Register {
         let r = instruction.op0_register().full_register();
-        state.fn_saved.get(&r).cloned().unwrap_or_else(|| state.reg(r))
+        state.saved(&state.fn_saved, r).unwrap_or_else(|| state.reg(r))
     } else {
         op_expr(img, locations, state, instruction, 0)
     };
@@ -194,7 +203,14 @@ pub fn call_expr_abi(
     // The callee's own signature drops a float return no caller reads; the call site agrees.
     let float_ret = float_ret.filter(|_| target.is_none_or(|t| runtime.xmm0_result_used(img, t)));
     rendered.extend(floats.into_iter().map(|p| state.reg(p.reg())));
-    (target, format!("{name}({})", rendered.join(", ")), float_ret)
+    let note = starts_as.map_or_else(String::new, |at| format!(" /* starts as {} */", runtime.callee(img, at)));
+    (target, format!("{name}({}){note}", rendered.join(", ")), float_ret)
+}
+
+/// Whether `at` lies in data the program may store to.
+fn is_writable(image: &Image, at: u64) -> bool {
+    let mut segments = image.metadata.load_segments.iter();
+    segments.any(|segment| segment.writable && at >= segment.va && at - segment.va < segment.mem_size)
 }
 
 #[cfg(test)]
