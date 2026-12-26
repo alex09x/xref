@@ -59,7 +59,7 @@ profile imported to rg-perf.xprof
 ```
 
 ```stderr
-xref: load 2.8ms, total 31.5ms
+xref: load 2.3ms, total 25.6ms
 ```
 <!-- /xref -->
 
@@ -83,7 +83,7 @@ warning: unresolved_frames_preserved_by_module
 ```
 
 ```stderr
-xref: load 4.0ms, total 12.7ms
+xref: load 2.5ms, total 9.8ms
 ```
 <!-- /xref -->
 
@@ -152,5 +152,5 @@ is always imported whole.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

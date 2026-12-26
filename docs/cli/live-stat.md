@@ -53,20 +53,20 @@ The ripgrep process of the other examples filters an endless stream of lines:
 
 <!-- xref:run max=20 -->
 ```console
-$ xref live stat --pid 495178 --duration 2s -e instructions,cycles,branch-misses,page-faults
+$ xref live stat --pid 562155 --duration 2s -e instructions,cycles,branch-misses,page-faults
 ```
 
 ```text output
-live stat: pid 495178 (rg), 1 thread at start, each with the threads it creates, user space
+live stat: pid 562155 (rg), 1 thread at start, each with the threads it creates, user space
 2.000 s, stop duration
      tid  comm                 instructions           cycles    branch-misses      page-faults
-  495178  rg                 16,460,161,668    5,779,361,507       21,929,405                0
-instructions per cycle: 2.848
+  562155  rg                 20,993,192,688    6,240,895,259       27,814,155                0
+instructions per cycle: 3.364
 threads created after start: 0, counted in the line of the thread that created them
 ```
 
 ```stderr
-xref: counting 1 thread of pid 495178: instructions,cycles,branch-misses,page-faults
+xref: counting 1 thread of pid 562155: instructions,cycles,branch-misses,page-faults
 ```
 <!-- /xref -->
 
@@ -77,15 +77,15 @@ the PMU; [`stat diff`](stat-diff.md) reads it:
 
 <!-- xref:run max=20 -->
 ```console
-$ xref live stat --pid 495178 --duration 500ms -e instructions --json
+$ xref live stat --pid 562155 --duration 500ms -e instructions --json
 ```
 
 ```json output
-{"schema_version":1,"tool":"xref","tool_version":"0.14.5","operation":"live_stat","pid":495178,"comm":"rg","scope":"process","inherit":true,"kernel":false,"events":["instructions"],"elapsed_ns":500534880,"stop_reason":"duration","threads":[{"tid":495178,"comm":"rg","exited":false,"counts":[{"event":"instructions","value":4166061788,"time_enabled_ns":496576295,"time_running_ns":496576295}]}],"total":[{"event":"instructions","value":4166061788,"time_enabled_ns":496576295,"time_running_ns":496576295}],"threads_created_after_attach":0,"multiplexed":false,"warnings":[]}
+{"schema_version":1,"tool":"xref","tool_version":"0.14.5","operation":"live_stat","pid":562155,"comm":"rg","scope":"process","inherit":true,"kernel":false,"events":["instructions"],"elapsed_ns":500061527,"stop_reason":"duration","threads":[{"tid":562155,"comm":"rg","exited":false,"counts":[{"event":"instructions","value":5249287687,"time_enabled_ns":500085924,"time_running_ns":500085924}]}],"total":[{"event":"instructions","value":5249287687,"time_enabled_ns":500085924,"time_running_ns":500085924}],"threads_created_after_attach":0,"multiplexed":false,"warnings":[]}
 ```
 
 ```stderr
-xref: counting 1 thread of pid 495178: instructions
+xref: counting 1 thread of pid 562155: instructions
 ```
 <!-- /xref -->
 
@@ -124,5 +124,5 @@ xref: counting 1 thread of pid 495178: instructions
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64. Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64. Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

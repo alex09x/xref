@@ -50,31 +50,31 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=30 -->
 ```console
-$ sudo xref -b rg live trace --pid 495178 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
+$ sudo xref -b rg live trace --pid 562155 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
 ```
 
 ```text output
-pid 495178  match verified_sha256  slide +0x7f1f43c00000  backend tracefs  return_mode mixed_uretprobe_best_effort
+pid 562155  match verified_sha256  slide +0x769b58400000  backend tracefs  return_mode mixed_uretprobe_best_effort
 warning: uretprobe_returns_are_best_effort_under_unwind
-window 1  tid 495178  start 0x430060  status complete  stop 0x430060
+window 1  tid 562155  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-window 2  tid 495178  start 0x430060  status complete  stop 0x430060
+window 2  tid 562155  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=11
+summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=9
 ```
 
 ```stderr
-xref: probe_ready {"backend":"tracefs","pid":495178,"attached_tids":[495178],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_495178_0007a8707772378c","uprobe_events":["xt_0007a8707772378c/xt_0007a8707772378c_0","xt_0007a8707772378c/xt_0007a8707772378c_1","xt_0007a8707772378c/xt_0007a8707772378c_2","xt_0007a8707772378c/xt_0007a8707772378c_3","xt_0007a8707772378c/xt_0007a8707772378c_4","xt_0007a8707772378c/xt_0007a8707772378c_5","xt_0007a8707772378c/xt_0007a8707772378c_6","xt_0007a8707772378c/xt_0007a8707772378c_7","xt_0007a8707772378c/xt_0007a8707772378c_8","xt_0007a8707772378c/xt_0007a8707772378c_9","xt_0007a8707772378c/xt_0007a8707772378c_10"]}
+xref: probe_ready {"backend":"tracefs","pid":562155,"attached_tids":[562155],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_562155_0008aa2dbf3cc0ff","uprobe_events":["xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_0","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_1","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_2","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_3","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_4","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_5","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_6","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_7","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_8","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_9","xt_0008aa2dbf3cc0ff/xt_0008aa2dbf3cc0ff_10"]}
 ```
 <!-- /xref -->
 
@@ -98,5 +98,5 @@ xref: probe_ready {"backend":"tracefs","pid":495178,"attached_tids":[495178],"pr
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of ddb96c8, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
