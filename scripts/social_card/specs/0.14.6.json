@@ -1,0 +1,11 @@
+{
+  "version": "0.14.6",
+  "new": [
+    "callers: .NET interfaces",
+    "c: async lambdas"
+  ],
+  "headline": "Read retry loops and early returns as C#",
+  "subline": "Pseudo-C# keeps each return, break and continue that leaves a try, lock or foreach block of .NET IL.",
+  "page": "c",
+  "example": "A retry loop around a .NET try block"
+}

@@ -260,6 +260,7 @@
         </details>
 <p>Calls and tail jumps of the function containing an address, in code order.</p>
 <p>Inspects incoming call sites, outgoing direct/PLT calls, and register/stack argument values reaching every call to a target function.</p>
+<p>Starting with v0.14.6, a conditional jump to another function (<code>jb other</code>) is a call too, as a tail call under a condition: <code>calls</code>, <a href="/docs/cli/tree"><code>tree</code></a>, <a href="/docs/cli/path"><code>path</code></a> and <a href="/docs/cli/args"><code>args</code></a> follow it, and <a href="/docs/cli/c"><code>c</code></a> prints <code>return other();</code> in its branch.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref calls [OPTIONS] &lt;ADDR&gt;</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>

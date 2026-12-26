@@ -570,6 +570,32 @@ xref: load 208.5µs, total 463.5µs
 ```
 <!-- /xref -->
 
+### A retry loop around a .NET try block
+
+A `return` in a `try` is a store and a `leave` in IL, and a loop around the block
+jumps back from its handler. Starting with v0.14.6, both read as they were
+written. `Jumps.Retry(int n)` in `Flow.dll` (`tests/fixtures/dotnet/Flow.cs`)
+divides until it succeeds:
+
+<!-- xref:run max=30 -->
+```console
+$ xref -b Flow.dll c 0x40266c
+```
+<!-- /xref -->
+
+### A condition on a bit test
+
+Compilers test a value against a small set with `bt` and a mask. Starting with
+v0.14.6, the condition reads as that test. `is_space` in
+`tests/fixtures/native/code.c` compares its argument with a space, a tab and two
+line ends:
+
+<!-- xref:run max=30 -->
+```console
+$ xref -b code.x86_64.elf c 0x201630
+```
+<!-- /xref -->
+
 ### An AArch64 function
 
 On an aarch64 ELF or arm64 Mach-O, `c` lifts the code under AAPCS64: `x0` to
@@ -638,8 +664,11 @@ xref: load 47.8µs, total 597.6µs
 
 - Types are inferred from how values are used, not recovered from debug
   information; `unk64` means the code does not constrain the type.
-- Instructions the lifter does not model are kept as `/* 0xADDR: … */` assembly
-  comments, never silently dropped. Cross-check critical code with `xref asm`.
+- Instructions the lifter does not model are kept as assembly comments, never
+  silently dropped. Starting with v0.14.6 the comment says what the registers it
+  reads hold (`/* rol eax, 7; rax = arg_0 */`), and a condition on the flags such an
+  instruction leaves prints as `cc_e`, `cc_b` and so on: which test it is, xref does
+  not know. Cross-check critical code with `xref asm`.
 - Control flow the structurer cannot express without `goto` uses skip flags;
   `--goto` keeps the original labels instead.
 - A call that takes the address of a stack slot (`fn(&slot_130)`) may read more

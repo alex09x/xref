@@ -181,6 +181,17 @@ xref: load 77.9µs, total 978.1µs
 ```
 <!-- /xref -->
 
+### A .NET method called through its interface
+
+`Net.Send` in `Members.dll` (`tests/fixtures/dotnet/Members.cs`) implements
+`ISink.Send`, and the program calls it only through the interface:
+
+<!-- xref:run max=20 -->
+```console
+$ xref -b Members.dll callers Net::Send
+```
+<!-- /xref -->
+
 ## Reading the output
 
 - `branches`: direct `call`/`jmp` instructions to the address (`bl`/`b` on arm64), each with the containing function.

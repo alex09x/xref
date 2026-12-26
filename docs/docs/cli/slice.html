@@ -5,22 +5,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>xref slice — XRef docs</title>
-    <meta name="description" content="Backward program slice: minimal pseudo-C statements and branches reaching a target address or text." />
+    <meta name="description" content="Backward program slice: minimal pseudo-C statements and branches reaching a target address or text. A loop in the slice keeps its break and continue lines and the conditions they stand under, and code of a switch keeps its case. A value that a loop sets behind the target for its next pass can be mis" />
     <link rel="canonical" href="https://xrefcode.com/docs/cli/slice" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:site_name" content="XRef" />
     <meta property="og:title" content="xref slice — XRef docs" />
-    <meta property="og:description" content="Backward program slice: minimal pseudo-C statements and branches reaching a target address or text." />
+    <meta property="og:description" content="Backward program slice: minimal pseudo-C statements and branches reaching a target address or text. A loop in the slice keeps its break and continue lines and the conditions they stand under, and code of a switch keeps its case. A value that a loop sets behind the target for its next pass can be mis" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://xrefcode.com/docs/cli/slice" />
     <meta property="og:image" content="https://xrefcode.com/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="xref slice — XRef docs" />
-    <meta name="twitter:description" content="Backward program slice: minimal pseudo-C statements and branches reaching a target address or text." />
+    <meta name="twitter:description" content="Backward program slice: minimal pseudo-C statements and branches reaching a target address or text. A loop in the slice keeps its break and continue lines and the conditions they stand under, and code of a switch keeps its case. A value that a loop sets behind the target for its next pass can be mis" />
     <meta name="twitter:image" content="https://xrefcode.com/og.png" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref slice","name":"xref slice","description":"Backward program slice: minimal pseudo-C statements and branches reaching a target address or text.","url":"https://xrefcode.com/docs/cli/slice","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"xref slice","name":"xref slice","description":"Backward program slice: minimal pseudo-C statements and branches reaching a target address or text. A loop in the slice keeps its break and continue lines and the conditions they stand under, and code of a switch keeps its case. A value that a loop sets behind the target for its next pass can be mis","url":"https://xrefcode.com/docs/cli/slice","inLanguage":"en","author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"isPartOf":{"@type":"WebSite","name":"XRef","url":"https://xrefcode.com/"},"about":{"@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","url":"https://xrefcode.com/","applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS"}}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap" rel="stylesheet" />
@@ -255,7 +255,7 @@
             <li class="toc-l2"><a href="#provenance">Provenance</a></li>
           </ol>
         </details>
-<p>Backward program slice: minimal pseudo-C statements and branches reaching a target address or text.</p>
+<p>Backward program slice: minimal pseudo-C statements and branches reaching a target address or text. A loop in the slice keeps its <code>break</code> and <code>continue</code> lines and the conditions they stand under, and code of a <code>switch</code> keeps its <code>case</code>. A value that a loop sets behind the target for its next pass can be missing from the slice: read the whole function when the loop condition depends on one.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref slice [OPTIONS] &lt;ADDR&gt;</pre></div>
 <h2 id="arguments-and-options">Arguments and options</h2>

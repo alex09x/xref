@@ -1,6 +1,9 @@
 # xref slice
 
 Backward program slice: minimal pseudo-C statements and branches reaching a target address or text.
+A loop in the slice keeps its `break` and `continue` lines and the conditions they stand under, and
+code of a `switch` keeps its `case`. A value that a loop sets behind the target for its next pass can
+be missing from the slice: read the whole function when the loop condition depends on one.
 
 ## Usage
 

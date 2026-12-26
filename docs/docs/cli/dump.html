@@ -253,7 +253,7 @@
           </ol>
         </details>
 <p>Parallel modular pseudo-C dump grouped by recovered Rust source paths (<code>&lt;OUT&gt;/crate/src/mod.c</code>).</p>
-<p>On a .NET assembly it writes one <code>.cs</code> file per method, and starting with v0.14.5 <code>--src</code> filters them by the method's name or its source file from a PDB.</p>
+<p>On a .NET assembly it writes one <code>.cs</code> file per method, and starting with v0.14.5 <code>--src</code> filters them by the method's name or its source file from a PDB. Starting with v0.14.6, methods that share one body are together in one file.</p>
 <p>Groups stripped functions by embedded Rust panic file paths and writes modular .c files in parallel. Stdout and generated file preview are shown separately below.</p>
 <h2 id="usage">Usage</h2>
 <div class="doc-block doc-block-code"><pre class="code-view doc-code" data-lang="text">xref dump [OPTIONS] --out &lt;OUT&gt;</pre></div>
