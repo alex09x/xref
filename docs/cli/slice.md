@@ -1,6 +1,7 @@
 # xref slice
 
 Backward program slice: minimal pseudo-C statements and branches reaching a target address or text.
+
 A loop in the slice keeps its `break` and `continue` lines and the conditions they stand under, and
 code of a `switch` keeps its `case`. A value that a loop sets behind the target for its next pass can
 be missing from the slice: read the whole function when the loop condition depends on one.
@@ -86,7 +87,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 693.8µs, total 8.9ms
+xref: load 650.9µs, total 9.0ms
 ```
 <!-- /xref -->
 
@@ -139,7 +140,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 636.8µs, total 9.0ms
+xref: load 622.3µs, total 9.4ms
 ```
 <!-- /xref -->
 
@@ -175,7 +176,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 674.9µs, total 8.9ms
+xref: load 655.8µs, total 10.6ms
 ```
 <!-- /xref -->
 
@@ -214,7 +215,7 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 606.3µs, total 2.7ms
+xref: load 645.0µs, total 2.8ms
 ```
 <!-- /xref -->
 
@@ -231,5 +232,5 @@ xref: load 606.3µs, total 2.7ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.6 (the remapped Linux x86-64 release build of fae4e7f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

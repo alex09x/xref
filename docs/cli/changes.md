@@ -56,9 +56,9 @@ $ xref changes --top 3 xref-0.6.0 xref-0.7.0
 ```text output
 old  xref-0.6.0  (6104 functions)
 new  xref-0.7.0  (6465 functions)
-functions: 5880 unchanged, 87 changed, 21 paired with the same shape, 477 new, 116 removed
+functions: 5880 unchanged, 87 changed, 24 paired with the same shape, 474 new, 113 removed
 note: pairings with a low score, marked [low score N]: 9
-note: pairings by the call site of an unchanged caller, marked [by call site]: 21
+note: pairings by the call site of an unchanged caller, marked [by call site]: 24
 note: pairings whose score tied, decided by their callers and callees and marked [by calls]: 3
 note: serde rows read "this" as OLD and "other" as NEW
 serde (4):
@@ -67,7 +67,7 @@ serde (4):
   struct LiveToolArguments: field removed (only in this): [0] request: sequence required, map required
   1 more not shown (--top)
 errors: none
-  note: in the tables compared, rows naming no message that could be read: 189 of OLD, 189 of NEW (they are not compared: a message listed as removed or new may be one the other build still has in such a row, and a change in such a row is not listed)
+  note: in the tables compared, rows naming no message that could be read: 188 of OLD, 188 of NEW (they are not compared: a message listed as removed or new may be one the other build still has in such a row, and a change in such a row is not listed)
 constants (14):
   old 0x5d1d20..0x5d3632  new 0x644280..0x645bd9  gone 80 (0x50), 584 (0x248)  new 600 (0x258)  at src/live/watch/perf_stream.rs:311
   old 0x107790..0x107b85  new 0x1155b0..0x1159a5  gone 6309900510019685914 (0x5791451523c78e1a), 14664730316120991531 (0xcb839686834b272b)  new 2378619908449709705 (0x21028e344ad12e89), 7606584876687398199 (0x699004a4d8cf9537)  at /build/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:166
@@ -84,13 +84,13 @@ new functions (189):
   0x662cd0..0x663f88  size 0x12b8  strings 0  closest none  at src/profile/unwind.rs:196
   0x1ae6e0..0x1af7cb  size 0x10eb  strings 1  closest none  at src/profile/capture_stream.rs:251
   186 more not shown (--top)
-  288 more without a panic location or a string, counted only
+  285 more without a panic location or a string, counted only
 removed functions (9):
   0x194250..0x1952f8  size 0x10a8  strings 2  closest 101  at src/profile/capture_stream.rs:141
   0x574420..0x579e20  size 0x5a00  strings 64  closest 2073  at src/profile/mcp.rs:55
   0x668b20..0x668ce9  size 0x1c9  strings 2  closest none
   6 more not shown (--top)
-  107 more without a panic location or a string, counted only
+  104 more without a panic location or a string, counted only
 ```
 <!-- /xref -->
 
@@ -197,5 +197,5 @@ In the four function sections a function with a panic location in the program's 
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped); `xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.6 (the remapped Linux x86-64 release build of fae4e7f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.6.0` = a release-profile build of xref 0.6.0 for x86_64-unknown-linux-gnu (not stripped); `xref-0.7.0` = a release-profile build of xref 0.7.0 for x86_64-unknown-linux-gnu (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

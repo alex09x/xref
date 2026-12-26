@@ -63,7 +63,7 @@ enum {info|strings|refs|…}  14 variants  "slice" index 13
 ```
 
 ```stderr
-xref: load 2.9ms, total 364.1ms
+xref: load 3.3ms, total 365.5ms
 ```
 <!-- /xref -->
 
@@ -103,7 +103,7 @@ enum {info|strings|refs|…}  14 variants  "refs" index 2
 ```
 
 ```stderr
-xref: load 2.9ms, total 284.3ms
+xref: load 2.8ms, total 278.8ms
 ```
 <!-- /xref -->
 
@@ -229,5 +229,5 @@ Whatever ties it, a table is `low` when fewer than half of the variants have a h
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.6 (the remapped Linux x86-64 release build of fae4e7f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

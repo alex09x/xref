@@ -58,7 +58,7 @@ address taken
 ```
 
 ```stderr
-xref: load 631.7µs, total 2.4ms
+xref: load 648.4µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -78,7 +78,7 @@ address taken
 ```
 
 ```stderr
-xref: load 619.2µs, total 2.3ms
+xref: load 702.4µs, total 2.2ms
 ```
 <!-- /xref -->
 
@@ -99,7 +99,7 @@ address taken
 ```
 
 ```stderr
-xref: load 604.6µs, total 2.2ms
+xref: load 580.6µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -126,7 +126,7 @@ address taken
 ```
 
 ```stderr
-xref: load 607.7µs, total 2.5ms
+xref: load 581.2µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -150,7 +150,7 @@ address taken
 ```
 
 ```stderr
-xref: load 62.2µs, total 413.1µs
+xref: load 60.2µs, total 433.5µs
 ```
 <!-- /xref -->
 
@@ -177,7 +177,7 @@ through the GOT slot
 ```
 
 ```stderr
-xref: load 77.9µs, total 978.1µs
+xref: load 52.5µs, total 935.1µs
 ```
 <!-- /xref -->
 
@@ -189,6 +189,18 @@ xref: load 77.9µs, total 978.1µs
 <!-- xref:run max=20 -->
 ```console
 $ xref -b Members.dll callers Net::Send
+```
+
+```text output
+0 callers
+through Xref.Members.ISink::Send, which Xref.Members.Net::Send implements (a call may reach another implementation):
+0x4020c7  in 0x4020c0 Xref.Members.Program::Run  callvirt Xref.Members.ISink::Send
+0x4020d2  in 0x4020c0 Xref.Members.Program::Run  callvirt Xref.Members.ISink::Send
+2 callers
+```
+
+```stderr
+xref: load 260.6µs, total 472.5µs
 ```
 <!-- /xref -->
 
@@ -208,5 +220,5 @@ $ xref -b Members.dll callers Net::Send
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.6 (the remapped Linux x86-64 release build of fae4e7f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `Members.dll` = tests/fixtures/dotnet/Members.dll, `Members.cs` built with the csc of Mono 6.12. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

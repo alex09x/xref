@@ -45,7 +45,7 @@ toolchain GCC: (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0 | rustc version 1.99.1 (5
 ```
 
 ```stderr
-xref: load 582.1µs, total 2.4ms
+xref: load 601.4µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -75,11 +75,12 @@ code is IL: asm, c, calls, callers and refs read it; the native analyses do not 
 obfuscation: no signs
 stub bodies: 7 of 17 methods
 stub bodies restored: 6 through the JIT hook table <Module>::.cctor built, 1 left
+JIT hook table: 6 entries, 0 at no method's code
 stub body Xref.JitBodies.Ledger::Spare (ldc.i4.0; ret): <Module>::.cctor returned without writing this body
 ```
 
 ```stderr
-xref: load 1.1ms, total 1.3ms
+xref: load 981.6µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -97,5 +98,5 @@ xref: load 1.1ms, total 1.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.5 (the remapped Linux x86-64 release build of 0dddfeb, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `JitBodies.dll` = tests/fixtures/dotnet/JitBodies.dll, `JitBodies.cs` built with the .NET 7 SDK (7.0.317) and its method bodies replaced by stubs by `build_jit_bodies.sh`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.6 (the remapped Linux x86-64 release build of fae4e7f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `JitBodies.dll` = tests/fixtures/dotnet/JitBodies.dll, `JitBodies.cs` built with the .NET 7 SDK (7.0.317) and its method bodies replaced by stubs by `build_jit_bodies.sh`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
