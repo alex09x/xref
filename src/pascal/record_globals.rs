@@ -118,19 +118,24 @@ pub fn find(image: &Image, classes: &Classes) -> BTreeMap<u64, u64> {
     globals
 }
 
-/// The fields of the record at `type_info` with those of the records it holds in place, by offset.
-fn members(image: &Image, classes: &Classes, type_info: u64, depth: usize) -> Vec<Member> {
+/// The fields of the record at `type_info` with those of the records it holds in place, by offset;
+/// `left` is how many more may be named.
+fn members(image: &Image, classes: &Classes, type_info: u64, depth: usize, left: &mut usize) -> Vec<Member> {
     let mut members = Vec::new();
     for field in classes.record(type_info).into_iter().flat_map(|record| &record.fields) {
         let inner = field.type_info.filter(|&inner| classes.record(inner).is_some_and(|r| !r.fields.is_empty()));
-        if let Some(inner) = inner.filter(|_| depth < MAX_NESTING && members.len() < MAX_FIELDS) {
-            for member in self::members(image, classes, inner, depth + 1) {
+        if *left == 0 {
+            break;
+        }
+        if let Some(inner) = inner.filter(|_| depth < MAX_NESTING) {
+            for member in self::members(image, classes, inner, depth + 1, left) {
                 let name = format!("{}.{}", field.name, member.name);
                 members.push(Member { offset: field.offset + member.offset, name, size: member.size });
             }
         } else {
             let size = field.type_info.and_then(|type_info| rtti::width(image, type_info));
             members.push(Member { offset: field.offset, name: field.name.clone(), size });
+            *left -= 1;
         }
     }
     members.sort_by_key(|member| member.offset);
@@ -145,7 +150,7 @@ fn global(image: &Image, classes: &Classes, addr: u64, type_info: u64, name: Opt
         name: name.unwrap_or_else(|| format!("{}_{addr:x}", record.name)),
         size: Some(record.size),
         type_name: Some(record.name.clone()),
-        members: members(image, classes, type_info, 0),
+        members: members(image, classes, type_info, 0, &mut { MAX_FIELDS }),
     })
 }
 

@@ -28,6 +28,14 @@ pub(super) fn shorten(lines: &mut Vec<String>) {
     }
 }
 
+/// Where `name` stands in `line` as a whole word.
+fn whole_word(line: &str, name: &str) -> Option<usize> {
+    line.match_indices(name).map(|(index, _)| index).find(|&index| {
+        !line[..index].chars().next_back().is_some_and(is_word)
+            && !line[index + name.len()..].chars().next().is_some_and(is_word)
+    })
+}
+
 /// How many lines read or store `name`.
 fn uses(lines: &[String], name: &str) -> usize {
     lines.iter().filter(|line| has_word(line, name)).count()
@@ -46,10 +54,7 @@ fn fold_next(lines: &mut Vec<String>, at: usize) -> bool {
         if !declared || !is_temp(temp) || !once || pad(next) != pad(&lines[at]) || uses(lines, temp) != 2 {
             return None;
         }
-        let place = next.match_indices(temp).map(|(index, _)| index).find(|&index| {
-            !next[..index].chars().next_back().is_some_and(is_word)
-                && !next[index + temp.len()..].chars().next().is_some_and(is_word)
-        })?;
+        let place = whole_word(next, temp)?;
         if !first_to_run(&next[..place]) {
             return None;
         }
@@ -112,6 +117,8 @@ fn fold_coalesce(lines: &mut Vec<String>, at: usize) -> bool {
         if !shape {
             return None;
         }
+        // A condition before it (`a && (x ?? y)`) decides whether it is computed at all.
+        whole_word(next, temp).filter(|&place| first_to_run(&next[..place]))?;
         substitute(next, temp, &format!("({value} ?? {other})"))
     })();
     let Some(joined) = joined else { return false };
@@ -155,6 +162,8 @@ mod tests {
             ["this.Show((this.Name ?? \"none\"));"]
         );
         let kept = ["var t1 = this.Name;", "t2 = t1;", "if (!t1) {", "    t2 = \"none\";", "}", "f(t2);", "g(t2);"];
+        assert_eq!(shortened(&kept), kept);
+        let kept = ["var t1 = Get();", "t2 = t1;", "if (!t1) {", "    t2 = other;", "}", "if (flag && Use(t2)) {", "}"];
         assert_eq!(shortened(&kept), kept);
     }
 }

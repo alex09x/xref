@@ -39,7 +39,12 @@ fn plain(full: &str) -> String {
 /// around it; a generic type also without its parameters.
 fn named(full: &str, name: &str) -> bool {
     let plain = plain(full);
-    full == name || plain == name || plain.rsplit('.').next() == Some(name)
+    let short = plain.rsplit('.').next().unwrap_or(&plain);
+    if full == name || plain == name || short == name {
+        return true;
+    }
+    // `Map<K, V>` of `N.Map<K, V>`.
+    self::plain(name) == short && full.strip_suffix(name).is_some_and(|scope| scope.ends_with('.'))
 }
 
 /// The words a type's flags give: its kind and modifiers.
@@ -144,6 +149,7 @@ mod tests {
         for name in ["Outer", "N.Outer", "Inn", "T"] {
             assert!(!named("N.Outer<T>.Inner", name), "{name}");
         }
+        assert!(named("N.Map<K, List<V>>", "Map<K, List<V>>") && !named("N.Map<K, V>", "Map<T, V>"));
         assert!(named("N.Map<K, List<V>>", "Map") && named("N.Program.<Main>d__0", "<Main>d__0"));
     }
 }

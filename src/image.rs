@@ -370,7 +370,8 @@ impl Image {
         let position_dependent = file.kind() == object::ObjectKind::Executable;
         drop(file);
         let mut image = Self { data, segments, functions, pointers, imports, symbols, metadata };
-        let has_thunks = image.metadata.pascal == crate::image_format::Pascal::Fpc && image.metadata.bitness() == 64;
+        let has_thunks =
+            image.metadata.pascal == crate::image_format::Pascal::Fpc && !image.metadata.i386 && !image.metadata.arm64;
         let thunks = if has_thunks { crate::adjust_thunks::add(&mut image) } else { Vec::new() };
         if image.pointers.is_empty() && position_dependent && image.metadata.kind == crate::image_format::Kind::Elf {
             image.pointers = crate::abs_pointers::scan_width(

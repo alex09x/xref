@@ -342,7 +342,9 @@ fn first_fields(line: &str, types: &mut Types<'_>, local: &Local<'_>) -> Option<
             continue;
         }
         let Some(At::Value(value @ Value::Record(_))) = types.place(base, local) else { continue };
-        let Some(name) = types.name_in(value, 0).filter(|name| !name.contains("f_")) else { continue };
+        let Some(name) = types.name_in(value, 0).filter(|name| name != "f_0" && !name.ends_with(".f_0")) else {
+            continue;
+        };
         out.push_str(&line[copied..start]);
         out.push_str(base);
         out.push_str("->");

@@ -13,6 +13,7 @@
 //! library are listed below with their documented values.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use super::assembly::Assembly;
 use super::tables::{FIELD, table_of};
@@ -124,6 +125,22 @@ fn value(kind: u32, blob: &[u8]) -> Option<i64> {
     })
 }
 
+/// A text as a C# literal; half of a surrogate pair, which .NET allows alone, as `\uD800`.
+fn quoted(units: &[u16]) -> String {
+    let mut out = String::from("\"");
+    for letter in char::decode_utf16(units.iter().copied()) {
+        match letter {
+            Ok('\'') => out.push('\''),
+            Ok(letter) => out.extend(letter.escape_debug()),
+            Err(half) => {
+                let _ = write!(out, "\\u{:04X}", half.unpaired_surrogate());
+            }
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// The constant of a literal field as C# writes it: a member of the enum `members` describes when
 /// the field is of that type, a text, a character, a truth value, a number or `null`.
 pub fn constant_text(assembly: &Assembly, kind: u32, blob: u32, members: Option<(&str, &Members)>) -> Option<String> {
@@ -145,7 +162,8 @@ pub fn constant_text(assembly: &Assembly, kind: u32, blob: u32, members: Option<
         0x0b if members.is_none() => u64::from_le_bytes(bytes.get(..8)?.try_into().ok()?).to_string(),
         0x0c => {
             let value = f32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
-            float("float", value.into(), value.to_string())
+            let text = float("float", value.into(), value.to_string());
+            if value.is_finite() { format!("{text}f") } else { text }
         }
         0x0d => {
             let value = f64::from_le_bytes(bytes.get(..8)?.try_into().ok()?);
@@ -153,7 +171,7 @@ pub fn constant_text(assembly: &Assembly, kind: u32, blob: u32, members: Option<
         }
         0x0e => {
             let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|unit| u16::from_le_bytes(*unit)).collect();
-            format!("{:?}", String::from_utf16_lossy(&units))
+            quoted(&units)
         }
         // A reference: only `null` can be a constant.
         0x12 => "null".to_owned(),

@@ -171,7 +171,12 @@ impl Analysis<'_> {
                         // A constructor may be given another object of its type.
                         "stfld" => method.name == ".ctor" && object(stack, 1) == Sym::First,
                         "ldflda" => method.name == ".ctor" && object(stack, 0) == Sym::First,
-                        "stsfld" | "ldsflda" => method.name == ".cctor",
+                        "stsfld" | "ldsflda" => {
+                            // Of its own type: another type's initializer may run at any time.
+                            let field = self.own_member(token);
+                            let owner = self.assembly.fields.get(row_of(field).wrapping_sub(1) as usize);
+                            method.name == ".cctor" && owner.is_some_and(|owner| owner.owner == method.owner)
+                        }
                         _ => return,
                     };
                     if !made_here {
@@ -369,7 +374,8 @@ impl Analysis<'_> {
         let sig = self.assembly.method_sig(token).unwrap_or_default();
         // `string.Concat(object)` calls the object's own `ToString`.
         let any_object = sig.params.iter().any(|param| param.starts_with("object"));
-        if (PURE.contains(&plain) && !any_object) || method.starts_with("op_") {
+        // One that returns nothing stores into what it is given (`string.CopyTo`).
+        if (PURE.contains(&plain) && !any_object && sig.ret != "void") || method.starts_with("op_") {
             // It may read an array it is given.
             return Effect { reads: BTreeSet::from([Place::Memory]), ..Effect::default() };
         }
@@ -377,7 +383,7 @@ impl Analysis<'_> {
         let interface = short.strip_prefix('I').is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()));
         // A delegate it is given or that it is, and an interface the assembly may implement.
         let calls_back = interface
-            || PURE.contains(&plain)
+            || (PURE.contains(&plain) && any_object)
             || matches!(method, "Invoke" | "BeginInvoke" | "DynamicInvoke")
             || sig.params.iter().any(|param| {
                 ["System.Func", "System.Action", "System.Predicate", "System.Comparison", "System.Converter"]

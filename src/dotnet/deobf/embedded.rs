@@ -176,12 +176,13 @@ pub fn recover(analysis: &Analysis, only: Option<&str>) -> Option<Embedded> {
         let mut tried: HashSet<String> = references.iter().map(|(_, display)| display.clone()).collect();
         let mut failed: Option<Recovered> = None;
         let mut at = 0;
-        while let Some(member) = members.get(at).filter(|_| at < MOST_REFERENCED) {
+        let most = tried.len() + MOST_REFERENCED;
+        while let Some(member) = members.get(at) {
             at += 1;
             let Some(inner) = member.bytes.as_ref().ok().and_then(|bytes| Assembly::parse(bytes)) else { continue };
             for (name, display) in self::references(&inner, assembly.location.as_deref()) {
                 // A member opens by its simple name: one version of each is enough.
-                if seen.contains(&name.to_ascii_lowercase()) || !tried.insert(display.clone()) {
+                if seen.contains(&name.to_ascii_lowercase()) || tried.len() >= most || !tried.insert(display.clone()) {
                     continue;
                 }
                 let found = ask(&mut runs, &name, &display, only.is_none());
