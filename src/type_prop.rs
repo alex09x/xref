@@ -112,8 +112,10 @@ fn collect_evidence(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa:
     let mut ev = vec![WebEv::default(); ssa.webs.len()];
     for (wid, w) in ssa.webs.iter().enumerate() {
         if !w.defs.is_empty() {
-            let m1 = w.defs.iter().all(|&d| is_movzx_sz(&ssa.insns[d], MemorySize::UInt8, 1));
-            let m2 = w.defs.iter().all(|&d| is_movzx_sz(&ssa.insns[d], MemorySize::UInt16, 2));
+            // A variable that starts as a parameter has the width of that too (#564).
+            let own = w.init_from_arg.is_none();
+            let m1 = own && w.defs.iter().all(|&d| is_movzx_sz(&ssa.insns[d], MemorySize::UInt8, 1));
+            let m2 = own && w.defs.iter().all(|&d| is_movzx_sz(&ssa.insns[d], MemorySize::UInt16, 2));
             let ac = w
                 .defs
                 .iter()
@@ -145,6 +147,14 @@ fn collect_evidence(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa:
             // Nothing has cut a parameter or a result that goes on to a callee as it is.
             let whole = ssa.webs[web].is_param.is_some() || ev[web].has(EV_ALL_CALL);
             let handed_on = callee.filter(|_| whole).map_or(0, |callee| crate::passed_bytes::read(image, callee, reg));
+            // `mov rax, rsi; mov [rdi], eax; ret` returns all of the parameter, and `mov rax, [rdi]` all that it
+            // loads.
+            let returns = ins.flow_control() == FlowControl::Return
+                && reg == Register::RAX
+                && (ssa.webs[web].is_param.is_some()
+                    || ssa.webs[web].defs.iter().any(|&at| sets_whole(&ssa.insns[at])))
+                && !ssa.returns_byte;
+            let handed_on = if returns { ssa.caller_stats.ret_rax_bytes() } else { handed_on };
             ev[web].max_read_bytes = ev[web].max_read_bytes.max(own_read(ins, reg)).max(handed_on);
         }
         for k in 0..ins.op_count() {
@@ -374,6 +384,14 @@ fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, (norm, width): (i64, u8),
     } else if *wty == "unk64" && !matches!(cur, "unk64" | "u128") && holds(cur, read) {
         *wty = cur;
     }
+}
+
+/// Whether `ins` sets all 8 bytes of its register from a load or a sum: for the lower half a compiler takes the
+/// shorter `mov eax, [rdi]` and `add eax, ecx`.
+fn sets_whole(ins: &Instruction) -> bool {
+    let loads = ins.mnemonic() == Mnemonic::Mov && ins.op1_kind() == OpKind::Memory;
+    let sums = matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Or | Mnemonic::Xor);
+    (loads || sums) && ins.op0_kind() == OpKind::Register && ins.op0_register().size() == 8
 }
 
 /// Whether a variable of which the code reads `bytes` bytes can have the type `ty` (#540).

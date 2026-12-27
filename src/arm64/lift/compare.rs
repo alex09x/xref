@@ -275,8 +275,10 @@ fn float(left: &str, right: &str, code: u8) -> String {
         11 => format!("!({left} >= {right})"),
         12 => format!("{left} > {right}"),
         13 => format!("!({left} > {right})"),
-        6 => format!("isnan({left}, {right})"),
-        _ => format!("!isnan({left}, {right})"),
+        6 if left == right => format!("isnan({left})"),
+        _ if left == right => format!("!isnan({left})"),
+        6 => format!("(isnan({left}) || isnan({right}))"),
+        _ => format!("!(isnan({left}) || isnan({right}))"),
     }
 }
 

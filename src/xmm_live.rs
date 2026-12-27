@@ -29,6 +29,8 @@ use crate::sig::xmm::{F64, FloatParam, xmm_index, xmm_rw, zmm};
 use crate::ssa_cfg::gpr_idx;
 use crate::tables::Table;
 
+mod masks;
+
 pub struct XmmLive {
     /// Per instruction: xmm registers some successor reads before writing.
     after: HashMap<u64, u16>,
@@ -37,6 +39,8 @@ pub struct XmmLive {
     /// Per call: xmm registers the callee may change ([`callee_clobbers`]).
     clobbers: HashMap<u64, u16>,
     params: Vec<FloatParam>,
+    /// The sign masks that registers hold.
+    pub masks: masks::Masks,
     /// A value its block never read is assigned at the block end even when it is dead (`zmm0 = 0;`):
     /// an instruction shown only as a comment may read it, and at a return it may be a float
     /// result that was not recognized.
@@ -153,6 +157,11 @@ impl XmmLive {
                 _ => succs[i].extend(next),
             }
         }
+        let masks = masks::Masks::find(image, &insns, &kill, &succs);
+        for (read, ins) in gen_read.iter_mut().zip(&insns) {
+            // The listing writes `fabs(x)`, not the mask.
+            *read &= !masks.registers(ins);
+        }
         let mut live_in = vec![0u16; n];
         let out_of = |live_in: &[u16], i: usize| succs[i].iter().fold(0u16, |m, &s| m | live_in[s]);
         let mut changed = true;
@@ -166,7 +175,7 @@ impl XmmLive {
             }
         }
         let after = (0..n).map(|i| (insns[i].ip(), out_of(&live_in, i))).collect();
-        Self { after, writes, clobbers, params: params.to_vec(), show_unread: false }
+        Self { after, writes, clobbers, params: params.to_vec(), masks, show_unread: false }
     }
 
     /// xmm registers live after the instruction at `ip` (all of them for an unknown address).

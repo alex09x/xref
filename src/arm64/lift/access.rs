@@ -88,6 +88,8 @@ const fn reads_only(opcode: Opcode) -> bool {
             | Opcode::RET
             | Opcode::FCMP
             | Opcode::FCMPE
+            | Opcode::FCCMP
+            | Opcode::FCCMPE
             | Opcode::CCMP
             | Opcode::CCMN
     )
@@ -141,7 +143,7 @@ pub fn access(instruction: &Instruction) -> (Regs, Regs) {
             (operands[2..].iter().fold(0, |set, operand| set | operand_regs(operand)), targets | written_back)
         }
         // `movk` and `bfi` keep the bits they do not set.
-        Opcode::MOVK | Opcode::BFM => (all, operand_regs(&operands[0])),
+        Opcode::MOVK | Opcode::BFM | Opcode::BSL | Opcode::BIT | Opcode::BIF => (all, operand_regs(&operands[0])),
         // A signature goes into the pointer that the register has.
         _ if signs(opcode) => (all, operand_regs(&operands[0])),
         _ => {

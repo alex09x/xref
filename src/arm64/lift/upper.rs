@@ -36,6 +36,17 @@ fn written(line: &Line) -> (Regs, Regs) {
 
 /// For each of `blocks`, the registers whose upper half is 0 at its start, whichever way leads there.
 pub fn clear(lines: &[Line], blocks: &[Range<usize>], successors: &dyn Fn(usize) -> Vec<usize>) -> Vec<Regs> {
+    on_every_way(lines, blocks, successors, &written)
+}
+
+/// For each of `blocks`, the registers that every way to its start leaves with a property. `written` gives the
+/// registers that a line writes with it, and all that it writes.
+pub fn on_every_way(
+    lines: &[Line],
+    blocks: &[Range<usize>],
+    successors: &dyn Fn(usize) -> Vec<usize>,
+    written: &dyn Fn(&Line) -> (Regs, Regs),
+) -> Vec<Regs> {
     let mut entry: Vec<Option<Regs>> = vec![None; blocks.len()];
     let mut queue = Vec::new();
     if let Some(first) = entry.first_mut() {
@@ -45,8 +56,8 @@ pub fn clear(lines: &[Line], blocks: &[Range<usize>], successors: &dyn Fn(usize)
     while let Some(block) = queue.pop() {
         let start = entry[block].unwrap_or(0);
         let end = lines[blocks[block].clone()].iter().fold(start, |set, line| {
-            let (short, all) = written(line);
-            (set & !all) | short
+            let (with, all) = written(line);
+            (set & !all) | with
         });
         for next in successors(block) {
             let both = entry[next].map_or(end, |known| known & end);

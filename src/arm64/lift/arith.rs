@@ -163,6 +163,11 @@ pub fn accumulated(addend: &Value, minus: bool, product: &Value) -> Value {
 pub fn converted(state: &State, instruction: &Instruction) -> Value {
     use Opcode as O;
     let ops = &instruction.operands;
+    // `fcvtzs d0, d0; scvtf d0, d0` keeps the integer in a SIMD register.
+    let simd = |operand: &Operand| matches!(operand, Operand::SIMDRegister(..));
+    if simd(&ops[0]) && simd(&ops[1]) && instruction.opcode != O::FCVT {
+        return super::floats::converted_there(state, instruction);
+    }
     let ty = match (&ops[0], instruction.opcode) {
         (Operand::SIMDRegister(SIMDSizeCode::S, _), _) => "f32",
         (Operand::SIMDRegister(..), _) => "f64",

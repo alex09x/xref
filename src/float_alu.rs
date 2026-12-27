@@ -74,6 +74,7 @@ pub const fn legacy(mnemonic: Mnemonic) -> Mnemonic {
         Mnemonic::Vcvtsd2ss => Mnemonic::Cvtsd2ss,
         Mnemonic::Vmovaps => Mnemonic::Movaps,
         Mnemonic::Vmovups => Mnemonic::Movups,
+        Mnemonic::Vmovddup => Mnemonic::Movddup,
         Mnemonic::Vmovdqa => Mnemonic::Movdqa,
         Mnemonic::Vmovdqu => Mnemonic::Movdqu,
         Mnemonic::Vmovupd => Mnemonic::Movupd,
@@ -140,6 +141,7 @@ const fn scalar_float(mnemonic: Mnemonic) -> Option<&'static str> {
         | Mnemonic::Ucomisd
         | Mnemonic::Comisd
         | Mnemonic::Movsd
+        | Mnemonic::Movddup
         | Mnemonic::Cvtsi2sd
         | Mnemonic::Cvttsd2si
         | Mnemonic::Cvtsd2si
@@ -158,6 +160,7 @@ const fn scalar_float(mnemonic: Mnemonic) -> Option<&'static str> {
         | Mnemonic::Roundss
         | Mnemonic::Ucomiss
         | Mnemonic::Comiss
+        | Mnemonic::Vbroadcastss
         | Mnemonic::Cvtsd2ss => Some(F32),
         _ => None,
     }
@@ -201,19 +204,22 @@ fn special_literal(nan: bool, infinite: bool, negative: bool) -> Option<String> 
     }
 }
 
-fn double_literal(bits: u64) -> String {
+pub fn double_literal(bits: u64) -> String {
     let value = f64::from_bits(bits);
     special_literal(value.is_nan(), value.is_infinite(), value < 0.0).unwrap_or_else(|| format!("{value:?}"))
 }
 
-fn float_literal(bits: u32) -> String {
+pub fn float_literal(bits: u32) -> String {
     let value = f32::from_bits(bits);
     special_literal(value.is_nan(), value.is_infinite(), value < 0.0).unwrap_or_else(|| format!("{value:?}f"))
 }
 
 fn expression(mnemonic: Mnemonic, left: &str, right: &str, source_bits: u32, dest_bits: u32) -> Option<String> {
     Some(match mnemonic {
-        Mnemonic::Movsd | Mnemonic::Movss | Mnemonic::Movapd => right.to_owned(),
+        // `movddup` and `vbroadcastss` also copy the number to the other lanes.
+        Mnemonic::Movsd | Mnemonic::Movss | Mnemonic::Movapd | Mnemonic::Movddup | Mnemonic::Vbroadcastss => {
+            right.to_owned()
+        }
         Mnemonic::Addsd | Mnemonic::Addss => format!("({left} + {right})"),
         Mnemonic::Subsd | Mnemonic::Subss => format!("({left} - {right})"),
         Mnemonic::Mulsd | Mnemonic::Mulss => format!("({left} * {right})"),
@@ -248,6 +254,9 @@ fn float_use(ssa: &SsaCfg, ins_idx: usize) -> Option<&'static str> {
     for ins in &ssa.insns[ins_idx + 1..] {
         let (reads, writes) = crate::sig::xmm::xmm_rw(&mut factory, ins);
         if reads & (1 << index) != 0 {
+            if matches!(legacy(ins.mnemonic()), Mnemonic::Movss) && ins.op0_kind() == OpKind::Memory {
+                return Some(F32);
+            }
             let lifted = lifted_type(ins).filter(|_| !ins.is_string_instruction());
             return lifted.and_then(|_| read_width(ins.mnemonic()).or(lifted));
         }
@@ -259,7 +268,17 @@ fn float_use(ssa: &SsaCfg, ins_idx: usize) -> Option<&'static str> {
     None
 }
 
-fn write_float(state: &mut State, ins: &Instruction, block: &mut crate::cfg::Block, expression: &str, ty: &str) {
+fn write_float(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    ins: &Instruction,
+    block: &mut crate::cfg::Block,
+    expression: &str,
+    ty: &str,
+) {
+    // The line can go into another expression, where the type of the variable is lost.
+    let longer = ty == F32 && !is_single(expression, &|name| bits::is_single(ctx, state, name));
+    let expression = &if longer { format!("(f32)({expression})") } else { expression.to_owned() };
     if ty == F32 {
         state.singles.insert(format!("fp_{:x}", ins.ip()));
     }
@@ -286,8 +305,15 @@ fn constant_width(mnemonic: Mnemonic) -> Option<&'static str> {
 }
 
 fn operand(image: &Image, ins: &Instruction, index: u32, operand: String) -> String {
-    let Some(width) = constant_width(ins.mnemonic()) else { return operand };
-    if index != constant_source(ins) || ins.op_kind(index) != OpKind::Memory {
+    match constant_width(ins.mnemonic()).filter(|_| index == constant_source(ins)) {
+        Some(width) => lift_operand_as(image, ins, index, operand, width),
+        None => operand,
+    }
+}
+
+/// The operand in memory as a number of the type `width`: a constant, or a load with that type.
+fn lift_operand_as(image: &Image, ins: &Instruction, index: u32, operand: String, width: &'static str) -> String {
+    if ins.op_kind(index) != OpKind::Memory {
         return operand;
     }
     let address = if ins.is_ip_rel_memory_operand() {
@@ -298,13 +324,54 @@ fn operand(image: &Image, ins: &Instruction, index: u32, operand: String) -> Str
         None
     };
     // A load that is not a constant reads a float from memory: `*(f32 *)`, `*(f64 *)`.
-    let typed =
-        |ty: &str| operand.strip_prefix("*(u64 *)").map_or_else(|| operand.clone(), |rest| format!("*({ty} *){rest}"));
+    let typed = |ty: &str| {
+        let mut loads = ["*(", "(("].into_iter();
+        let found = loads.find_map(|open| Some((open, operand.strip_prefix(&format!("{open}u64 *)"))?)));
+        found.map_or_else(|| operand.clone(), |(open, rest)| format!("{open}{ty} *){rest}"))
+    };
     if width == F32 {
         let constant = address.and_then(|va| read_only_bytes(image, va, 4)).and_then(|b| b.try_into().ok());
         return constant.map_or_else(|| typed(F32), |bytes| float_literal(u32::from_le_bytes(bytes)));
     }
     address.and_then(|va| read_only_data(image, va)).map_or_else(|| typed(F64), double_literal)
+}
+
+/// The type of the number in floating point that `ins` reads or writes in memory.
+pub fn memory_number(ins: &Instruction) -> Option<&'static str> {
+    match ins.memory_size() {
+        iced_x86::MemorySize::Float64 => Some(F64),
+        iced_x86::MemorySize::Float32 => Some(F32),
+        _ => None,
+    }
+}
+
+/// `text` as a number of the type `ty`: a stack slot that also has other values keeps the bits.
+fn from_bits(ctx: &FnCtx<'_>, text: String, ty: &str) -> String {
+    let integer = ctx.types.declared_type(&text).is_some_and(|declared| !matches!(declared, F64 | F32));
+    if integer && text.starts_with("slot_") { format!("{ty}_from_bits({text})") } else { text }
+}
+
+/// Whether C computes `text` as a `float`: a choice and a number with another sign have the type of their
+/// parts, and `single` says it of a variable.
+pub fn is_single(text: &str, single: &dyn Fn(&str) -> bool) -> bool {
+    let text = crate::brackets::trim_parens(text);
+    if let Some((_, one, other)) = crate::brackets::choice(text) {
+        return is_single(one, single) && is_single(other, single);
+    }
+    let text = crate::brackets::trim_parens(text.strip_prefix('-').unwrap_or(text));
+    if text.starts_with(|first: char| first.is_ascii_digit()) && text.contains('.') {
+        return text.ends_with('f');
+    }
+    let name = text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+    !name || text.starts_with(|first: char| first.is_ascii_digit()) || single(text)
+}
+
+/// The operand `text` in memory as the number that `ins` reads there: a stack slot that also holds integers has
+/// its bits.
+pub fn slot_number(ctx: &FnCtx<'_>, ins: &Instruction, text: String) -> String {
+    let Some(ty) = memory_number(ins) else { return text };
+    let integer = ctx.types.declared_type(&text).is_some_and(|declared| !matches!(declared, F64 | F32));
+    if integer { format!("{ty}_from_bits({text})") } else { text }
 }
 
 pub fn lift_operand(image: &Image, ins: &Instruction, index: u32, expression: String) -> String {
@@ -319,7 +386,8 @@ pub fn step(
     block: &mut crate::cfg::Block,
 ) -> bool {
     let mnemonic = legacy(ins.mnemonic());
-    if mask::step(ctx, state, ins, block)
+    if mask::step(ctx, state, ins, ins_idx, block)
+        || select::step(ctx, state, ins, ins_idx, block)
         || x87::step(ctx, state, ins, ins_idx, block)
         || bits::step(ctx, state, ins, ins_idx, block)
     {
@@ -336,20 +404,32 @@ pub fn step(
     }
     if let Some(fma) = fused::fma(ins.mnemonic()) {
         let [a, b, c] = fma.order.map(|index| ctx.op(state, ins, index));
-        write_float(state, ins, block, &fma.expression([&a, &b, &c]), ty);
+        write_float(ctx, state, ins, block, &fma.expression([&a, &b, &c]), ty);
         return true;
     }
     let (left_index, right_index) = sources(ins);
     // A merge operand only supplies upper lanes: reading it would mark a register used.
     let left = if binary(mnemonic) { ctx.op(state, ins, left_index) } else { String::new() };
     let right = ctx.op(state, ins, right_index);
+    let [left, right] = [(left, left_index), (right, right_index)].map(|(text, index)| {
+        let register = ins.op_kind(index) == OpKind::Register && ins.op_register(index).is_xmm();
+        let ty = read_width(ins.mnemonic()).filter(|_| register);
+        if let Some(ty) = ty { from_bits(ctx, text, ty) } else { text }
+    });
+    let [left, right] = if matches!(mnemonic, Mnemonic::Addss | Mnemonic::Subss | Mnemonic::Mulss | Mnemonic::Divss) {
+        // C computes with a `float` in a variable of the other type as with a double.
+        let single = |name: &str| bits::is_single(ctx, state, name);
+        [left, right].map(|text| if is_single(&text, &single) { text } else { format!("(f32)({text})") })
+    } else {
+        [left, right]
+    };
     if matches!(mnemonic, Mnemonic::Ucomisd | Mnemonic::Comisd | Mnemonic::Ucomiss | Mnemonic::Comiss) {
         state.flags = Some(Flags::float_cmp(left, right));
         return true;
     }
     if matches!(mnemonic, Mnemonic::Roundsd | Mnemonic::Roundss) {
         let rounded = fused::rounding(ins, mnemonic == Mnemonic::Roundss, &right);
-        write_float(state, ins, block, &rounded, ty);
+        write_float(ctx, state, ins, block, &rounded, ty);
         return true;
     }
     let source_bits = u32::try_from(if ins.op_kind(right_index) == OpKind::Memory {
@@ -365,7 +445,7 @@ pub fn step(
         return false;
     }
     if ins.op0_kind() == OpKind::Register && is_xmm_register(ins.op0_register()) {
-        write_float(state, ins, block, &expression, ty);
+        write_float(ctx, state, ins, block, &expression, ty);
     } else {
         let _ = assign(ctx, state, ins, ins_idx, expression, &mut block.stmts);
     }
@@ -389,18 +469,29 @@ mod bits;
 pub mod fused;
 pub mod guards;
 mod mask;
+mod select;
+pub mod truth;
 mod u64_idiom;
 pub mod x87;
-pub use mask::masked_type;
+pub use mask::{is_mask, is_masked, joins, loads, masked_type};
 pub use u64_idiom::step_u64_conversion_idiom;
 
 /// Adds `f64 zmmN;` (`f32` when every lifted use is single precision) for xmm registers used by
 /// lifted scalar instructions and named in `lines`, except float parameter registers (`homes`) and names already in `decls`.
-pub fn merge_declarations(ssa: &SsaCfg, homes: &[(Register, String)], lines: &[String], decls: &mut Vec<String>) {
+/// `header` is the line with the parameters.
+pub fn merge_declarations(
+    ssa: &SsaCfg,
+    homes: &[(Register, String)],
+    (header, lines): (&str, &[String]),
+    decls: &mut Vec<String>,
+) {
     let used: HashSet<String> = lines.iter().flat_map(|line| crate::c::line_idents(line)).collect();
     let mut registers: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
     for ins in &ssa.insns {
-        let Some(result) = lifted_type(ins).filter(|_| !ins.is_string_instruction()) else { continue };
+        // A load of a `float` is a move.
+        let loads = (ins.mnemonic() == Mnemonic::Movss).then_some(F32);
+        let result = lifted_type(ins).or(loads).filter(|_| !ins.is_string_instruction());
+        let Some(result) = result else { continue };
         let fma = fused::fma(ins.mnemonic()).is_some();
         // The upper-lane merge operand of a single-source VEX form holds no scalar value.
         let merge = (!fma && !binary(legacy(ins.mnemonic())) && sources(ins) == (1, 2)).then_some(1);
@@ -417,6 +508,21 @@ pub fn merge_declarations(ssa: &SsaCfg, homes: &[(Register, String)], lines: &[S
             *registers.entry(reg_name(register)).or_insert(true) &= width == F32;
         }
     }
+    // `movaps xmm2, xmm0` in front of a branch: both have the same type.
+    loop {
+        let known = |register: Register| {
+            let home = homes.iter().any(|(home, _)| *home == register.full_register());
+            home.then_some(false).or_else(|| registers.get(&reg_name(register)).copied())
+        };
+        let copied = ssa.insns.iter().filter(|ins| crate::sig::xmm::is_reg_copy(ins)).find_map(|ins| {
+            let (to, from) = (ins.op0_register(), ins.op1_register());
+            let missing = is_xmm_register(to) && known(to).is_none() && used.contains(&reg_name(to));
+            if missing { Some((reg_name(to), known(from)?)) } else { None }
+        });
+        let Some((name, single)) = copied else { break };
+        registers.insert(name, single);
+    }
+    keep_doubles(&mut registers, header, lines, decls);
     // A value that the listing folds or carries under another name needs no variable.
     for (name, single) in registers.into_iter().filter(|(name, _)| used.contains(name)) {
         let declared = decls
@@ -425,6 +531,30 @@ pub fn merge_declarations(ssa: &SsaCfg, homes: &[(Register, String)], lines: &[S
         if !declared {
             decls.push(format!("  {} {name};", if single { F32 } else { F64 }));
         }
+    }
+}
+
+/// A variable that also gets a double, as in `movaps xmm6, xmm3`, cannot be a `f32`.
+fn keep_doubles(
+    registers: &mut std::collections::BTreeMap<String, bool>,
+    header: &str,
+    lines: &[String],
+    decls: &[String],
+) {
+    let texts = || lines.iter().chain(decls).map(String::as_str).chain([header]);
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_';
+    let singles: HashSet<&str> = texts()
+        .flat_map(|line| line.match_indices("f32 ").map(move |(at, _)| &line[at + 4..]))
+        .map(|rest| &rest[..rest.bytes().take_while(|&byte| word(byte)).count()])
+        .collect();
+    loop {
+        let single = |name: &str| registers.get(name).copied().unwrap_or_else(|| singles.contains(name));
+        let double = lines.iter().find_map(|line| {
+            let (name, value) = line.trim().strip_suffix(';')?.split_once(" = ")?;
+            (registers.get(name) == Some(&true) && !is_single(value, &single)).then(|| name.to_owned())
+        });
+        let Some(name) = double else { return };
+        registers.insert(name, false);
     }
 }
 

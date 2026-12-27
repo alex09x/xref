@@ -16,6 +16,7 @@
 mod access;
 mod arith;
 mod compare;
+mod floats;
 mod insn;
 mod passed;
 mod render;
@@ -28,6 +29,7 @@ mod summary;
 mod types;
 mod upper;
 mod vars;
+mod vectors;
 
 use signature::{Returned, Signature};
 
@@ -301,6 +303,7 @@ fn constant_at(image: &Image, address: u64) -> String {
     }
 }
 
+#[allow(clippy::too_many_lines)] // One pass over the lines with what it needs to know of each.
 fn lift_function(image: &Image, function: &Function) -> Lifted {
     // `x0` to `x7`, and `x8` when it brings where a returned object goes.
     let parameters = function.live_in.first().copied().unwrap_or(0) & 0x1ff;
@@ -317,9 +320,14 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
     let facts = types::Facts::of(function);
     let entering = function.live_in.first().copied().unwrap_or(0) & (parameters | 0xff << 32);
     let apart = facts.apart(entering) & handed_on;
-    let types = std::rc::Rc::new(results::typed(facts.declared(parameters & handed_on & !apart), function, &callee));
+    let types = std::rc::Rc::new(results::typed(
+        facts.declared((parameters & handed_on | entering & 0xff << 32) & !apart),
+        function,
+        &callee,
+    ));
     let next = |block| successors(&function.lines, &function.blocks, block, &function.range);
     let short = upper::clear(&function.lines, &function.blocks, &next);
+    let vectors = vectors::on_entry(&function.lines, &function.blocks, &next);
     let mut blocks = Vec::new();
     let mut calls = Vec::new();
     for (index, range) in function.blocks.iter().enumerate() {
@@ -328,6 +336,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
         for register in (0..31).filter(|register| short[index] & (1 << register) != 0) {
             state.limit(register, 32);
         }
+        state.with_vectors(vectors[index]);
         if index == 0 {
             state.enter(parameters & !arguments, apart);
         }
@@ -374,6 +383,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 passes: line.passes,
                 callee: &callee,
                 constant: &constant,
+                literal: &|address, ty| floats::literal(image, address, ty),
                 function: &function.range,
                 text: &text,
             };
@@ -387,6 +397,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             if !results::has_operands_once(instruction, behind) {
                 state.keep_calls(line.reads);
             }
+            state.vector = vectors::leaves_vector(instruction);
             let flow = lift(&mut state, instruction, &context);
             // A call result read by this line is used up; one the line itself produced is not.
             state.consume(line.reads & !line.writes);

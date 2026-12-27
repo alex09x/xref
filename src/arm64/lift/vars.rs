@@ -31,21 +31,25 @@ fn slot_offset(token: &str) -> Option<i64> {
 const SECOND: usize = 64;
 /// What a parameter in floating point counts from that its register is not one variable with.
 const PASSED: usize = 128;
+/// What a vector counts from: its register can have numbers, too.
+const VECTOR: usize = 192;
 
-/// The register a lifter name stands for: `x8` is 8, `v1` is 33, and `w8` a second variable of `x8`.
+/// The register a lifter name stands for: `x8` is 8, `v1` is 33, `q1` the vector in it, and `w8` a second
+/// variable of `x8`.
 fn register(token: &str) -> Option<usize> {
     let (base, digits) = match token.as_bytes().first()? {
         b'x' => (0, &token[1..]),
         b'v' => (32, &token[1..]),
         b'w' => (SECOND, &token[1..]),
         b'd' => (PASSED, &token[1..]),
+        b'q' => (VECTOR, &token[1..]),
         _ => return None,
     };
     if digits.is_empty() || digits.len() > 2 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let n: usize = digits.parse().ok()?;
-    (n < if base == 32 || base == PASSED { 32 } else { 31 }).then_some(base + n)
+    (n < if matches!(base, 32 | PASSED | VECTOR) { 32 } else { 31 }).then_some(base + n)
 }
 
 /// `line` with every identifier outside strings and comments replaced as `rename` says; it is
@@ -149,7 +153,7 @@ pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>,
                 });
             }
             let register = register(word)?;
-            let passed = if register >= PASSED { register - PASSED + 32 } else { register };
+            let passed = if (PASSED..VECTOR).contains(&register) { register - PASSED + 32 } else { register };
             let own = register < SECOND && apart & (1 << register) != 0;
             if let Some(name) = params.get(&passed).filter(|_| !own) {
                 return Some(name.clone());
@@ -157,7 +161,7 @@ pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>,
             let count = vars.len() + 1;
             let name = vars.entry(register).or_insert_with(|| {
                 order.push(register);
-                let stem = if facts.pointer(register % SECOND) { "ptr" } else { "v" };
+                let stem = if register < PASSED && facts.pointer(register % SECOND) { "ptr" } else { "v" };
                 format!("{stem}_{count}")
             });
             Some(name.clone())
@@ -176,7 +180,7 @@ pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>,
     }
     let mut declarations = Vec::new();
     for register in order {
-        let ty = facts.ty(register % SECOND);
+        let ty = if register >= VECTOR { "u128" } else { facts.ty(register % SECOND) };
         let name = &vars[&register];
         declarations.push(if ty.ends_with('*') { format!("  {ty}{name};") } else { format!("  {ty} {name};") });
     }

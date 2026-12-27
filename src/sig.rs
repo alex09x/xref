@@ -34,6 +34,7 @@ mod callees;
 mod float_ret;
 mod reads;
 pub mod xmm;
+mod xmm_copies;
 pub use callees::{least_args, most_args};
 pub use reads::call_reads_rdx;
 #[cfg(test)]
@@ -214,7 +215,7 @@ fn callee_info(image: &Image, self_start: u64, ct: u64, depth: usize) -> Callee 
         let sub = known_sig(image, &tf, depth + 1);
         let mask = sub.regs.into_iter().filter_map(abi_bit).fold(0u8, |a, b| a | b);
         if floats.is_empty() {
-            let float_ret = sub.float_ret.filter(|r| !r.rax_written).map(|r| r.ty);
+            let float_ret = sub.float_ret.filter(|r| !r.rax_written && !r.stored).map(|r| r.ty);
             return Callee {
                 mask,
                 stack: sub.stack.types.clone(),
@@ -238,7 +239,7 @@ pub fn callee_float_abi(image: &Image, target: u64) -> (Vec<FloatParam>, Option<
     }
     if let Some(f) = image.function_at(target).filter(|f| f.start == target) {
         let sig = fn_sig(image, &f);
-        return (sig.float_params, sig.float_ret.filter(|r| !r.rax_written).map(|r| r.ty));
+        return (sig.float_params, sig.float_ret.filter(|r| !r.rax_written && !r.stored).map(|r| r.ty));
     }
     imported
 }
@@ -403,6 +404,9 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                 }
                 let fmask = callee.floats.iter().fold(0u8, |m, p| m | (1 << p.index));
                 let ty_of = |i: u8| callee.floats.iter().find(|p| p.index == i).map_or(xmm::F64, |p| p.ty);
+                for param in &callee.floats {
+                    xblocks[b].copies.takes(ip, param.index, param.ty);
+                }
                 xblocks[b].use_regs(fmask, x_mask, ip, true, |i| Some(ty_of(i)));
                 if let Some(ty) = callee.float_ret {
                     call_rets.insert(ip, ty);
@@ -438,9 +442,12 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     // (`movq rax, xmm0` on an `__m128i`), not a float parameter, even next to unrelated float math.
     let xstrong: Vec<u8> = xblocks.iter().map(|x| x.strong).collect();
     let strong_exposed = exposed_reads(&xstrong, &xkill, &succs, ALL_XMM);
-    let evidence = xmm::float_evidence(&xblocks, &xexposed, &strong_exposed);
-    let live = xexposed.iter().fold(0u8, |a, e| a | e) & evidence;
-    let float_params = xmm::float_params(&xblocks, &xexposed, live);
+    let copy_uses = xmm::copy_uses(&xblocks, &succs);
+    let evidence = xmm::float_evidence(&copy_uses, &strong_exposed);
+    // A parameter that is only put aside on the stack is read there.
+    let aside = (0..8u8).filter(|&i| copy_uses[usize::from(i)].is_some()).fold(0u8, |a, i| a | (1 << i));
+    let live = xexposed.iter().fold(0u8, |a, e| a | e) & evidence | aside;
+    let float_params = xmm::float_params(&xblocks, &xexposed, &copy_uses, live);
     let float_ret = float_ret::RetScan {
         insns: &insns,
         function,

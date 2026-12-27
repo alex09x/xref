@@ -32,14 +32,21 @@ fn inside<'t>(text: &'t str, name: &str) -> Option<&'t str> {
 }
 
 /// Whether `text` is a value that pseudo-C holds as a float: a named one, a parameter or a constant.
-fn is_float(state: &State, text: &str) -> bool {
+fn is_float(ctx: &FnCtx<'_>, state: &State, text: &str) -> bool {
     text.starts_with("fp_")
+        || text.starts_with("*(f64 *)")
+        || text.starts_with("((f64 *)")
+        || ctx.types.declared_type(text) == Some(F64)
         || text.parse::<f64>().is_ok_and(|_| text.contains('.'))
         || state.homes.iter().any(|(reg, name)| name == text && reg.is_zmm() && name.starts_with("arg_f"))
 }
 
-fn is_single(ctx: &FnCtx<'_>, state: &State, text: &str) -> bool {
-    state.singles.contains(text) || (text.starts_with("arg_f") && ctx.singles.iter().any(|name| name == text))
+pub(super) fn is_single(ctx: &FnCtx<'_>, state: &State, text: &str) -> bool {
+    state.singles.contains(text)
+        || text.starts_with("*(f32 *)")
+        || text.ends_with('f') && text.parse::<f64>().is_err() && text.trim_end_matches('f').parse::<f64>().is_ok()
+        || ctx.types.declared_type(text) == Some(F32)
+        || (text.starts_with("arg_f") && ctx.singles.iter().any(|name| name == text))
 }
 
 /// What becomes of the 8 bytes that an instruction puts into an xmm register.
@@ -139,6 +146,45 @@ fn is_bits(text: &str) -> bool {
     text.starts_with("bits_") || text.starts_with("*(u64 *)") || text.starts_with("((u64 *)")
 }
 
+/// Whether all that reads the register that `ins_idx` sets tests or keeps its lowest bit.
+fn reads_one_bit(ctx: &FnCtx<'_>, ins_idx: usize) -> bool {
+    let Some(web) = ctx.ssa.metas[ins_idx].def_web else { return false };
+    let register = ctx.ssa.insns[ins_idx].op0_register().full_register();
+    let mut readers =
+        ctx.ssa.insns.iter().zip(&ctx.ssa.metas).filter(|(_, meta)| meta.web_of_read(register) == Some(web));
+    ctx.ssa.webs[web].defs.len() == 1
+        && readers.all(|(ins, _)| {
+            matches!(ins.mnemonic(), Mnemonic::And | Mnemonic::Test)
+                && ins.op0_register().full_register() == register
+                && ins.op0_kind() == OpKind::Register
+                && ins.try_immediate(1).is_ok_and(|bits| bits == 1)
+        })
+}
+
+/// The bits of an `xmm` register that `movq rax, xmm0` or `movd eax, xmm0` moves to a general one.
+fn bits_out(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize) -> String {
+    let value = state.reg(ins.op1_register());
+    let whole = ins.op0_register().size() == 8;
+    if let Some((condition, _)) = super::select::condition(&value).filter(|_| !whole) {
+        // All bits of a mask are the same, and `test al, 1` needs one.
+        return if reads_one_bit(ctx, ins_idx) { format!("({condition})") } else { format!("-(u32)({condition})") };
+    }
+    let single = is_single(ctx, state, &value);
+    let bits = inside(&value, "f64_from_bits").or_else(|| inside(&value, "f32_from_bits"));
+    match bits {
+        Some(bits) => bits.to_owned(),
+        None if value == "0" => value,
+        None if whole && is_bits(&value) => value,
+        // A vector, or what nothing shows to be a number, has bits and no type.
+        None if !single && !is_float(ctx, state, &value) => {
+            format!("{}({value})", if whole { "low64" } else { "low32" })
+        }
+        None if whole => format!("f64_bits({value})"),
+        None if single => format!("f32_bits({value})"),
+        None => format!("(u32)f64_bits({value})"),
+    }
+}
+
 pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     let mnemonic = ins.mnemonic();
     let is_xmm = |index: u32| ins.op_kind(index) == OpKind::Register && is_xmm_register(ins.op_register(index));
@@ -162,22 +208,7 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
         return true;
     }
     if is_gpr(0) && is_xmm(1) {
-        let value = state.reg(ins.op1_register());
-        let whole = ins.op0_register().size() == 8;
-        let single = is_single(ctx, state, &value);
-        let bits = inside(&value, "f64_from_bits").or_else(|| inside(&value, "f32_from_bits"));
-        let text = match bits {
-            Some(bits) => bits.to_owned(),
-            None if value == "0" => value,
-            None if whole && is_bits(&value) => value,
-            // A vector, or what nothing shows to be a number, has bits and no type.
-            None if !single && !is_float(state, &value) => {
-                format!("{}({value})", if whole { "low64" } else { "low32" })
-            }
-            None if whole => format!("f64_bits({value})"),
-            None if single => format!("f32_bits({value})"),
-            None => format!("(u32)f64_bits({value})"),
-        };
+        let text = bits_out(ctx, state, ins, ins_idx);
         let _ = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
         return true;
     }
@@ -202,7 +233,7 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
         let name = if ty == F64 { "f64_from_bits" } else { "f32_from_bits" };
         let text = inside(&value, if ty == F64 { "f64_bits" } else { "f32_bits" })
             .map_or_else(|| format!("{name}({value})"), str::to_owned);
-        write_float(state, ins, block, &text, ty);
+        write_float(ctx, state, ins, block, &text, ty);
         return true;
     }
     let as_float =
@@ -222,7 +253,7 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
             }
             None => return false,
         };
-        write_float(state, ins, block, &value, F64);
+        write_float(ctx, state, ins, block, &value, F64);
         return true;
     }
     if ins.op0_kind() == OpKind::Memory && is_xmm(1) {
@@ -231,7 +262,7 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
             let _ = assign(ctx, state, ins, ins_idx, value, &mut block.stmts);
             return true;
         }
-        if !is_float(state, &value) || is_single(ctx, state, &value) {
+        if !is_float(ctx, state, &value) || is_single(ctx, state, &value) {
             return false;
         }
         let from = block.stmts.len();

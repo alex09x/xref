@@ -75,13 +75,13 @@ fn stack_frame_covers_step_sp_width_bits_and_fp_prologue() {
 }
 
 #[test]
-fn stack_frame_covers_split_zero_128_and_overlapping_slots() {
+fn stack_frame_covers_split_moves_and_overlapping_slots() {
     let code: &[u8] = &[0x0f, 0x29, 0x04, 0x24, 0x48, 0x8b, 0x44, 0x24, 0x08, 0x89, 0x44, 0x24, 0x04, 0xc3];
     let len = u64::try_from(code.len()).unwrap_or(0);
     let func = 0x1000..0x1000 + len;
     let img = make_img(code, func.clone());
     let sf = StackFrame::analyze(&img, &func, &default_sig(), &[]);
-    assert!(sf.split_zero_128.contains(&0));
+    assert!(sf.split.contains(&0));
     assert!(sf.slots.get(&0).is_some_and(|sl| sl.overlapping));
 }
 

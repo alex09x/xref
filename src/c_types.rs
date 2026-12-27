@@ -174,6 +174,11 @@ impl Types {
         }
     }
 
+    /// The type of the variable `name`.
+    pub fn declared_type(&self, name: &str) -> Option<&'static str> {
+        self.0.get(name).map(|declared| declared.ty)
+    }
+
     /// How many bits the type of the variable `name` has.
     pub fn declared_bits(&self, name: &str) -> Option<u8> {
         self.0.get(name).map(|declared| bits_of(declared.ty))

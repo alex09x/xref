@@ -393,7 +393,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let fold_floats = float_abi && !partial_slice && only_paths_to.is_none();
     let text = body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats));
     // A parity test before an ordered float comparison adds nothing in C.
-    let text = crate::float_alu::guards::simplify(&text);
+    let text = crate::float_alu::truth::simplify(&crate::float_alu::guards::simplify(&text));
     // A multiply by a magic number and shifts that divide by a constant.
     let number = |name: &str, signed, bits| ctx.types.as_number(name, signed, bits);
     let (bits, negative) = (|name: &str| ctx.types.bound(name), |name: &str| ctx.types.is_negative(name));

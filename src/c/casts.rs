@@ -31,8 +31,27 @@ fn declared(line: &str) -> impl Iterator<Item = (&str, &'static str)> {
     })
 }
 
+/// `text` without `(f32)` in front of a variable that is declared as `f32`.
+fn drop_single(text: &str) -> String {
+    let mut out = text.to_owned();
+    for line in text.lines().filter(|line| !line.starts_with(" *")) {
+        for name in line.match_indices("f32 ").filter_map(|(at, _)| {
+            let starts = matches!(line[..at].bytes().last(), None | Some(b' ' | b'('));
+            let rest = &line[at + 4..];
+            let name = &rest[..rest.bytes().take_while(|&byte| is_word(byte)).count()];
+            // A line in the body gives its variable a value, and the one of a register can change its type.
+            (starts && (name.starts_with("zmm") || name.starts_with("arg_f"))).then_some(name)
+        }) {
+            out = out.replace(&format!("(f32)({name})"), name);
+        }
+    }
+    out
+}
+
 /// `text` without the casts that change nothing.
 pub fn drop_redundant(text: &str) -> String {
+    let single = drop_single(text);
+    let text = single.as_str();
     let mut types: HashMap<&str, &str> = HashMap::new();
     for line in text.lines().filter(|line| !line.starts_with(" *")) {
         types.extend(declared(line));
@@ -71,6 +90,13 @@ pub fn drop_redundant(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::drop_redundant;
+
+    #[test]
+    fn a_float_variable_needs_no_cast_to_float() {
+        let text = "f32 f(f32 arg_f0, f64 arg_f1) {\n  f32 zmm2;\n  f64 zmm3;\n  return ((f32)(zmm2) * (f32)(zmm3)) + (f32)(arg_f0) + (f32)(arg_f1);\n}";
+        let kept = "f32 f(f32 arg_f0, f64 arg_f1) {\n  f32 zmm2;\n  f64 zmm3;\n  return (zmm2 * (f32)(zmm3)) + arg_f0 + (f32)(arg_f1);\n}";
+        assert_eq!(drop_redundant(text), kept);
+    }
 
     #[test]
     fn a_cast_to_the_declared_type_is_left_out() {

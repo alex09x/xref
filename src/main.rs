@@ -147,6 +147,7 @@ mod variant;
 mod variant_names;
 mod vtables;
 mod wide_alu;
+mod wide_slots;
 mod widths;
 mod xmm_live;
 

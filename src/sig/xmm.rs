@@ -14,6 +14,8 @@
 
 use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
+use super::xmm_copies::{Copies, Place};
+
 pub const F64: &str = "f64";
 pub const F32: &str = "f32";
 
@@ -59,6 +61,8 @@ impl FloatParam {
 pub struct FloatRet {
     pub ty: &'static str,
     pub rax_written: bool,
+    /// Some path has stored the value in memory: `*p = f(x);` leaves it in `xmm0`, too.
+    pub stored: bool,
 }
 
 /// Full register of `xmm{index}` (`index` taken modulo 16).
@@ -83,12 +87,12 @@ fn packed_integer(name: &str) -> bool {
 /// Scalar width an instruction reads its xmm sources with (`*sd`/`*pd` = f64, `*ss` = f32).
 pub fn read_width(m: Mnemonic) -> Option<&'static str> {
     let name = lower_name(m);
-    if packed_integer(&name) {
+    if packed_integer(&name) || name.contains("dq2") {
         return None;
     }
-    if name.contains("sd2") {
+    if name.contains("sd2") || name.contains("pd2") || name.ends_with("movddup") {
         Some(F64)
-    } else if name.contains("ss2") {
+    } else if name.contains("ss2") || name.contains("ps2") {
         Some(F32)
     } else if name.ends_with("sd") || name.ends_with("pd") {
         Some(F64)
@@ -105,7 +109,7 @@ pub fn result_width(m: Mnemonic) -> Option<&'static str> {
     if packed_integer(&name) || name.contains("cmp") || name.contains("2si") || name.contains("2usi") {
         return None;
     }
-    if name.ends_with("sd") {
+    if name.ends_with("sd") || name.ends_with("movddup") {
         Some(F64)
     } else if name.ends_with("ss") {
         Some(F32)
@@ -211,11 +215,8 @@ pub struct XmmBlock {
     /// Upward-exposed reads by a floating-point operation (`*sd`, `*ss`, `*pd`, conversions and
     /// compares) or a callee's float parameter: the register itself holds a float.
     pub strong: u8,
-    /// Entry values copied (`movaps xmm2, xmm0`) that reach a floating-point use in the copy's
-    /// destination, unchanged, later in the block: `(source register, width of that use)`.
-    pub copy_uses: Vec<(u8, &'static str)>,
-    /// While stepping: the entry register whose value each of `xmm0`..`xmm15` holds by a copy.
-    pending: [Option<u8>; 16],
+    /// Values copied (`movaps xmm2, xmm0`) that reach a floating-point use in another register.
+    pub copies: Copies,
 }
 
 /// A full-width (packed) store of an xmm register to memory: `movaps [rsp+0x50], xmm0`. This is how a
@@ -257,28 +258,42 @@ impl XmmBlock {
             .or_else(|| stores_double.then_some(F64));
         let written = self.written;
         // A float use of a register holding a copied entry value is evidence for the copy's source.
+        let slot = Place::slot(ins);
+        let number = crate::float_alu::memory_number(ins).or(masked);
         if let Some(ty) = width {
-            for d in (0..16u8).filter(|d| r & (1 << d) != 0) {
-                if let Some(src) = self.pending[usize::from(d)] {
-                    self.copy_uses.push((src, ty));
-                }
+            for register in (0..16).filter(|register| r & (1 << register) != 0) {
+                self.copies.read(Place::Register(register), ty);
             }
         }
-        let copy = is_reg_copy(ins).then(|| reg_operand(ins, 0).zip(reg_operand(ins, 1))).flatten();
-        let carried = copy.and_then(|(_, src)| {
-            self.pending[usize::from(src)].or_else(|| (src < 8 && written & (1 << src) == 0).then_some(src))
-        });
-        for d in (0..16u8).filter(|d| w & (1 << d) != 0) {
-            self.pending[usize::from(d)] = None;
+        if let (Some(slot), Some(ty), OpKind::Register) = (slot, number, ins.op0_kind()) {
+            self.copies.read(slot, ty);
+        }
+        self.copy(ins, slot, w);
+        if !matches!(ins.flow_control(), FlowControl::Next | FlowControl::Return) {
+            self.copies.pass(ins.ip());
         }
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
-            self.pending = [None; 16];
-        }
-        if let (Some((dst, _)), Some(src)) = (copy, carried) {
-            self.pending[usize::from(dst)] = Some(src);
+            self.copies.call();
         }
         self.use_regs(r.to_le_bytes()[0], written, ins.ip(), width.is_some(), |_| width);
         self.written |= w.to_le_bytes()[0];
+    }
+
+    /// Follows the values that `ins` moves between registers and the stack. `written` are the registers that it
+    /// writes.
+    fn copy(&mut self, ins: &Instruction, slot: Option<Place>, written: u16) {
+        let place = |operand: u32| match ins.op_kind(operand) {
+            OpKind::Register => reg_operand(ins, operand).map(Place::Register),
+            OpKind::Memory => slot,
+            _ => None,
+        };
+        let from = is_full_width_move(ins).then(|| place(1)).flatten();
+        if let (Some(slot), OpKind::Memory) = (slot, ins.op0_kind()) {
+            self.copies.write(slot, from);
+        }
+        for register in (0..16).filter(|register| written & (1 << register) != 0) {
+            self.copies.write(Place::Register(register), from);
+        }
     }
 
     /// Records reads of `mask` at `ip` not preceded in this block by a write (`written` at `ip`);
@@ -307,29 +322,26 @@ impl XmmBlock {
     }
 }
 
-/// Width of the float use that an entry copy of `xmm{i}` reaches, in blocks where `xmm{i}` is
-/// still the entry value.
-fn copy_use_width(blocks: &[XmmBlock], exposed: &[u8], i: u8) -> Option<&'static str> {
-    blocks
-        .iter()
-        .zip(exposed)
-        .filter(|(_, e)| *e & (1 << i) != 0)
-        .find_map(|(blk, _)| blk.copy_uses.iter().find(|(src, _)| *src == i).map(|(_, ty)| *ty))
+/// Width of the float use that each of `xmm0`..`xmm7` reaches with its value on entry.
+pub type CopyUses = [Option<&'static str>; 8];
+
+pub fn copy_uses(blocks: &[XmmBlock], succs: &[Vec<usize>]) -> CopyUses {
+    super::xmm_copies::uses(&blocks.iter().map(|block| &block.copies).collect::<Vec<_>>(), succs)
 }
 
 /// Registers among `xmm0`..`xmm7` with float evidence of their own: an upward-exposed read by a
 /// floating-point operation or a callee's float parameter (`strong_exposed`, per block), or an
 /// entry value copied into another register that reaches a floating-point use unchanged. A weak
 /// read (bit move, `*ps` operation) of any other register is an integer SIMD value.
-pub fn float_evidence(blocks: &[XmmBlock], exposed: &[u8], strong_exposed: &[u8]) -> u8 {
+pub fn float_evidence(copy_uses: &CopyUses, strong_exposed: &[u8]) -> u8 {
     let strong = strong_exposed.iter().fold(0u8, |a, e| a | e);
-    (0..8u8).filter(|&i| copy_use_width(blocks, exposed, i).is_some()).fold(strong, |a, i| a | (1 << i))
+    (0..8u8).filter(|&i| copy_uses[usize::from(i)].is_some()).fold(strong, |a, i| a | (1 << i))
 }
 
 /// Float parameters from the live mask: the width of the earliest upward-exposed read with a
 /// scalar width in a block where the register is not yet written on every path from the entry;
 /// without one (only copied), the width of the float use the copy reaches.
-pub fn float_params(blocks: &[XmmBlock], exposed: &[u8], live: u8) -> Vec<FloatParam> {
+pub fn float_params(blocks: &[XmmBlock], exposed: &[u8], copy_uses: &CopyUses, live: u8) -> Vec<FloatParam> {
     (0..8u8)
         .filter(|i| live & (1 << i) != 0)
         .map(|i| {
@@ -340,7 +352,7 @@ pub fn float_params(blocks: &[XmmBlock], exposed: &[u8], live: u8) -> Vec<FloatP
                 .filter_map(|(blk, _)| blk.first[usize::from(i)])
                 .min_by_key(|(ip, _)| *ip)
                 .map(|(_, ty)| ty);
-            let ty = first.or_else(|| copy_use_width(blocks, exposed, i)).unwrap_or(F64);
+            let ty = first.or_else(|| copy_uses[usize::from(i)]).unwrap_or(F64);
             FloatParam { index: i, ty }
         })
         .collect()

@@ -27,7 +27,9 @@ pub use crate::abi::{ABI_ARGS, CALLEE_SAVED};
 pub const IGNORED: [Mnemonic; 3] = [Mnemonic::Nop, Mnemonic::Endbr64, Mnemonic::Leave];
 /// Moves, with the two-operand VEX forms of the SSE ones (`vmovsd xmm0, [m]`, `vmovaps xmm1, xmm0`);
 /// the three-operand `vmovsd`/`vmovss` register merges are lifted by `float_alu`.
-pub const MOVES: [Mnemonic; 19] = [
+pub const MOVES: [Mnemonic; 21] = [
+    Mnemonic::Movapd,
+    Mnemonic::Vmovapd,
     Mnemonic::Movupd,
     Mnemonic::Vmovupd,
     Mnemonic::Mov,

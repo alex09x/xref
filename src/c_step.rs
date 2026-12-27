@@ -77,7 +77,15 @@ impl FnCtx<'_> {
             let whole = self.types.as_number(&text, false, 32);
             return format!("(u8)({} >> 8)", crate::simplify::grouped(&whole));
         }
-        crate::float_alu::lift_operand(self.image, instruction, idx, text)
+        let memory = instruction.op_kind(idx) == OpKind::Memory;
+        if let Some(at) = state.cur_norm_sp.filter(|at| memory && self.ssa.stack.split.contains(at))
+            && instruction.memory_size().size() == 16
+            && instruction.memory_index() == Register::None
+        {
+            return crate::wide_slots::load(&self.types, state, at);
+        }
+        let text = crate::float_alu::lift_operand(self.image, instruction, idx, text);
+        if memory && idx > 0 { crate::float_alu::slot_number(self, instruction, text) } else { text }
     }
 
     /// The operand `idx` for an instruction whose result depends on where the operand ends: `edi` is the

@@ -18,6 +18,7 @@ use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, ShiftS
 use super::access::{CLOBBERED, gpr, is_pair_load, is_store, simd};
 use super::arith;
 use super::compare::{Comparison, Guard, How, condition, depends, opposite};
+use super::floats;
 use super::signature::{Returned, Signature};
 use super::state::{Change, State, Value, trim};
 
@@ -63,6 +64,8 @@ pub struct Context<'a> {
     pub callee: &'a dyn Fn(u64) -> (String, Option<Signature>),
     /// A data address as pseudo-C names it: a string literal, a function, else the number.
     pub constant: &'a dyn Fn(u64) -> String,
+    /// The number that read-only data has at an address, for a load of the type.
+    pub literal: &'a dyn Fn(u64, &str) -> Option<String>,
     pub function: &'a std::ops::Range<u64>,
     pub text: &'a dyn Fn() -> String,
     /// How many argument registers a call takes when its callee is not known.
@@ -239,6 +242,12 @@ fn deref(address: &Value, ty: &str) -> Value {
 /// What a load of the type `ty` gets from `address`. A slot has a type of its own, without a sign (#532).
 fn loaded(state: &State, address: &Value, ty: &str) -> Value {
     let value = deref(address, ty);
+    if let Some(number) = floats::from_slot(state, &value, ty) {
+        return number;
+    }
+    if let Some(names) = halves(state, &value.text, ty) {
+        return Value { text: crate::wide_slots::joined(&state.types, names), ..value };
+    }
     let slot = state.types.declared_bits(&value.text);
     let bits = u8::try_from(width(ty) * 8).unwrap_or(64);
     let whole = ty.starts_with(['f', 'u']) && slot.is_none_or(|slot| slot <= bits || bits >= 64);
@@ -246,6 +255,13 @@ fn loaded(state: &State, address: &Value, ty: &str) -> Value {
         return value;
     }
     Value { text: crate::c_types::cast(&value.text, &ty[..1], bits), ..value }
+}
+
+/// The two slots that a move of 16 bytes (`ty`) to or from the slot `name` takes, when they are apart.
+fn halves(state: &State, name: &str, ty: &str) -> Option<[String; 2]> {
+    let whole = state.types.declared_type(name).is_none_or(|declared| declared == "u128");
+    let address = Value::constant(format!("&{name}"));
+    (ty == "u128" && !whole).then(|| [name.to_owned(), offset(&address, 8).text[1..].to_owned()])
 }
 
 /// An address in parentheses unless it is one name or number.
@@ -509,24 +525,14 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             state.flag_codes = context.flag_codes;
             set(state, sum);
         }
-        Opcode::FMOV | Opcode::MOVZ => set(state, value(state, &ops[1])),
-        Opcode::FADD | Opcode::FSUB | Opcode::FMUL | Opcode::FDIV => {
-            let op = match opcode {
-                Opcode::FADD => "+",
-                Opcode::FSUB => "-",
-                Opcode::FMUL => "*",
-                _ => "/",
-            };
-            set(state, binary(&value(state, &ops[1]), op, &value(state, &ops[2])));
-        }
-        Opcode::FNEG => {
-            let v = value(state, &ops[1]);
-            set(state, Value { text: crate::brackets::negate(&v.text), ..v });
-        }
-        Opcode::FABS | Opcode::FSQRT => {
-            let v = value(state, &ops[1]);
-            let name = if opcode == Opcode::FABS { "fabs" } else { "sqrt" };
-            set(state, Value { text: format!("{name}({})", trim(&v.text)), ..v });
+        Opcode::MOVZ => set(state, value(state, &ops[1])),
+        Opcode::FCCMP | Opcode::FCCMPE => {
+            let (Operand::Immediate(nzcv), Operand::ConditionCode(code)) = (ops[2], ops[3]) else { return Flow::Next };
+            let (holds, fails, on) = (condition(state, code), opposite(state, code), depends(state));
+            let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
+            state.guard_reads = (on.reads, on.memory, on.once);
+            state.flags = Some(Comparison::new(a, b, How::Float, floats::bits(&ops[0])));
+            state.guard = Some(Guard { holds, fails, nzcv: u8::try_from(nzcv & 0xf).unwrap_or(0) });
         }
         Opcode::SCVTF | Opcode::UCVTF | Opcode::FCVTZS | Opcode::FCVTZU | Opcode::FCVT => {
             let converted = arith::converted(state, instruction);
@@ -548,8 +554,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         }
         Opcode::FCMP | Opcode::FCMPE => {
             let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
-            let bits = if matches!(ops[0], Operand::SIMDRegister(SIMDSizeCode::S, _)) { 32 } else { 64 };
-            state.flags = Some(Comparison::new(a, b, How::Float, bits));
+            state.flags = Some(Comparison::new(a, b, How::Float, floats::bits(&ops[0])));
             state.guard = None;
         }
         _ if is_store(opcode) => store(state, instruction, context),
@@ -592,7 +597,10 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             return Flow::Cond { cond: test(op), neg: test(other), target };
         }
         Opcode::RET => return returned(state, context),
-        _ => return unknown(state, context, dest),
+        _ => match floats::computed(state, instruction) {
+            Some(number) => set(state, number),
+            None => return unknown(state, context, dest),
+        },
     }
     Flow::Next
 }
@@ -695,7 +703,18 @@ fn store(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
     // What the values were read from has its own statements now.
     let (values, targets) = (read(state), targets(&address[0]));
     for (target, stored) in targets.iter().zip(&values) {
-        state.emit(format!("{target} = {};", trim(&stored.text)));
+        let stored = floats::stored(state, target, trim(&stored.text), ty);
+        if let Some(names) = halves(state, target, ty) {
+            let halves = crate::wide_slots::halves(&stored, &|offset| format!("{offset:#x}"));
+            for line in crate::wide_slots::stored(&state.types, &names, &halves) {
+                state.emit(line);
+            }
+            continue;
+        }
+        match crate::wide_slots::store_pair(target, &stored, &|offset| format!("{offset:#x}")) {
+            Some(both) => both.into_iter().for_each(|line| state.emit(line)),
+            None => state.emit(format!("{target} = {stored};")),
+        }
     }
     if let Some((base, next)) = writeback {
         state.write(base, next);
@@ -721,8 +740,13 @@ fn load(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
     let memory = if pair { &ops[2] } else { &ops[1] };
     let ty = memory_type(instruction.opcode, &ops[0]);
     let (address, writeback) = address(state, context, memory, ty);
-    let loaded = loaded(state, &address, ty);
-    let second = pair.then(|| self::loaded(state, &offset(&address, width(ty)), ty));
+    let get = |address: &Value| {
+        let fixed = ty.starts_with('f').then(|| floats::fixed(&address.text)).flatten();
+        let literal = fixed.and_then(|at| (context.literal)(at, ty));
+        literal.map_or_else(|| loaded(state, address, ty), Value::constant)
+    };
+    let loaded = get(&address);
+    let second = pair.then(|| get(&offset(&address, width(ty))));
     if let Some(register) = register(&ops[0]) {
         state.write(register, loaded);
     }

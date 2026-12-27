@@ -390,9 +390,14 @@ pub fn name_calls(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
 /// An instruction with no pseudo-C of its own as a comment, with what the registers it reads hold.
 pub fn comment(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut Block) {
     name_calls(ctx, state, block);
-    let read = state.read_webs.iter();
-    let shown: Vec<String> = read
-        .filter_map(|&(reg, _)| Some((reg, state.regs.get(&reg)?.clone())))
+    let (numbers, written) = crate::sig::xmm::xmm_rw(&mut iced_x86::InstructionInfoFactory::new(), ins);
+    let simd = |mask: u16| (0..16).filter(move |index| mask & (1 << index) != 0).map(crate::sig::xmm::zmm);
+    let shown: Vec<String> = state
+        .read_webs
+        .iter()
+        .map(|&(reg, _)| reg)
+        .chain(simd(numbers))
+        .filter_map(|reg| Some((reg, state.regs.get(&reg)?.clone())))
         .filter(|(reg, value)| *reg != Register::RSP && *value != reg_name(*reg))
         .map(|(reg, value)| format!("{} = {value}", reg_name(reg)))
         .collect();
@@ -402,6 +407,10 @@ pub fn comment(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mu
     }
     let values = if shown.is_empty() { String::new() } else { format!("; {}", shown.join(", ")) };
     block.stmts.push(format!("/* {}{values} */", crate::scan::format(ins)));
+    // The value from before is not what the instruction left (#567).
+    for register in simd(written) {
+        state.set_reg(register, reg_name(register));
+    }
 }
 
 /// Whether `ins` is a shift by the constant 0, which changes neither the value nor the flags.

@@ -19,7 +19,14 @@ use crate::sig::xmm::FloatParam;
 
 fn live() -> XmmLive {
     let params = vec![FloatParam { index: 0, ty: "f64" }, FloatParam { index: 1, ty: "f32" }];
-    XmmLive { after: HashMap::new(), writes: HashMap::new(), clobbers: HashMap::new(), params, show_unread: false }
+    XmmLive {
+        after: HashMap::new(),
+        writes: HashMap::new(),
+        clobbers: HashMap::new(),
+        params,
+        masks: super::masks::Masks::default(),
+        show_unread: false,
+    }
 }
 
 fn state(regs: &[(Register, &str)]) -> State {

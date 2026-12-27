@@ -47,13 +47,19 @@ for arch in x86_64 aarch64; do
 done
 
 for arch in x86_64 aarch64; do
-  # `mixed.c` without optimisation is `mixed0`.
-  for name in turned:1 casts:2 slots:0 calls:1 mixed:1 mixed:0; do
+  # `mixed.c`, `memory.c` and `numbers.c` without optimisation are `mixed0` and so on.
+  for name in turned:1 casts:2 slots:0 calls:1 mixed:1 mixed:0 memory:1 memory:0 numbers:1 numbers:0; do
     clang -target $arch-unknown-linux-gnu -fno-ident -O${name#*:} -ffreestanding -fwrapv -fno-pic -fno-vectorize \
-      -fno-slp-vectorize -fno-unroll-loops -fasynchronous-unwind-tables -c "$here/${name%:*}.c" -o "$work/$arch.o"
-    [ "$name" = mixed:0 ] && name=mixed0:0
+      -fno-slp-vectorize -fno-unroll-loops -fno-math-errno -ffp-contract=off -fasynchronous-unwind-tables \
+      -c "$here/${name%:*}.c" -o "$work/$arch.o"
+    case $name in mixed:0 | memory:0 | numbers:0) name=${name%:0}0:0 ;; esac
     ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$arch.o" -o "$here/${name%:*}.$arch.elf"
   done
+done
+for arch in x86_64 aarch64; do
+  clang -target $arch-unknown-linux-gnu -fno-ident -O2 -ffreestanding -fno-inline -fno-pic -fno-vectorize \
+    -fno-slp-vectorize -fno-unroll-loops -fno-math-errno -fasynchronous-unwind-tables -c "$here/simd.c" -o "$work/simd.o"
+  ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/simd.o" -o "$here/simd.$arch.elf"
 done
 clang -target aarch64-unknown-linux-gnu -fno-ident -O1 -ffreestanding -fno-pic -fasynchronous-unwind-tables -c "$here/floats.c" -o "$work/floats.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/floats.o" -o "$here/floats.aarch64.elf"

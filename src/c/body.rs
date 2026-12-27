@@ -138,7 +138,7 @@ pub(super) fn finish_c_body(
     super::arg_objects::annotate_passed_objects(&ssa.stack, &mut lines);
     note_missing_labels(&mut lines);
     let mut decls = format_local_decls(ssa, tf, &mut lines);
-    crate::float_alu::merge_declarations(ssa, homes, &lines, &mut decls);
+    crate::float_alu::merge_declarations(ssa, homes, (&tf.sig_line, &lines), &mut decls);
     if !decls.is_empty() {
         decls.push(String::new());
         decls.extend(lines);

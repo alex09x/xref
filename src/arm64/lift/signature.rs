@@ -17,7 +17,7 @@ use std::ops::Range;
 use yaxpeax_arm::armv8::a64::{Operand, SIMDSizeCode};
 
 use super::super::decode::Kind;
-use super::access::{Regs, gpr, is_store, simd};
+use super::access::{Regs, gpr, is_store, operand_regs, simd};
 use super::{Line, decode_function, is_call};
 use crate::image::Image;
 
@@ -96,6 +96,8 @@ enum Number {
     Entry,
     /// A result of this type that no store has taken since.
     Set(&'static str),
+    /// 0.0 of either type.
+    Zero,
     Gone,
 }
 
@@ -106,13 +108,17 @@ fn joined((x, d): Place, (other_x, other_d): Place) -> Place {
     let number = match (d, other_d) {
         (a, b) if a == b => a,
         (Number::Gone, _) | (_, Number::Gone) => Number::Gone,
-        (Number::Set(ty), Number::Entry) | (Number::Entry, Number::Set(ty)) => Number::Set(ty),
+        (Number::Set(ty), Number::Entry | Number::Zero) | (Number::Entry | Number::Zero, Number::Set(ty)) => {
+            Number::Set(ty)
+        }
+        (Number::Zero, Number::Entry) | (Number::Entry, Number::Zero) => Number::Zero,
         _ => Number::Set("f64"),
     };
     (x || other_x, number)
 }
 
-fn step((mut x, mut d): Place, line: &Line, callee: &dyn Fn(u64) -> Option<Signature>) -> Place {
+fn step((mut x, mut d): Place, (lines, at): (&[Line], usize), callee: &dyn Fn(u64) -> Option<Signature>) -> Place {
+    let line = &lines[at];
     if is_call(line) {
         let known = if let Kind::Call(target) = line.kind { callee(target) } else { None };
         return match known.map(|known| known.returned) {
@@ -127,10 +133,20 @@ fn step((mut x, mut d): Place, line: &Line, callee: &dyn Fn(u64) -> Option<Signa
     if stores && line.reads & simd(0) != 0 {
         d = Number::Gone;
     }
-    x |= line.writes & gpr(0) != 0;
+    // `ldr d1, [x0], #8` moves an address on, and `subs x0, x0, #1; b.ne` counts.
+    let target = line
+        .instruction
+        .as_ref()
+        .is_none_or(|i| operand_regs(&i.operands[0]) & gpr(0) != 0 && !super::compare::sets_flags(i.opcode));
+    x |= line.writes & gpr(0) != 0 && target && !stores;
     if line.writes & simd(0) != 0 {
         let first = line.instruction.as_ref().map(|instruction| instruction.operands[0]);
+        let zero = line.instruction.as_ref().is_some_and(super::floats::is_zero);
         d = match first {
+            _ if zero => Number::Zero,
+            Some(Operand::SIMDRegisterElements(..)) => {
+                super::vectors::joined(lines, at).map_or(Number::Gone, Number::Set)
+            }
             Some(Operand::SIMDRegister(SIMDSizeCode::D, _)) => Number::Set("f64"),
             Some(Operand::SIMDRegister(SIMDSizeCode::S, _)) => Number::Set("f32"),
             _ => Number::Gone,
@@ -153,7 +169,7 @@ pub fn float_result(
     while let Some(block) = queue.pop() {
         let start = entry[block].unwrap_or((false, Number::Gone));
         let body = &lines[blocks[block].clone()];
-        let end = body.iter().fold(start, |place, line| step(place, line, callee));
+        let end = blocks[block].clone().fold(start, |place, at| step(place, (lines, at), callee));
         match body.last().map(|line| line.kind) {
             Some(Kind::Return) => ends[block] = Some(end),
             Some(Kind::Jump(target)) if !range.contains(&target) => {
@@ -173,13 +189,15 @@ pub fn float_result(
             }
         }
     }
+    let mut zero = false;
     for (x, number) in ends.into_iter().flatten() {
         match number {
             _ if x => return None,
             Number::Gone => return None,
             Number::Set(ty) => result = Some(if result.is_none_or(|known| known == ty) { ty } else { "f64" }),
+            Number::Zero => zero = true,
             Number::Entry => {}
         }
     }
-    result
+    result.or_else(|| zero.then_some("f64"))
 }

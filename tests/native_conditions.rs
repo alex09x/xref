@@ -148,7 +148,7 @@ fn an_arm64_function_returns_a_number_in_floating_point() -> Test {
     for (name, parts) in [
         ("scale", ["f64 scale(u32 arg_0, f64 arg_1) {", "return v_1 * tens((i16)arg_0);"]),
         ("half", ["f64 half(u32 arg_0) {", "return (f64)(i32)arg_0 / 2.0;"]),
-        ("single", ["f32 single(f32 arg_0, f32 arg_1) {", "return fmaf(arg_0, arg_1, 1.0);"]),
+        ("single", ["f32 single(f32 arg_0, f32 arg_1) {", "return fmaf(arg_0, arg_1, 1.0f);"]),
         ("most", ["f64 most(f64 arg_0, f64 arg_1) {", "return arg_0 > arg_1 ? arg_0 : arg_1;"]),
         ("put", ["void put(const void *arg_0, f64 arg_1) {", "= arg_1 + arg_1; return; }"]),
         ("whole", ["u32 whole(f64 arg_0) {", "return (i32)(arg_0 + 0.5);"]),

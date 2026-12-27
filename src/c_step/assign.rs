@@ -144,12 +144,22 @@ fn store(
         if ctx.ssa.stack.spill_to_arg.contains_key(&norm) {
             return None;
         }
-        if instruction.memory_size().size() == 16 && rhs == "0" && ctx.ssa.stack.split_zero_128.contains(&norm) {
-            lines.push(format!("{} = 0;", stack_name(norm)));
-            lines.push(format!("{} = 0;", stack_name(norm + 8)));
+        let whole = instruction.memory_size().size() == 16;
+        for at in [norm, norm + 8].into_iter().take(if whole { 2 } else { 1 }) {
+            crate::wide_slots::keep_old(ctx, state, instruction, &stack_name(at), lines);
+        }
+        let number = whole && crate::wide_slots::is_number(&rhs, instruction);
+        if whole && !number && ctx.ssa.stack.split.contains(&norm) {
+            lines.extend(crate::wide_slots::store(&ctx.types, norm, &rhs));
             return None;
         }
         let sname = stack_name(norm);
+        // A slot that also holds integers takes the bits of a number.
+        let ty = if state.singles.contains(&rhs) { "f32" } else { "f64" };
+        let bits = crate::float_alu::memory_number(instruction)
+            .or_else(|| number.then_some(ty))
+            .filter(|_| ctx.types.declared_type(&sname).is_some_and(|ty| !ty.starts_with('f')));
+        let rhs = bits.map_or_else(|| rhs.clone(), |ty| format!("{ty}_bits({})", crate::brackets::trim_parens(&rhs)));
         lines.push(format!("{sname} = {rhs};"));
         return Some(sname);
     }
@@ -161,6 +171,10 @@ fn store(
         None => mem_expr(ctx.image, ctx.locations, state, instruction),
     };
     let lhs = moves::sse_store_lhs(instruction, lhs);
+    if let Some(both) = crate::wide_slots::store_pair(&lhs, &rhs, &crate::expr::num) {
+        lines.extend(both);
+        return None;
+    }
     lines.push(format!("{lhs} = {rhs};"));
     None
 }

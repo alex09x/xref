@@ -64,7 +64,9 @@ fn with_float_return(
     only_xmm0_read: bool,
     xmm0_used: impl FnOnce() -> bool,
 ) -> (ReturnKind, String, Option<&'static str>) {
-    let Some(fr) = float_ret.filter(|_| xmm0_used()) else { return (kind, note, None) };
+    // What the function has stored is its result only when a caller reads it.
+    let result = float_ret.filter(|fr| !fr.stored || only_xmm0_read);
+    let Some(fr) = result.filter(|_| xmm0_used()) else { return (kind, note, None) };
     let ty = fr.ty;
     match kind {
         ReturnKind::VoidUnused | ReturnKind::Void => {
@@ -330,7 +332,8 @@ impl TypeFacts {
         sig: &FnSig,
         ssa: &SsaCfg,
     ) -> Self {
-        let local_types = LocalTypes::analyze(image, locs, runtime, ssa);
+        let mut local_types = LocalTypes::analyze(image, locs, runtime, ssa);
+        local_types.slot_ty.extend(crate::wide_slots::numbers(image, ssa, &sig.float_params));
         let (fn_name, name_origin) = recover_name(image, runtime, function.start);
         let (ret_kind, ret_note) = infer_return(image, function, ssa, &local_types);
         let (ret_kind, ret_note, xmm0_note) =

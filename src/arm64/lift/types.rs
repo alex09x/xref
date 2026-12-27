@@ -28,6 +28,8 @@ pub struct Use {
     narrow: bool,
     wide: bool,
     pointer: bool,
+    /// Something computes with it that takes no address: a mask, a product, a shift.
+    number: bool,
     signed: bool,
     single: bool,
     double: bool,
@@ -39,6 +41,10 @@ pub struct Use {
 pub struct Slot {
     pub width: i64,
     pub float: bool,
+    /// Something takes it as an integer: with a number in it, too, it has the bits of that.
+    integer: bool,
+    /// The widths of the accesses: 8 and 16 bytes have the bits 8 and 16.
+    widths: u8,
 }
 
 /// What the instructions say about every register (0 to 30, SIMD 32 to 63) and stack slot (by
@@ -76,6 +82,11 @@ fn note(regs: &mut [Use; 64], operand: &Operand) {
 }
 
 impl Use {
+    /// Whether it holds addresses, and no numbers beside them (#566).
+    const fn is_address(self) -> bool {
+        self.pointer && !self.narrow && !self.number
+    }
+
     /// Add what another use says; widths and pointer use only with `widths`.
     const fn merge(&mut self, other: Self, widths: bool) {
         self.signed |= other.signed;
@@ -83,6 +94,7 @@ impl Use {
             self.narrow |= other.narrow;
             self.wide |= other.wide;
             self.pointer |= other.pointer;
+            self.number |= other.number;
             self.single |= other.single;
             self.double |= other.double;
             self.vector |= other.vector;
@@ -93,20 +105,22 @@ impl Use {
 /// The C type of a register used as `entry` says.
 const fn ty_of(entry: Use, register: usize) -> &'static str {
     if register >= 32 {
-        return if entry.vector {
-            "u128"
-        } else if entry.single && !entry.double {
-            "f32"
-        } else {
-            "f64"
+        // The vectors have a variable of their own.
+        return match (entry.single, entry.double) {
+            (true, false) => "f32",
+            (false, false) if entry.vector => "u128",
+            _ => "f64",
         };
     }
-    match (entry.pointer, entry.narrow && !entry.wide, entry.signed) {
-        (true, _, _) => "const void *",
-        (false, true, true) => "i32",
-        (false, true, false) => "u32",
-        (false, false, true) => "i64",
-        (false, false, false) => "u64",
+    if entry.pointer {
+        // An address and a number have 64 bits together.
+        return if entry.is_address() { "const void *" } else { "u64" };
+    }
+    match (entry.narrow && !entry.wide, entry.signed) {
+        (true, true) => "i32",
+        (true, false) => "u32",
+        (false, true) => "i64",
+        (false, false) => "u64",
     }
 }
 
@@ -138,6 +152,66 @@ fn compared(operand: &Operand) -> Option<usize> {
     }
 }
 
+/// The general registers that `instruction` computes with as numbers.
+fn numbers(instruction: &Instruction) -> impl Iterator<Item = usize> + '_ {
+    use Opcode as O;
+    let ops = &instruction.operands;
+    // `mov x8, x0` is an `orr` with the zero register.
+    let moves = instruction.opcode == O::ORR && matches!(ops[1], Operand::Register(_, 31));
+    let all = !moves
+        && matches!(
+            instruction.opcode,
+            O::AND
+                | O::ANDS
+                | O::ORR
+                | O::EOR
+                | O::BIC
+                | O::BICS
+                | O::ORN
+                | O::EON
+                | O::MADD
+                | O::MSUB
+                | O::SDIV
+                | O::UDIV
+                | O::LSLV
+                | O::LSRV
+                | O::ASRV
+                | O::RORV
+                | O::UBFM
+                | O::SBFM
+                | O::BFM
+                | O::EXTR
+                | O::CLZ
+                | O::RBIT
+                | O::REV
+        );
+    ops.iter().filter_map(move |operand| match *operand {
+        // An index, or a part of a sum that is shifted first.
+        Operand::RegRegOffset(_, index, ..) if index < 31 => Some(usize::from(index)),
+        Operand::RegShift(_, amount, _, n) if (all || amount > 0) && n < 31 => Some(usize::from(n)),
+        _ if all => compared(operand),
+        _ => None,
+    })
+}
+
+/// Record the registers of `instruction` as numbers of the type `ty`.
+fn note_numbers(regs: &mut [Use; 64], instruction: &Instruction, ty: &str) {
+    for register in instruction.operands.iter().filter_map(operand_register).filter(|&register| register >= 32) {
+        if ty == "f32" { regs[register].single = true } else { regs[register].double = true }
+    }
+}
+
+/// The base register and the offset of an operand in memory.
+fn memory(operand: &Operand) -> Option<(u16, i64)> {
+    match *operand {
+        Operand::RegPreIndex(base, offset, _) => Some((base, i64::from(offset))),
+        Operand::RegPostIndex(base, _) | Operand::RegRegOffset(base, ..) | Operand::RegPostIndexReg(base, _) => {
+            Some((base, 0))
+        }
+        _ => None,
+    }
+}
+
 /// Records the slots from `start` on that a load or a store of `instruction` takes.
 fn note_slots(slots: &mut BTreeMap<i64, Slot>, instruction: &Instruction, start: i64) {
     let (opcode, first) = (instruction.opcode, &instruction.operands[0]);
@@ -147,7 +221,27 @@ fn note_slots(slots: &mut BTreeMap<i64, Slot>, instruction: &Instruction, start:
     for at in (0..count).map(|k| start + k * size) {
         let slot = slots.entry(at).or_default();
         slot.width = slot.width.max(size);
-        slot.float |= matches!(first, Operand::SIMDRegister(..));
+        slot.widths |= u8::try_from(size).unwrap_or(16);
+        // 16 bytes are a copy of a structure.
+        let float = matches!(first, Operand::SIMDRegister(..));
+        slot.float |= float && size < 16;
+        slot.integer |= !float;
+    }
+}
+
+/// The slots where a move of 16 bytes is two of 8 become two (#568).
+fn split(slots: &mut BTreeMap<i64, Slot>) {
+    let mut frame = BTreeMap::new();
+    for (&at, slot) in &*slots {
+        let mut known = crate::stack_frame::StackSlot::at(at);
+        known.widths_mask = slot.widths;
+        frame.insert(at, known);
+    }
+    let moves = slots.iter().filter(|(_, slot)| slot.widths & 16 != 0).map(|(&at, _)| at).collect();
+    for at in crate::wide_slots::split(&mut frame, &moves) {
+        for half in [at, at + 8] {
+            slots.entry(half).or_default().width = 8;
+        }
     }
 }
 
@@ -173,6 +267,7 @@ fn passed_on(function: &Function) -> Vec<Regs> {
 }
 
 impl Facts {
+    #[allow(clippy::too_many_lines)] // One pass over the lines.
     pub fn of(function: &Function) -> Self {
         let mut regs = [Use::default(); 64];
         let mut params = [Use::default(); 64];
@@ -195,17 +290,18 @@ impl Facts {
                 params[register].wide = true;
             }
             let mut here = [Use::default(); 64];
-            for operand in ops {
+            // `movi v0.2d, #0` clears a register for any type.
+            for operand in ops.iter().filter(|_| !super::vectors::is_scalar(opcode) || opcode == Opcode::FMOV) {
                 note(&mut here, operand);
             }
-            let memory = ops.iter().find_map(|operand| match *operand {
-                Operand::RegPreIndex(base, offset, _) => Some((base, i64::from(offset))),
-                Operand::RegPostIndex(base, _)
-                | Operand::RegRegOffset(base, ..)
-                | Operand::RegPostIndexReg(base, _) => Some((base, 0)),
-                _ => None,
-            });
-            if let Some((base, offset)) = memory {
+            let joined = super::vectors::joined(&function.lines, index);
+            if let Some(ty) = joined {
+                note_numbers(&mut here, instruction, ty);
+            }
+            for n in numbers(instruction) {
+                here[n].number = true;
+            }
+            if let Some((base, offset)) = ops.iter().find_map(memory) {
                 let (sp, fp) = function.frame[index];
                 let frame = match base {
                     31 => sp,
@@ -254,7 +350,10 @@ impl Facts {
             // count, without a destination's width.
             let mut read = [Use::default(); 64];
             let mut destination = [Use::default(); 64];
-            for (position, operand) in ops.iter().enumerate() {
+            if let Some(ty) = joined {
+                note_numbers(&mut read, instruction, ty);
+            }
+            for (position, operand) in ops.iter().enumerate().filter(|_| joined.is_none()) {
                 let written_here = operand_register(operand).is_some_and(|n| line.writes & (1 << n) != 0);
                 note(if position == 0 && written_here { &mut destination } else { &mut read }, operand);
             }
@@ -277,15 +376,18 @@ impl Facts {
             }
             written |= line.writes;
         }
+        split(&mut slots);
         Self { regs, params, whole, returned, slots }
     }
 
-    /// The registers of `parameters` that take longer values than the parameter: `mov x0, x9` behind the last
-    /// read of `w0`. The parameter is another variable there.
+    /// The registers of `parameters` that take longer values than the parameter, `mov x0, x9` behind the last
+    /// read of `w0`, or numbers where the parameter is an address. The parameter is another variable there.
     pub fn apart(&self, parameters: Regs) -> Regs {
         let short = |ty: &str| matches!(ty, "u32" | "i32" | "f32");
-        let longer = |&n: &usize| parameters & (1 << n) != 0 && short(self.param_ty(n)) && !short(self.ty(n));
-        (0..64).filter(longer).fold(0, |set, n| set | 1 << n)
+        let longer = |n: usize| short(self.param_ty(n)) && !short(self.ty(n));
+        let number = |n: usize| n < 31 && self.params[n].is_address() && !self.regs[n].is_address();
+        let apart = (0..64).filter(|&n| parameters & (1 << n) != 0 && (longer(n) || number(n)));
+        apart.fold(0, |set, n| set | 1 << n)
     }
 
     /// The types by the names that the lifter gives registers, parameters and slots. The registers `shared` are
@@ -294,12 +396,14 @@ impl Facts {
         let bits = |n: usize| if self.whole & (1 << n) == 0 { 32 } else { 64 };
         let ty = |n: usize| if shared & (1 << n) == 0 { self.ty(n) } else { self.param_ty(n) };
         let registers = (0..31).map(|n| (format!("x{n}"), Declared { ty: ty(n), bits: bits(n) }));
+        let numbers = (0..32).map(|n| (format!("v{n}"), Declared { ty: ty(32 + n), bits: 64 }));
+        let vectors = (0..32).map(|n| (format!("q{n}"), Declared { ty: "u128", bits: 128 }));
         let parameters = (0..8).map(|n| (super::state::parameter_name(n), Declared { ty: self.param_ty(n), bits: 64 }));
         let slots = self.slots.keys().map(|&at| {
             let name = if at < 0 { format!("local_{:x}", at.unsigned_abs()) } else { format!("stack_{at:x}") };
             (name, Declared { ty: self.slot_type(at), bits: 64 })
         });
-        registers.chain(parameters).chain(slots).collect()
+        registers.chain(numbers).chain(vectors).chain(parameters).chain(slots).collect()
     }
 
     /// The type of the value the function returns in `x0`, by the instructions writing it.
@@ -332,7 +436,7 @@ impl Facts {
     /// A parameter's type as the header lists it: `ptr` for a pointer.
     pub fn param_short(&self, register: usize) -> &'static str {
         let entry = self.params[register.min(63)];
-        if register < 31 && entry.pointer { "ptr" } else { ty_of(entry, register) }
+        if register < 31 && entry.is_address() { "ptr" } else { ty_of(entry, register) }
     }
 
     /// A parameter register as the instructions read it: `w0`, `x1`, `d0`.
@@ -342,7 +446,7 @@ impl Facts {
 
     /// Whether the register is used as an address.
     pub const fn pointer(&self, register: usize) -> bool {
-        register < 31 && self.regs[register].pointer
+        register < 31 && self.regs[register].is_address()
     }
 
     /// The C type of a register's variable.
@@ -353,7 +457,7 @@ impl Facts {
     /// The C type of a stack slot at `at`.
     pub fn slot_type(&self, at: i64) -> &'static str {
         let slot = self.slots.get(&at).copied().unwrap_or_default();
-        match (slot.width, slot.float) {
+        match (slot.width, slot.float && !slot.integer) {
             (1, _) => "u8",
             (2, _) => "u16",
             (4, true) => "f32",

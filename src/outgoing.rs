@@ -59,11 +59,16 @@ fn halves(ctx: &FnCtx<'_>, state: &State, text: &str) -> Option<[Option<String>;
     if let Some(index) = text.strip_prefix("*(u128 *)&arg_").and_then(|index| index.parse::<usize>().ok()) {
         return Some([Some(format!("arg_{index}")), Some(format!("arg_{}", index + 1))]);
     }
-    let at = i64::from_str_radix(text.strip_prefix("slot_")?, 16).ok()?;
+    let slot = |text: &str| i64::from_str_radix(text.strip_prefix("slot_")?, 16).ok();
     let half = |norm: i64| {
         let kept = state.stores.get(&(norm + ctx.ssa.stack.frame_sp)).and_then(|stored| stored.value.clone());
         kept.or_else(|| ctx.ssa.stack.slots.contains_key(&norm).then(|| stack_name(norm)))
     };
+    if text.starts_with("((u128)") {
+        let halves = crate::wide_slots::halves(text, &crate::expr::num);
+        return Some(halves.map(|text| slot(&text).map_or_else(|| is_simple(&text).then(|| text.clone()), half)));
+    }
+    let at = slot(text)?;
     Some([half(at), half(at + 8)])
 }
 

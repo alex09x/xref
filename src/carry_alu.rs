@@ -404,6 +404,8 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
     let expr = computed(ctx, bits, wrap_unary(pre, &val, post));
     let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
+    // The flags of `neg al` are about a byte.
+    let val = if bits < 32 && ctx.types.is_wide(&val, bits) { crate::c_types::fit(&val, bits) } else { val };
     state.flags = Some(Flags::unary_width(m, bits, em.unwrap_or(expr), val));
     true
 }

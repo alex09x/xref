@@ -46,6 +46,8 @@ pub struct State {
     pending: Vec<Option<Value>>,
     /// The names registers go by: `x19`, `arg_0`, `d0`.
     names: Vec<String>,
+    /// Whether the current instruction leaves a vector in the SIMD register that it writes.
+    pub vector: bool,
     pub statements: Vec<String>,
     /// The last instruction that set the flags.
     pub flags: Option<super::compare::Comparison>,
@@ -73,11 +75,15 @@ pub fn parameter_name(register: usize) -> String {
 }
 
 /// A register's variable name.
+fn simd_name(register: usize, vector: bool) -> String {
+    format!("{}{register}", if vector { 'q' } else { 'v' })
+}
+
 pub fn register_name(register: usize, arguments: Regs) -> String {
     match register {
         0..=SRET if arguments & (1 << register) != 0 => parameter_name(register),
         0..=30 => format!("x{register}"),
-        32..=63 => format!("v{}", register - 32),
+        32..=63 => simd_name(register - 32, false),
         _ => "sp".to_owned(),
     }
 }
@@ -88,6 +94,7 @@ impl State {
         Self {
             pending: vec![None; 64],
             names: (0..64).map(|register| register_name(register, arguments)).collect(),
+            vector: false,
             statements: Vec::new(),
             flags: None,
             guard: None,
@@ -96,6 +103,13 @@ impl State {
             pc: 0,
             live: Regs::MAX,
             types: std::rc::Rc::default(),
+        }
+    }
+
+    /// The block starts with vectors in `registers`.
+    pub fn with_vectors(&mut self, registers: Regs) {
+        for register in (32..64).filter(|register| registers & (1 << register) != 0) {
+            self.names[register] = simd_name(register - 32, true);
         }
     }
 
@@ -307,6 +321,9 @@ impl State {
             return;
         }
         self.before_write(1 << register, std::slice::from_mut(&mut value));
+        if register >= 32 {
+            self.names[register] = simd_name(register - 32, self.vector);
+        }
         self.pending[register] = Some(value);
         // The register does not have the result of the comparison any more.
         if let Some(flags) = self.flags.as_mut().filter(|flags| flags.result == Some(register)) {

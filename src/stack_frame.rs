@@ -39,6 +39,12 @@ pub struct StackSlot {
     first_read_ord: Option<usize>,
 }
 
+impl StackSlot {
+    pub fn at(offset: i64) -> Self {
+        Self { offset, ..Self::default() }
+    }
+}
+
 #[derive(Default)]
 pub struct StackFrame {
     pub slots: BTreeMap<i64, StackSlot>,
@@ -54,7 +60,8 @@ pub struct StackFrame {
     /// `rsp` after the prologue, from its value at the entry: where `slot_0` is.
     pub frame_sp: i64,
     pub spill_to_arg: HashMap<i64, String>,
-    pub split_zero_128: BTreeSet<i64>,
+    /// The places of 16 bytes that are two slots of 8 bytes ([`crate::wide_slots`]).
+    pub split: BTreeSet<i64>,
     pub sp_exact: bool,
     /// The instructions that save registers for the caller or restore them ([`crate::saves`]).
     pub saves: HashSet<u64>,
@@ -76,7 +83,8 @@ struct ScanEnv<'a> {
     frame_sp: i64,
     rbp_sp: Option<i64>,
     any_indexed: bool,
-    raw_128_stores: Vec<i64>,
+    /// Where 16 bytes at once are read or written.
+    whole: BTreeSet<i64>,
 }
 
 /// Whether `ins` uses `rsp` as a value: `mov [mem], rsp` stores the address of the lowest local (#491).
@@ -120,7 +128,7 @@ impl StackFrame {
         let Prologue { frame_sp, rbp_sp, saves } = prologue;
         let arg_by_ip = sig.stack.places.clone();
         let mut out = Self { sp_exact: track.exact, saves, frame_sp, arg_by_ip, ..Self::default() };
-        let mut env = ScanEnv { track: &track, frame_sp, rbp_sp, any_indexed: false, raw_128_stores: Vec::new() };
+        let mut env = ScanEnv { track: &track, frame_sp, rbp_sp, any_indexed: false, whole: BTreeSet::new() };
         let (mut abi_unmodified, mut in_entry) = (0b0011_1111u8, true);
         let mut factory = InstructionInfoFactory::new();
 
@@ -141,7 +149,10 @@ impl StackFrame {
             }
             in_entry &= ins.flow_control() == FlowControl::Next;
         }
-        out.finalize_overlaps_and_spills(env.any_indexed, &env.raw_128_stores);
+        for at in crate::wide_slots::put_aside(image, &insns, &out.norm_by_ip, &sig.float_params) {
+            env.whole.remove(&at);
+        }
+        out.finalize_overlaps_and_spills(env.any_indexed, &env.whole);
         out
     }
 
@@ -193,10 +204,10 @@ impl StackFrame {
         self.norm_by_ip.insert(ins.ip(), norm);
         let sz = ins.memory_size().size();
         let is_w = dst_k == OpKind::Memory && !matches!(m, Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Push);
-        if is_w && sz == 16 {
-            env.raw_128_stores.push(norm);
+        if m != Mnemonic::Lea && sz == 16 {
+            env.whole.insert(norm);
         }
-        let sl = self.slots.entry(norm).or_insert_with(|| StackSlot { offset: norm, ..StackSlot::default() });
+        let sl = self.slots.entry(norm).or_insert_with(|| StackSlot::at(norm));
         if m == Mnemonic::Lea {
             sl.addr_taken = true;
             return;
@@ -221,25 +232,12 @@ impl StackFrame {
     }
 
     fn take_address(&mut self, norm: i64) {
-        let slot = self.slots.entry(norm).or_insert_with(|| StackSlot { offset: norm, ..StackSlot::default() });
+        let slot = self.slots.entry(norm).or_insert_with(|| StackSlot::at(norm));
         slot.addr_taken = true;
     }
 
-    fn finalize_overlaps_and_spills(&mut self, any_indexed: bool, raw_128_stores: &[i64]) {
-        for &d in raw_128_stores {
-            let has_hi = self.slots.get(&(d + 8)).is_some_and(|s| s.widths_mask == 0x08);
-            let lo_only_8_16 = self.slots.get(&d).is_some_and(|s| (s.widths_mask & !0x18) == 0);
-            if has_hi && lo_only_8_16 {
-                self.split_zero_128.insert(d);
-                if let Some(lo) = self.slots.get_mut(&d) {
-                    lo.widths_mask = (lo.widths_mask & !0x10) | 0x08;
-                    lo.max_width = 8;
-                }
-                if let Some(hi) = self.slots.get_mut(&(d + 8)) {
-                    hi.writes += 1;
-                }
-            }
-        }
+    fn finalize_overlaps_and_spills(&mut self, any_indexed: bool, whole: &BTreeSet<i64>) {
+        self.split = crate::wide_slots::split(&mut self.slots, whole);
         let keys: Vec<(i64, i64)> = self.slots.values().map(|s| (s.offset, i64::from(s.max_width.max(1)))).collect();
         for &(oa, wa) in &keys {
             for &(ob, wb) in &keys {

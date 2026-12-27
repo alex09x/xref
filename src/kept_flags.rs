@@ -137,7 +137,14 @@ pub fn keep(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         if let Changed::Variable(name) = change
             && shown.iter().any(|text| has_ident(text, name))
         {
-            let new = kept(&mut names, &mut lines, if float && is_number(name) { "f64" } else { "u64" }, name, ip);
+            // An `i32` below 0 has other bits in a comparison of 32 bits than as a `u64`.
+            let short = flags.bits == 32 && ctx.types.is_negative(name) && !ctx.types.is_wide(name, 32);
+            let ty = match () {
+                () if float && is_number(name) => "f64",
+                () if short => "u32",
+                () => "u64",
+            };
+            let new = kept(&mut names, &mut lines, ty, name, ip);
             for text in texts(flags) {
                 *text = replace_ident(text, name, &new);
             }

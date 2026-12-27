@@ -195,13 +195,19 @@ fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables
         let copy = value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
         copy && !(variables.negative)(name) && (variables.negative)(value) && (variables.bits)(value) + 1 == bits
     };
+    // `slot = v;` of a byte divides another number than `v`.
+    let cuts = |name: &str, value: &str| {
+        let number = value.starts_with(|first: char| first.is_ascii_digit());
+        let copy = value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+        !number && copy && (variables.bits)(value) > (variables.bits)(name)
+    };
     let mut whole: Vec<String> = Vec::new();
     loop {
         let mut reads: Vec<(String, usize)> = Vec::new();
         let mut moved = None;
         let tree = parse(group, line, &mut |name, at| {
             let found = defs.reaching(at, name).filter(|_| !whole.iter().any(|known| known == name));
-            let found = found.filter(|(_, value, _)| !drops_sign(name, value));
+            let found = found.filter(|(_, value, _)| !drops_sign(name, value) && !cuts(name, value));
             match &found {
                 Some((_, _, from)) => reads.push((name.to_owned(), *from)),
                 None if at != line && !defs.is_kept(name, at, line) => moved = Some(at),
