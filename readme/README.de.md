@@ -1,7 +1,7 @@
-<!-- translation-source: 64dceca042c90be1d715f9bc583fc4dc762372ca -->
+<!-- translation-source: f71ca1f35a13da50b0d0d09a4de8f7755491df93 -->
 
 > [!NOTE]
-> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit 64dceca](https://github.com/alex09x/xref/blob/64dceca042c90be1d715f9bc583fc4dc762372ca/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
+> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit f71ca1f](https://github.com/alex09x/xref/blob/f71ca1f35a13da50b0d0d09a4de8f7755491df93/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
 
 <div align="center">
 
