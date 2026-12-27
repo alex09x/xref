@@ -49,7 +49,11 @@ pub struct FnSig {
     /// The arguments that the caller leaves on the stack, and where the function reads them.
     pub stack: Arc<StackArgs>,
     pub uses_fp: bool,
+    /// Whether all of its calls are known.
     pub exact: bool,
+    /// Those of `regs` that it reads for certain, a bit for each place in `ABI_ARGS`. A call that is not known
+    /// can seem to take the others.
+    pub certain: u8,
     /// `xmm0`..`xmm7` read before written, in register order.
     pub float_params: Vec<FloatParam>,
     /// Scalar floating-point value in `xmm0` on every return path.
@@ -178,6 +182,7 @@ struct Callee {
     mask: u8,
     stack: BTreeMap<usize, &'static str>,
     exact: bool,
+    certain: u8,
     floats: Vec<FloatParam>,
     float_ret: Option<&'static str>,
 }
@@ -191,11 +196,19 @@ fn import_floats(image: &Image, ct: u64) -> (Vec<FloatParam>, Option<&'static st
 
 fn callee_info(image: &Image, self_start: u64, ct: u64, depth: usize) -> Callee {
     if ct == self_start {
-        return Callee { mask: 0, stack: BTreeMap::new(), exact: true, floats: Vec::new(), float_ret: None };
+        return Callee {
+            mask: 0,
+            stack: BTreeMap::new(),
+            exact: true,
+            certain: 0,
+            floats: Vec::new(),
+            float_ret: None,
+        };
     }
     let (floats, float_ret) = import_floats(image, ct);
     if let Some(arity) = crate::runtime::plt_import(image, ct).and_then(import_registers) {
-        return Callee { mask: (1u8 << arity) - 1, stack: BTreeMap::new(), exact: true, floats, float_ret };
+        let mask = (1u8 << arity) - 1;
+        return Callee { mask, stack: BTreeMap::new(), exact: true, certain: mask, floats, float_ret };
     }
     if let Some(tf) = image.function_at(ct).filter(|tf| tf.start == ct) {
         let sub = known_sig(image, &tf, depth + 1);
@@ -206,13 +219,15 @@ fn callee_info(image: &Image, self_start: u64, ct: u64, depth: usize) -> Callee 
                 mask,
                 stack: sub.stack.types.clone(),
                 exact: sub.exact,
+                certain: sub.certain,
                 floats: sub.float_params,
                 float_ret,
             };
         }
-        return Callee { mask, stack: sub.stack.types.clone(), exact: sub.exact, floats, float_ret };
+        let (stack, exact) = (sub.stack.types.clone(), sub.exact);
+        return Callee { mask, stack, exact, certain: sub.certain, floats, float_ret };
     }
-    Callee { mask: 0, stack: BTreeMap::new(), exact: false, floats, float_ret }
+    Callee { mask: 0, stack: BTreeMap::new(), exact: false, certain: 0, floats, float_ret }
 }
 
 /// Float parameters and float return type of a direct call target, as its own signature shows them.
@@ -257,6 +272,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
             stack: Arc::default(),
             uses_fp: false,
             exact: false,
+            certain: 0,
             float_params: Vec::new(),
             float_ret: None,
         };
@@ -350,11 +366,13 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     let blocks: Vec<Range<usize>> = (0..n).map(|b| code.block(b)).collect();
     let imports = Imports::new(image, &insns);
     let unknown: Vec<usize> = calls.iter().map(|&(.., at)| at).filter(|&at| imports.is_unknown(&insns[at])).collect();
+    // What the function reads for certain: its own instructions, and the calls that are known.
+    let mut gen_certain = gen_read.clone();
     // A virtual method gets the parameters that this one hands on to it (#531).
     if depth < 2 {
         for (at, passed) in crate::pascal::handed_on::args(image, function, &insns, depth) {
             for &(b, _, w_mask, ..) in calls.iter().filter(|call| call.4 == at) {
-                gen_read[b] |= passed & !w_mask;
+                gen_certain[b] |= passed & !w_mask;
             }
         }
     }
@@ -376,9 +394,9 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                     }
                 }
                 if w_mask != ALL_ABI {
-                    if callee.exact {
-                        gen_read[b] |= callee.mask & !w_mask;
-                    } else if !calls_before(b, at, &insns) {
+                    // Also behind another call (#559).
+                    gen_certain[b] |= if callee.exact { callee.mask } else { callee.certain } & !w_mask;
+                    if !callee.exact && !calls_before(b, at, &insns) {
                         gen_loose[b] |= callee.mask & !w_mask;
                     }
                     exact &= callee.exact;
@@ -391,11 +409,15 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                 }
             }
         } else if let Some(arity) = imports.name(&insns[at]).and_then(import_registers) {
-            gen_read[b] |= ((1u8 << arity) - 1) & !w_mask;
+            gen_certain[b] |= ((1u8 << arity) - 1) & !w_mask;
         } else if w_mask != ALL_ABI {
             exact = false;
         }
     }
+    for (read, certain) in gen_read.iter_mut().zip(&gen_certain) {
+        *read |= certain;
+    }
+    let certain = propagate_live_mask(&gen_certain, &kill_write, &succs);
     let loose = propagate_live_mask(&gen_loose, &kill_loose, &succs);
     let mut live_mask = propagate_live_mask(&gen_read, &kill_write, &succs) | loose;
     if let Some(max_k) = (0..6).rfind(|&k| (live_mask & (1 << k)) != 0).filter(|&k| k > 0) {
@@ -430,7 +452,8 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         has_tail,
     }
     .run();
-    FnSig { regs, stack: Arc::new(stack), uses_fp: prologue.rbp_sp.is_some(), exact, float_params, float_ret }
+    let uses_fp = prologue.rbp_sp.is_some();
+    FnSig { regs, stack: Arc::new(stack), uses_fp, exact, certain, float_params, float_ret }
 }
 
 #[cfg(test)]

@@ -185,9 +185,13 @@ fn infer_param_type(ssa: &SsaCfg, lt: &LocalTypes, ak: usize) -> (&'static str, 
             let pty = if wty.ends_with('*') && !wty.starts_with("const ") { wty } else { "void *" };
             return (pty, note);
         }
-        let note =
-            if reads.is_empty() { "dereferenced by load".to_owned() } else { format!("reads {}", reads.join(", ")) };
         let pty = if wty.ends_with('*') { wty } else { "const void *" };
+        let note = match (reads.is_empty(), pty.starts_with("const ")) {
+            (false, _) => format!("reads {}", reads.join(", ")),
+            (true, true) => "dereferenced by load".to_owned(),
+            // A copy of it is stored to.
+            (true, false) => "dereferenced by store".to_owned(),
+        };
         return (pty, note);
     }
     if let Some((pty, note)) = ev.and_then(|e| e.plt_ty.as_ref()) {

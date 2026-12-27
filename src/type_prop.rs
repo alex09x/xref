@@ -17,7 +17,9 @@ use crate::locations::Location;
 use crate::runtime::RuntimeMap;
 use crate::source::location_at;
 use crate::ssa_webs::{InsnMeta, SsaCfg, WebInfo};
-use iced_x86::{ConditionCode, FlowControl, Instruction, MemorySize, Mnemonic, OpKind, Register};
+use iced_x86::{
+    ConditionCode, FlowControl, Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind, Register,
+};
 use std::collections::HashMap;
 
 const EV_CODE_PTR: u16 = 1 << 0;
@@ -83,14 +85,19 @@ fn own_read(ins: &Instruction, reg: Register) -> u8 {
         _ if address => 8,
         Some(size) => size,
         None if calls => 0,
-        None => match ins.mnemonic() {
-            Mnemonic::Cbw => 1,
-            Mnemonic::Cwde | Mnemonic::Cwd => 2,
-            Mnemonic::Cdqe | Mnemonic::Cdq => 4,
-            Mnemonic::Cqo => 8,
-            // `mul` and the others that have a register without an operand.
-            _ => crate::wide_alu::op_byte_width(ins),
-        },
+        // `mul`, `cdqe` and the others that have a register without an operand. `rep movsb` moves bytes, and
+        // `rdi`, `rsi` and `rcx` are read as a whole (#558).
+        None => {
+            let mut factory = InstructionInfoFactory::new();
+            // `cmpxchg [rdi], ecx` reads `eax`, and what it can write is all of `rax`.
+            let reads = |access| {
+                use OpAccess::{CondRead, Read, ReadCondWrite, ReadWrite};
+                matches!(access, Read | CondRead | ReadWrite | ReadCondWrite)
+            };
+            let used = factory.info(ins).used_registers().iter();
+            let read = used.filter(|used| used.register().full_register() == reg && reads(used.access()));
+            read.map(|used| size(used.register())).max().unwrap_or(0)
+        }
     };
     u8::try_from(size.min(8)).unwrap_or(8)
 }
@@ -221,6 +228,18 @@ fn step_mem_and_calls(
     ev: &mut [WebEv],
 ) {
     let (meta, m) = (&ssa.metas[i], ins.mnemonic());
+    // The addresses of a string instruction have no operand with a base register.
+    for k in 0..ins.op_count() {
+        let (reg, stores) = match ins.op_kind(k) {
+            OpKind::MemoryESRDI => (Register::RDI, k == 0),
+            OpKind::MemorySegRSI => (Register::RSI, false),
+            _ => continue,
+        };
+        if let Some(web) = meta.web_of_read(reg) {
+            *(if stores { &mut ev[web].stores } else { &mut ev[web].loads }) += 1;
+            ev[web].flags |= EV_NON_8B_MEM | if ins.memory_size().size() == 1 { 0 } else { EV_NON_1B_MEM };
+        }
+    }
     if (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory) && !ins.is_ip_rel_memory_operand() {
         let breg = ins.memory_base().full_register();
         if m == Mnemonic::Lea && matches!(breg, Register::RSP | Register::RBP) {

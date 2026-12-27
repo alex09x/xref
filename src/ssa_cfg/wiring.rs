@@ -94,8 +94,9 @@ fn is_number_place(image: &Image, ins: &Instruction, reg: Register, active: u8, 
 /// The registers of `cregs` that the call `ins` takes for certain, as `GPRS` bits. A callee whose own
 /// calls are not all known can seem to take one that nothing has set for it.
 fn certain_reads(image: &Image, ins: &Instruction, cregs: &[Register], at_call: AtCall) -> u16 {
-    let known = code_of(image, ins).is_none_or(|cf| fn_sig(image, &cf).exact);
-    let passed = at_call.set | at_call.passed;
+    let callee = code_of(image, ins).map(|cf| fn_sig(image, &cf));
+    let known = callee.as_ref().is_none_or(|sig| sig.exact);
+    let passed = at_call.set | at_call.passed | callee.map_or(0, |sig| sig.certain);
     let certain = |&(ak, reg): &(usize, &Register)| cregs.contains(reg) && (known || passed & (1 << ak) != 0);
     let taken = ABI_ARGS.iter().enumerate().filter(certain);
     taken.filter_map(|(_, &reg)| gpr_idx(reg)).fold(0, |mask, g| mask | 1 << g)

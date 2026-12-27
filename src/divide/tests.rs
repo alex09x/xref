@@ -73,10 +73,11 @@ fn a_dividend_of_a_byte_has_a_shorter_magic_number() {
 fn a_shift_of_a_quotient_keeps_the_type_that_it_had() {
     let product = "(u64)(((i128)(i64)arg_0 * (i128)(i64)0x4924924924924925) >> 64)";
     let text = format!("  return ((((i64){product} >> 1) + ({product} >> 63)) >> 30);\n");
-    assert_eq!(simplify(&text), "  return ((u64)(arg_0 / 7) >> 30);\n");
+    let whole = variables(&|name, _, _| name.to_owned(), &|_| 64);
+    assert_eq!(super::simplify(&text, &whole), "  return ((u64)(arg_0 / 7) >> 30);\n");
     // Without the sign fix it is no division of a number below 0.
     let text = "  return ((u64)(((i128)(i64)arg_0 * (i128)(i64)0x5555555555555556) >> 64) + 1);\n";
-    assert_eq!(simplify(text), text);
+    assert_eq!(super::simplify(text, &whole), text);
 }
 
 #[test]
@@ -202,4 +203,15 @@ fn the_low_bits_of_a_quotient_come_from_the_low_half_of_the_product() {
         let text = format!("{half}{rest}");
         assert_eq!(super::simplify(&text, &variables), text);
     }
+}
+
+/// Free Pascal adds the sign bit of the dividend (#560).
+#[test]
+fn a_sum_without_brackets_is_a_quotient_as_a_whole() {
+    let number = |name: &str, signed: bool, bits: u8| format!("({}{bits}){name}", if signed { "i" } else { "u" });
+    let ms = "  i64 v_1 = (u64)(((i128)(i64)0x346dc5d63886594b * (i128)(i64)arg_0) >> 64);\n  return (v_1 >> 11) + (arg_0 >> 63);\n";
+    assert_eq!(super::simplify(ms, &variables(&number, &|_| 64)), "  return ((i64)arg_0 / 10000);\n");
+    let word = "  u16 v_1 = arg_0;\n  i64 prod = (i64)(i32)0x66666667 * (i64)(i32)v_1;\n  u32 v_4 = ((u32)((u64)prod >> 33) + (v_1 >> 31));\n  x = (v_1 - (v_4 * 5)) == 3;\n";
+    let found = super::simplify(word, &variables(&|name, _, _| name.to_owned(), &|_| 16));
+    assert!(found.contains("  x = (arg_0 % 5) == 3;\n"), "{found}");
 }

@@ -29,6 +29,7 @@ fn default_sig() -> FnSig {
         stack: std::sync::Arc::default(),
         uses_fp: false,
         exact: false,
+        certain: 0,
         float_params: Vec::new(),
         float_ret: None,
     }

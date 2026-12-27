@@ -82,39 +82,53 @@ pub fn simplify(text: &str, variables: &Variables<'_>) -> String {
     remove_dead(&text, &consumed)
 }
 
-/// [`simplify`] of a text where the right side of an assignment and the value of a `return` have no brackets
-/// around all of them.
-pub fn simplify_sides(text: &str, variables: &Variables<'_>) -> String {
-    let side = |line: &str| {
-        let start = line.find(" = ").map(|at| at + 3).or_else(|| line.find("return ").map(|at| at + 7))?;
-        Some(start..line.strip_suffix(';')?.len()).filter(|side| side.start < side.end)
-    };
-    let each = |text: &str, change: &dyn Fn(&str) -> String| {
-        let changed = |line: &str, side: Range<usize>| format!("{}{};", &line[..side.start], change(&line[side]));
-        let lines = text.lines().map(|line| side(line).map_or_else(|| line.to_owned(), |side| changed(line, side)));
-        lines.collect::<Vec<_>>().join("\n")
-    };
-    let enclosed = each(text, &|side| {
-        if side.contains(" >> ") || side.contains(" - ") { format!("({side})") } else { side.to_owned() }
-    });
-    each(&simplify(&enclosed, variables), &|side| crate::brackets::trim_parens(side).to_owned())
+/// The right side of the assignment in `line`, or the value that it returns.
+fn side(line: &str) -> Option<Range<usize>> {
+    let start = line.find(" = ").map(|at| at + 3).or_else(|| line.find("return ").map(|at| at + 7))?;
+    Some(start..line.strip_suffix(';')?.len()).filter(|side| side.start < side.end)
 }
 
-/// One pass over every parenthesized group: quotients, then remainders, outermost first. Returns
-/// the text and the temporaries the rewritten groups read.
+/// The sides in `text` that have no brackets around all of them: `lea rax, [rdx+rcx]` prints without (#560).
+fn bare_sides(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut start = 0;
+    let lines = text.split_inclusive('\n').map(move |line| {
+        start += line.len();
+        (start - line.len(), line.trim_end_matches('\n'))
+    });
+    lines.filter_map(|(start, line)| {
+        let side = side(line)?;
+        let whole = crate::brackets::trim_parens(&line[side.clone()]).len() < side.len();
+        (!whole).then(|| start + side.start..start + side.end)
+    })
+}
+
+/// [`simplify`] of a text where no right side and no value of a `return` has brackets around all of it.
+pub fn simplify_sides(text: &str, variables: &Variables<'_>) -> String {
+    let bare = |line: &str| {
+        let trimmed =
+            |side: Range<usize>| format!("{}{};", &line[..side.start], crate::brackets::trim_parens(&line[side]));
+        side(line).map_or_else(|| line.to_owned(), trimmed)
+    };
+    simplify(text, variables).lines().map(bare).collect::<Vec<_>>().join("\n")
+}
+
+/// One pass over every parenthesized group and every whole side of an assignment: quotients, then
+/// remainders, outermost first. Returns the text and the temporaries the rewritten groups read.
 fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, Vec<String>) {
     let mut out = String::with_capacity(text.len());
     let mut used = Vec::new();
     let mut copied = 0;
     let bytes = text.as_bytes();
     let (mut at, mut line, mut counted) = (0, 0, 0);
+    let mut sides = bare_sides(text).peekable();
+    // The groups that start at `at` and still have to be looked at: a whole side, and the first of its brackets.
+    let mut side_done = false;
     while at < bytes.len() {
-        if bytes[at] != b'(' {
-            at += 1;
-            continue;
-        }
-        let Some(length) = expr::group_len(&text[at..]) else {
-            at += 1;
+        while sides.next_if(|side| side.start < at).is_some() {}
+        let side = sides.peek().filter(|side| side.start == at && !side_done).map(Range::len);
+        let group = || (bytes[at] == b'(').then(|| expr::group_len(&text[at..])).flatten();
+        let Some(length) = side.or_else(group) else {
+            (at, side_done) = (at + 1, false);
             continue;
         };
         line += text[counted..at].bytes().filter(|&b| b == b'\n').count();
@@ -134,9 +148,11 @@ fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, V
             out.push_str(&replacement);
             used.extend(reads);
             copied = at + length;
-            at = copied;
+            (at, side_done) = (copied, false);
+        } else if side.is_some() {
+            side_done = true;
         } else {
-            at += 1;
+            (at, side_done) = (at + 1, false);
         }
     }
     out.push_str(&text[copied..]);
@@ -155,7 +171,7 @@ fn recognize(
         return None;
     }
     let (tree, reads) = read_through(group, line, defs, variables)?;
-    if let Some((x, n, half)) = remainder(&tree, tree.single_variable().map_or(64, |x| (variables.bits)(&x))) {
+    if let Some((x, n, half)) = remainder(&tree, variables) {
         return Some((format!("({half}{x} % {n})"), reads));
     }
     let x = tree.single_variable()?;
@@ -214,8 +230,9 @@ fn domain(tree: &Expr, bits: u32, negative: bool) -> Option<Domain> {
     if wide && !signed && tree.has_signed_cast(64) {
         return None;
     }
-    let short = u8::try_from(bits).ok().filter(|&bits| !signed && bits < width && bits > 0);
-    Some(Domain::new(short.unwrap_or(width), signed))
+    // A word in an `int` is not below 0, also where the code asks for its sign.
+    let short = u8::try_from(bits).ok().filter(|&bits| !negative && bits < width && bits > 0);
+    Some(short.map_or_else(|| Domain::new(width, signed), |bits| Domain::new(bits, false)))
 }
 
 /// The `N` for which `tree` is `x / N` for every sample of `domain`.
@@ -299,7 +316,7 @@ fn steps(domain: Domain, n: i128) -> impl Iterator<Item = i128> {
 }
 
 /// `x - (x / N) * N` (casts and order aside) as `(x, N)` and the casts of the dividend.
-fn remainder(tree: &Expr, bits: u32) -> Option<(String, u64, String)> {
+fn remainder(tree: &Expr, variables: &Variables<'_>) -> Option<(String, u64, String)> {
     let Expr::Sub(left, right) = tree.uncast() else { return None };
     let Expr::Var(x) = left.uncast() else { return None };
     let Expr::Mul(a, b) = right.uncast() else { return None };
@@ -309,11 +326,13 @@ fn remainder(tree: &Expr, bits: u32) -> Option<(String, u64, String)> {
     };
     let Expr::Div(dividend, divisor) = quotient else { return None };
     let Expr::Var(name) = dividend.uncast() else { return None };
-    // Both are the same number, in as many bits as C computes the difference in.
+    // Both are the same number, in as many bits as C computes the difference in, for all that the variable can be.
+    let bits = (variables.bits)(x);
+    let fits = |value: &i128| bits > 63 || (variables.negative)(x) || (0..1 << bits).contains(value);
     let width = if tree.is_long(bits) { 64 } else { 32 };
     let low = |value: &Expr, x: &str, of| value.eval(x, of).map(|value| expr::truncate(value, width, false));
     let same = [0x7f, 0x80, 0xff, 0x8000, 0xffff, 0x8000_0000, 0x1_0000_0000, -1];
-    if same.into_iter().any(|of| low(left, x, of) != low(dividend, x, of)) {
+    if same.into_iter().filter(fits).any(|of| low(left, x, of) != low(dividend, x, of)) {
         return None;
     }
     (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, casts(dividend)))

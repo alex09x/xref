@@ -260,3 +260,15 @@ fn string_instructions_leave_their_registers_behind() -> Test {
         ],
     )
 }
+
+/// `rep movsb` moves bytes, and `rdi` and `rsi` hold addresses (#558).
+#[test]
+fn the_addresses_of_a_string_instruction_are_pointers() -> Test {
+    let strings = "native/strings.x86_64.elf";
+    for (name, signature) in
+        [("length", "length(const u8 *arg_0) {"), ("append", "append(u8 *arg_0, const u8 *arg_1, unk64 arg_2) {")]
+    {
+        has(strings, name, &[signature])?;
+    }
+    Ok(())
+}

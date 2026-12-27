@@ -97,6 +97,16 @@ function P$DEMO$_$TSHAPE_$__$$_WITHIN$INT64$$BOOLEAN
   ret
 finish P$DEMO$_$TSHAPE_$__$$_WITHIN$INT64$$BOOLEAN
 
+function P$DEMO$_$TSHAPE_$__$$_AFTER$INT64$$BOOLEAN     # hands the argument on behind another call (#559)
+  push rbx
+  mov rbx, rdi
+  call nothing
+  mov rdi, rbx
+  call "P$DEMO$_$TSHAPE_$__$$_FITS$INT64$$BOOLEAN"
+  pop rbx
+  ret
+finish P$DEMO$_$TSHAPE_$__$$_AFTER$INT64$$BOOLEAN
+
 function P$DEMO_$$_MEASURE$$INT64
   mov esi, 1
   mov rdi, offset vmt_TCircle

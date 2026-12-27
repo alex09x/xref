@@ -94,6 +94,10 @@ fn a_parameter_that_goes_on_to_a_virtual_method_is_one() -> Result<(), Box<dyn E
     assert!(fits.contains(" + 208)(arg_0, arg_1) != 0; /* virtual slot 14 (+0xd0): TSHAPE.WITHIN */"), "{fits}");
     let called = body(created, "TRY")?;
     assert!(called.contains("return TSHAPE.FITS(v_1, 25);"), "{called}");
+    // `nothing()` in front of the call leaves the register alone (#559).
+    let after = run(created, &["c", &address(created, "AFTER")?])?;
+    assert!(after.contains("TSHAPE.AFTER(unk64 arg_0, unk64 arg_1) {"), "{after}");
+    assert!(after.contains("nothing();\n  return TSHAPE.FITS(arg_0, arg_1);"), "{after}");
     Ok(())
 }
 
