@@ -60,6 +60,15 @@ x86-64. Saving and restoring the frame (the callee-saved registers, `x29` and
 `retab`, `blraa`) are dropped. An instruction the lifter does not read
 (vector operations, for one) stays as a comment with its text.
 
+Starting with v0.14.10 a function that leaves its result in `d0` or `s0` returns `f64` or
+`f32`, and a call passes the numbers in `d0` to `d7` that its callee reads. A call whose
+result is read more than once is a statement with a variable, and a parameter keeps its name
+when its register takes another value later. A sum of 64 bits has a cast where C would compute
+it in 32: `(i64)(i32)arg_1 + (i32)arg_0`. The bits of a register read as C, too: `bfi` and
+`ubfx` as masks and shifts, `extr` and `ror` as two shifts, `umulh` as the upper half of a
+`u128`, `adc` as a sum with the carry `((u64)(a + b) < a)`, `clz` and `rbit` as `__clz` and
+`__rbit` of `arm_acle.h`.
+
 Starting with v0.13.1 the output names no registers. A value a register keeps
 across statements is a variable declared at the top of the function, named as
 the x86-64 pseudo-C names its own: `v_1`, or `ptr_1` for a value used as an

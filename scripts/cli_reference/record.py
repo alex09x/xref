@@ -73,6 +73,7 @@ INPUTS = {
     "code.x86_64.elf": "`code.x86_64.elf` = tests/fixtures/native/code.x86_64.elf, `code.c` built for Linux x86-64 with clang and lld",
     "queue.x86_64.elf": "`queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld",
     "ops.x86_64.so": "`ops.x86_64.so` = tests/fixtures/native/ops.x86_64.so, `ops.c` built for Linux x86-64 with clang and lld",
+    "calls.x86_64.elf": "`calls.x86_64.elf` = tests/fixtures/native/calls.x86_64.elf, `calls.c` built for Linux x86-64 with clang and lld",
     "widths.x86_64.elf": "`widths.x86_64.elf` = tests/fixtures/native/widths.x86_64.elf, `widths.c` built for Linux x86-64 with clang and lld",
     "JitBodies.dll": "`JitBodies.dll` = tests/fixtures/dotnet/JitBodies.dll, `JitBodies.cs` built with the .NET 7 SDK (7.0.317) and its method bodies replaced by stubs by `build_jit_bodies.sh`",
     "Packed.dll": "`Packed.dll` = tests/fixtures/dotnet/Packed.dll, `Packed.cs` and `PackedLibraries.cs` built with the .NET 7 SDK (7.0.317) and packed by `build_packed.sh`",

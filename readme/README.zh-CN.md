@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.9` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
+脚本会自行选择安装方式：为当前平台下载发布版二进制并校验其公布的 SHA-256；若没有合适的预编译二进制，则使用 `cargo install xref-code --locked`。`XREF_VERSION=v0.14.10` 可固定版本；`XREF_INSTALL_DIR` 指定安装目录（默认在可写时为 `/usr/local/bin`，否则为 `~/.local/bin`）。如需，可先[阅读脚本](https://xrefcode.com/install.sh)。
 
 ### Windows (x86-64 & ARM64)
 
@@ -102,10 +102,10 @@ xref --version
 `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` 的 Unix `.tar.gz` 和 Windows `.zip` 归档包含 `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`；两个 GNU 目标均需要 `glibc >= 2.34`，musl 支持较旧的 Linux，macOS Intel、Linux ARM64、musl 和 Windows 归档从 v0.14.0 开始提供。
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.9/xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.9/xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.10/xref-v0.14.10-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.10/xref-v0.14.10-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.10-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.10-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -118,7 +118,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.9 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.10 --locked
 ```
 
 ---

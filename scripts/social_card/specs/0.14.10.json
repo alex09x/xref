@@ -1,0 +1,11 @@
+{
+  "version": "0.14.10",
+  "new": [
+    "c: checked listings"
+  ],
+  "headline": "Pseudo-C that computes what the code does",
+  "subline": "Random C functions are compiled, listed, compiled again and compared on x86-64 and arm64.",
+  "page": "c",
+  "example": "Casts that keep the value",
+  "keep": "^(\\$|u32|u8|  |}|unk64)"
+}

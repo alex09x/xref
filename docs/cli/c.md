@@ -803,6 +803,19 @@ xref: load 60.8µs, total 625.2µs
 ```
 <!-- /xref -->
 
+### Casts that keep the value
+
+A listing has a cast where C would compute something else than the instructions. `half` in
+`tests/fixtures/native/calls.c` adds the low half of what `size` returns to its argument
+(`call size; mov eax, eax`), and `word` adds 16 bits of what `low` returns. `before` reads the
+sign of a difference (`cmp dil, sil; setns al`), which can overflow, so it is no comparison:
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b calls.x86_64.elf c 0x201450 0x201460 0x201540
+```
+<!-- /xref -->
+
 ## Arguments and results of calls
 
 Starting with v0.14.8 `c` finds more of what a call passes and returns:
@@ -814,7 +827,8 @@ Starting with v0.14.8 `c` finds more of what a call passes and returns:
   object is passed. The register that held only the address of the table is no argument,
   and neither is one behind a place that nothing fills: `rcx` without `rdx` is left over
   (v0.14.9). When the note behind the call names the methods it can reach, the call has no
-  more arguments than they read.
+  more arguments than they read. A method that hands its own parameters on without touching
+  them has them in the call when every method in the note reads them (v0.14.10).
 - **The stack.** Values stored at `[rsp+N]` stand in the call as many as the callee reads:
   every argument after the fourth on Windows x64, records passed by value on Linux.
 - **Parts of a stack argument.** A read of a small field prints as a part of its 8 bytes:
@@ -841,6 +855,13 @@ Other forms that a listing can have:
 - `lhs_201853` is the value that a comparison read before the next instruction changed it.
 - `(u32)(c - 48) <= 9` and `(u8)(c + 224) <= 94` compare a sum that wraps at 32 or 8 bits,
   without a sign. C alone would compute both sums as an `int`.
+- `(u32)size(arg_0)` is the low half of a result. The code of `size` says how much it returns,
+  and there is no cast when that is no more than the code takes (v0.14.10).
+- `(i64)n + m` and `(u64)u * 5` are computed in 64 bits, as the instruction does it: C adds two
+  `i32` in 32 bits, whatever the sum goes to (v0.14.10).
+- `(i32)(a - b) < 0` is the sign of a difference (`cmp a, b; js`). `a < b` differs from it when
+  the difference overflows (v0.14.10).
+- `((x << 7) | (x >> 25))` is a rotation (v0.14.10).
 - `(u32)arg_0 < 5` compares the low half of a variable that can have more, as `cmp edi, 5`
   does. There is no cast where the instructions that set the variable leave the rest 0
   (v0.14.9).
@@ -848,13 +869,28 @@ Other forms that a listing can have:
   branch on a constant in the binary and the code that is left out because of it. With
   `--from`, `--to` or an address in that code the listing keeps it.
 
+## How the listings are checked
+
+`scripts/roundtrip.py` makes random C functions that mix the widths and the signs of integers,
+with loops, divisions and calls. It compiles them for x86-64 and arm64 with `-O0`, `-O1` and
+`-O2`, lists them with `c`, compiles the listings and compares the results for 1024 pairs of
+arguments. A function that differs prints with its first pair of arguments, its source and its
+listing (v0.14.10). It needs clang and `ld.lld`:
+
+```sh
+python3 scripts/roundtrip.py target/release/xref 200 7
+```
+
+`200` is the number of functions and `7` the seed. Pointers, structures and floating-point
+numbers are not in these functions.
+
 ## Limits
 
 - Types are inferred from how values are used, not recovered from debug
   information; `unk64` means the code does not constrain the type.
 - Instructions the lifter does not model are kept as assembly comments, never
   silently dropped. Starting with v0.14.6 the comment says what the registers it
-  reads hold (`/* rol eax, 7; rax = arg_0 */`), and a condition on the flags such an
+  reads hold (`/* rcl eax, 1; rax = arg_0 */`), and a condition on the flags such an
   instruction leaves prints as `cc_e`, `cc_b` and so on: which test it is, xref does
   not know. Cross-check critical code with `xref asm`.
 - Control flow the structurer cannot express without `goto` uses skip flags;
