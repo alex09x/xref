@@ -2,9 +2,9 @@
 
 Backward program slice: minimal pseudo-C statements and branches reaching a target address or text.
 
-A loop in the slice keeps its `break` and `continue` lines and the conditions they stand under, and
-code of a `switch` keeps its `case`. A value that a loop sets behind the target for its next pass can
-be missing from the slice: read the whole function when the loop condition depends on one.
+Starting with v0.14.7, the slice follows every way through the function, loops included. A value that one
+pass of a loop leaves for the next is in it, and so is each `return`, `break`, `continue` or `goto` that
+decides whether the target runs.
 
 ## Usage
 
@@ -37,6 +37,18 @@ xref slice [OPTIONS] <ADDR>
 ## Examples
 
 All examples were recorded on public binaries; see [Provenance](#provenance).
+
+### A call in a loop
+
+`drain` in `tests/fixtures/native/queue.c` sends each job of a queue and takes the
+next one at the end of the loop. The slice to `send` has `take`, which gives the next
+pass its job. The byte count that only `report` gets is not in it:
+
+<!-- xref:run max=30 -->
+```console
+$ xref -b queue.x86_64.elf slice 0x201280 --to send
+```
+<!-- /xref -->
 
 ### To fn_160bb0
 
@@ -222,12 +234,17 @@ xref: load 645.0µs, total 2.8ms
 ## Reading the output
 
 - The header gives the function, the target and how many of the function's pseudo-C lines the slice keeps (`37/131 lines`).
-- Only the statements and branch conditions that can affect reaching the target are kept; everything else is dropped.
+- The slice has the statements and conditions that decide whether the target runs, and those that set a value it reads.
+- A declaration such as `u32 v_5;` can stand for a line that also sets the variable in the full listing. Nothing in the slice reads the value set there.
+- `return /* v_7 */;` ends the run. The target does not depend on the value, so the slice does not say where it comes from.
+- `v_5 = slot_8;` is left out when `v_5` and `slot_8` hold the same value already. Compilers save a register on the stack before a call and load it back.
 - `--fields` adds field-offset hints as in [`c --fields`](c.md).
 
 ## Limits
 
-- The slice is static and intraprocedural: effects of callees are summarized by their call, not followed.
+- The slice is static and stays in one function. A call that gets the address of a stack object is taken to read and change the 24 bytes from that address on.
+- Writes through other pointers are not followed. Use `--to-field` to slice to the accesses of a field.
+- A call that never returns, such as a panic, is an ordinary call to the slice: the check in front of it is left out when it only guards the target.
 
 ## Provenance
 

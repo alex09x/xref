@@ -1,0 +1,11 @@
+{
+  "version": "0.14.7",
+  "new": [
+    "slice: loops",
+    "slice: every exit"
+  ],
+  "headline": "Slice a loop and keep what the next pass needs",
+  "subline": "A backward slice follows every way through the function and keeps the values and jumps that decide whether the target runs.",
+  "page": "slice",
+  "example": "A call in a loop"
+}

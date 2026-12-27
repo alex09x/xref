@@ -71,6 +71,7 @@ INPUTS = {
     "Flow.dll": "`Flow.dll` = tests/fixtures/dotnet/Flow.dll, `Flow.cs` built with the csc of Mono 6.12",
     "Members.dll": "`Members.dll` = tests/fixtures/dotnet/Members.dll, `Members.cs` built with the csc of Mono 6.12",
     "code.x86_64.elf": "`code.x86_64.elf` = tests/fixtures/native/code.x86_64.elf, `code.c` built for Linux x86-64 with clang and lld",
+    "queue.x86_64.elf": "`queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld",
     "JitBodies.dll": "`JitBodies.dll` = tests/fixtures/dotnet/JitBodies.dll, `JitBodies.cs` built with the .NET 7 SDK (7.0.317) and its method bodies replaced by stubs by `build_jit_bodies.sh`",
     "Packed.dll": "`Packed.dll` = tests/fixtures/dotnet/Packed.dll, `Packed.cs` and `PackedLibraries.cs` built with the .NET 7 SDK (7.0.317) and packed by `build_packed.sh`",
 }

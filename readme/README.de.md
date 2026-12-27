@@ -51,7 +51,7 @@ Klassische Reverse-Engineering-Suites setzen einen interaktiven Analysten voraus
 - **Kein vorab erstellter Index, kein veralteter Cache.** Analysebefehle bilden das ELF-Image im Speicher ab, ermitteln exakte Funktionsbereiche aus `.eh_frame`-Unwind-Einträgen (mit automatischem Span-Fallback) und durchsuchen Funktionen parallel über `rayon`. Ausnahme ist `xref field`: Es hält einen optionalen Index auf der Festplatte, der an die Inhalte der Eingabe und der xref-Programmdatei gebunden ist, und kann einen gespeicherten Bericht wiedergeben oder einen Hintergrund-Field-Daemon fragen; beide sind an den kanonischen Dateipfad und dessen Metadaten (Gerät, Inode, Größe, Änderungs- und Statuszeit) gebunden. Jede Änderung führt zu Neuaufbau oder Umgehung.
 - **Natives strukturiertes, typisiertes Pseudo-C (`xref c`).** Hebt x86-64-Maschinencode direkt und ohne externe Tools in lesbares C an — inklusive unveränderlicher `arg_0..arg_5`-Signaturen, SSA-Lebensdauer-Netzen (`ptr_*`, `v_*`, `slot_*`), elementindizierter SIB-Arrays, 1-Operand-`128-Bit`-Erweiterungen bei `mul`/`imul`/`div`/`idiv`, mehrgliedriger `adc`/`sbb`-Übertragsketten, Überlauf-Intrinsics für vorzeichenbehaftete Arithmetik sowie strukturierter `if`/`else`/`while`/`do-while`/`switch`-Blöcke. Es rekonstruiert auch skalare SSE/AVX-Gleitkommaoperationen (`f32`/`f64`-Parameter, Rückgabe- und Aufrufergebnisse) und indirekte Aufrufe über konstante Vtables mit der Verzweigungsbedingung für jedes Ziel. Es erkennt auch Bibliothekscode: eine aufgerufene Funktion zum Abrufen oder Berechnen eines `HashMap`-Eintrags und ein inline eingefügtes chrono-`timestamp_millis`, das mit seinen Eingaben benannt wird.
 - **Rust-spezifische Rekonstruktion gestrippter Binärdateien.** Erkennt Laufzeit-Helfer gestrippter Rust-Programme (`rust_panic_bounds_check`, `rust_slice_index_fail`, `rust_capacity_overflow`), schneidet exakte `(ptr, len)`-`&str`-Literale aus, ordnet `core::panic::Location`-Deskriptoren (`datei:zeile:spalte`) den ursprünglichen Crate-Pfaden zu und löst `Display`-Sprungtabellenzweige auf.
-- **Slicing & binärübergreifendes Diffing (`xref slice`, `xref match`, `xref diff-c`).** Isoliert balancierte Anweisungen und Kontrollbedingungen, die einen bestimmten Aufruf oder Befehls-IP erreichen, findet verschobene gestrippte Funktionen zwischen Builds wieder und vergleicht normalisiertes Pseudo-C unter Abstraktion volatiler Hex-Adressen.
+- **Slicing & binärübergreifendes Diffing (`xref slice`, `xref match`, `xref diff-c`).** Isoliert balancierte Anweisungen und Kontrollbedingungen, die einen bestimmten Aufruf oder Befehls-IP erreichen, findet verschobene gestrippte Funktionen zwischen Builds wieder und vergleicht normalisiertes Pseudo-C unter Abstraktion volatiler Hex-Adressen. Ab v0.14.7 verfolgt ein Slice Werte durch Schleifen: Es enthält, was ein Durchlauf dem nächsten hinterlässt, und jedes `return`, `break` oder `goto`, das entscheidet, ob das Ziel ausgeführt wird.
 - **Suche nach serialisierten Feldern (`xref field`).** Verknüpft serialisierte Schlüssel-Strings mit Struct-Feld-Offsets samt Instruktionsbelegen und ordnet Kandidatenfunktionen ein, die diese Felder schreiben – optional nur solche, die über einen zurückgegebenen, Argument- oder geladenen Zeiger schreiben (`--writer-root`). Ergebnisse sind Kandidaten mit ihren Belegen, kein Beweis für einen Quelltyp.
 - **Fehlerursprünge und konstante Argumente (`xref origin`, `xref callargs`).** `origin` beginnt bei einer Fehlermeldung und listet den Code, der sie erzeugt: Schreibzugriffe auf ihren Enum-Tag mit passendem Wert, passender Breite und Layout, Konvertierungen von innen nach außen, Aufrufe, die den Tag an den Schreibzugriff übergeben, und die Bedingungen an jeder Stelle. Ein übergebener Tag wird durch vom Aufgerufenen erhaltene Kopien, Spills, Stack-Objekte und Frame-Pointer, Stack-Argumentplätze, Kopien in Datensätze und Schleifen verfolgt, die diese später nach Wert lesen. `callargs` listet jeden Aufruf mit einer Konstante, gruppiert nach aufgerufener Funktion. Die Stellen sind Kandidaten mit Belegen.
 - **Provenienz und typisierte Daten (`xref deps`, `xref data`).** Liest das von [`cargo-auditable`](https://github.com/rust-secure-code/cargo-auditable) in Rust-Binärdateien eingebettete Abhängigkeitsmanifest (`.dep-v0`) und die Go-Modulliste (`.go.buildinfo`) samt Compiler-/Linker-Strings und Build-ID; `data` liest typisierte Werte (`u8`..`u64`, `f32`/`f64`, Bytes, Strings) an einer virtuellen Adresse.
@@ -80,7 +80,7 @@ Erkunden Sie **114 unveränderte, aufgezeichnete CLI-Durchläufe** an der gestri
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-Das Skript wählt die Methode selbst: das Release-Binary für Ihre Plattform, geprüft gegen die veröffentlichte SHA-256, oder `cargo install xref-code --locked`, wenn kein vorgefertigtes Binary passt. `XREF_VERSION=v0.14.6` legt ein Release fest; `XREF_INSTALL_DIR` bestimmt das Verzeichnis (Standard `/usr/local/bin`, falls beschreibbar, sonst `~/.local/bin`). Wer möchte, [liest das Skript](https://xrefcode.com/install.sh) vorher.
+Das Skript wählt die Methode selbst: das Release-Binary für Ihre Plattform, geprüft gegen die veröffentlichte SHA-256, oder `cargo install xref-code --locked`, wenn kein vorgefertigtes Binary passt. `XREF_VERSION=v0.14.7` legt ein Release fest; `XREF_INSTALL_DIR` bestimmt das Verzeichnis (Standard `/usr/local/bin`, falls beschreibbar, sonst `~/.local/bin`). Wer möchte, [liest das Skript](https://xrefcode.com/install.sh) vorher.
 
 ### Windows (x86-64 & ARM64)
 
@@ -106,10 +106,10 @@ xref --version
 Die Archive für `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` enthalten `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` in Unix `.tar.gz` und Windows `.zip`; beide GNU Ziele benötigen `glibc >= 2.34`, musl unterstützt ältere Linux Systeme und die Archive für macOS Intel, Linux ARM64, musl und Windows gibt es seit v0.14.0.
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.6/xref-v0.14.6-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.6/xref-v0.14.6-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.6-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.6-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.7/xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.7/xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -122,7 +122,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.6 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.7 --locked
 ```
 
 ---
