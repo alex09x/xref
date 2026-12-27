@@ -240,14 +240,7 @@ pub fn step(cpu: &mut Cpu<'_, '_>, ins: &Instruction) -> Result<Flow, Fault> {
         | Mnemonic::Popcnt
         | Mnemonic::Lzcnt
         | Mnemonic::Tzcnt => done(bits::exec(cpu, ins)),
-        Mnemonic::Movsb
-        | Mnemonic::Movsw
-        | Mnemonic::Movsq
-        | Mnemonic::Stosb
-        | Mnemonic::Stosw
-        | Mnemonic::Stosd
-        | Mnemonic::Stosq => done(strings::exec(cpu, ins)),
-        Mnemonic::Movsd if strings::is_string(ins) => done(strings::exec(cpu, ins)),
+        _ if strings::is_string(ins) => done(strings::exec(cpu, ins)),
         mnemonic if sse::handles(mnemonic) => done(sse::exec(cpu, ins)),
         Mnemonic::Ud2 => Err(Fault::with(Reason::Panic, "ud2")),
         Mnemonic::Syscall | Mnemonic::Sysenter | Mnemonic::Int | Mnemonic::Int1 | Mnemonic::Int3 | Mnemonic::Into => {

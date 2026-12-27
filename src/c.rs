@@ -267,6 +267,10 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         singles: sig.float_params.iter().filter(|p| p.ty == crate::sig::xmm::F32).map(|p| p.name()).collect(),
         chrono: &chrono,
         types: tf.declared(&ssa),
+        slot_calls: crate::pascal::classes(img)
+            .map(|_| crate::pascal::receiver::receivers(ssa.insns.iter(), &targets))
+            .unwrap_or_default(),
+        receivers: std::cell::RefCell::default(),
     };
     // A float parameter register reads as its `arg_fN` variable: unwritten at the entry, and every
     // block end of a float-ABI function assigns live xmm values back to it (`XmmLive::flush`).
@@ -385,7 +389,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let text = crate::divide::simplify(&text, &|name| ctx.types.is_wide(name, 32));
     let text = casts::drop_redundant(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.
-    let text = crate::pascal::c_names::rewrite(img, f.start, text, &types);
+    let text = crate::pascal::c_names::rewrite(img, f.start, text, &types, &ctx.receivers.take());
     // A load or store at a global variable's address reads as its name (#409).
     let stated = crate::pascal::record_globals::stated(img, &types);
     Ok((f.start, crate::globals_c::rewrite(img, &text, &stated)))

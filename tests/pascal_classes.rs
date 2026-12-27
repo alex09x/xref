@@ -74,3 +74,25 @@ fn an_access_wider_than_a_field_keeps_its_cast() -> Result<(), Box<dyn Error>> {
     assert!(shift.contains("*(u128 *)(&ptr_1->Price) = *(u128 *)(&ptr_1->Stop);"), "{shift}");
     Ok(())
 }
+
+#[test]
+fn a_method_of_a_known_class_gets_as_many_arguments_as_it_reads() -> Result<(), Box<dyn Error>> {
+    let note = "); /* virtual slot 13 (+0xc8) of TCircle: TCIRCLE.AREA */";
+    let twice = body("pascal/created.x86_64.elf", "TWICE")?;
+    assert!(twice.contains(&format!(" + 200)(ptr_1{note}")), "{twice}");
+    let counted = body("pascal/created.x86_64.elf", "COUNTED")?;
+    assert!(counted.contains(&format!(" + 200)(ptr_4{note}")), "{counted}");
+    Ok(())
+}
+
+#[test]
+fn a_record_of_function_pointers_is_no_class() -> Result<(), Box<dyn Error>> {
+    let created = "pascal/created.x86_64.elf";
+    let library = body(created, "LIBRARY")?;
+    assert!(library.contains(" + 200)() + 1);") && !library.contains("virtual"), "{library}");
+    let calls = run(created, &["calls", &address(created, "LIBRARY")?])?;
+    assert!(calls.contains("call qword ptr [rax+0xc8]\n"), "{calls}");
+    let calls = run(created, &["calls", &address(created, "TWICE")?])?;
+    assert!(calls.contains("[rdx+0xc8] -> virtual slot 13 (+0xc8): "), "{calls}");
+    Ok(())
+}

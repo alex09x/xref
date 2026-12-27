@@ -206,20 +206,20 @@ impl<'a> Types<'a> {
 /// everything reached from it, cast with `as` or pointed to by a typed pointer, named.
 #[cfg(test)]
 pub fn name_fields(text: &str, classes: &Classes, vmt: Option<u64>) -> String {
-    name_typed(text, classes, vmt, &Calls::default(), &HashMap::new(), &|_, _| None)
+    name_typed(text, classes, vmt, &Calls::default(), &HashMap::new(), &|_, _, _| None)
 }
 
 /// The fields of `text` named as `name_fields` names them; the result of a call that `calls` knows is
 /// an object of its class too, and the temporary declared with it its type.
 /// `stated` holds what the reader says variables hold. A call through a VMT slot ends with what
-/// `slot_note` says of the slot's offset and the class of the object, when that is known.
+/// `slot_note` says of the slot's offset and the class of the object, when that is known, else of the line.
 pub fn name_typed(
     text: &str,
     classes: &Classes,
     vmt: Option<u64>,
     calls: &Calls,
     stated: &HashMap<String, Value>,
-    slot_note: &dyn Fn(u64, Option<Value>) -> Option<String>,
+    slot_note: &SlotNotes<'_>,
 ) -> String {
     let vars = vmt.map(|vmt| ("arg_0".to_owned(), Value::Object(vmt))).into_iter().collect();
     let mut types = Types { classes, vars, stated, fields: HashMap::new(), calls };
@@ -236,18 +236,28 @@ pub fn name_typed(
         }
         types.vars.extend(found);
     }
-    let noted = flow_pass(&text, &mut types, &|line, types, local| {
+    let number = std::cell::Cell::new(0);
+    let noted = flow_pass(&text, &mut types, &|text, types, local| {
+        let index = number.replace(number.get() + 1);
+        let line = text;
         let (object, offset) = super::c_names::slot_call(line)?;
         let object = match types.place(object, local) {
             Some(At::Value(value)) if value.class().is_some() => Some(value),
             _ => None,
         };
-        Some(format!("{line} /* {} */", slot_note(offset, object)?))
+        let note = slot_note(offset, object, index)?;
+        let fewer = note.most_args.zip(note.floats);
+        let line = fewer.and_then(|(most, floats)| super::c_names::with_args(line, most, floats));
+        let line = line.as_deref().unwrap_or(text);
+        Some(format!("{line} /* {} */", note.text))
     });
     let text = noted.unwrap_or(text);
     super::results::declare(&text, |value| calls.value(value, classes)?.class(), classes)
 }
 
+/// What a call through the slot at an offset reaches: with the object, when its class is known, and the
+/// number of the line.
+pub type SlotNotes<'n> = dyn Fn(u64, Option<Value>, usize) -> Option<super::SlotNote> + 'n;
 /// The value of a temporary at a line.
 pub(super) type Local<'l> = dyn Fn(&str) -> Option<Value> + 'l;
 /// What a pass makes of a line; none leaves it as it is.

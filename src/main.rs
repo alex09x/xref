@@ -127,6 +127,7 @@ mod stack_anchors;
 mod stack_args;
 mod stack_frame;
 mod stack_pointer;
+mod string_ops;
 mod tables;
 #[cfg(test)]
 mod tests;

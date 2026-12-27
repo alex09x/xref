@@ -180,6 +180,35 @@ fn a_noreturn_call_passing_a_panic_location_is_a_panic() {
 }
 
 #[test]
+fn repeated_comparisons_end_at_what_they_look_for() {
+    // xor eax, eax; mov rcx, -1; repne scasb; mov rax, -2; sub rax, rcx; ret
+    let length = [
+        0x31, 0xc0, 0x48, 0xc7, 0xc1, 0xff, 0xff, 0xff, 0xff, 0xf2, 0xae, 0x48, 0xc7, 0xc0, 0xfe, 0xff, 0xff, 0xff,
+        0x48, 0x29, 0xc8, 0xc3,
+    ];
+    let mut text = case(&["rdi=0x4000"]);
+    text.mem("0x4000=61626300").unwrap();
+    assert_eq!(rax(&run(&length, &text)), 3);
+    // Nothing there is 0: the step limit ends the search.
+    assert_eq!(reason(&run_with(&length, &case(&["rdi=0x3000"]), 100)), Reason::StepLimit);
+    // xor eax, eax; repe cmpsb; setne al; add rax, rcx; ret
+    let differs = [0x31, 0xc0, 0xf3, 0xa6, 0x0f, 0x95, 0xc0, 0x48, 0x01, 0xc8, 0xc3];
+    let mut same = case(&["rdi=0x4000", "rsi=0x4010", "rcx=4"]);
+    same.mem("0x4000=61626364").unwrap();
+    same.mem("0x4010=61626364").unwrap();
+    assert_eq!(rax(&run(&differs, &same)), 0);
+    let mut other = case(&["rdi=0x4000", "rsi=0x4010", "rcx=4"]);
+    other.mem("0x4000=61626364").unwrap();
+    other.mem("0x4010=61006364").unwrap();
+    // 1 for the difference, and 2 of 4 bytes are left.
+    assert_eq!(rax(&run(&differs, &other)), 3);
+    // lodsb; ret
+    let mut byte = case(&["rsi=0x4000", "rax=0x1200"]);
+    byte.mem("0x4000=7f").unwrap();
+    assert_eq!(rax(&run(&[0xac, 0xc3], &byte)), 0x127f);
+}
+
+#[test]
 fn rep_stosb_fills_and_counts_each_element() {
     // rep stosb; ret
     let outcome = run(&[0xf3, 0xaa, 0xc3], &case(&["rdi=0x4000", "rcx=5", "al=0xab"]));

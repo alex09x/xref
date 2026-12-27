@@ -96,6 +96,9 @@ pub struct AtCall {
     pub set: u8,
     /// Parameters that the function passes on, for a callee that is not known.
     pub passed: u8,
+    /// The register that the call reads its target from, when the code has loaded it for that alone: the
+    /// address of a table (#528).
+    pub table: u8,
 }
 
 /// The argument registers at each call in `calls`.
@@ -110,22 +113,29 @@ pub fn at_calls(
         return found;
     }
     let mut factory = InstructionInfoFactory::new();
-    let (mut entry, mut queue) = (vec![None::<u8>; blocks.len()], vec![0]);
-    entry[0] = Some(0);
+    // The registers that are set, and those of them that a load from memory has set.
+    let (mut entry, mut queue) = (vec![None::<(u8, u8)>; blocks.len()], vec![0]);
+    entry[0] = Some((0, 0));
     while let Some(block) = queue.pop() {
-        let mut set = entry[block].unwrap_or(0);
+        let (mut set, mut loaded) = entry[block].unwrap_or_default();
         for index in blocks[block].clone() {
             let ins = &insns[index];
             if calls.binary_search(&index).is_ok() {
                 let passed = passed_on(ins, &insns[blocks[block].start..index], set);
-                found.insert(index, AtCall { set, passed });
+                // A class method gets the table itself as its first argument.
+                let table = target(ins).filter(|&from| from != ABI_ARGS[0]).map_or(0, bit) & loaded;
+                found.insert(index, AtCall { set, passed, table });
             }
             let calls = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
             set = if calls { 0 } else { step(&mut factory, ins, set) };
+            let loads = ins.mnemonic() == Mnemonic::Mov && ins.op1_kind() == OpKind::Memory;
+            let named = if ins.op0_kind() == OpKind::Register { bit(ins.op0_register()) } else { 0 };
+            loaded = set & if loads { loaded | named } else { loaded & !named };
         }
         for &next in &succs[block] {
             // A register that only one of the ways sets is left over from something else.
-            let both = entry[next].unwrap_or(set) & set;
+            let (a, b) = entry[next].unwrap_or((set, loaded));
+            let both = (a & set, b & loaded);
             if entry[next] != Some(both) {
                 entry[next] = Some(both);
                 queue.push(next);
@@ -199,6 +209,16 @@ fn comes_from_object(mut from: Register, ins: &Instruction, before: &[Instructio
         }
     }
     false
+}
+
+/// The registers `regs` of a call whose arguments nothing else tells, without what stands behind a place
+/// that nothing fills: `rcx` without `rdx` is left over from something else, and no argument moves to
+/// another place. `other` are places that a number in an xmm register fills (Windows x64).
+pub fn in_a_row(regs: &[Register], other: u8) -> Vec<Register> {
+    let has = |place: usize| other & (1 << place) != 0;
+    let filled = |&(place, reg): &(usize, &Register)| regs.contains(reg) || has(place);
+    let row = ABI_ARGS.iter().enumerate().take_while(filled);
+    row.filter(|(_, reg)| regs.contains(reg)).map(|(_, &reg)| reg).collect()
 }
 
 #[cfg(test)]

@@ -371,7 +371,7 @@ mod tests {
         assert!(describe_callee(&img, &[], &rt, 0x1080).is_none());
 
         let (_, c_fall) = c_one(&img, &[], &rt, 0x10a0, None, None).unwrap_or_default();
-        assert!(c_fall.contains("v_1 = 42;") && c_fall.contains("arg_0(v_1);"), "{c_fall}");
+        assert!(c_fall.contains("v_1 = 42;") && c_fall.contains("arg_0(arg_0, v_1);"), "{c_fall}");
 
         let (_, c_tail) = c_one(&img, &[], &rt, 0x10c0, None, None).unwrap_or_default();
         assert!(c_tail.contains("if (arg_0 == 0) {") && c_tail.contains("*(u64 *)(arg_2) = 9;"), "{c_tail}");

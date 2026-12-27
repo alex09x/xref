@@ -25,6 +25,7 @@ mod members;
 mod named_access;
 pub mod names;
 pub mod pe_resources;
+pub mod receiver;
 pub mod record_globals;
 mod record_paths;
 pub mod resources;
@@ -41,7 +42,7 @@ use std::collections::{BTreeMap, HashMap};
 use crate::image::Image;
 use crate::image_format::Pascal;
 pub use members::Member;
-pub use slots::{slot_layout, slot_note};
+pub use slots::{SlotNote, receiver_note, slot_layout, slot_note};
 
 /// `vmtParent`, `vmtClassName`, `vmtTypeInfo` and `vmtMethodStart` on a 64-bit target.
 const PARENT: u64 = 0x10;

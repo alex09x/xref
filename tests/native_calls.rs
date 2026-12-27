@@ -176,3 +176,21 @@ fn saved_registers_are_no_arguments_and_no_statements() -> Test {
     assert!(!sites.contains("stack0"), "{sites}");
     Ok(())
 }
+
+#[test]
+fn movq_loads_and_stores_the_doubles_of_calls() -> Test {
+    let doubles = "native/doubles.x86_64.elf";
+    let total = c(doubles, "total")?;
+    let (_, loaded) = total.split_once("; f64 ").ok_or_else(|| format!("no second double: {total}"))?;
+    let (name, rest) = loaded.split_once(" = *(f64 *)(arg_0 + 8);").ok_or_else(|| format!("no load: {total}"))?;
+    assert!(rest.contains(&format!(", {name});")) && !total.contains("zmm"), "{total}");
+    has(doubles, "put", &["void put(void *arg_0, f64 arg_f0, f64 arg_f1) {", "*(f64 *)(arg_0 + 8) = arg_f1;"])?;
+    // Nothing says that these 8 bytes are a double.
+    has(doubles, "keep", &["{ *(u64 *)(arg_0 + 8) = *(u64 *)(arg_1 + 8); return; }"])
+}
+
+#[test]
+fn a_call_does_not_get_the_address_of_its_table() -> Test {
+    let table = "native/table.x86_64.elf";
+    has(table, "prepare", &[" + 8)(v_1);", " + 16)(v_2) + 1);"])
+}

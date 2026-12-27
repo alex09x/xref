@@ -9,6 +9,7 @@
 
 //! Function listings: the ordered calls of a function and its annotated disassembly.
 
+use std::collections::{BTreeSet, HashMap};
 use std::io::Write;
 use std::ops::Range;
 
@@ -16,6 +17,7 @@ use iced_x86::{FlowControl, Instruction};
 
 use crate::commands::{Res, function};
 use crate::image::{Image, Slot};
+use crate::pascal::receiver::Receiver;
 use crate::scan::{branch_target, decode, format, memory_address};
 
 /// A code address with the function or PLT import stub it starts or lies in.
@@ -34,6 +36,25 @@ pub fn describe_code(image: &Image, target: u64) -> String {
 
 /// Where a call or jump goes: a direct target, an imported symbol or pointer slot, or a register.
 pub fn describe_branch(image: &Image, instruction: &Instruction) -> String {
+    describe_branch_with(image, instruction, Receiver::Passed)
+}
+
+/// Which calls of the function `f` through a table pass the object that has it, in a program with classes.
+fn receivers(image: &Image, f: &Range<u64>, code: &[u8]) -> HashMap<u64, Receiver> {
+    if crate::pascal::classes(image).is_none() {
+        return HashMap::new();
+    }
+    let (mut insns, mut targets) = (Vec::new(), BTreeSet::new());
+    decode(code, f.start, |instruction| {
+        targets.extend(branch_target(instruction).filter(|_| instruction.flow_control() != FlowControl::Call));
+        insns.push(*instruction);
+    });
+    targets.extend(crate::tables::tables(image, f).iter().flat_map(|table| table.arms.iter().copied()));
+    crate::pascal::receiver::receivers(insns.iter(), &targets)
+}
+
+/// [`describe_branch`] of a call that passes the object of its table or not.
+fn describe_branch_with(image: &Image, instruction: &Instruction, receiver: Receiver) -> String {
     if let Some(target) = branch_target(instruction) {
         return describe_code(image, target);
     }
@@ -49,9 +70,9 @@ pub fn describe_branch(image: &Image, instruction: &Instruction) -> String {
         && instruction.memory_base() != iced_x86::Register::None
         && instruction.memory_index() == iced_x86::Register::None
         && let Some(classes) = crate::pascal::classes(image)
-        && let Some(note) = crate::pascal::slot_note(image, classes, instruction.memory_displacement64(), None)
+        && let Some(note) = crate::pascal::receiver_note(image, classes, instruction.memory_displacement64(), receiver)
     {
-        return format!("indirect: {} -> {note}", format(instruction));
+        return format!("indirect: {} -> {}", format(instruction), note.text);
     }
     format!("indirect: {}", format(instruction))
 }
@@ -85,6 +106,7 @@ pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
     let f = function(image, addr)?;
     let code = image.code(&f).ok_or("function outside the image")?;
     let dispatches = crate::vtables::dispatches(image, f.start);
+    let receivers = receivers(image, &f, code);
     let mut lines = Vec::new();
     decode(code, f.start, |instruction| {
         // An indirect call or tail jump through constant records, with its possible targets.
@@ -98,7 +120,11 @@ pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
                 "jump"
             };
             let targets = dispatch.map_or_else(String::new, |d| format!(" -> {}", crate::vtables::describe(d)));
-            lines.push(format!("{:#x}  {kind} {}{targets}", instruction.ip(), describe_branch(image, instruction)));
+            lines.push(format!(
+                "{:#x}  {kind} {}{targets}",
+                instruction.ip(),
+                described(&receivers, image, instruction)
+            ));
         }
     });
     heading(image, &f, out)?;
@@ -109,9 +135,19 @@ pub fn calls(image: &Image, addr: u64, out: &mut dyn Write) -> Res {
     Ok(())
 }
 
-fn annotation(image: &Image, instruction: &Instruction, function: &Range<u64>) -> Option<String> {
+fn described(receivers: &HashMap<u64, Receiver>, image: &Image, instruction: &Instruction) -> String {
+    let receiver = receivers.get(&instruction.ip()).copied().unwrap_or(Receiver::Passed);
+    describe_branch_with(image, instruction, receiver)
+}
+
+fn annotation(
+    image: &Image,
+    instruction: &Instruction,
+    function: &Range<u64>,
+    receivers: &HashMap<u64, Receiver>,
+) -> Option<String> {
     if goes_out(instruction, function) {
-        return Some(describe_branch(image, instruction));
+        return Some(described(receivers, image, instruction));
     }
     let noted = memory_address(instruction).and_then(|place| match image.slot(place) {
         Some(Slot::Import(name)) => Some(name.to_owned()),
@@ -136,13 +172,14 @@ pub fn asm(image: &Image, addr: u64, from: Option<u64>, to: Option<u64>, out: &m
     let f = function(image, addr)?;
     let code = image.code(&f).ok_or("function outside the image")?;
     let shown = from.unwrap_or(f.start)..to.unwrap_or(f.end);
+    let receivers = receivers(image, &f, code);
     let mut lines = Vec::new();
     decode(code, f.start, |instruction| {
         if shown.contains(&instruction.ip()) {
             let text = format(instruction);
             let ip = instruction.ip();
             lines.push(
-                annotation(image, instruction, &f)
+                annotation(image, instruction, &f, &receivers)
                     .map_or_else(|| format!("{ip:#x}  {text}"), |note| format!("{ip:#x}  {text:<48} ; {note}")),
             );
         }

@@ -15,7 +15,7 @@ use iced_x86::{FlowControl, Instruction, OpKind, Register};
 
 use super::{RawRw, SsaGraph, call_changes, gpr_idx, scratch_mask};
 use crate::call_floats::Blocks;
-use crate::call_regs::{AtCall, Imports, code_of};
+use crate::call_regs::{AtCall, Imports, code_of, in_a_row};
 use crate::expr::ABI_ARGS;
 use crate::graph::call_target;
 use crate::image::Image;
@@ -65,7 +65,12 @@ fn resolve_call_regs(
         .into_iter()
         .enumerate()
         .filter(|&(i, r)| {
+            // `mov esi, 42; call rdi`: the function gets its own address, and 42 behind it.
+            if i == 0 && Some(r) == callee_reg && at_call.set & !1 != 0 {
+                return true;
+            }
             Some(r) != callee_reg
+                && at_call.table & (1 << i) == 0
                 && ((active_abi & (1 << i)) != 0
                     || (sig.regs.contains(&r)
                         && (killed_abi & (1 << i)) == 0
@@ -205,6 +210,9 @@ impl SsaGraph {
                             resolve_call_regs((image, &imports), runtime, sig, ins, (active_abi, killed_abi), at_call);
                         let floats = call_floats.get(&ins.ip()).map_or(0, |call| call.args);
                         cregs.retain(|&reg| !is_number_place(image, ins, reg, active_abi, floats));
+                        if crate::abi::ptr() == 8 && imports.is_unknown(ins) {
+                            cregs = in_a_row(&cregs, if crate::abi::shadow() > 0 { floats } else { 0 });
+                        }
                         for &cr in &cregs {
                             if let Some(g) = gpr_idx(cr) {
                                 (self.rws[i].reads, self.rws[i].read_bytes[g]) = (self.rws[i].reads | (1 << g), 8);

@@ -74,6 +74,8 @@ fn run(code: &[u8]) -> (State, Vec<bool>, Vec<String>) {
         dispatches: &[],
         chrono: &crate::chrono_ms::Chrono::default(),
         types: crate::c_types::Types::default(),
+        slot_calls: std::collections::HashMap::new(),
+        receivers: std::cell::RefCell::default(),
     };
     let mut state = State::default();
     let mut block = crate::cfg::Block { start: 0x1000, stmts: Vec::new(), term: crate::cfg::Term::Fall };

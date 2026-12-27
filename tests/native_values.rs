@@ -210,3 +210,17 @@ fn a_slice_has_the_whole_object_that_a_call_gets() -> Test {
     assert!(resend.contains("  slot_58 = *(u64 *)(arg_0 + 24);\n"), "{resend}");
     Ok(())
 }
+
+#[test]
+fn string_instructions_leave_their_registers_behind() -> Test {
+    let strings = "native/strings.x86_64.elf";
+    has(strings, "length", &["{ return strlen(arg_0); }"])?;
+    has(
+        strings,
+        "append",
+        &[
+            "/* rep movsb [rdi], [rsi]; rcx = arg_2, rsi = arg_1, rdi = arg_0 */",
+            "u8 *ptr_1 = (arg_0 + arg_2); *(u8 *)(ptr_1) = 0;",
+        ],
+    )
+}

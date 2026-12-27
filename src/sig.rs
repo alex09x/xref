@@ -60,6 +60,41 @@ pub fn has_frame_pointer(bytes: &[u8], start: u64) -> bool {
     Prologue::read(&insns).rbp_sp.is_some()
 }
 
+/// Whether a function that reads no argument does nothing but return, or never leaves (`abstract error`): it
+/// says nothing of the arguments it gets.
+fn is_stub(image: &Image, code: &Range<u64>) -> bool {
+    let (mut works, mut leaves) = (false, false);
+    decode(image.code(code).unwrap_or_default(), code.start, |ins| {
+        leaves |= matches!(ins.flow_control(), FlowControl::Return | FlowControl::IndirectBranch)
+            || branch_target(ins).is_some_and(|to| !code.contains(&to)) && ins.flow_control() != FlowControl::Call;
+        let frame = ins.op0_kind() == OpKind::Register
+            && matches!(ins.op0_register().full_register(), Register::RSP | Register::RBP);
+        works |=
+            !frame && !matches!(ins.mnemonic(), Mnemonic::Ret | Mnemonic::Endbr64 | Mnemonic::Nop | Mnemonic::Leave);
+    });
+    !works || !leaves
+}
+
+/// How many integer arguments a call that reaches one of `targets` passes: as many as the one that reads
+/// the most. None when a target does not tell, since it has unknown calls of its own or takes arguments on
+/// the stack, and when all are stubs.
+pub fn most_args(image: &Image, targets: impl Iterator<Item = u64>) -> Option<usize> {
+    let mut most = None;
+    for target in targets {
+        let code = image.function_at(target).filter(|code| code.start == target)?;
+        let sig = fn_sig(image, &code);
+        if sig.regs.is_empty() && is_stub(image, &code) {
+            continue;
+        }
+        if !sig.exact || !sig.stack.types.is_empty() {
+            return None;
+        }
+        let last = sig.regs.iter().filter_map(|reg| ABI_ARGS.iter().position(|arg| arg == reg)).max();
+        most = most.max(Some(last.map_or(0, |last| last + 1)));
+    }
+    most
+}
+
 fn abi_bit(reg: Register) -> Option<u8> {
     ABI_ARGS.iter().position(|&r| r == reg).map(|idx| 1u8 << idx)
 }

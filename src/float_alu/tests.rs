@@ -199,6 +199,8 @@ fn u64_to_f64_idiom_matches_when_not_in_first_six_instructions() {
         dispatches: &[],
         chrono: &crate::chrono_ms::Chrono::default(),
         types: crate::c_types::Types::default(),
+        slot_calls: std::collections::HashMap::new(),
+        receivers: std::cell::RefCell::default(),
     };
 
     let mut state = State::default();

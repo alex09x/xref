@@ -10,11 +10,12 @@
 //! `movq rax, xmm0` and `movq xmm0, rax` move the bits of a double, `movd` those of a float: the value
 //! is `f64_bits(x)` or `f64_from_bits(v)`, as a cast would convert the number (#490), and `low64(x)` for
 //! what is not known to be a number. `movlps` and the
-//! `movq` of a double to and from memory are scalar moves.
+//! `movq` of a double to and from memory are scalar moves. 8 bytes that only pass through an xmm register
+//! stay a `u64` (#526).
 
-use iced_x86::{Instruction, Mnemonic, OpKind};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind};
 
-use super::{F64, float_use, is_xmm_register, write_float};
+use super::{F32, F64, float_use, is_xmm_register, write_float};
 use crate::c_step::{FnCtx, assign};
 use crate::cfg::Block;
 use crate::expr::State;
@@ -39,6 +40,103 @@ fn is_float(state: &State, text: &str) -> bool {
 
 fn is_single(ctx: &FnCtx<'_>, state: &State, text: &str) -> bool {
     state.singles.contains(text) || (text.starts_with("arg_f") && ctx.singles.iter().any(|name| name == text))
+}
+
+/// What becomes of the 8 bytes that an instruction puts into an xmm register.
+enum Loaded {
+    Double,
+    /// They go on to memory or to a general register as they are. `there` says that the one instruction
+    /// that takes them can read them itself.
+    Bits {
+        there: bool,
+    },
+}
+
+fn is_eight_byte_move(ins: &Instruction, index: u8) -> bool {
+    use Mnemonic as M;
+    let from = ins.op_count() == 2 && crate::sig::xmm::reg_operand(ins, 1) == Some(index);
+    let general = ins.op0_kind() == OpKind::Register && ins.op0_register().is_gpr64();
+    let to_memory = matches!(ins.mnemonic(), M::Movq | M::Vmovq | M::Movlps | M::Movlpd | M::Vmovlps | M::Vmovlpd);
+    from && (ins.op0_kind() == OpKind::Memory && to_memory || general && matches!(ins.mnemonic(), M::Movq | M::Vmovq))
+}
+
+/// Follows the register that `ins_idx` sets to the end of its block, a write or a call.
+fn loaded(ctx: &FnCtx<'_>, ins_idx: usize) -> Option<Loaded> {
+    if float_use(ctx.ssa, ins_idx) == Some(F64) {
+        return Some(Loaded::Double);
+    }
+    let first = &ctx.ssa.insns[ins_idx];
+    let index = crate::sig::xmm::xmm_index(first.op0_register())?;
+    let mut factory = InstructionInfoFactory::new();
+    // The registers that the address is made of.
+    let base: Vec<_> = [first.memory_base(), first.memory_index()].map(iced_x86::Register::full_register).into();
+    let (mut takers, mut there) = (0, first.op1_kind() == OpKind::Memory);
+    let block = ctx.ssa.metas[ins_idx].block;
+    for (at, ins) in ctx.ssa.insns.iter().enumerate().skip(ins_idx + 1) {
+        if ctx.ssa.metas[at].block != block {
+            // Code behind the block can compute with it: a double serves the moves, too.
+            let reads = |(other, meta): (&Instruction, &crate::ssa_webs::InsnMeta)| {
+                meta.block != block && crate::sig::xmm::xmm_rw(&mut factory, other).0 & (1 << index) != 0
+            };
+            if ctx.ssa.insns.iter().zip(&ctx.ssa.metas).any(reads) {
+                return (takers > 0).then_some(Loaded::Double);
+            }
+            break;
+        }
+        // A call, or a jump to another function, that takes the register as an argument.
+        if ctx.ssa.call_floats.get(&ins.ip()).is_some_and(|floats| floats.args & (1 << index) != 0) {
+            let target = crate::graph::call_target(ctx.image, ins);
+            let params = target.map(|target| crate::sig::callee_float_abi(ctx.image, target).0).unwrap_or_default();
+            let single = params.iter().any(|param| param.index == index && param.ty == F32);
+            return (!single).then_some(Loaded::Double);
+        }
+        if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
+            break;
+        }
+        let (read, written) = crate::sig::xmm::xmm_rw(&mut factory, ins);
+        if read & (1 << index) != 0 {
+            if !is_eight_byte_move(ins, index) {
+                return None;
+            }
+            takers += 1;
+        }
+        if takers == 0 {
+            let used = factory.info(ins).used_registers();
+            let moves = used.iter().any(|used| {
+                !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
+                    && base.contains(&used.register().full_register())
+            });
+            let stores =
+                factory.info(ins).used_memory().iter().any(|memory| {
+                    !matches!(memory.access(), OpAccess::Read | OpAccess::CondRead | OpAccess::NoMemAccess)
+                });
+            there &= !moves && !stores;
+        }
+        if written & (1 << index) != 0 {
+            break;
+        }
+    }
+    (takers > 0).then_some(Loaded::Bits { there: there && takers == 1 })
+}
+
+/// Keeps the 8 bytes `value` that `ins` puts into an xmm register.
+fn hold_bits(state: &mut State, ins: &Instruction, value: String, there: bool, block: &mut Block) {
+    let register = ins.op0_register().full_register();
+    let text = if there && is_bits(&value) {
+        value
+    } else {
+        let name = format!("bits_{:x}", ins.ip());
+        block.stmts.push(format!("u64 {name} = {value};"));
+        name
+    };
+    state.inline_regs.remove(&register);
+    state.rodata_ptrs.remove(&register);
+    state.set_reg(register, text);
+}
+
+/// Whether `text` is 8 bytes that [`hold_bits`] has kept.
+fn is_bits(text: &str) -> bool {
+    text.starts_with("bits_") || text.starts_with("*(u64 *)") || text.starts_with("((u64 *)")
 }
 
 pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
@@ -71,7 +169,7 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
         let text = match bits {
             Some(bits) => bits.to_owned(),
             None if value == "0" => value,
-            None if whole && value.starts_with("*(u64 *)") => value,
+            None if whole && is_bits(&value) => value,
             // A vector, or what nothing shows to be a number, has bits and no type.
             None if !single && !is_float(state, &value) => {
                 format!("{}({value})", if whole { "low64" } else { "low32" })
@@ -81,6 +179,16 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
             None => format!("(u32)f64_bits({value})"),
         };
         let _ = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
+        return true;
+    }
+    if double
+        && is_xmm(0)
+        && is_gpr(1)
+        && ins.op1_register().size() == 8
+        && matches!(loaded(ctx, ins_idx), Some(Loaded::Bits { .. }))
+    {
+        let value = ctx.op(state, ins, 1);
+        hold_bits(state, ins, value, false, block);
         return true;
     }
     if is_xmm(0) && is_gpr(1) {
@@ -103,15 +211,26 @@ pub(super) fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
         return false;
     }
     if is_xmm(0) && ins.op1_kind() == OpKind::Memory {
-        if float_use(ctx.ssa, ins_idx) != Some(F64) {
-            return false;
-        }
-        let value = as_float(ctx.op(state, ins, 1));
+        let to = if double { loaded(ctx, ins_idx) } else { None };
+        let to = to.or_else(|| (float_use(ctx.ssa, ins_idx) == Some(F64)).then_some(Loaded::Double));
+        let value = match to {
+            Some(Loaded::Double) => as_float(ctx.op(state, ins, 1)),
+            Some(Loaded::Bits { there }) => {
+                let value = ctx.op(state, ins, 1);
+                hold_bits(state, ins, value, there, block);
+                return true;
+            }
+            None => return false,
+        };
         write_float(state, ins, block, &value, F64);
         return true;
     }
     if ins.op0_kind() == OpKind::Memory && is_xmm(1) {
         let value = state.reg(ins.op1_register());
+        if is_bits(&value) {
+            let _ = assign(ctx, state, ins, ins_idx, value, &mut block.stmts);
+            return true;
+        }
         if !is_float(state, &value) || is_single(ctx, state, &value) {
             return false;
         }

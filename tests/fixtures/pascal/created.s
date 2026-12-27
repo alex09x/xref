@@ -25,6 +25,46 @@
 .endm
 
 .text
+function P$DEMO_$$_TWICE$$INT64      # Free Pascal takes the first free argument register for the table
+  push rbx
+  mov esi, 1
+  mov rdi, offset vmt_TCircle
+  call "SYSTEM$_$TOBJECT_$__$$_CREATE$$TOBJECT"
+  mov rbx, rax
+  mov rdx, qword ptr [rax]
+  mov rdi, rax
+  call qword ptr [rdx+200]
+  add rax, rax
+  pop rbx
+  ret
+finish P$DEMO_$$_TWICE$$INT64
+
+function P$DEMO_$$_COUNTED$$INT64    # rsi and rcx: left over from the arithmetic
+  push rbx
+  mov esi, 1
+  mov rdi, offset vmt_TCircle
+  call "SYSTEM$_$TOBJECT_$__$$_CREATE$$TOBJECT"
+  mov rcx, qword ptr [calls]
+  lea rsi, [rcx+rcx*2]
+  add rcx, 1
+  mov qword ptr [calls], rcx
+  mov qword ptr [total], rsi
+  mov rdi, rax
+  mov rax, qword ptr [rdi]
+  call qword ptr [rax+200]
+  pop rbx
+  ret
+finish P$DEMO_$$_COUNTED$$INT64
+
+function P$DEMO_$$_LIBRARY$INT64$$INT64    # a record of function pointers, not an object
+  sub rsp, 8
+  mov rax, qword ptr [library]
+  call qword ptr [rax+200]
+  add rax, 1
+  add rsp, 8
+  ret
+finish P$DEMO_$$_LIBRARY$INT64$$INT64
+
 function P$DEMO_$$_MEASURE$$INT64
   mov esi, 1
   mov rdi, offset vmt_TCircle
@@ -89,3 +129,6 @@ class TRing, TRING, ref_TCircle
 .bss
 .balign 8
 room: .skip 8
+calls: .skip 8
+total: .skip 8
+library: .skip 8

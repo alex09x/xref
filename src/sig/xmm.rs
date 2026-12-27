@@ -249,7 +249,12 @@ impl XmmBlock {
         let r = if is_packed_spill(ins) || !float_read_evidence(ins) { 0 } else { r };
         // A full-width move (`movapd`, `movups`) copies bits; it is not a float operation even
         // when its mnemonic ends in `pd`.
-        let width = masked.or_else(|| read_width(ins.mnemonic()).filter(|_| !is_full_width_move(ins)));
+        // `movq [rdi+8], xmm1` stores a double as `movsd` does (#526).
+        let stores_double =
+            matches!(ins.mnemonic(), Mnemonic::Movq | Mnemonic::Vmovq) && ins.op0_kind() == OpKind::Memory;
+        let width = masked
+            .or_else(|| read_width(ins.mnemonic()).filter(|_| !is_full_width_move(ins)))
+            .or_else(|| stores_double.then_some(F64));
         let written = self.written;
         // A float use of a register holding a copied entry value is evidence for the copy's source.
         if let Some(ty) = width {

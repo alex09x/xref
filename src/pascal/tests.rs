@@ -412,7 +412,7 @@ fn a_virtual_call_on_an_object_of_a_known_class_names_its_method() {
         (0x31, "TForm.Hide"),
     ];
     let image = Image { symbols: symbols.map(|(at, name)| (at, name.to_owned())).to_vec(), ..Image::default() };
-    let note = |object| slot_note(&image, &classes, 0x68, object).unwrap_or_default();
+    let note = |object| slot_note(&image, &classes, 0x68, object).map(|note| note.text).unwrap_or_default();
     assert_eq!(note(None), "virtual slot 1 (+0x68, NewInstance): TShape.Area, TCircle.Area, TRing.Area, TForm.Hide");
     assert_eq!(
         note(Some(Value::Object(0x200))),
@@ -424,9 +424,10 @@ fn a_virtual_call_on_an_object_of_a_known_class_names_its_method() {
     let listing = "  slot_8 = arg_0;\n  void *ptr_7 = slot_8;\n  *(u64 *)(*(u64 *)(ptr_7) + 104)(ptr_7);\n  \
                    *(u64 *)(*(u64 *)(arg_0->Owner) + 104)(arg_0->Owner);\n  *(u64 *)(*(u64 *)(v_1) + 104)(v_1);";
     let calls = super::constructors::Calls::default();
-    let text = name_typed(listing, &classes, Some(0x200), &calls, &HashMap::new(), &|offset, object| {
+    let text = name_typed(listing, &classes, Some(0x200), &calls, &HashMap::new(), &|offset, object, _| {
         let class = object.and_then(|object| classes.at(object.class()?));
-        Some(format!("{offset} of {}", class.map_or("?", |class| class.name.as_str())))
+        let text = format!("{offset} of {}", class.map_or("?", |class| class.name.as_str()));
+        Some(super::SlotNote { text, most_args: None, floats: None })
     });
     let notes: Vec<&str> = text.lines().filter_map(|line| line.split_once("/* ").map(|(_, note)| note)).collect();
     assert_eq!(notes, ["104 of TCircle */", "104 of TForm */", "104 of ? */"], "{text}");

@@ -24,6 +24,13 @@ clang $target -O1 -fno-inline -fno-pic -c "$here/loops.c" -o "$work/loops.o"
 clang $target -c "$here/frames.s" -o "$work/frames.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/listings.o" "$work/loops.o" "$work/frames.o" -o "$here/listings.x86_64.elf"
 
+clang $target -c "$here/doubles.s" -o "$work/doubles.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/doubles.o" -o "$here/doubles.x86_64.elf"
+for name in strings table; do
+  clang $target -O2 -ffreestanding -fno-pic -fasynchronous-unwind-tables -c "$here/$name.c" -o "$work/$name.o"
+  ld.lld -static --eh-frame-hdr --build-id=none "$work/$name.o" -o "$here/$name.x86_64.elf"
+done
+
 clang $target -O2 -fPIC -c "$here/ops.c" -o "$work/ops.o"
 ld.lld -shared --eh-frame-hdr --build-id=none "$work/ops.o" -o "$here/ops.x86_64.so"
 clang -target aarch64-unknown-linux-gnu -fno-ident -O2 -fPIC -c "$here/ops.c" -o "$work/ops64.o"

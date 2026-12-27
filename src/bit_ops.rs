@@ -286,22 +286,24 @@ fn old_value(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usi
     true
 }
 
-/// An instruction with no pseudo-C of its own as a comment, with what the registers it reads hold.
-pub fn comment(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut Block) {
-    let mut held = Vec::new();
+/// Gives each call whose result the instruction reads a statement of its own: a comment runs nothing.
+pub fn name_calls(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
     for (reg, web) in state.read_webs.clone() {
-        let Some(value) = state.regs.get(&reg).cloned() else { continue };
         let name = &ctx.ssa.webs[web].name;
-        if crate::cond::has_call(&value) && value != *name {
-            block.stmts.push(format!("{name} = {value};"));
+        let call = state.regs.get(&reg).filter(|value| crate::cond::has_call(value) && *value != name).cloned();
+        if let Some(call) = call {
+            block.stmts.push(format!("{name} = {call};"));
             state.regs.insert(reg, name.clone());
-            held.push((reg, name.clone()));
-        } else {
-            held.push((reg, value));
         }
     }
-    let shown: Vec<String> = held
-        .into_iter()
+}
+
+/// An instruction with no pseudo-C of its own as a comment, with what the registers it reads hold.
+pub fn comment(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut Block) {
+    name_calls(ctx, state, block);
+    let read = state.read_webs.iter();
+    let shown: Vec<String> = read
+        .filter_map(|&(reg, _)| Some((reg, state.regs.get(&reg)?.clone())))
         .filter(|(reg, value)| *reg != Register::RSP && *value != reg_name(*reg))
         .map(|(reg, value)| format!("{} = {value}", reg_name(reg)))
         .collect();

@@ -63,6 +63,10 @@ pub struct FnCtx<'a> {
     pub chrono: &'a crate::chrono_ms::Chrono,
     /// The types that the variables are declared with.
     pub types: crate::c_types::Types,
+    /// In a Free Pascal or Delphi program: whether a call through a table passes the object that has it.
+    pub slot_calls: HashMap<u64, crate::pascal::receiver::Receiver>,
+    /// The same by the text of the call, for the notes behind it.
+    pub receivers: std::cell::RefCell<crate::pascal::c_names::Receivers>,
 }
 
 impl FnCtx<'_> {
@@ -174,13 +178,14 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
         }
         FlowControl::Call | FlowControl::IndirectCall => {
             let meta = &ctx.ssa.metas[ins_idx];
-            let regs = crate::outgoing::registers(state, &meta.call_arg_regs);
+            let regs = notes::limited(ctx, instruction, crate::outgoing::registers(state, &meta.call_arg_regs));
             state.stack_args = crate::outgoing::args(ctx, state, instruction, (regs.len(), meta.call_arg_regs.len()));
             let stack_args = state.stack_args.len();
             let (target, call, float_ret) =
                 call_expr_abi(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
             push_callee_note(ctx, state, target, &mut block.stmts);
             push_dispatch_note(ctx, instruction, target, &mut block.stmts);
+            notes::keep_receiver(ctx, instruction, &call);
             state.clear_scratch();
             crate::outgoing::called(ctx, state, instruction, stack_args);
             state.clobber_xmm(ctx.xmm_live.map_or(u16::MAX, |live| live.clobbers(instruction.ip())));
@@ -383,5 +388,7 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     {
         return;
     }
-    crate::bit_ops::comment(ctx, state, instruction, block);
+    if !crate::string_ops::step(ctx, state, instruction, ins_idx, block) {
+        crate::bit_ops::comment(ctx, state, instruction, block);
+    }
 }
