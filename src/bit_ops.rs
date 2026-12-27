@@ -216,7 +216,12 @@ fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize,
         (places.to_string(), (u64::from(bits) - places).to_string())
     } else if bits >= 32 {
         // The processor takes the count modulo the width.
-        let by = grouped(&ctx.op(state, ins, 1));
+        let mut by = grouped(&ctx.op(state, ins, 1));
+        if crate::cond::has_call(&by) {
+            let kept = format!("count_{:x}", ins.ip());
+            block.stmts.push(format!("u8 {kept} = {};", crate::brackets::trim_parens(&by)));
+            by = kept;
+        }
         let last = bits - 1;
         (format!("({by} & {last})"), format!("({} & {last})", crate::brackets::negate(&by)))
     } else {
