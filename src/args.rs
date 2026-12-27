@@ -78,7 +78,7 @@ pub fn analyze_caller_by(
     let mut all_insns = Vec::new();
     decode(bytes, f.start, |ins| all_insns.push(*ins));
 
-    let mut tracker = Tracker::new();
+    let mut tracker = Tracker::of(&all_insns);
     let mut sites = Vec::new();
     let mut block_start_idx = 0;
     let mut prior_writes = HashSet::new();

@@ -127,6 +127,9 @@ pub fn slice_rendered_c(f: &Range<u64>, target: &str, hints: &[String], full_c: 
 
     let kept_cnt = keep.iter().filter(|&&k| k).count();
     writeln!(out, "/* slice of {:#x}..{:#x} -> {target} ({kept_cnt}/{} lines) */", f.start, f.end, lines.len())?;
+    if !closed.objects.is_empty() {
+        writeln!(out, "/* objects that its calls get: {} */", closed.objects.join(", "))?;
+    }
     for (idx, &line) in lines.iter().enumerate() {
         if keep[idx] {
             let clean = line.replace(" /* @xref_slice_target */", "").replace(SLICE_MARK, "");

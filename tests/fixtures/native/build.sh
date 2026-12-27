@@ -1,5 +1,5 @@
 #!/bin/sh
-# xref - rebuild code.x86_64.elf, queue.x86_64.elf and names.x86_64.elf with clang and lld (any host)
+# xref - rebuild the fixtures of this folder, and pascal/instances.*, with clang and lld (any host)
 # Copyright (c) 2026 Alexander Panasenko
 # Contact: alex@prod.codes
 # Author: https://prod.codes/about/
@@ -18,4 +18,35 @@ clang $target -O1 -g -fno-inline -fno-exceptions -fdebug-prefix-map="$here"=/src
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/names.o" -o "$work/names.elf"
 # No symbol table: the names come from DWARF.
 llvm-objcopy --strip-all --keep-section='.debug_*' "$work/names.elf" "$here/names.x86_64.elf"
+
+clang $target -O2 -fno-inline -fno-pic -c "$here/listings.c" -o "$work/listings.o"
+clang $target -O1 -fno-inline -fno-pic -c "$here/loops.c" -o "$work/loops.o"
+clang $target -c "$here/frames.s" -o "$work/frames.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/listings.o" "$work/loops.o" "$work/frames.o" -o "$here/listings.x86_64.elf"
+
+clang $target -O2 -fPIC -c "$here/ops.c" -o "$work/ops.o"
+ld.lld -shared --eh-frame-hdr --build-id=none "$work/ops.o" -o "$here/ops.x86_64.so"
+clang -target aarch64-unknown-linux-gnu -fno-ident -O2 -fPIC -c "$here/ops.c" -o "$work/ops64.o"
+ld.lld -shared --eh-frame-hdr --build-id=none "$work/ops64.o" -o "$here/ops.aarch64.so"
+
+clang -target aarch64-unknown-linux-gnu -fno-ident -O1 -fno-inline -fno-pic -c "$here/signs.c" -o "$work/signs.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/signs.o" -o "$here/signs.aarch64.elf"
+
+clang $target -O2 -fno-inline -fno-pic -c "$here/args.c" -o "$work/args.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/args.o" -o "$here/args.x86_64.elf"
+clang $target -O2 -fno-inline -fno-pic -fno-omit-frame-pointer -c "$here/args.c" -o "$work/framed.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/framed.o" -o "$here/args.framed.x86_64.elf"
+clang -target i686-unknown-linux-gnu -fno-ident -O2 -fno-inline -fno-pic -c "$here/args.c" -o "$work/args32.o"
+ld.lld -m elf_i386 -static --eh-frame-hdr --build-id=none -e 0 "$work/args32.o" -o "$here/args.i386.elf"
+clang -target x86_64-pc-windows-msvc -fno-ident -O2 -fno-inline -c "$here/args.c" -o "$work/args.obj"
+lld-link /dll /noentry /nodefaultlib /noimplib /Brepro /export:area /export:window "/out:$here/args.x86_64.dll" "$work/args.obj"
+
+clang -target x86_64-apple-macos14 -fno-ident -O2 -c "$here/thunks.c" -o "$work/thunks.o"
+ld64.lld -arch x86_64 -platform_version macos 14 14 -dylib -undefined dynamic_lookup -install_name thunks.dylib "$work/thunks.o" -o "$here/thunks.x86_64.dylib"
+
+clang $target -O1 -fno-inline -fno-pic -c "$here/../pascal/instances.c" -o "$work/instances.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/instances.o" -o "$here/../pascal/instances.x86_64.elf"
+clang $target -O1 -g -fno-inline -fno-pic -fdebug-prefix-map="$here/../pascal"=/src -c "$here/../pascal/instances.cpp" -o "$work/debug.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/debug.o" -o "$work/debug.elf"
+llvm-objcopy --strip-all --keep-section='.debug_*' "$work/debug.elf" "$here/../pascal/instances.dwarf.x86_64.elf"
 rm -r "$work"

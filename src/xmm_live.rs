@@ -55,12 +55,6 @@ fn direct_target(image: &Image, ins: &Instruction) -> Option<u64> {
     branch_target(ins).or(if let Some(Slot::Pointer(t)) = slot { Some(t) } else { None })
 }
 
-/// The float parameters a call passes, exactly those `call_expr_abi` renders as arguments.
-fn call_reads(image: &Image, ins: &Instruction) -> u16 {
-    direct_target(image, ins)
-        .map_or(0, |t| crate::sig::callee_float_abi(image, t).0.iter().fold(0u16, |m, p| m | (1 << (p.index & 15))))
-}
-
 /// xmm registers a call to `target` may change: what the callee's own code and its direct callees
 /// (two levels down) write, or all of them for an import, an indirect call or a deeper chain.
 /// Compilers rely on this (GCC's IPA-RA keeps a value in `xmm2` across a callee that never writes
@@ -92,7 +86,7 @@ pub fn callee_clobbers(image: &Image, target: Option<u64>, depth: usize, seen: &
 
 /// [`callee_clobbers`] of a call to `target`, computed once per callee: a helper is called from
 /// thousands of functions.
-fn call_clobbers(image: &Image, target: Option<u64>) -> u16 {
+pub fn call_clobbers(image: &Image, target: Option<u64>) -> u16 {
     let Some(start) = target else { return u16::MAX };
     let known = image.metadata.xmm_clobbers.lock().ok().and_then(|map| map.get(&start).copied());
     known.unwrap_or_else(|| {
@@ -113,7 +107,10 @@ impl XmmLive {
         tables: &[Table],
         ret_reads: u16,
         params: &[FloatParam],
+        call_floats: &HashMap<u64, crate::call_floats::CallFloats>,
     ) -> Self {
+        // The float arguments a call passes, exactly those `call_expr_abi` renders.
+        let call_reads = |ins: &Instruction| call_floats.get(&ins.ip()).map_or(0, |call| u16::from(call.args));
         let mut insns: Vec<Instruction> = Vec::new();
         decode(code, function.start, |ins| insns.push(*ins));
         let idx: HashMap<u64, usize> = insns.iter().enumerate().map(|(i, ins)| (ins.ip(), i)).collect();
@@ -132,14 +129,14 @@ impl XmmLive {
                 FlowControl::Return => gen_read[i] |= ret_reads,
                 FlowControl::Call | FlowControl::IndirectCall => {
                     // Arguments are read before the callee changes the registers it writes.
-                    gen_read[i] |= call_reads(image, ins);
+                    gen_read[i] |= call_reads(ins);
                     kill[i] = call_clobbers(image, direct_target(image, ins));
                     clobbers.insert(ins.ip(), kill[i]);
                     succs[i].extend(next);
                 }
                 FlowControl::ConditionalBranch => {
                     if is_conditional_tail_call(ins, function) {
-                        gen_read[i] |= call_reads(image, ins);
+                        gen_read[i] |= call_reads(ins);
                     }
                     succs[i].extend(target.into_iter().chain(next));
                 }
@@ -147,7 +144,7 @@ impl XmmLive {
                     if let Some(t) = tables.iter().find(|t| t.jumps_at(ins.ip())) {
                         succs[i].extend(t.arms.iter().filter_map(|arm| idx.get(arm).copied()));
                     } else if is_call(ins, function) || ins.flow_control() == FlowControl::IndirectBranch {
-                        gen_read[i] |= call_reads(image, ins);
+                        gen_read[i] |= call_reads(ins);
                     } else {
                         succs[i].extend(target);
                     }

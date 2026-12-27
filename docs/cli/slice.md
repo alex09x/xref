@@ -257,11 +257,12 @@ xref: load 649.4µs, total 2.8ms
 - A declaration such as `u32 v_5;` can stand for a line that also sets the variable in the full listing. Nothing in the slice reads the value set there.
 - `return /* v_7 */;` ends the run. The target does not depend on the value, so the slice does not say where it comes from.
 - `v_5 = slot_8;` is left out when `v_5` and `slot_8` hold the same value already. Compilers save a register on the stack before a call and load it back.
+- `/* objects that its calls get: &slot_28 up to slot_40 */` says how much of an object on the stack the slice counts. It is there only when the listing has another slot behind that place, so check that the object does not go on (v0.14.8).
 - `--fields` adds field-offset hints as in [`c --fields`](c.md).
 
 ## Limits
 
-- The slice is static and stays in one function. A call that gets the address of a stack object is taken to read and change the 24 bytes from that address on.
+- The slice is static and stays in one function. A call that gets the address of a stack object is taken to read and change it up to the next address that the function takes on the stack, or to the end of its locals (24 bytes before v0.14.8).
 - Writes through other pointers are not followed. Use `--to-field` to slice to the accesses of a field.
 - A call that never returns, such as a panic, is an ordinary call to the slice: the check in front of it is left out when it only guards the target.
 

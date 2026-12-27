@@ -11,17 +11,23 @@
 //! stack frame caller arguments (`arg7`..), standard import arities, two-register `(rax, rdx)`
 //! returns and scalar floating-point returns in `xmm0`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
+use std::sync::{Arc, RwLock};
 
 use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
+use crate::call_regs::Imports;
 use crate::expr::ABI_ARGS;
 use crate::graph::call_target;
 use crate::image::Image;
+pub use crate::import_arity::import_arity;
+use crate::import_arity::import_registers;
 use crate::listing::{is_call, is_conditional_tail_call};
 use crate::prologue::Prologue;
 use crate::scan::{branch_target, decode};
+use crate::stack_args::StackArgs;
+use crate::stack_pointer::Track;
 use crate::tables::{arms_within, tables_with_exits};
 
 mod float_ret;
@@ -35,13 +41,12 @@ pub use xmm::{FloatParam, FloatRet};
 const ALL_ABI: u8 = 0b0011_1111;
 const ALL_XMM: u8 = 0xff;
 
+#[derive(Clone)]
 pub struct FnSig {
     pub regs: Vec<Register>,
-    pub stack_args: Vec<usize>,
-    pub arg_base_rsp: Option<i64>,
+    /// The arguments that the caller leaves on the stack, and where the function reads them.
+    pub stack: Arc<StackArgs>,
     pub uses_fp: bool,
-    /// Where the first stack argument stands above `rbp`, with a frame pointer.
-    pub arg_base_rbp: Option<i64>,
     pub exact: bool,
     /// `xmm0`..`xmm7` read before written, in register order.
     pub float_params: Vec<FloatParam>,
@@ -65,35 +70,6 @@ pub fn zero_idiom_reg(ins: &Instruction) -> Option<Register> {
         && ins.op1_kind() == OpKind::Register
         && ins.op0_register() == ins.op1_register())
     .then(|| ins.op0_register().full_register())
-}
-
-fn caller_stack_slot(ins: &Instruction, prologue: &Prologue) -> Option<usize> {
-    if ins.is_ip_rel_memory_operand() || ins.memory_index() != Register::None {
-        return None;
-    }
-    let (disp, base) = (ins.memory_displacement64().cast_signed(), ins.memory_base().full_register());
-    // The first stack argument is above the return address, and above the shadow area the
-    // Windows x64 convention reserves for the four register arguments.
-    // On 32-bit x86 the saved frame pointer, the return address and each slot take 4 bytes.
-    let shadow = i64::try_from(crate::abi::shadow()).unwrap_or(0);
-    let ptr = crate::abi::ptr();
-    let disp = if base == Register::RSP { disp + prologue.above_frame(ins.ip()) } else { disp };
-    let idx = if let Some(above) = prologue.arg_base_rbp()
-        && base == Register::RBP
-        && disp >= above + shadow
-        && (disp - above) % ptr == 0
-    {
-        (disp - above - shadow) / ptr
-    } else if let Some(ab) = prologue.arg_base()
-        && base == Register::RSP
-        && disp >= ab + shadow
-        && (disp - ab) % ptr == 0
-    {
-        (disp - ab - shadow) / ptr
-    } else {
-        return None;
-    };
-    usize::try_from(idx).ok().filter(|&k| k < 8)
 }
 
 /// Per reachable block, the registers of `gen_read` not written on every path from the entry.
@@ -126,6 +102,13 @@ fn propagate_live_mask(gen_read: &[u8], kill_write: &[u8], succs: &[Vec<usize>])
     exposed_reads(gen_read, kill_write, succs, ALL_ABI).into_iter().fold(0u8, |acc, e| acc | e)
 }
 
+/// The argument registers that a call of `target` can change.
+fn changed_args(image: &Image, target: Option<u64>) -> u8 {
+    let changes = crate::ssa_cfg::call_changes(image, target);
+    let lost = |reg: Register| crate::ssa_cfg::gpr_idx(reg).is_none_or(|bit| changes & (1 << bit) != 0);
+    ABI_ARGS.iter().enumerate().filter(|&(_, &reg)| lost(reg)).fold(0, |mask, (bit, _)| mask | (1 << bit))
+}
+
 fn step_abi_rw(factory: &mut InstructionInfoFactory, ins: &Instruction, w: &mut u8, r: &mut u8) {
     if let Some(bit) = zero_idiom_reg(ins).and_then(abi_bit) {
         *w |= bit;
@@ -152,6 +135,7 @@ fn step_abi_rw(factory: &mut InstructionInfoFactory, ins: &Instruction, w: &mut 
 
 struct Callee {
     mask: u8,
+    stack: BTreeMap<usize, &'static str>,
     exact: bool,
     floats: Vec<FloatParam>,
     float_ret: Option<&'static str>,
@@ -166,22 +150,28 @@ fn import_floats(image: &Image, ct: u64) -> (Vec<FloatParam>, Option<&'static st
 
 fn callee_info(image: &Image, self_start: u64, ct: u64, depth: usize) -> Callee {
     if ct == self_start {
-        return Callee { mask: 0, exact: true, floats: Vec::new(), float_ret: None };
+        return Callee { mask: 0, stack: BTreeMap::new(), exact: true, floats: Vec::new(), float_ret: None };
     }
     let (floats, float_ret) = import_floats(image, ct);
+    if let Some(arity) = crate::runtime::plt_import(image, ct).and_then(import_registers) {
+        return Callee { mask: (1u8 << arity) - 1, stack: BTreeMap::new(), exact: true, floats, float_ret };
+    }
     if let Some(tf) = image.function_at(ct).filter(|tf| tf.start == ct) {
-        let sub = fn_sig_depth(image, &tf, depth + 1);
+        let sub = known_sig(image, &tf, depth + 1);
         let mask = sub.regs.into_iter().filter_map(abi_bit).fold(0u8, |a, b| a | b);
         if floats.is_empty() {
             let float_ret = sub.float_ret.filter(|r| !r.rax_written).map(|r| r.ty);
-            return Callee { mask, exact: sub.exact, floats: sub.float_params, float_ret };
+            return Callee {
+                mask,
+                stack: sub.stack.types.clone(),
+                exact: sub.exact,
+                floats: sub.float_params,
+                float_ret,
+            };
         }
-        return Callee { mask, exact: sub.exact, floats, float_ret };
+        return Callee { mask, stack: sub.stack.types.clone(), exact: sub.exact, floats, float_ret };
     }
-    let (mask, exact) = crate::runtime::plt_import(image, ct)
-        .and_then(import_arity)
-        .map_or((0, false), |arity| ((1u8 << arity) - 1, true));
-    Callee { mask, exact, floats, float_ret }
+    Callee { mask: 0, stack: BTreeMap::new(), exact: false, floats, float_ret }
 }
 
 /// Float parameters and float return type of a direct call target, as its own signature shows them.
@@ -198,7 +188,24 @@ pub fn callee_float_abi(image: &Image, target: u64) -> (Vec<FloatParam>, Option<
 }
 
 pub fn fn_sig(image: &Image, function: &Range<u64>) -> FnSig {
-    fn_sig_depth(image, function, 0)
+    known_sig(image, function, 0)
+}
+
+/// The signatures that have been read, by the range of the function and how many callees deep the calls
+/// that lead to it are: a callee is read less far.
+pub type Cache = RwLock<HashMap<(u64, u64, usize), Arc<FnSig>>>;
+
+fn known_sig(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
+    let key = (function.start, function.end, depth);
+    let cache = &image.metadata.signatures;
+    if let Some(known) = cache.read().ok().and_then(|known| known.get(&key).cloned()) {
+        return FnSig::clone(&known);
+    }
+    let sig = fn_sig_depth(image, function, depth);
+    if let Ok(mut known) = cache.write() {
+        known.insert(key, Arc::new(sig.clone()));
+    }
+    sig
 }
 
 #[allow(clippy::too_many_lines)] // One CFG walk feeds both the integer and the SSE liveness.
@@ -206,10 +213,8 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     let Some(bytes) = image.code(function) else {
         return FnSig {
             regs: Vec::new(),
-            stack_args: Vec::new(),
-            arg_base_rsp: None,
+            stack: Arc::default(),
             uses_fp: false,
-            arg_base_rbp: None,
             exact: false,
             float_params: Vec::new(),
             float_ret: None,
@@ -232,45 +237,46 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         insns.push(*ins);
     });
     let prologue = Prologue::read(&insns);
-    let (uses_fp, arg_base_rsp) = (prologue.rbp_sp.is_some(), prologue.arg_base());
     // A frame pointer set from rsp after the allocation reads as rsp (#338).
     crate::frame_alias::canonical(&mut insns);
 
     let starts: Vec<u64> = leaders.into_iter().collect();
     let idx_of = |addr: u64| starts.binary_search(&addr).ok();
     let n = starts.len();
+    let code = crate::stack_pointer::Code { insns: &insns, starts: &starts, tables: &jt };
+    let mut stack = StackArgs::read(image, code, function, &prologue);
     let mut factory = InstructionInfoFactory::new();
     let (mut gen_read, mut kill_write) = (vec![0u8; n], vec![0u8; n]);
+    // The same for callees whose own calls are not all known: what they seem to take is a parameter of
+    // this function only when no call has come before.
+    let (mut gen_loose, mut kill_loose) = (vec![0u8; n], vec![0u8; n]);
+    let calls_before = |b: usize, at: usize, insns: &[Instruction]| {
+        let calls = |ins: &Instruction| matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+        insns[code.block(b).start..at].iter().any(calls)
+    };
     let mut xblocks = vec![xmm::XmmBlock::default(); n];
     let mut succs: Vec<Vec<usize>> = vec![Vec::new(); n];
-    // (block, target, written ABI GPRs, written xmm0..7, call ip)
-    let mut calls: Vec<(usize, Option<u64>, u8, u8, u64)> = Vec::new();
+    // (block, target, written ABI GPRs, written xmm0..7, the call)
+    let mut calls: Vec<(usize, Option<u64>, u8, u8, usize)> = Vec::new();
     let (mut exact, mut has_tail) = (true, false);
-    let (mut stack_written, mut stack_args) = (BTreeSet::new(), BTreeSet::new());
 
-    for (b, &b_start) in starts.iter().enumerate() {
-        let b_end = starts.get(b + 1).copied().unwrap_or(function.end);
+    for b in 0..n {
         let (mut w, mut r) = (0u8, 0u8);
         let xb = &mut xblocks[b];
-        for ins in insns.iter().filter(|i| i.ip() >= b_start && i.ip() < b_end) {
-            if let Some(k) = caller_stack_slot(ins, &prologue) {
-                // `push [ebp+12]` reads the argument to pass it on.
-                if ins.op0_kind() == OpKind::Memory && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Push) {
-                    stack_written.insert(k);
-                } else if !stack_written.contains(&k) && ins.mnemonic() != Mnemonic::Lea {
-                    stack_args.insert(k);
-                }
+        for at in code.block(b) {
+            let ins = &insns[at];
+            if !prologue.saves.contains(&ins.ip()) {
+                step_abi_rw(&mut factory, ins, &mut w, &mut r);
             }
-            step_abi_rw(&mut factory, ins, &mut w, &mut r);
-            xb.step(&mut factory, ins);
+            xb.step(&mut factory, ins, crate::float_alu::masked_type(image, &insns, at));
             match ins.flow_control() {
                 FlowControl::Call | FlowControl::IndirectCall => {
-                    calls.push((b, call_target(image, ins), w, xb.written, ins.ip()));
-                    (w, xb.written) = (ALL_ABI, ALL_XMM);
+                    calls.push((b, call_target(image, ins), w, xb.written, at));
+                    (w, xb.written) = (w | changed_args(image, call_target(image, ins)), ALL_XMM);
                 }
                 FlowControl::ConditionalBranch => {
                     if is_conditional_tail_call(ins, function) {
-                        calls.push((b, call_target(image, ins), w, xb.written, ins.ip()));
+                        calls.push((b, call_target(image, ins), w, xb.written, at));
                     }
                     succs[b].extend(branch_target(ins).and_then(idx_of));
                     succs[b].extend((b + 1 < n).then_some(b + 1));
@@ -279,7 +285,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                     if let Some(tbl) = jt.iter().find(|t| t.jumps_at(ins.ip())) {
                         succs[b].extend(tbl.arms.iter().filter_map(|&arm| idx_of(arm)));
                     } else if is_call(ins, function) || ins.flow_control() == FlowControl::IndirectBranch {
-                        calls.push((b, call_target(image, ins), w, xb.written, ins.ip()));
+                        calls.push((b, call_target(image, ins), w, xb.written, at));
                         has_tail = true;
                     } else {
                         succs[b].extend(branch_target(ins).and_then(idx_of));
@@ -289,22 +295,43 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
             }
         }
         if b + 1 < n
-            && insns.iter().rev().find(|i| i.ip() >= b_start && i.ip() < b_end).is_some_and(|l| {
+            && code.block(b).last().map(|at| &insns[at]).is_some_and(|l| {
                 matches!(l.flow_control(), FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall)
             })
         {
             succs[b].push(b + 1);
         }
         (gen_read[b], kill_write[b]) = (r, w);
+        kill_loose[b] = if calls_before(b, code.block(b).end, &insns) { ALL_ABI } else { w };
     }
 
     let mut call_rets: HashMap<u64, &'static str> = HashMap::new();
-    for &(b, ct, w_mask, x_mask, ip) in &calls {
+    let blocks: Vec<Range<usize>> = (0..n).map(|b| code.block(b)).collect();
+    let imports = Imports::new(image, &insns);
+    let unknown: Vec<usize> = calls.iter().map(|&(.., at)| at).filter(|&at| imports.is_unknown(&insns[at])).collect();
+    for (at, call) in crate::call_regs::at_calls(&insns, &blocks, &succs, &unknown) {
+        for &(b, _, w_mask, ..) in calls.iter().filter(|call| call.4 == at) {
+            gen_read[b] |= call.passed & !w_mask;
+        }
+    }
+    for &(b, ct, w_mask, x_mask, at) in &calls {
+        let ip = insns[at].ip();
         if let Some(ct) = ct {
             if depth < 2 {
                 let callee = callee_info(image, function.start, ct, depth);
+                let jumps = !matches!(insns[at].flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+                if jumps && !callee.stack.is_empty() {
+                    let track = Track::new(image, code, &prologue);
+                    if track.balanced(image, code, function) {
+                        stack.pass_on(b, &callee.stack);
+                    }
+                }
                 if w_mask != ALL_ABI {
-                    gen_read[b] |= callee.mask & !w_mask;
+                    if callee.exact {
+                        gen_read[b] |= callee.mask & !w_mask;
+                    } else if !calls_before(b, at, &insns) {
+                        gen_loose[b] |= callee.mask & !w_mask;
+                    }
                     exact &= callee.exact;
                 }
                 let fmask = callee.floats.iter().fold(0u8, |m, p| m | (1 << p.index));
@@ -314,11 +341,14 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                     call_rets.insert(ip, ty);
                 }
             }
+        } else if let Some(arity) = imports.name(&insns[at]).and_then(import_registers) {
+            gen_read[b] |= ((1u8 << arity) - 1) & !w_mask;
         } else if w_mask != ALL_ABI {
             exact = false;
         }
     }
-    let mut live_mask = propagate_live_mask(&gen_read, &kill_write, &succs);
+    let loose = propagate_live_mask(&gen_loose, &kill_loose, &succs);
+    let mut live_mask = propagate_live_mask(&gen_read, &kill_write, &succs) | loose;
     if let Some(max_k) = (0..6).rfind(|&k| (live_mask & (1 << k)) != 0).filter(|&k| k > 0) {
         let prefix_mask = (1u8 << max_k) - 1;
         for &(b, ct, w_mask, _, _) in &calls {
@@ -326,7 +356,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
                 gen_read[b] |= prefix_mask & !w_mask;
             }
         }
-        live_mask = propagate_live_mask(&gen_read, &kill_write, &succs);
+        live_mask = propagate_live_mask(&gen_read, &kill_write, &succs) | loose;
     }
     let regs = ABI_ARGS.into_iter().filter(|&r| abi_bit(r).is_some_and(|b| (live_mask & b) != 0)).collect();
 
@@ -347,30 +377,11 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         succs: &succs,
         params: &float_params,
         call_ret: &|ip| call_rets.get(&ip).copied(),
+        masked: &|at| crate::float_alu::masked_type(image, &insns, at),
         has_tail,
     }
     .run();
-    FnSig {
-        regs,
-        stack_args: stack_args.into_iter().collect(),
-        arg_base_rsp,
-        uses_fp,
-        arg_base_rbp: prologue.arg_base_rbp(),
-        exact,
-        float_params,
-        float_ret,
-    }
-}
-
-pub fn import_arity(raw_name: &str) -> Option<usize> {
-    let name = raw_name.split('@').next().unwrap_or(raw_name);
-    match name {
-        "abort" | "__errno_location" | "sched_yield" | "getpid" | "gettid" => Some(0),
-        "strlen" | "free" | "malloc" | "close" | "_Unwind_Resume" => Some(1),
-        "calloc" | "realloc" | "strcmp" | "strstr" | "stat" | "fstat" | "clock_gettime" | "munmap" => Some(2),
-        "memcpy" | "memmove" | "memset" | "memcmp" | "bcmp" | "strncmp" | "read" | "write" | "mprotect" => Some(3),
-        _ => None,
-    }
+    FnSig { regs, stack: Arc::new(stack), uses_fp: prologue.rbp_sp.is_some(), exact, float_params, float_ret }
 }
 
 #[cfg(test)]

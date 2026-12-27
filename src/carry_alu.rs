@@ -11,13 +11,14 @@
 //! Carry/borrow (`add`, `sub`, `adc`, `sbb`) and partial-flag unary (`inc`, `dec`, `not`, `bswap`)
 //! pseudo-C lifting with width-aware `CF`/`OF` propagation and pre-mutation snapshotting.
 
-use iced_x86::{ConditionCode, FlowControl, Instruction, Mnemonic, OpKind};
+use iced_x86::{ConditionCode, FlowControl, Instruction, Mnemonic, OpKind, RflagsBits};
 
-use crate::bit_ops::{shifted_out, shifts_by_zero};
+use crate::bit_ops::{STATUS, shifted_out, shifts_by_zero};
 use crate::c_step::{FnCtx, assign};
 use crate::cfg::Block;
 use crate::expr::{BIN_OPS, FlagOp, Flags, State, UNARY_OPS, cond_expr, wrap_unary};
 use crate::idents::{has_ident, replace_ident};
+use crate::inlined_calls::read_later;
 use crate::scan::branch_target;
 use crate::simplify::{grouped, simplify_linear};
 use crate::wide_alu::{op_byte_width, wrap_atom};
@@ -39,9 +40,13 @@ pub const KEEPS_CF: &[Mnemonic] = &[
     Mnemonic::Cwd,
 ];
 
-fn kills_cf_without_read(ins: &Instruction) -> bool {
+/// The flags that a condition or a carry reads.
+const CARRY_AND_REST: u32 = STATUS & !RflagsBits::AF;
+
+/// The flags of `alive` that are still there behind `ins`.
+fn left_behind(ins: &Instruction, alive: u32) -> u32 {
     if shifts_by_zero(ins) {
-        return false;
+        return alive;
     }
     if matches!(
         ins.flow_control(),
@@ -51,29 +56,9 @@ fn kills_cf_without_read(ins: &Instruction) -> bool {
             | FlowControl::Interrupt
             | FlowControl::Exception
     ) {
-        return true;
+        return 0;
     }
-    matches!(
-        ins.mnemonic(),
-        Mnemonic::Cmp
-            | Mnemonic::Test
-            | Mnemonic::Add
-            | Mnemonic::Sub
-            | Mnemonic::And
-            | Mnemonic::Or
-            | Mnemonic::Xor
-            | Mnemonic::Shl
-            | Mnemonic::Shr
-            | Mnemonic::Sar
-            | Mnemonic::Neg
-            | Mnemonic::Mul
-            | Mnemonic::Imul
-            | Mnemonic::Div
-            | Mnemonic::Idiv
-            | Mnemonic::Tzcnt
-            | Mnemonic::Lzcnt
-            | Mnemonic::Popcnt
-    )
+    alive & !ins.rflags_modified()
 }
 
 fn push_insn_writes(ctx: &FnCtx<'_>, k: usize, webs: &mut Vec<String>, mem: &mut bool) {
@@ -89,80 +74,73 @@ fn push_insn_writes(ctx: &FnCtx<'_>, k: usize, webs: &mut Vec<String>, mem: &mut
     }
 }
 
-fn classify_flag_reader(ins: &Instruction, is_sub: bool, cf: &mut bool, ovf: &mut bool) {
+fn classify_flag_reader(ins: &Instruction, alive: u32, is_sub: bool, cf: &mut bool, ovf: &mut bool) {
     let cc = ins.condition_code();
-    if matches!(ins.mnemonic(), Mnemonic::Adc | Mnemonic::Sbb)
-        || matches!(cc, ConditionCode::b | ConditionCode::ae | ConditionCode::be | ConditionCode::a)
-    {
-        *cf = true;
-    }
-    if matches!(cc, ConditionCode::o | ConditionCode::no)
-        || (is_sub && matches!(cc, ConditionCode::l | ConditionCode::ge | ConditionCode::le | ConditionCode::g))
-    {
-        *ovf = true;
-    }
+    let read = ins.rflags_read() & alive;
+    *cf |= read & RflagsBits::CF != 0;
+    *ovf |= read & RflagsBits::OF != 0 && (is_sub || matches!(cc, ConditionCode::o | ConditionCode::no));
 }
 
-fn scan_succ_flags(ctx: &FnCtx<'_>, start_ip: u64, is_sub: bool, cf: &mut bool, ovf: &mut bool) {
+fn scan_succ_flags(ctx: &FnCtx<'_>, start_ip: u64, mut alive: u32, is_sub: bool, (cf, ovf): (&mut bool, &mut bool)) {
     let Ok(mut k) = ctx.ssa.insns.binary_search_by_key(&start_ip, Instruction::ip) else { return };
     let blk = ctx.ssa.metas[k].block;
     while k < ctx.ssa.insns.len() && ctx.ssa.metas[k].block == blk {
         let ki = &ctx.ssa.insns[k];
-        classify_flag_reader(ki, is_sub, cf, ovf);
-        if kills_cf_without_read(ki) {
+        classify_flag_reader(ki, alive, is_sub, cf, ovf);
+        alive = left_behind(ki, alive);
+        if alive == 0 {
             break;
         }
         k += 1;
     }
 }
 
-fn flag_lifetime_mutations(ctx: &FnCtx<'_>, ins_idx: usize) -> (bool, Vec<String>, Vec<String>, bool) {
-    let (mut any_read, mut killed, mut k) = (false, false, ins_idx + 1);
+/// The flags of `ins_idx` that an instruction reads later, the variables that change before they are
+/// gone, with this instruction and without it, and whether memory does.
+fn flag_lifetime_mutations(ctx: &FnCtx<'_>, ins_idx: usize) -> (u32, Vec<String>, Vec<String>, bool) {
+    let (mut alive, mut k) = (CARRY_AND_REST, ins_idx + 1);
     let (mut all_mut, mut later_mut, mut mem) = (Vec::new(), Vec::new(), false);
     push_insn_writes(ctx, ins_idx, &mut all_mut, &mut mem);
     let blk = ctx.ssa.metas[ins_idx].block;
     while k < ctx.ssa.insns.len() && ctx.ssa.metas[k].block == blk {
         let ki = &ctx.ssa.insns[k];
-        if ki.condition_code() != ConditionCode::None || matches!(ki.mnemonic(), Mnemonic::Adc | Mnemonic::Sbb) {
-            any_read = true;
-        }
-        if kills_cf_without_read(ki) {
-            killed = true;
+        alive = left_behind(ki, alive);
+        if alive == 0 {
             break;
         }
         push_insn_writes(ctx, k, &mut all_mut, &mut mem);
         push_insn_writes(ctx, k, &mut later_mut, &mut mem);
         k += 1;
     }
-    (any_read || !killed, all_mut, later_mut, mem)
+    (read_later(ctx.ssa, ins_idx), all_mut, later_mut, mem)
 }
 
 pub fn bin_flag_needs(ctx: &FnCtx<'_>, ins_idx: usize, is_sub: bool) -> (bool, bool, Vec<String>, Vec<String>, bool) {
-    let (mut cf, mut ovf, mut killed, mut mem) = (false, false, false, false);
+    let (mut cf, mut ovf, mut alive, mut mem) = (false, false, CARRY_AND_REST, false);
     let (mut all_mut, mut later_mut) = (Vec::new(), Vec::new());
     push_insn_writes(ctx, ins_idx, &mut all_mut, &mut mem);
     let blk = ctx.ssa.metas[ins_idx].block;
     let mut k = ins_idx + 1;
     while k < ctx.ssa.insns.len() && ctx.ssa.metas[k].block == blk {
         let ki = &ctx.ssa.insns[k];
-        classify_flag_reader(ki, is_sub, &mut cf, &mut ovf);
-        if kills_cf_without_read(ki) {
-            killed = true;
+        classify_flag_reader(ki, alive, is_sub, &mut cf, &mut ovf);
+        alive = left_behind(ki, alive);
+        if alive == 0 {
             break;
         }
         push_insn_writes(ctx, k, &mut all_mut, &mut mem);
         push_insn_writes(ctx, k, &mut later_mut, &mut mem);
         k += 1;
     }
-    if !killed {
+    if alive != 0 {
         let last = &ctx.ssa.insns[k - 1];
         if matches!(last.flow_control(), FlowControl::Next | FlowControl::ConditionalBranch) {
-            scan_succ_flags(ctx, last.next_ip(), is_sub, &mut cf, &mut ovf);
+            scan_succ_flags(ctx, last.next_ip(), alive, is_sub, (&mut cf, &mut ovf));
         }
         if matches!(last.flow_control(), FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch)
             && let Some(bt) = branch_target(last)
         {
-            scan_succ_flags(ctx, bt, is_sub, &mut cf, &mut ovf);
+            scan_succ_flags(ctx, bt, alive, is_sub, (&mut cf, &mut ovf));
         }
     }
     (cf, ovf, all_mut, later_mut, mem)
@@ -252,7 +230,8 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
         _ => fmt_bin_expr(&safe_l, op, &safe_r),
     };
     let (ovf_a, ovf_b) = if swap_add { (safe_r, safe_l) } else { (safe_l, safe_r) };
-    state.flags = Some(Flags::arith(fop, flag_lhs, ovf_a, ovf_b));
+    let signed = if is_sub { ctx.types.signed(&ovf_a, &ovf_b, bits) } else { (false, false) };
+    state.flags = Some(Flags { signed, ..Flags::arith(fop, flag_lhs, ovf_a, ovf_b) });
     true
 }
 
@@ -269,8 +248,8 @@ pub fn step_carry(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
         && ins.op1_kind() == OpKind::Register
         && ins.op0_register() == ins.op1_register();
     let (mut raw_l, mut raw_r) = (ctx.op(state, ins, 0), ctx.op(state, ins, 1));
-    let (flags_live, all_mut, later_mut, mem_mut) = flag_lifetime_mutations(ctx, ins_idx);
-    if flags_live {
+    let (read, all_mut, later_mut, mem_mut) = flag_lifetime_mutations(ctx, ins_idx);
+    if read != 0 {
         if is_dirty(&cf, &all_mut, mem_mut) {
             let cv = format!("cf_{:x}", ins.ip());
             block.stmts.push(format!("u8 {cv} = {};", wrap_atom(&cf)));
@@ -312,6 +291,13 @@ pub fn step_carry(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
     true
 }
 
+/// Whether the variable that `ins` sets still has the new value where the flags are read.
+fn has_new_value(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, later: &[String], stores: bool) -> bool {
+    let web = ctx.ssa.metas[ins_idx].def_web.map(|web| &ctx.ssa.webs[web]);
+    ins.op0_kind() == OpKind::Register
+        && web.is_some_and(|web| web.total_reads > 0 && !is_dirty(&web.name, later, stores))
+}
+
 pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     let m = ins.mnemonic();
     let Some((_, pre, post)) = UNARY_OPS.iter().find(|(u, _, _)| *u == m) else { return false };
@@ -347,18 +333,19 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
         let mut prev_cf = cond_expr(ConditionCode::b, state.flags.as_ref());
         let sz = op_byte_width(ins);
         let bits = u8::try_from(sz * 8).unwrap_or(64);
-        let (flags_live, all_mut, later_mut, mem_mut) = flag_lifetime_mutations(ctx, ins_idx);
-        if flags_live {
-            if is_dirty(&prev_cf, &all_mut, mem_mut) {
-                let cv = format!("cf_{:x}", ins.ip());
-                block.stmts.push(format!("u8 {cv} = {};", wrap_atom(&prev_cf)));
-                prev_cf = cv;
-            }
-            if is_dirty(&val, &all_mut, mem_mut) {
-                let lv = format!("lhs_{:x}", ins.ip());
-                block.stmts.push(format!("u{bits} {lv} = {};", cast_u(&val, bits)));
-                val = lv;
-            }
+        let (read, all_mut, later_mut, mem_mut) = flag_lifetime_mutations(ctx, ins_idx);
+        // The carry flag stays as it was; the zero flag is about the new value.
+        if read & RflagsBits::CF != 0 && is_dirty(&prev_cf, &all_mut, mem_mut) {
+            let cv = format!("cf_{:x}", ins.ip());
+            block.stmts.push(format!("u8 {cv} = {};", wrap_atom(&prev_cf)));
+            prev_cf = cv;
+        }
+        let of_new =
+            RflagsBits::CF | if has_new_value(ctx, ins, ins_idx, &later_mut, mem_mut) { RflagsBits::ZF } else { 0 };
+        if read & !of_new != 0 && is_dirty(&val, &all_mut, mem_mut) {
+            let lv = format!("lhs_{:x}", ins.ip());
+            block.stmts.push(format!("u{bits} {lv} = {};", cast_u(&val, bits)));
+            val = lv;
         }
         let expr = wrap_unary(pre, &val, post);
         let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);

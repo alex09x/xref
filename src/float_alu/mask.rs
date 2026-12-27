@@ -19,6 +19,7 @@ use iced_x86::{Instruction, Mnemonic, OpKind};
 use super::{F32, F64, is_xmm_register, read_only_bytes, rip_memory_address, write_float};
 use crate::c_step::FnCtx;
 use crate::expr::State;
+use crate::image::Image;
 
 /// What a mask does to the low lane of its other operand.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,16 +28,14 @@ enum Mask {
     Abs,
 }
 
-/// The operation of a mask instruction (`xor` negates) and the scalar types it may work on: the
-/// integer forms say nothing of the type, so the mask decides.
+/// The operation of a mask instruction (`xor` negates) and the scalar types it may work on: compilers
+/// write `xorps` for a double too, as it is shorter, so the mask decides (#487).
 const fn kind(mnemonic: Mnemonic) -> Option<(bool, &'static [&'static str])> {
     match mnemonic {
-        Mnemonic::Xorpd | Mnemonic::Vxorpd => Some((true, &[F64])),
-        Mnemonic::Andpd | Mnemonic::Vandpd => Some((false, &[F64])),
-        Mnemonic::Xorps | Mnemonic::Vxorps => Some((true, &[F32])),
-        Mnemonic::Andps | Mnemonic::Vandps => Some((false, &[F32])),
-        Mnemonic::Pxor | Mnemonic::Vpxor => Some((true, &[F64, F32])),
-        Mnemonic::Pand | Mnemonic::Vpand => Some((false, &[F64, F32])),
+        Mnemonic::Xorpd | Mnemonic::Vxorpd | Mnemonic::Pxor | Mnemonic::Vpxor => Some((true, &[F64, F32])),
+        Mnemonic::Andpd | Mnemonic::Vandpd | Mnemonic::Pand | Mnemonic::Vpand => Some((false, &[F64, F32])),
+        Mnemonic::Xorps | Mnemonic::Vxorps => Some((true, &[F32, F64])),
+        Mnemonic::Andps | Mnemonic::Vandps => Some((false, &[F32, F64])),
         _ => None,
     }
 }
@@ -59,17 +58,17 @@ fn mask(bits: u64, ty: &str, negate: bool) -> Option<Mask> {
 /// The low lane of a constant at `address`: read-only data, or file-backed data that is not code
 /// (Free Pascal keeps its typed constants, masks included, in `.data`). A mutable global whose
 /// first value is exactly a sign or abs mask, used as one, is not expected.
-fn constant(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
+fn constant(image: &Image, address: u64, ty: &str) -> Option<u64> {
     let width = if ty == F64 { 8 } else { 4 };
     let end = address.checked_add(width as u64)?;
-    let in_data = ctx.image.metadata.load_segments.iter().any(|segment| {
+    let in_data = image.metadata.load_segments.iter().any(|segment| {
         !segment.executable
             && address >= segment.va
             && segment.va.checked_add(segment.file_size).is_some_and(|e| end <= e)
     });
-    let bytes = read_only_bytes(ctx.image, address, width)
-        .or_else(|| in_data.then(|| ctx.image.read(address, width)).flatten());
-    let Some(bytes) = bytes else { return whole_mask(ctx, address, ty) };
+    let bytes =
+        read_only_bytes(image, address, width).or_else(|| in_data.then(|| image.read(address, width)).flatten());
+    let Some(bytes) = bytes else { return whole_mask(image, address, ty) };
     let mut lane = [0_u8; 8];
     lane[..width].copy_from_slice(bytes);
     Some(u64::from_le_bytes(lane))
@@ -78,8 +77,8 @@ fn constant(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
 /// The low lane of a 16-byte constant anywhere in the file, code included, when every lane of it
 /// is the same sign or abs mask or zero: Delphi keeps its masks in the code after a function, and
 /// no instructions read as such a pattern.
-fn whole_mask(ctx: &FnCtx<'_>, address: u64, ty: &str) -> Option<u64> {
-    let bytes = ctx.image.read(address, 16)?;
+fn whole_mask(image: &Image, address: u64, ty: &str) -> Option<u64> {
+    let bytes = image.read(address, 16)?;
     let width = if ty == F64 { 8 } else { 4 };
     let lanes: Vec<u64> = bytes
         .chunks(width)
@@ -113,7 +112,7 @@ fn operand_constant(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index
                 (ins.memory_base() == iced_x86::Register::None && ins.memory_index() == iced_x86::Register::None)
                     .then(|| ins.memory_displacement64())
             }?;
-            constant(ctx, address, ty)
+            constant(ctx.image, address, ty)
         }
         OpKind::Register => {
             let text = state.reg(ins.op_register(index).full_register());
@@ -134,12 +133,39 @@ fn operand_constant(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index
                     (loads && load.op0_register().full_register() == ins.op_register(index).full_register())
                         .then(|| rip_memory_address(&load))
                         .flatten()
-                        .and_then(|address| constant(ctx, address, ty))
+                        .and_then(|address| constant(ctx.image, address, ty))
                 }
             }
         }
         _ => None,
     }
+}
+
+/// The type that a mask with a constant in memory gives `insns[at]`: the constant is its operand, or was
+/// loaded into its register right before.
+pub fn masked_type(image: &Image, insns: &[Instruction], at: usize) -> Option<&'static str> {
+    let ins = &insns[at];
+    let (negate, types) = kind(ins.mnemonic())?;
+    let integer = matches!(ins.mnemonic(), Mnemonic::Pxor | Mnemonic::Vpxor | Mnemonic::Pand | Mnemonic::Vpand);
+    if integer || ins.op0_kind() != OpKind::Register || !is_xmm_register(ins.op0_register()) {
+        return None;
+    }
+    let sources = if ins.op_count() == 3 { [2, 1] } else { [1, 0] };
+    let address = |index: u32| match ins.op_kind(index) {
+        OpKind::Memory => crate::scan::memory_address(ins),
+        OpKind::Register => {
+            let register = ins.op_register(index).full_register();
+            let sets = |ins: &&Instruction| ins.op0_register().full_register() == register;
+            insns[at.saturating_sub(8)..at].iter().rev().find(sets).and_then(rip_memory_address)
+        }
+        _ => None,
+    };
+    types.iter().copied().find(|ty| {
+        sources
+            .into_iter()
+            .filter_map(address)
+            .any(|at| constant(image, at, ty).is_some_and(|bits| mask(bits, ty, negate).is_some()))
+    })
 }
 
 /// Lifts `xorpd`/`andpd` (and the `ps` and VEX forms) with a sign or abs mask: `-x`, `fabs(x)`.

@@ -13,7 +13,7 @@
 
 use std::collections::HashSet;
 
-use iced_x86::{FlowControl, Instruction};
+use iced_x86::{ConditionCode, FlowControl, Instruction};
 
 use crate::bit_ops::STATUS;
 use crate::cfg::{Block, Term};
@@ -81,7 +81,21 @@ fn printed(block: &Block, call: &Pending, exact: bool) -> usize {
 /// How many instructions read the flags that `ins_idx` leaves, on all ways from it up to where they
 /// are changed.
 pub fn flag_reads(ssa: &SsaCfg, ins_idx: usize) -> usize {
-    let mut readers = HashSet::new();
+    readers(ssa, ins_idx).0.len()
+}
+
+/// Which of the flags that `ins_idx` leaves an instruction reads later.
+pub fn read_later(ssa: &SsaCfg, ins_idx: usize) -> u32 {
+    readers(ssa, ins_idx).1
+}
+
+/// The conditions that are read from the flags that `ins_idx` leaves.
+pub fn conditions(ssa: &SsaCfg, ins_idx: usize) -> HashSet<ConditionCode> {
+    readers(ssa, ins_idx).0.into_iter().map(|at| ssa.insns[at].condition_code()).collect()
+}
+
+fn readers(ssa: &SsaCfg, ins_idx: usize) -> (HashSet<usize>, u32) {
+    let (mut readers, mut read) = (HashSet::new(), 0);
     let mut seen = HashSet::new();
     // Where to go on, with the flags still there: `stc` changes only one of them.
     let mut open = vec![(ins_idx + 1, STATUS)];
@@ -90,6 +104,7 @@ pub fn flag_reads(ssa: &SsaCfg, ins_idx: usize) -> usize {
         while let Some(ins) = ssa.insns.get(at).filter(|_| left != 0 && seen.insert((at, left))) {
             if ins.rflags_read() & left != 0 {
                 readers.insert(at);
+                read |= ins.rflags_read() & left;
             }
             left &= !ins.rflags_modified();
             if ends(ins) {
@@ -104,7 +119,7 @@ pub fn flag_reads(ssa: &SsaCfg, ins_idx: usize) -> usize {
             at += 1;
         }
     }
-    readers.len()
+    (readers, read)
 }
 
 /// Prints the call `at` of those that wait where it was made, as the statement `line` makes of it, and

@@ -78,6 +78,10 @@ pub struct SsaCfg {
     pub caller_stats: crate::caller_ret::CallerRetStats,
     pub rax_proven_unused: bool,
     pub rdx_returned: bool,
+    /// The floating-point arguments and results of the calls, by the address of the call.
+    pub call_floats: HashMap<u64, crate::call_floats::CallFloats>,
+    pub returns_byte: bool,
+    pub left: crate::call_floats::Left,
 }
 
 pub struct UnionFind {
@@ -295,6 +299,9 @@ impl SsaCfg {
             caller_stats,
             rax_proven_unused,
             rdx_returned: graph.rdx_returned,
+            call_floats: graph.call_floats,
+            returns_byte: graph.returns_byte,
+            left: graph.left,
         };
         out.solve_webs(&graph.rws, &graph.block_ranges, &graph.succs, &graph.live_out, sig, &mut metas);
         out.metas = metas;

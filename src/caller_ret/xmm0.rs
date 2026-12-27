@@ -13,34 +13,19 @@
 
 use std::ops::Range;
 
-use iced_x86::{Instruction, InstructionInfoFactory, OpAccess, Register};
+use iced_x86::{Instruction, InstructionInfoFactory};
 
 use super::RegFate;
 use super::trace::trace_reg_after;
 use crate::graph::call_target;
 use crate::image::Image;
-use crate::sig::xmm::xmm_zero_idiom;
+use crate::sig::xmm::xmm_rw;
 
 /// One instruction's effect on `xmm0`: read (any width), fully overwritten, or untouched.
-/// A merging write (`movsd xmm0, xmm1`, `cvtsi2sd xmm0, rax`) reads the upper lanes and counts as
-/// a read.
-fn insn_xmm0_step(factory: &mut InstructionInfoFactory, ins: &Instruction) -> Option<RegFate> {
-    if xmm_zero_idiom(ins) == Some(0) {
-        return Some(RegFate::Killed);
-    }
-    let mut wrote = false;
-    for u in factory.info(ins).used_registers() {
-        if u.register().full_register() == Register::ZMM0 {
-            match u.access() {
-                OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite => {
-                    return Some(RegFate::Read(8));
-                }
-                OpAccess::Write => wrote = true,
-                _ => {}
-            }
-        }
-    }
-    wrote.then_some(RegFate::Killed)
+/// A write that keeps the upper lanes (`movsd xmm0, xmm1`, `cvtsi2sd xmm0, rax`) replaces the number.
+fn insn_xmm0_step(factory: &mut InstructionInfoFactory, ins: &Instruction, _: &mut bool) -> Option<RegFate> {
+    let (read, written) = xmm_rw(factory, ins);
+    if read & 1 != 0 { Some(RegFate::Read(8)) } else { (written & 1 != 0).then_some(RegFate::Killed) }
 }
 
 /// What happens to `xmm0` after the call that returns to `entry_ip`, and the direct targets of

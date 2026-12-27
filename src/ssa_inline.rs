@@ -143,7 +143,8 @@ fn assign_param_webs(
             ssa.webs[clob_wid].name = reg_name(reg);
         }
         if let Some(ak) = ABI_ARGS.iter().position(|&r| r == reg).filter(|_| sig.regs.contains(&reg)) {
-            if ssa.webs[wid].defs.is_empty() && wid != clob_wid {
+            // After a call that changes it the register holds nothing the function can use.
+            if ssa.webs[wid].defs.is_empty() {
                 (ssa.webs[wid].is_param, ssa.webs[wid].name) = (Some(ak), format!("arg_{ak}"));
             } else {
                 ssa.webs[wid].init_from_arg = Some(ak);

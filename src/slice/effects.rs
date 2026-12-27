@@ -10,7 +10,7 @@
 //! What a line of a listing reads and sets. A call can read and change the stack objects whose
 //! address it gets.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::slice_parse::{extract_idents, pure_decl_ident, split_single_line_if};
 
@@ -23,7 +23,8 @@ pub struct Effects {
     pub reads: Vec<String>,
 }
 
-/// How far behind an address on the stack its object goes, as far as a listing can tell.
+/// How far an object on the stack goes at least. It ends where the listing takes the next address, or with
+/// the locals (#521); an address nearer than this can be the one of a part of it.
 const OBJECT: i64 = 24;
 
 /// The stack slots of a listing and the variables that hold the address of one.
@@ -31,6 +32,9 @@ const OBJECT: i64 = 24;
 pub struct Stack {
     slots: BTreeMap<i64, String>,
     pointers: HashMap<String, Vec<i64>>,
+    /// The slots whose address is taken, and those that the listing names.
+    taken: BTreeSet<i64>,
+    named: BTreeSet<i64>,
 }
 
 /// `slot_28` is 0x28 above the stack pointer, `slot_m28` as far below the frame.
@@ -58,7 +62,7 @@ fn assigned(code: &str) -> Option<(String, &str)> {
 
 impl Stack {
     pub fn of<'c>(code: impl Iterator<Item = &'c str> + Clone) -> Self {
-        let mut stack = Self::default();
+        let mut stack = Self { taken: code.clone().flat_map(addresses).collect(), ..Self::default() };
         for line in code.clone().filter(|line| line.contains("slot_")) {
             // Two calls can pass a value on in a part of the object that no line names.
             for start in addresses(line) {
@@ -69,7 +73,10 @@ impl Stack {
                     });
                 }
             }
-            stack.slots.extend(extract_idents(line).into_iter().filter_map(|name| Some((slot(&name)?, name))));
+            for (at, name) in extract_idents(line).into_iter().filter_map(|name| Some((slot(&name)?, name))) {
+                stack.named.insert(at);
+                stack.slots.insert(at, name);
+            }
             if let Some((name, value)) = assigned(line)
                 && value.starts_with("&slot_")
             {
@@ -98,19 +105,44 @@ impl Stack {
         }
     }
 
+    /// Where the object at `start` ends.
+    fn end(&self, start: i64) -> i64 {
+        self.taken.range(start.saturating_add(OBJECT)..).next().copied().unwrap_or(i64::MAX)
+    }
+
+    /// What the calls in `code` get of the objects on the stack, for each that ends in front of another
+    /// slot: it may go on there.
+    pub fn bounds<'c>(&self, code: impl Iterator<Item = &'c str>) -> Vec<String> {
+        let mut starts = BTreeSet::new();
+        for line in code.filter(|line| calls(line)) {
+            starts.extend(addresses(line));
+            starts.extend(extract_idents(line).iter().filter_map(|name| self.pointers.get(name)).flatten());
+        }
+        let bound = |start: i64| {
+            let behind = self.named.range(self.end(start)..).next()?;
+            Some(format!("&{} up to {}", self.slots.get(&start)?, self.slots.get(behind)?))
+        };
+        self.reached(starts.into_iter().collect()).0.into_iter().filter_map(bound).collect()
+    }
+
     /// The slots of the objects at `starts`, with the objects whose address is in one of them.
-    fn objects(&self, mut starts: Vec<i64>) -> Vec<String> {
-        let (mut seen, mut names) = (HashSet::new(), Vec::new());
+    fn objects(&self, starts: Vec<i64>) -> Vec<String> {
+        self.reached(starts).1
+    }
+
+    /// The objects at `starts` and those whose address is in one of them, with the slots of all.
+    fn reached(&self, mut starts: Vec<i64>) -> (BTreeSet<i64>, Vec<String>) {
+        let (mut seen, mut names) = (BTreeSet::new(), Vec::new());
         while let Some(start) = starts.pop() {
             if !seen.insert(start) {
                 continue;
             }
-            for name in self.slots.range(start..start.saturating_add(OBJECT)).map(|(_, name)| name) {
+            for name in self.slots.range(start..self.end(start)).map(|(_, name)| name) {
                 starts.extend(self.pointers.get(name).into_iter().flatten());
                 names.push(name.clone());
             }
         }
-        names
+        (seen, names)
     }
 }
 

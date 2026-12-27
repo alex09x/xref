@@ -172,12 +172,13 @@ const fn is_ident(c: char) -> bool {
 }
 
 /// An identifier: letters, digits and `_`, not starting with a digit. Free Pascal names its
-/// program body `$main`, so a DWARF name may start with `$`; a Delphi System helper inferred from
-/// its code reads `System.@AsClass`, the `@` marking the name as inferred.
+/// program body `$main` and an instance of a generic class `TLIST$1$CRC5A3C21F7`, so a DWARF name may
+/// have `$` (#501); a Delphi System helper inferred from its code reads `System.@AsClass`, the `@`
+/// marking the name as inferred.
 fn word(part: &str, dollar: bool) -> bool {
     let body = if dollar { part.strip_prefix('$').or_else(|| part.strip_prefix('@')).unwrap_or(part) } else { part };
     body.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && body.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && body.chars().all(|c| is_ident(c) || (dollar && c == '$'))
 }
 
 #[cfg(test)]

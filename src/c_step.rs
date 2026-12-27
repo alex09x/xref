@@ -19,22 +19,23 @@ use iced_x86::{ConditionCode, FlowControl, Instruction, Mnemonic, OpKind, Regist
 use crate::callee_meta::is_target_noreturn;
 use crate::calls::call_expr_abi;
 use crate::cfg::{Block, Term};
-use crate::expr::{Flags, MOVES, State, cond_expr, mem_expr, neg_cond_expr, op_expr, stack_name};
+use crate::expr::{Flags, MOVES, State, cond_expr, neg_cond_expr, op_expr, stack_name};
 use crate::image::Image;
 use crate::listing::{is_call, is_conditional_tail_call};
 use crate::locations::Location;
 use crate::runtime::RuntimeMap;
 use crate::scan::branch_target;
-use crate::sig::import_arity;
 use crate::simplify::simplify_ternary;
 use crate::slice_parse::MarkKind;
 use crate::ssa_cfg::gpr_idx;
 
+mod assign;
 mod moves;
 mod notes;
 use crate::ssa_webs::SsaCfg;
 use crate::tables::Table;
 use crate::type_facts::ReturnKind;
+pub use assign::assign;
 use moves::{step_move, step_stack};
 use notes::{push_callee_note, push_dispatch_note, tail_call};
 
@@ -56,8 +57,12 @@ pub struct FnCtx<'a> {
     pub xmm_live: Option<&'a crate::xmm_live::XmmLive>,
     /// Indirect calls through constant records (vtables) and their possible targets.
     pub dispatches: &'a [crate::vtables::Dispatch],
+    /// The names of single-precision parameters.
+    pub singles: Vec<String>,
     /// Inlined chrono `timestamp_millis` sequences, named after their result.
     pub chrono: &'a crate::chrono_ms::Chrono,
+    /// The types that the variables are declared with.
+    pub types: crate::c_types::Types,
 }
 
 impl FnCtx<'_> {
@@ -84,7 +89,16 @@ impl FnCtx<'_> {
 
 fn sync_insn_reads(ssa: &SsaCfg, state: &mut State, ins_idx: usize, ip: u64) {
     state.cur_norm_sp = ssa.stack.norm_by_ip.get(&ip).copied();
-    state.cur_arg_sp = ssa.stack.arg_by_ip.get(&ip).copied();
+    state.cur_arg = ssa.stack.arg_by_ip.get(&ip).copied();
+    state.cur_indexed = ssa.stack.indexed_by_ip.get(&ip).copied();
+    match ssa.stack.rsp_by_ip.get(&ip) {
+        Some(&norm) => state.regs.insert(Register::RSP, format!("&{}", stack_name(norm))),
+        None if state.regs.get(&Register::RSP).is_some_and(|text| text.starts_with('&')) => {
+            state.regs.remove(&Register::RSP)
+        }
+        None => None,
+    };
+    state.call_floats = Some(ssa.call_floats.get(&ip).copied().unwrap_or_default());
     let meta = &ssa.metas[ins_idx];
     state.read_webs.clear();
     state.read_webs.extend_from_slice(&meta.read_webs[..usize::from(meta.read_cnt)]);
@@ -114,113 +128,28 @@ pub fn flush_block_end(ctx: &FnCtx<'_>, state: &mut State, ip: Option<u64>, line
     }
 }
 
-pub fn assign(
-    ctx: &FnCtx<'_>,
-    state: &mut State,
-    instruction: &Instruction,
-    ins_idx: usize,
-    mut rhs: String,
-    lines: &mut Vec<String>,
-) -> Option<String> {
-    if instruction.op0_kind() == OpKind::Register {
-        if instruction.op0_register().size() == 4
-            && let Some(v) = rhs
-                .strip_prefix("0x")
-                .and_then(|h| u64::from_str_radix(h, 16).ok())
-                .or_else(|| rhs.parse::<i64>().ok().map(i64::cast_unsigned))
-        {
-            rhs = crate::expr::num(v & 0xffff_ffff);
-        }
-        let full = instruction.op0_register().full_register();
-        state.rodata_ptrs.remove(&full);
-        state.inline_regs.remove(&full);
-        if gpr_idx(full).is_none() {
-            state.set_reg(full, rhs);
-            return None;
-        }
-        let meta = &ctx.ssa.metas[ins_idx];
-        if meta.elide_def {
-            return None;
-        }
-        let wid = meta.def_web?;
-        let web = &ctx.ssa.webs[wid];
-        // Only a web one instruction defines, with no value from the caller and no bytes kept, holds
-        // the same value at every read.
-        if web.defs.len() == 1 && web.is_param.is_none() && web.init_from_arg.is_none() && meta.partial_merge.is_none()
-        {
-            if matches!(rhs.as_str(), "-1" | "0xffffffffffffffff" | "0") {
-                state.const_saved.insert(wid, rhs.clone());
-            }
-            if import_arity(&rhs).is_some() || rhs.starts_with("fn_") {
-                state.fn_saved.insert(wid, rhs.clone());
-            }
-        }
-        if let Some(bits) = meta.partial_merge {
-            let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
-            let wname = &web.name;
-            let rp = if rhs.contains(' ') && !rhs.starts_with('(') { format!("({rhs})") } else { rhs.clone() };
-            let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
-            let merged =
-                if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") };
-            lines.push(format!("{wname} = {merged};"));
-            state.regs.insert(full, wname.clone());
-            return Some(wname.clone());
-        }
-        if meta.can_inline
-            && !ctx.is_marked(instruction)
-            && (instruction.mnemonic() == Mnemonic::Lea || rhs.len() <= 56)
-        {
-            state.inline_regs.insert(full, rhs);
-            return None;
-        }
-        if web.total_reads == 0 && !ctx.partial_slice && !ctx.is_marked(instruction) {
-            return None;
-        }
-        let wname = web.name.clone();
-        if wname != rhs {
-            lines.push(format!("{wname} = {rhs};"));
-        }
-        state.regs.insert(full, wname.clone());
-        return Some(wname);
+/// `ret` as a `return` statement.
+fn step_return(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
+    // Read xmm0 before the flush so a float result returns its expression, not `zmm0`.
+    let float_ret = matches!(ctx.ret_kind, ReturnKind::Float(_));
+    let xmm0 = (float_ret || ctx.xmm0_note.is_some()).then(|| state.reg(Register::ZMM0));
+    flush_block_end(ctx, state, None, &mut block.stmts);
+    let mut ret = match ctx.ret_kind {
+        ReturnKind::VoidUnused => "return; /* callers ignore rax */".to_owned(),
+        ReturnKind::Void => "return;".to_owned(),
+        ReturnKind::Pair => format!("return ({}, {});", state.reg(Register::RAX), state.reg(Register::RDX)),
+        ReturnKind::Single(_) | ReturnKind::NoReturn => format!("return {};", state.reg(Register::RAX)),
+        ReturnKind::Float(_) => format!("return {};", xmm0.clone().unwrap_or_default()),
+    };
+    if let (Some(ty), Some(value), false) = (ctx.xmm0_note, xmm0, float_ret) {
+        let _ = write!(ret, " /* xmm0 = {value} ({ty}) */");
     }
-    if let Some(&norm) = ctx.ssa.stack.norm_by_ip.get(&instruction.ip())
-        && !instruction.is_ip_rel_memory_operand()
-    {
-        if ctx.ssa.stack.spill_to_arg.contains_key(&norm) {
-            return None;
-        }
-        if instruction.memory_size().size() == 16 && rhs == "0" && ctx.ssa.stack.split_zero_128.contains(&norm) {
-            lines.push(format!("{} = 0;", stack_name(norm)));
-            lines.push(format!("{} = 0;", stack_name(norm + 8)));
-            return None;
-        }
-        let sname = stack_name(norm);
-        lines.push(format!("{sname} = {rhs};"));
-        return Some(sname);
-    }
-    let lhs = moves::sse_store_lhs(instruction, mem_expr(ctx.image, ctx.locations, state, instruction));
-    lines.push(format!("{lhs} = {rhs};"));
-    None
+    block.term = Term::Return(ret);
 }
 
 fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     match instruction.flow_control() {
-        FlowControl::Return => {
-            // Read xmm0 before the flush so a float result returns its expression, not `zmm0`.
-            let float_ret = matches!(ctx.ret_kind, ReturnKind::Float(_));
-            let xmm0 = (float_ret || ctx.xmm0_note.is_some()).then(|| state.reg(Register::ZMM0));
-            flush_block_end(ctx, state, None, &mut block.stmts);
-            let mut ret = match ctx.ret_kind {
-                ReturnKind::VoidUnused => "return; /* callers ignore rax */".to_owned(),
-                ReturnKind::Pair => format!("return ({}, {});", state.reg(Register::RAX), state.reg(Register::RDX)),
-                ReturnKind::Single(_) | ReturnKind::NoReturn => format!("return {};", state.reg(Register::RAX)),
-                ReturnKind::Float(_) => format!("return {};", xmm0.clone().unwrap_or_default()),
-            };
-            if let (Some(ty), Some(value), false) = (ctx.xmm0_note, xmm0, float_ret) {
-                let _ = write!(ret, " /* xmm0 = {value} ({ty}) */");
-            }
-            block.term = Term::Return(ret);
-        }
+        FlowControl::Return => step_return(ctx, state, block),
         FlowControl::Interrupt | FlowControl::Exception => {
             if !matches!(&block.term, Term::Return(s) if !s.is_empty()) {
                 flush_block_end(ctx, state, None, &mut block.stmts);
@@ -229,11 +158,15 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
         }
         FlowControl::Call | FlowControl::IndirectCall => {
             let meta = &ctx.ssa.metas[ins_idx];
+            let regs = crate::outgoing::registers(state, &meta.call_arg_regs);
+            state.stack_args = crate::outgoing::args(ctx, state, instruction, (regs.len(), meta.call_arg_regs.len()));
+            let stack_args = state.stack_args.len();
             let (target, call, float_ret) =
-                call_expr_abi(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(&meta.call_arg_regs));
+                call_expr_abi(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
             push_callee_note(ctx, state, target, &mut block.stmts);
             push_dispatch_note(ctx, instruction, target, &mut block.stmts);
             state.clear_scratch();
+            crate::outgoing::called(ctx, state, instruction, stack_args);
             state.clobber_xmm(ctx.xmm_live.map_or(u16::MAX, |live| live.clobbers(instruction.ip())));
             if !ctx.partial_slice && target.is_some_and(|t| is_target_noreturn(ctx.image, ctx.runtime, t)) {
                 flush_block_end(ctx, state, None, &mut block.stmts);
@@ -242,6 +175,9 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
                 // The callee returns a scalar float in xmm0: name it like a lifted float result.
                 let name = format!("fp_{:x}", instruction.ip());
                 block.stmts.push(format!("{ty} {name} = {call};"));
+                if ty == crate::sig::xmm::F32 {
+                    state.singles.insert(name.clone());
+                }
                 state.set_reg(Register::ZMM0, name);
                 let _ = state.reg(Register::ZMM0);
             } else if meta.can_inline && !ctx.is_marked(instruction) && call.len() <= 56 {
@@ -266,10 +202,10 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
             if is_conditional_tail_call(instruction, ctx.function) {
                 let mut lines = Vec::new();
                 // The way that does not jump goes on with every register and argument as it was.
-                let kept = (state.regs.clone(), state.pushed.clone(), state.outgoing.clone());
+                let kept = (state.regs.clone(), state.pushed.clone(), state.outgoing.clone(), state.stores.clone());
                 let call = tail_call(ctx, state, instruction, ins_idx, &mut lines);
-                (state.regs, state.pushed, state.outgoing) = kept;
-                if ctx.ret_kind == ReturnKind::VoidUnused {
+                (state.regs, state.pushed, state.outgoing, state.stores) = kept;
+                if ctx.ret_kind.is_void() {
                     lines.extend([format!("{call};"), "return;".to_owned()]);
                 } else {
                     lines.push(format!("return {call};"));
@@ -289,7 +225,7 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
             } else if is_call(instruction, ctx.function) || instruction.flow_control() == FlowControl::IndirectBranch {
                 let call = tail_call(ctx, state, instruction, ins_idx, &mut block.stmts);
                 flush_block_end(ctx, state, Some(instruction.ip()), &mut block.stmts);
-                if ctx.ret_kind == ReturnKind::VoidUnused {
+                if ctx.ret_kind.is_void() {
                     block.stmts.push(format!("{call};"));
                     block.term = Term::Return("return;".to_owned());
                 } else {
@@ -310,12 +246,36 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     // After the reads are synced: an input of an inlined chrono `timestamp_millis` reads its
     // current value.
     let note = if ctx.chrono.found.is_empty() { None } else { crate::chrono_ms::before(ctx, state, instruction) };
+    let from = block.stmts.len();
+    crate::outgoing::overwrite(ctx, state, instruction);
     step_instruction(ctx, state, instruction, ins_idx, block);
+    let meta = &ctx.ssa.metas[ins_idx];
+    for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
+        crate::outgoing::assigned(state, &ctx.ssa.webs[web].name);
+    }
     if !crate::bit_ops::sets_known_flags(instruction) {
         state.flags = None;
     }
+    if !crate::bit_ops::changes_flags(instruction) && instruction.flow_control() == FlowControl::Next {
+        crate::kept_flags::keep(ctx, state, instruction, ins_idx, from, block);
+    }
     crate::inlined_calls::keep(ctx.ssa, ins_idx, state, block);
     block.stmts.extend(note);
+}
+
+/// The operand `operand` of a test: the constant when the register holds one and the code compares it with
+/// itself or with another constant (#520).
+fn tested(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, operand: u32) -> String {
+    let text = ctx.op(state, ins, operand);
+    let other = 1 - operand;
+    let register = ins.op_register(operand);
+    let fixed = ins.op_kind(operand) == OpKind::Register
+        && match ins.op_kind(other) {
+            OpKind::Register => ins.op_register(other) == register,
+            kind => kind != OpKind::Memory,
+        };
+    let known = if fixed { state.saved(&state.const_saved, register) } else { None };
+    known.filter(|value| value == "0").unwrap_or(text)
 }
 
 fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_idx: usize, block: &mut Block) {
@@ -340,20 +300,17 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     if crate::float_alu::step(ctx, state, instruction, ins_idx, block) {
         return;
     }
-    if let Some(&rsp_off) = ctx.ssa.stack.rsp_copy_by_ip.get(&instruction.ip()) {
-        let _ = assign(ctx, state, instruction, ins_idx, format!("&{}", stack_name(rsp_off)), &mut block.stmts);
-        return;
-    }
     // Float compares (`ucomisd`, `vucomiss`, ...) set float flags in `float_alu`.
     if mnemonic == Mnemonic::Cmp {
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
-        let (lhs, rhs) = (ctx.op(state, instruction, 0), ctx.op(state, instruction, 1));
-        state.flags = Some(Flags::from_cmp_width(mnemonic, lhs, rhs, bits));
+        let (lhs, rhs) = (tested(ctx, state, instruction, 0), ctx.op(state, instruction, 1));
+        let signed = ctx.types.signed(&lhs, &rhs, bits);
+        state.flags = Some(Flags { signed, ..Flags::from_cmp_width(mnemonic, lhs, rhs, bits) });
         return;
     }
     if mnemonic == Mnemonic::Test {
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
-        let (lhs, rhs) = (ctx.op(state, instruction, 0), ctx.op(state, instruction, 1));
+        let (lhs, rhs) = (tested(ctx, state, instruction, 0), tested(ctx, state, instruction, 1));
         state.flags = Some(Flags::test_width(if lhs == rhs { lhs } else { format!("({lhs} & {rhs})") }, bits));
         return;
     }
@@ -394,7 +351,8 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
         OpKind::Memory => instruction.memory_size().size() > 16,
         _ => false,
     });
-    if MOVES.contains(&mnemonic) && !wide {
+    // `movsd` is the SSE move and the string move of 4 bytes (#485).
+    if MOVES.contains(&mnemonic) && !wide && !instruction.is_string_instruction() {
         step_move(ctx, state, instruction, ins_idx, dst_reg, block);
         return;
     }

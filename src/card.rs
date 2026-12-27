@@ -38,7 +38,7 @@ pub fn analyze_card(image: &Image, function: &Range<u64>) -> FunctionCard {
     let (callees, indirect_calls, panic_callees) = calls::analyze_calls(image, function);
 
     let in_regs: Vec<String> = sig.regs.into_iter().map(reg_name).collect();
-    let in_stack: Vec<String> = sig.stack_args.into_iter().map(|idx| format!("stack{idx}")).collect();
+    let in_stack: Vec<String> = sig.stack.indexes().into_iter().map(|idx| format!("stack{idx}")).collect();
 
     let name = image.symbols.iter().find(|(addr, _)| *addr == function.start).map(|(_, name)| name.clone());
 

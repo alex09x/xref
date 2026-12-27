@@ -54,12 +54,13 @@ pub fn rewrite_breaks(stmts: &mut [String], exit: u64) -> bool {
     changed
 }
 
-pub fn prune_unreachable(blocks: &mut Vec<Block>) -> bool {
-    if blocks.len() <= 1 {
-        return false;
+/// Which blocks the first one leads to.
+pub fn reachable(blocks: &[Block]) -> Vec<bool> {
+    let count = blocks.len();
+    let mut seen = vec![false; count];
+    if count == 0 {
+        return seen;
     }
-    let before = blocks.len();
-    let mut seen = vec![false; before];
     let mut queue = VecDeque::from([0usize]);
     seen[0] = true;
     let visit = |target: u64, seen: &mut [bool], queue: &mut VecDeque<usize>| {
@@ -76,14 +77,14 @@ pub fn prune_unreachable(blocks: &mut Vec<Block>) -> bool {
         }
         match &blocks[idx].term {
             Term::Fall => {
-                if idx + 1 < before && !seen[idx + 1] {
+                if idx + 1 < count && !seen[idx + 1] {
                     seen[idx + 1] = true;
                     queue.push_back(idx + 1);
                 }
             }
             Term::Jump(t) => visit(*t, &mut seen, &mut queue),
             Term::Cond { target, .. } => {
-                if idx + 1 < before && !seen[idx + 1] {
+                if idx + 1 < count && !seen[idx + 1] {
                     seen[idx + 1] = true;
                     queue.push_back(idx + 1);
                 }
@@ -98,6 +99,15 @@ pub fn prune_unreachable(blocks: &mut Vec<Block>) -> bool {
             Term::Return(_) => {}
         }
     }
+    seen
+}
+
+pub fn prune_unreachable(blocks: &mut Vec<Block>) -> bool {
+    if blocks.len() <= 1 {
+        return false;
+    }
+    let before = blocks.len();
+    let seen = reachable(blocks);
     let mut keep = seen.into_iter();
     blocks.retain(|_| keep.next().unwrap_or(false));
     blocks.len() < before

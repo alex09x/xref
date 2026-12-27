@@ -86,14 +86,17 @@ fn slice_parse_coverage() {
     let call = effects("fn_sub(&slot_20, 1);", &stack);
     assert_eq!(call.may_set, ["slot_20", "slot_28", "slot_30"]);
     assert_eq!(call.sets.len(), 0);
-    let object = ["slot_10", "slot_14", "slot_18", "slot_20"];
+    // Up to the end of the locals: the listing takes no address behind this one (#521).
+    let object = ["slot_10", "slot_14", "slot_18", "slot_20", "slot_28", "slot_30"];
     let through = effects("v_1 = fn_sub(ptr_w);", &stack);
     assert_eq!(through.sets, ["v_1"]);
     assert_eq!(through.may_set, object);
     assert_eq!(effects("v_1 = ptr_w;", &stack).may_set.len(), 0);
     // Slots below a frame pointer.
     let below = Stack::of(["slot_m28 = 7;", "slot_m20 = 1;", "slot_m8 = 2;"].into_iter());
-    assert_eq!(effects("fn_sub(&slot_m28);", &below).may_set, ["slot_m28", "slot_m20"]);
+    assert_eq!(effects("fn_sub(&slot_m28);", &below).may_set, ["slot_m28", "slot_m20", "slot_m8"]);
+    let two = Stack::of(["f(&slot_10);", "slot_28 = 7;", "g(&slot_40, slot_48);"].into_iter());
+    assert_eq!(effects("f(&slot_10);", &two).may_set, ["slot_10", "slot_18", "slot_20", "slot_28"]);
     let read = effects("v_1 = (u32)*(u64 *)(ptr_v + 4);", &stack);
     assert!(read.may_set.is_empty() && read.reads.contains(&"slot_14".to_owned()));
     assert_eq!(effects("*(u32 *)(ptr_v + 4) = v_2;", &stack).may_set, object);

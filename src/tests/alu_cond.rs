@@ -304,11 +304,10 @@ fn decompiles_issue_31_hex_loop_and_carry_alu_variants() {
         op: FlagOp::Other,
         bits: 64,
         ovf: Some(("a".to_owned(), "b".to_owned())),
-        carry: None,
+        ..Flags::default()
     };
     assert_eq!(cond_expr(ConditionCode::o, Some(&other_ovf)), "overflow(a, b)");
-    let neg_no_ovf =
-        Flags { lhs: "x".to_owned(), rhs: "0".to_owned(), op: FlagOp::Neg, bits: 64, ovf: None, carry: None };
+    let neg_no_ovf = Flags { lhs: "x".to_owned(), rhs: "0".to_owned(), op: FlagOp::Neg, bits: 64, ..Flags::default() };
     assert_eq!(cond_expr(ConditionCode::b, Some(&neg_no_ovf)), "x < 0");
     assert_eq!(cond_expr(ConditionCode::ae, Some(&neg_no_ovf)), "x >= 0");
     assert!(!has_call(r#"x = "\"foo()\"";"#));

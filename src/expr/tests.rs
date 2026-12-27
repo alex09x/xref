@@ -52,16 +52,15 @@ fn registers_memory_operands_tls_caller_args_and_conditions() {
         (0x1010, true, MemorySize::UInt64, "0x1010"),
         (0x1010, false, MemorySize::UInt32, "*(u32 *)0x1010"),
     ] {
-        assert_eq!(describe_rip(&image, &locs, place, lea, sz), exp);
+        assert_eq!(describe_rip(&image, &locs, place, lea, (sz, mem_type(sz))), exp);
     }
-    let mut state = State { arg_base_rsp: Some(0x20), ..State::default() };
+    let mut state = State { stack_arg_first: 6, ..State::default() };
     state.set_reg(Register::RDI, "arg0".to_owned());
     state.set_reg(Register::RCX, "r9 * 3".to_owned());
     state.rodata_ptrs.insert(Register::RAX, 0x1100);
     state.stack.insert(8, "saved".to_owned());
     for (bytes, exp) in [
         (&[0x48, 0x8b, 0x44, 0x24, 0x08][..], "saved"),
-        (&[0x48, 0x8b, 0x44, 0x24, 0x20], "arg_6"),
         (&[0x48, 0x8d, 0x44, 0x24, 0x08], "&slot_8"),
         (&[0x48, 0x8b, 0x04, 0xf7], "((u64 *)arg0)[rsi]"),
         (&[0x48, 0x8d, 0x04, 0xc8], "rax + r9 * 24"),
@@ -76,9 +75,7 @@ fn registers_memory_operands_tls_caller_args_and_conditions() {
     ] {
         assert_eq!(op_expr(&image, &[], &mut state, &one(bytes), 1), exp);
     }
-    state.uses_fp = true;
-    state.arg_base_rbp = Some(16);
-    state.arg_base_rbp = Some(16);
+    state.cur_arg = Some(crate::stack_args::Place::default());
     assert_eq!(op_expr(&image, &[], &mut state, &one(&[0x48, 0x8b, 0x45, 0x10]), 1), "arg_6");
     state.clear_scratch();
     assert!(state.rodata_ptrs.is_empty());

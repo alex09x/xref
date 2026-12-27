@@ -19,10 +19,10 @@ pub fn demangle(raw: &str) -> Option<String> {
     let at = raw.find("_$$_")?;
     let (scope, rest) = (&raw[..at], &raw[at + 4..]);
     let name = rest.split('$').next().filter(|name| identifier(name))?;
-    // `P$STOCK$_$TITEMS_$_` ends a class chain with `_$_`; each class follows a `$_$`.
-    let classes: Vec<&str> =
-        scope.strip_suffix("_$_").map(|chain| chain.split("$_$").skip(1).collect()).unwrap_or_default();
-    if !classes.iter().all(|class| identifier(class)) {
+    // `P$STOCK$_$TITEMS_$_TCURSOR_$_`: a `$_$` after the unit, then each class with a `_$_` behind it.
+    let chain = scope.strip_suffix("_$_").and_then(|chain| chain.split_once("$_$"));
+    let classes: Vec<&str> = chain.map(|(_, classes)| classes.split("_$_").collect()).unwrap_or_default();
+    if !classes.iter().all(|class| class_name(class)) {
         return None;
     }
     Some(classes.into_iter().chain([name]).collect::<Vec<_>>().join("."))
@@ -45,6 +45,14 @@ fn identifier(text: &str) -> bool {
         && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// The name of a class. An instance of a generic one is `TLIST$1$CRC5A3C21F7`: the number of the type
+/// arguments and a checksum of them (#501).
+fn class_name(text: &str) -> bool {
+    let mut parts = text.split('$');
+    parts.next().is_some_and(identifier)
+        && parts.all(|part| part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::demangle;
@@ -62,6 +70,17 @@ mod tests {
             Some("FPC_TRUELY_UNICODESTR_UNIQUE")
         );
         assert_eq!(demangle("U_$P$STOCK_$$_VERBOSE").as_deref(), Some("VERBOSE"));
+        // A class in a class, an instance of a generic class, and a class in that one (#501).
+        for (raw, name) in [
+            ("P$DEMO$_$TITEMS_$_TCURSOR_$__$$_NEXT$$BOOLEAN", "TITEMS.TCURSOR.NEXT"),
+            ("P$DEMO$_$TLIST$1$CRC5A3C21F7_$__$$_ADD$INT64", "TLIST$1$CRC5A3C21F7.ADD"),
+            (
+                "P$DEMO$_$TLIST$1$CRC5A3C21F7_$_TENUMERATOR_$__$$_MOVENEXT$$BOOLEAN",
+                "TLIST$1$CRC5A3C21F7.TENUMERATOR.MOVENEXT",
+            ),
+        ] {
+            assert_eq!(demangle(raw).as_deref(), Some(name));
+        }
     }
 
     #[test]

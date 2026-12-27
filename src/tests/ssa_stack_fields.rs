@@ -26,10 +26,8 @@ use crate::type_prop::LocalTypes;
 fn default_sig() -> FnSig {
     FnSig {
         regs: Vec::new(),
-        stack_args: Vec::new(),
-        arg_base_rsp: None,
+        stack: std::sync::Arc::default(),
         uses_fp: false,
-        arg_base_rbp: None,
         exact: false,
         float_params: Vec::new(),
         float_ret: None,
@@ -117,7 +115,10 @@ fn type_facts_covers_plt_import_and_noreturn_and_stack_args() {
     let ssa2 = SsaCfg::analyze(&img2, &rt, &f2, &default_sig(), &[]);
     let mut sig2 = default_sig();
     sig2.regs.push(Register::RDI);
-    sig2.stack_args = vec![0, 1];
+    let types = [(0, "unk64"), (1, "unk64")].into();
+    let mut stack = crate::stack_args::StackArgs::default();
+    stack.types = types;
+    sig2.stack = std::sync::Arc::new(stack);
     let tf2 = TypeFacts::build(&img2, &[], &rt, &f2, &sig2, &ssa2);
     assert_eq!(tf2.ret_kind, ReturnKind::NoReturn);
     assert!(tf2.sig_line.contains("arg_6") && tf2.sig_line.contains("arg_7"));

@@ -234,8 +234,17 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let float_abi = !sig.float_params.is_empty() || matches!(tf.ret_kind, crate::type_facts::ReturnKind::Float(_));
     let ret_reads = u16::from(matches!(tf.ret_kind, crate::type_facts::ReturnKind::Float(_)) || tf.xmm0_note.is_some());
     // Any function that writes an xmm register may read it in a later block (#430).
-    let xmm_live = (float_abi || crate::xmm_live::writes_xmm(&ssa.insns)).then(|| {
-        let mut live = crate::xmm_live::XmmLive::build(img, &f, code, &found_tables, ret_reads, &sig.float_params);
+    let returned = ssa.call_floats.values().any(|call| call.result.is_some());
+    let xmm_live = (float_abi || returned || crate::xmm_live::writes_xmm(&ssa.insns)).then(|| {
+        let mut live = crate::xmm_live::XmmLive::build(
+            img,
+            &f,
+            code,
+            &found_tables,
+            ret_reads,
+            &sig.float_params,
+            &ssa.call_floats,
+        );
         live.show_unread = !float_abi;
         live
     });
@@ -255,16 +264,16 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         xmm0_note: tf.xmm0_note,
         xmm_live: xmm_live.as_ref(),
         dispatches: &dispatches,
+        singles: sig.float_params.iter().filter(|p| p.ty == crate::sig::xmm::F32).map(|p| p.name()).collect(),
         chrono: &chrono,
+        types: tf.declared(&ssa),
     };
     // A float parameter register reads as its `arg_fN` variable: unwritten at the entry, and every
     // block end of a float-ABI function assigns live xmm values back to it (`XmmLive::flush`).
     let homes: Vec<_> = sig.float_params.iter().map(|p| (p.reg(), p.name())).collect();
     let mut state = State {
         in_prologue: from.is_none(),
-        arg_base_rsp: sig.arg_base_rsp,
         uses_fp: sig.uses_fp,
-        arg_base_rbp: sig.arg_base_rbp,
         stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
         stack: ssa.stack.spill_to_arg.clone(),
         homes: homes.clone(),
@@ -303,9 +312,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
                 const_saved: std::mem::take(&mut old.const_saved),
                 fn_saved: std::mem::take(&mut old.fn_saved),
                 stack: ssa.stack.spill_to_arg.clone(),
-                arg_base_rsp: sig.arg_base_rsp,
                 uses_fp: sig.uses_fp,
-                arg_base_rbp: sig.arg_base_rbp,
                 stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
                 flags: merged_flags,
                 homes: homes.clone(),
@@ -353,18 +360,30 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     }
     flush_block_end(&ctx, &mut state, prev_ip, &mut cur.stmts);
     blocks.push(cur);
-    add_exits(img, &mut blocks, &f, tf.ret_kind == crate::type_facts::ReturnKind::VoidUnused);
+    add_exits(img, &mut blocks, &f, tf.ret_kind.is_void());
     let blocks = if let Some(target) = only_paths_to {
         crate::only_paths::prune_to_only_paths(blocks, &f, target)?
     } else {
         blocks
     };
+    let mut blocks = blocks;
+    if !partial_slice {
+        let last = |at: u64| {
+            decoded[..decoded.partition_point(|ins| ins.ip() < at)].last().map_or(at, iced_x86::Instruction::ip)
+        };
+        let asked = |start: u64, end: u64| {
+            let marks = mark_targets.iter().flat_map(HashMap::keys).chain(mark_ip.as_ref());
+            marks.into_iter().any(|ip| (start..end).contains(ip))
+        };
+        crate::const_tests::fold(&mut blocks, &last, f.end, &asked);
+    }
     let fold_floats = float_abi && !partial_slice && only_paths_to.is_none();
     let text = body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats));
     // A parity test before an ordered float comparison adds nothing in C.
     let text = crate::float_alu::guards::simplify(&text);
     // A multiply by a magic number and shifts that divide by a constant.
     let text = crate::divide::simplify(&text);
+    let text = casts::drop_redundant(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.
     let text = crate::pascal::c_names::rewrite(img, f.start, text, &types);
     // A load or store at a global variable's address reads as its name (#409).
@@ -374,6 +393,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
 
 mod arg_objects;
 mod body;
+mod casts;
 #[cfg(test)]
 mod sum_tests;
 #[cfg(test)]

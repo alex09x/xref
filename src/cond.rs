@@ -74,13 +74,15 @@ pub struct Flags {
     pub bits: u8,
     pub ovf: Option<(String, String)>,
     pub carry: Option<String>,
+    /// Which of the two operands C would compare with a sign (`crate::c_types`).
+    pub signed: (bool, bool),
 }
 
 impl Flags {
     /// The carry and the zero flag, each as the condition for set and for clear.
     pub fn known(carry: Option<(String, String)>, zero: Option<(String, String)>) -> Self {
         let (lhs, rhs) = zero.unwrap_or_default();
-        Self { lhs, rhs, op: FlagOp::Known, bits: 64, ovf: carry, carry: None }
+        Self { lhs, rhs, op: FlagOp::Known, bits: 64, ovf: carry, carry: None, signed: (false, false) }
     }
 
     fn known_condition(&self, cc: ConditionCode) -> Option<String> {
@@ -101,7 +103,15 @@ impl Flags {
     }
 
     pub fn cmp_width(lhs: String, rhs: String, bits: u8) -> Self {
-        Self { ovf: Some((lhs.clone(), rhs.clone())), lhs, rhs, op: FlagOp::Sub(bits), bits, carry: None }
+        Self {
+            ovf: Some((lhs.clone(), rhs.clone())),
+            lhs,
+            rhs,
+            op: FlagOp::Sub(bits),
+            bits,
+            carry: None,
+            signed: (false, false),
+        }
     }
 
     #[cfg(test)]
@@ -114,15 +124,23 @@ impl Flags {
     }
 
     pub const fn other(lhs: String, rhs: String) -> Self {
-        Self { lhs, rhs, op: FlagOp::Other, bits: 64, ovf: None, carry: None }
+        Self { lhs, rhs, op: FlagOp::Other, bits: 64, ovf: None, carry: None, signed: (false, false) }
     }
 
     pub const fn float_cmp(lhs: String, rhs: String) -> Self {
-        Self { lhs, rhs, op: FlagOp::FloatCmp, bits: 64, ovf: None, carry: None }
+        Self { lhs, rhs, op: FlagOp::FloatCmp, bits: 64, ovf: None, carry: None, signed: (false, false) }
     }
 
     pub fn test_width(tested: String, bits: u8) -> Self {
-        Self { lhs: tested, rhs: "0".to_owned(), op: FlagOp::Other, bits, ovf: None, carry: None }
+        Self {
+            lhs: tested,
+            rhs: "0".to_owned(),
+            op: FlagOp::Other,
+            bits,
+            ovf: None,
+            carry: None,
+            signed: (false, false),
+        }
     }
 
     pub fn test(tested: String) -> Self {
@@ -131,7 +149,7 @@ impl Flags {
 
     pub fn arith_width(op: FlagOp, bits: u8, flag_lhs: String, a: String, b: String) -> Self {
         let ovf = (!matches!(op, FlagOp::Other)).then_some((a, b));
-        Self { lhs: flag_lhs, rhs: "0".to_owned(), op, bits: op.bits(bits), ovf, carry: None }
+        Self { lhs: flag_lhs, rhs: "0".to_owned(), op, bits: op.bits(bits), ovf, carry: None, signed: (false, false) }
     }
 
     pub fn arith(op: FlagOp, flag_lhs: String, a: String, b: String) -> Self {
@@ -139,12 +157,28 @@ impl Flags {
     }
 
     pub const fn carry_op(op: FlagOp, flag_lhs: String, a: String, b: String, cf_in: String) -> Self {
-        Self { lhs: flag_lhs, rhs: String::new(), op, bits: op.bits(64), ovf: Some((a, b)), carry: Some(cf_in) }
+        Self {
+            lhs: flag_lhs,
+            rhs: String::new(),
+            op,
+            bits: op.bits(64),
+            ovf: Some((a, b)),
+            carry: Some(cf_in),
+            signed: (false, false),
+        }
     }
 
     pub fn inc_dec_width(mnemonic: Mnemonic, bits: u8, expr: String, raw_val: String, prev_cf: String) -> Self {
         let op = if mnemonic == Mnemonic::Inc { FlagOp::Add(bits) } else { FlagOp::Sub(bits) };
-        Self { lhs: expr, rhs: "0".to_owned(), op, bits, ovf: Some((raw_val, "1".to_owned())), carry: Some(prev_cf) }
+        Self {
+            lhs: expr,
+            rhs: "0".to_owned(),
+            op,
+            bits,
+            ovf: Some((raw_val, "1".to_owned())),
+            carry: Some(prev_cf),
+            signed: (false, false),
+        }
     }
 
     pub fn unary_width(mnemonic: Mnemonic, bits: u8, expr: String, raw_val: String) -> Self {
@@ -154,12 +188,14 @@ impl Flags {
             Mnemonic::Neg => (FlagOp::Neg, Some((raw_val, String::new()))),
             _ => (FlagOp::Other, None),
         };
-        Self { lhs: expr, rhs: "0".to_owned(), op, bits, ovf, carry: None }
+        Self { lhs: expr, rhs: "0".to_owned(), op, bits, ovf, carry: None, signed: (false, false) }
     }
 }
 
 pub fn wrap_term(s: &str) -> String {
-    if s.contains(' ') && trim_parens(s) == s && !(s.starts_with("((") && s.ends_with(']')) {
+    // `(u8)(a + b)` holds together as it is.
+    let cast = [8, 16].into_iter().any(|bits| crate::c_types::stored(s, bits) != s);
+    if s.contains(' ') && trim_parens(s) == s && !cast && !(s.starts_with("((") && s.ends_with(']')) {
         format!("({s})")
     } else {
         s.to_owned()
@@ -252,7 +288,12 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     if *signed {
         format!("{} {op} {}", i_term(&f.lhs, f.bits), i_term(&f.rhs, f.bits))
     } else {
-        format!("{} {op} {}", f.lhs, f.rhs)
+        let ordered = !matches!(*op, "==" | "!=");
+        let term = |text: &str, signed: bool| {
+            let casts = ordered && signed || f.bits < 32 && crate::c_types::is_sum(text);
+            if casts { crate::c_types::fit(text, f.bits) } else { text.to_owned() }
+        };
+        format!("{} {op} {}", term(&f.lhs, f.signed.0), term(&f.rhs, f.signed.1))
     }
 }
 

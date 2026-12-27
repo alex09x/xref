@@ -186,19 +186,22 @@ fn decompiles_branches_calls_tables_ops_runtime_and_tuples() {
         segments: vec![Segment { va: 0x1000, offset: 0, size: 0x500 }],
         functions: vec![0x1000..end1, 0x1100..end2, 0x1200..0x1206, 0x1220..0x1224],
         pointers: vec![(0x1312, 0x1220)],
-        imports: vec![(0x1306, "puts".to_owned()), (0x130a, "puts".to_owned())],
+        imports: vec![(0x1306, "emit".to_owned()), (0x130a, "emit".to_owned())],
         symbols: Vec::new(),
         metadata: crate::image_format::Metadata::default(),
     };
     let rt = RuntimeMap::default();
     let (_, text) = c_one(&image, &[], &rt, 0x1000, None, None).unwrap_or_default();
     assert!(text.contains("fn_1000(") && text.contains("&slot_8") && text.contains(", 7)"), "{text}");
-    assert!(text.contains("fn_1220(") && text.contains("isnan(zmm0)") && text.contains("return rsi("), "{text}");
+    assert!(text.contains("fn_1220(") && text.contains("isnan(fp_1049)") && text.contains("rsi();"), "{text}");
     let ucomisd_clears_overflow = !text.contains("overflow(");
     assert!(ucomisd_clears_overflow, "{text}");
     assert!(text.contains("rdtsc"), "{text}");
     let (_, t2) = c_one(&image, &[], &rt, 0x1100, None, None).unwrap_or_default();
-    assert!(t2.contains("switch (") && t2.contains("case 0 (0x0):") && t2.contains("puts(\"hello\", 5, 1)"));
+    assert!(
+        t2.contains("switch (") && t2.contains("case 0 (0x0):") && t2.contains("emit(arg_0, \"hello\", 5, 1)"),
+        "{t2}"
+    );
     assert!(t2.contains("zmm0 = 0;") && t2.contains("return tzcnt64(rdi);"), "{t2}");
     assert!(c_one(&image, &[], &rt, 0x9999, None, None).is_err());
     let (_, sliced) = c_one(&image, &[], &rt, 0x1000, Some(0x1004), Some(0x1010)).unwrap_or_default();

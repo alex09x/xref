@@ -15,6 +15,7 @@ use std::ops::Range;
 
 use iced_x86::{FlowControl, Register};
 
+use crate::call_floats::Left;
 use crate::callee_meta::{import_sig, is_fn_noreturn, sanitize_panic_path};
 use crate::expr::{ABI_ARGS, reg_name};
 use crate::image::Image;
@@ -29,6 +30,8 @@ use crate::type_prop::LocalTypes;
 pub enum ReturnKind {
     NoReturn,
     VoidUnused,
+    /// No return path sets a result register.
+    Void,
     Pair,
     Single(&'static str),
     /// Scalar `f64`/`f32` in `xmm0`.
@@ -44,6 +47,12 @@ pub struct TypeFacts {
     pub xmm0_note: Option<&'static str>,
 }
 
+impl ReturnKind {
+    pub const fn is_void(self) -> bool {
+        matches!(self, Self::VoidUnused | Self::Void)
+    }
+}
+
 /// Prefers a scalar float in `xmm0` unless `rax` also holds a written integer result candidate;
 /// then keeps the integer kind and notes the `xmm0` value. When every caller is known and none
 /// reads `xmm0` after the call, the float is a leftover (`*p = x * y; ret`), not a result.
@@ -51,17 +60,19 @@ fn with_float_return(
     kind: ReturnKind,
     note: String,
     float_ret: Option<FloatRet>,
+    only_xmm0_read: bool,
     xmm0_used: impl FnOnce() -> bool,
 ) -> (ReturnKind, String, Option<&'static str>) {
     let Some(fr) = float_ret.filter(|_| xmm0_used()) else { return (kind, note, None) };
     let ty = fr.ty;
     match kind {
-        ReturnKind::VoidUnused => {
+        ReturnKind::VoidUnused | ReturnKind::Void => {
             (ReturnKind::Float(ty), format!("{ty} in xmm0 (scalar SSE result on every return path; rax unread)"), None)
         }
         // Callers reading rax (or rax:rdx) after the call do not make it an integer result when no
-        // return path writes rax.
-        ReturnKind::Single(_) | ReturnKind::Pair if !fr.rax_written => {
+        // return path writes rax. What a return path leaves there is no result either when each call
+        // that reads something reads xmm0 (#486).
+        ReturnKind::Single(_) | ReturnKind::Pair if !fr.rax_written || only_xmm0_read => {
             (ReturnKind::Float(ty), format!("{ty} in xmm0 (scalar SSE result on every return path)"), None)
         }
         ReturnKind::Single(_) | ReturnKind::Pair => {
@@ -231,7 +242,19 @@ fn infer_return(image: &Image, function: &Range<u64>, ssa: &SsaCfg, lt: &LocalTy
             ret_webs.push(w);
         }
     }
+    let unset = |w: usize| {
+        let web = &ssa.webs[w];
+        web.defs.is_empty() && web.is_param.is_none() && web.init_from_arg.is_none() && !web.deref_base
+    };
+    if !ret_webs.is_empty() && ret_webs.iter().all(|&w| unset(w)) {
+        match ssa.left {
+            Left::Nothing => return (ReturnKind::Void, "void (no return path sets rax)".to_owned()),
+            Left::Number(ty) => return (ReturnKind::Float(ty), format!("{ty} in xmm0 (the result of a call)")),
+            Left::Something => {}
+        }
+    }
     let ty = if st.ret_rax_bytes() == 1
+        || ssa.returns_byte
         || (!ret_webs.is_empty() && ret_webs.iter().all(|&w| ssa.webs[w].only_setcc && !ssa.webs[w].defs.is_empty()))
     {
         "u8"
@@ -260,6 +283,20 @@ fn infer_return(image: &Image, function: &Range<u64>, ssa: &SsaCfg, lt: &LocalTy
 }
 
 impl TypeFacts {
+    /// The types of the locals and parameters, by their names in the listing.
+    pub fn declared(&self, ssa: &SsaCfg) -> crate::c_types::Types {
+        let webs = ssa.webs.iter().zip(&self.local_types.web_ty).map(|(web, ty)| (web.name.clone(), *ty));
+        let slots = self.local_types.slot_ty.iter().map(|(&at, ty)| (crate::expr::stack_name(at), *ty));
+        let (_, parameters) = self.sig_line.split_once('(').unwrap_or_default();
+        let parameters = parameters.split([',', ')']).filter_map(|parameter| {
+            let (ty, name) = parameter.trim().rsplit_once(' ')?;
+            let known =
+                ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize"].into_iter().find(|known| *known == ty);
+            Some((name.to_owned(), known.unwrap_or("")))
+        });
+        webs.chain(slots).chain(parameters).collect()
+    }
+
     pub fn build(
         image: &Image,
         locs: &[Location],
@@ -272,10 +309,12 @@ impl TypeFacts {
         let (fn_name, name_origin) = recover_name(image, runtime, function.start);
         let (ret_kind, ret_note) = infer_return(image, function, ssa, &local_types);
         let (ret_kind, ret_note, xmm0_note) =
-            with_float_return(ret_kind, ret_note, sig.float_ret, || runtime.xmm0_result_used(image, function.start));
+            with_float_return(ret_kind, ret_note, sig.float_ret, ssa.caller_stats.reads_xmm0_only(), || {
+                runtime.xmm0_result_used(image, function.start)
+            });
         let ret_ty_str = match ret_kind {
             ReturnKind::NoReturn => "noreturn void",
-            ReturnKind::VoidUnused => "void",
+            ReturnKind::VoidUnused | ReturnKind::Void => "void",
             ReturnKind::Pair => "unk128_pair",
             ReturnKind::Single(t) | ReturnKind::Float(t) => t,
         };
@@ -290,8 +329,7 @@ impl TypeFacts {
             }
         }
         let (first, ptr) = (crate::abi::stack_arg_first(&sig.regs), crate::abi::ptr_u64());
-        let slot_ty = if ptr == 4 { "unk32" } else { "unk64" };
-        for &sk in &sig.stack_args {
+        for (&sk, slot_ty) in &sig.stack.types {
             let idx = first + sk;
             c_params.push(format!("{slot_ty} arg_{idx}"));
             let offset = u64::try_from(sk).unwrap_or(0) * ptr;
@@ -371,7 +409,7 @@ mod tests {
         assert!(tf.sig_line.contains("void * arg_0") || tf.sig_line.contains("void *arg_0"), "{}", tf.sig_line);
         assert!(!tf.sig_line.contains("sret") && !tf.sig_line.contains("Vec"), "{}", tf.sig_line);
         assert!(tf.header_block.contains("[heuristic: out-ptr candidate]"), "{}", tf.header_block);
-        assert_eq!(tf.ret_kind, ReturnKind::Single("unk64"));
+        assert_eq!(tf.ret_kind, ReturnKind::Void);
     }
 
     #[test]

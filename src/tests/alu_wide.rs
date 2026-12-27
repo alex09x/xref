@@ -90,7 +90,7 @@ fn covers_all_widening_mul_div_and_sign_extension_widths() {
 
     // 32-bit cdq + idiv edi (`mov eax, esi; cdq; idiv edi; ret`)
     let idiv32_sext = run_fn(&[0x89, 0xf0, 0x99, 0xf7, 0xff, 0xc3]);
-    assert!(idiv32_sext.contains("(i32)"));
+    assert!(idiv32_sext.contains("i32 v_1 = arg_1;") && idiv32_sext.contains("(v_1 / arg_0)"), "{idiv32_sext}");
 
     // 64-bit cqo + nop + in-place rax loop so lo_reg == web.name & intervening insn (`L: cqo; nop; idiv rdi; test rdx, rdx; jnz L; ret`)
     let idiv64_loop =

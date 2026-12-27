@@ -90,12 +90,7 @@ fn recognize(group: &str, line: usize, defs: &Defs<'_>) -> Option<(String, Vec<S
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
     }
-    let mut reads = Vec::new();
-    let tree = parse(group, &mut |name| {
-        let found = defs.reaching(line, name)?;
-        reads.push(name.to_owned());
-        Some(found)
-    })?;
+    let (tree, reads) = read_through(group, line, defs)?;
     if let Some((x, n)) = remainder(&tree) {
         return Some((format!("({x} % {n})"), reads));
     }
@@ -103,6 +98,28 @@ fn recognize(group: &str, line: usize, defs: &Defs<'_>) -> Option<(String, Vec<S
     let domain = domain(&tree)?;
     let n = divisor(&tree, &x, domain)?;
     Some((format!("({x} / {n})"), reads))
+}
+
+/// `group` with its temporaries followed, and their names. A variable that stays in it holds the same
+/// value here as where it was read: a temporary that leads to another one is not followed.
+fn read_through(group: &str, line: usize, defs: &Defs<'_>) -> Option<(Expr, Vec<String>)> {
+    let mut whole: Vec<String> = Vec::new();
+    loop {
+        let mut reads: Vec<(String, usize)> = Vec::new();
+        let mut moved = None;
+        let tree = parse(group, line, &mut |name, at| {
+            let found = defs.reaching(at, name).filter(|_| !whole.iter().any(|known| known == name));
+            match &found {
+                Some((_, _, from)) => reads.push((name.to_owned(), *from)),
+                None if at != line && !defs.is_kept(name, at, line) => moved = Some(at),
+                None => {}
+            }
+            found
+        })?;
+        let Some(at) = moved else { return Some((tree, reads.into_iter().map(|(name, _)| name).collect())) };
+        let (name, _) = reads.into_iter().rfind(|(_, from)| *from == at)?;
+        whole.push(name);
+    }
 }
 
 /// The dividend's width: the sign fix (`x >> 31`, `x >> 63`) says signed; a 128-bit product says
@@ -186,7 +203,7 @@ fn remove_dead(text: &str, consumed: &[String]) -> String {
             line.trim()
                 .split_once(" = ")
                 .and_then(|(_, rhs)| rhs.strip_suffix(';'))
-                .is_some_and(|rhs| parse(rhs, &mut |_| None).is_some())
+                .is_some_and(|rhs| parse(rhs, 0, &mut |_, _| None).is_some())
         };
         let reads = lines.iter().filter(|line| !defining(line) && expr::mentions(line, var)).count();
         if reads == 0 && lines.iter().filter(|line| defining(line)).all(|line| pure(line)) {

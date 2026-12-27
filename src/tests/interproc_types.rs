@@ -286,7 +286,7 @@ fn calls_and_sig_uncovered_paths() {
     assert!(sig_rec.exact);
 
     let sig_stk = fn_sig(&image, &(0x1040..0x104a));
-    assert!(sig_stk.uses_fp && !sig_stk.stack_args.contains(&0));
+    assert!(sig_stk.uses_fp && !sig_stk.stack.types.contains_key(&0));
 
     assert!(!call_reads_reg(&image, &(0x1060..0x1066), 0x1060, Register::RDX));
 }

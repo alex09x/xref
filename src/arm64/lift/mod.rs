@@ -14,7 +14,9 @@
 //! structuring the x86-64 pseudo-C uses (`crate::cfg`).
 
 mod access;
+mod compare;
 mod insn;
+mod passed;
 mod render;
 mod report;
 mod state;
@@ -49,6 +51,8 @@ struct Line {
     kind: super::decode::Kind,
     reads: Regs,
     writes: Regs,
+    /// The argument registers of a call whose callee is not known, counted from `x0`.
+    passes: usize,
 }
 
 /// The function's instructions, blocks, liveness and frame.
@@ -88,7 +92,7 @@ fn decode_function(image: &Image, range: Range<u64>, call_reads: &dyn Fn(u64) ->
                 super::decode::Kind::IndirectCall(register) => reads = access::gpr(u16::from(register)),
                 _ => {}
             }
-            Line { pc, word: word_value, instruction, kind, reads, writes }
+            Line { pc, word: word_value, instruction, kind, reads, writes, passes: 0 }
         })
         .collect();
     let mut lines = lines;
@@ -100,6 +104,7 @@ fn decode_function(image: &Image, range: Range<u64>, call_reads: &dyn Fn(u64) ->
         }
     }
     let blocks = split(&lines, &range);
+    passed::note(image, &mut lines, &blocks, &range);
     let (live_in, live_out) = liveness(&lines, &blocks, &range);
     let frame = frame(&lines);
     let bookkeeping = bookkeeping(&lines);
@@ -346,10 +351,12 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             _ => format!("{address:#x}"),
         }
     };
+    let types = std::rc::Rc::new(types::Facts::of(function).declared());
     let mut blocks = Vec::new();
     let mut calls = Vec::new();
     for (index, range) in function.blocks.iter().enumerate() {
         let mut state = State::new(arguments);
+        state.types = std::rc::Rc::clone(&types);
         if index == 0 {
             state.enter(parameters & !arguments);
         }
@@ -380,6 +387,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 fp,
                 live_after: after[offset],
                 returns,
+                passes: line.passes,
                 callee: &callee,
                 constant: &constant,
                 function: &function.range,
@@ -391,7 +399,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                     _ => 0,
                 };
                 let count = match callee(target).1 {
-                    usize::MAX => state.pending_arguments(),
+                    usize::MAX => line.passes,
                     count => count.min(8),
                 };
                 calls.push((
@@ -406,7 +414,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             match flow {
                 Flow::Next => {}
                 Flow::Jump(target) => term = Term::Jump(target),
-                Flow::Cond { cond, target } => term = Term::Cond { neg: negate(&cond), cond, target },
+                Flow::Cond { cond, neg, target } => term = Term::Cond { cond, neg, target },
                 Flow::Return(statement) => term = Term::Return(statement),
             }
         }
@@ -441,18 +449,6 @@ fn result_used_once(lines: &[Line], at: usize, end: usize, live_out: Regs) -> bo
         }
     }
     false
-}
-
-/// The opposite of a condition: a comparison turned around, else `!(…)`.
-fn negate(cond: &str) -> String {
-    let operators =
-        [(" == ", " != "), (" != ", " == "), (" >= ", " < "), (" <= ", " > "), (" < ", " >= "), (" > ", " <= ")];
-    for (op, opposite) in operators {
-        if cond.matches(op).count() == 1 && !cond.contains(" ? ") && !cond.contains("&&") && !cond.contains("||") {
-            return cond.replacen(op, opposite, 1);
-        }
-    }
-    format!("!({cond})")
 }
 
 /// The argument registers a direct call to `target` passes, by the callee's parameters.

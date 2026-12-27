@@ -106,7 +106,7 @@ fn compiled_and_stripped_elf_lifts_sse2_doubles_constants_and_slice_dependencies
             assert!(report.contains(literal), "missing read-only double {literal} in:\n{report}");
         }
         // `ja` not taken is `!(a > b)`: true on a NaN too, so no separate NaN test (#281).
-        for operation in ["sqrt(", " > ", " < ", "if (!(", "f64 zmm"] {
+        for operation in ["sqrt(", " > ", " < ", "if (!("] {
             assert!(report.contains(operation), "missing scalar double operation {operation} in:\n{report}");
         }
         // xmm0 and xmm1 are read before written: parameters, not uninitialised locals.
@@ -114,12 +114,9 @@ fn compiled_and_stripped_elf_lifts_sse2_doubles_constants_and_slice_dependencies
         for register in ["zmm0", "zmm1"] {
             assert!(!report.contains(&format!("f64 {register};")), "{register} is a parameter:\n{report}");
         }
+        // Every value has a name or stands where it is used, so no other register needs a variable (#490).
         for register in ["zmm2", "zmm3", "zmm4", "zmm5"] {
-            assert_eq!(
-                report.matches(&format!("f64 {register};")).count(),
-                1,
-                "one declaration for {register}:\n{report}"
-            );
+            assert!(!report.contains(register), "{register} is not used:\n{report}");
         }
         assert!(
             !report.contains("*(u64 *)"),

@@ -222,7 +222,7 @@ fn evaluate_caller_sites(
     decode(bytes, f.start, |ins| all_insns.push(*ins));
 
     let mut sites = Vec::new();
-    let mut tracker = Tracker::new();
+    let mut tracker = Tracker::of(&all_insns);
     let mut block_start_idx = 0;
     let mut prior_writes = HashSet::new();
 

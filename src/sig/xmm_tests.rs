@@ -230,10 +230,9 @@ fn f64_abi_xmm_read_after_a_call_shows_only_what_the_callee_may_have_changed() {
     let sig = fn_sig(&img, &range(&img, 0x10d0));
     assert_eq!(sig.float_params, vec![p(0, "f64"), p(1, "f64")], "forwarded to the tail-calling callee");
     let text = pseudo_c(&img, 0x10d0);
-    let call = "fn_1070(arg_f0, arg_f1)";
-    let (_, after) = text.split_once(call).unwrap_or_else(|| panic!("no call {call}:\n{text}"));
-    // fn_1070 (and fn_1000 it tail-calls) writes xmm0 with a value of unknown type and never xmm1.
-    assert!(after.contains("(zmm0 + arg_f1)") && !after.contains("arg_f0"), "{text}");
+    // fn_1070 (and fn_1000 it tail-calls) writes xmm0, which the code reads as its result (#489), and
+    // never xmm1.
+    assert!(text.contains("return (fn_1070(arg_f0, arg_f1) + arg_f1);"), "{text}");
 }
 
 #[test]

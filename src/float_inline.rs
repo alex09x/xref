@@ -112,6 +112,11 @@ pub fn inline_float_temps(lines: &mut Vec<String>) {
         let Some(new_line) = substitute(use_line, &name, &rhs) else { continue };
         lines[j] = new_line;
         removed[i] = true;
+        // `return v_1; /* xmm0 = fp_1000 (f64) */` names the value too.
+        let note = format!("/* xmm0 = {name} (");
+        for line in lines.iter_mut().filter(|line| line.contains(&note)) {
+            *line = line.replace(&note, &format!("/* xmm0 = {rhs} ("));
+        }
         for id in line_idents(&rhs).into_iter().filter(|id| id.starts_with("fp_")) {
             if let Some(ls) = uses.get_mut(&id) {
                 for l in ls.iter_mut().filter(|l| **l == i) {

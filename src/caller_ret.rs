@@ -60,6 +60,12 @@ impl CallerRetStats {
         }
     }
 
+    /// Some call reads `xmm0` behind it and none reads `rax`. That does not wait for a complete set of
+    /// callers: code reads a register that a call may change only for its result (#486).
+    pub const fn reads_xmm0_only(self) -> bool {
+        self.xmm0_readers > 0 && self.rax_readers == 0 && self.rdx_readers == 0
+    }
+
     pub const fn rax_proven_unused(self) -> bool {
         self.direct_callers > 0
             && !self.unknown_callers
@@ -108,24 +114,36 @@ enum RegFate {
     Unknown,
 }
 
-fn insn_rax_step(factory: &mut InstructionInfoFactory, ins: &Instruction) -> Option<RegFate> {
+/// `low` says that `al` holds a byte that the caller has written itself: a read of `al` is no read of the
+/// result any more, one of `ah`, `ax`, `eax` or `rax` is (#488).
+fn insn_rax_step(factory: &mut InstructionInfoFactory, ins: &Instruction, low: &mut bool) -> Option<RegFate> {
     if zero_idiom_reg(ins) == Some(Register::RAX) {
         return Some(RegFate::Killed);
     }
-    let (mut read_sz, mut wrote) = (0u8, false);
+    let (mut read_sz, mut wrote, mut byte) = (0u8, false, false);
     for u in factory.info(ins).used_registers() {
         if u.register().full_register() == Register::RAX {
             let acc = u.access();
             let sz = u8::try_from(u.register().size()).unwrap_or(8);
-            if matches!(acc, OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite) {
+            let own = *low && u.register() == Register::AL;
+            if !own
+                && matches!(acc, OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite)
+            {
                 read_sz = read_sz.max(sz);
             }
             if matches!(acc, OpAccess::Write) && sz >= 4 {
                 wrote = true;
             }
+            byte |= matches!(acc, OpAccess::Write) && u.register() == Register::AL;
         }
     }
-    if read_sz > 0 { Some(RegFate::Read(read_sz)) } else { wrote.then_some(RegFate::Killed) }
+    if read_sz > 0 {
+        return Some(RegFate::Read(read_sz));
+    }
+    *low |= byte;
+    // A function that ends with a byte of its own in `al` returns that byte.
+    let returned = *low && ins.flow_control() == FlowControl::Return;
+    (wrote || returned).then_some(RegFate::Killed)
 }
 
 fn trace_rax_after(

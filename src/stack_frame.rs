@@ -12,16 +12,18 @@
 //! displacements (`slot_<hex>`), detects `mov reg, rsp` / `lea reg, [rsp+off]` address-taking and
 //! byte-interval overlaps, and proves immutable 8-byte ABI parameter spills.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::expr::ABI_ARGS;
 use crate::image::Image;
-use crate::prologue::{Prologue, moved};
+use crate::prologue::Prologue;
 use crate::scan::{branch_target, decode};
 use crate::sig::FnSig;
+use crate::stack_args::Place;
+use crate::stack_pointer::{Code, Track};
 use crate::tables::{Table, arms_within};
 
 #[derive(Clone, Debug, Default)]
@@ -41,12 +43,21 @@ pub struct StackSlot {
 pub struct StackFrame {
     pub slots: BTreeMap<i64, StackSlot>,
     pub norm_by_ip: HashMap<u64, i64>,
-    /// The accesses to the caller's stack arguments through `rsp`, by their place above the frame.
-    pub arg_by_ip: HashMap<u64, i64>,
-    pub rsp_copy_by_ip: HashMap<u64, i64>,
+    /// The accesses to the arguments that the caller left on the stack.
+    pub arg_by_ip: HashMap<u64, Place>,
+    /// The lowest place of the accesses with an index register.
+    pub indexed_by_ip: HashMap<u64, i64>,
+    /// `rsp` at the instructions that use it as a value.
+    pub rsp_by_ip: HashMap<u64, i64>,
+    /// `rsp` at each call, and at each jump that ends the function, from its value at the entry.
+    pub sp_at_call: HashMap<u64, i64>,
+    /// `rsp` after the prologue, from its value at the entry: where `slot_0` is.
+    pub frame_sp: i64,
     pub spill_to_arg: HashMap<i64, String>,
     pub split_zero_128: BTreeSet<i64>,
     pub sp_exact: bool,
+    /// The instructions that save registers for the caller or restore them ([`crate::saves`]).
+    pub saves: HashSet<u64>,
 }
 
 const fn width_bit(bytes: usize) -> u8 {
@@ -60,83 +71,23 @@ const fn width_bit(bytes: usize) -> u8 {
     }
 }
 
-fn step_sp(ins: &Instruction, cur: Option<i64>, uses_fp: bool, rbp_sp: Option<i64>) -> (Option<i64>, bool) {
-    let m = ins.mnemonic();
-    let dst = (ins.op0_kind() == OpKind::Register).then(|| ins.op0_register().full_register());
-    match m {
-        Mnemonic::Push => (cur.map(|v| v - crate::abi::ptr()), true),
-        Mnemonic::Pop => (cur.map(|v| v + crate::abi::ptr()), true),
-        Mnemonic::Mov
-            if uses_fp && dst == Some(Register::RSP) && ins.op1_register().full_register() == Register::RBP =>
-        {
-            (rbp_sp, rbp_sp.is_some())
-        }
-        Mnemonic::Leave if uses_fp => (rbp_sp.map(|v| v + crate::abi::ptr()), rbp_sp.is_some()),
-        _ if dst == Some(Register::RSP) => moved(ins).map_or((None, false), |by| (cur.map(|v| v + by), true)),
-        _ => (cur, true),
-    }
-}
-
-fn is_caller_arg(sig: &FnSig, base: Register, norm_disp: i64) -> bool {
-    sig.arg_base_rsp.is_some_and(|ab| base == Register::RSP && norm_disp >= ab)
-}
-
-fn propagate_sp_deltas(
-    insns: &[Instruction],
-    starts: &[u64],
-    fn_end: u64,
-    sig: &FnSig,
-    rbp_sp: Option<i64>,
-    jt: &[Table],
-) -> (Vec<Option<i64>>, bool) {
-    let b_cnt = starts.len();
-    let idx_of = |addr: u64| starts.binary_search(&addr).ok();
-    let (mut block_in, mut visited) = (vec![None; b_cnt], vec![false; b_cnt]);
-    (block_in[0], visited[0]) = (Some(0), true);
-    let (mut sp_exact, mut queue) = (true, vec![0usize]);
-    while let Some(b) = queue.pop() {
-        let (b_start, b_end) = (starts[b], starts.get(b + 1).copied().unwrap_or(fn_end));
-        let (mut cur, mut last_fc, mut succs) = (block_in[b], FlowControl::Next, Vec::new());
-        for ins in insns.iter().filter(|i| i.ip() >= b_start && i.ip() < b_end) {
-            let (next_sp, ok) = step_sp(ins, cur, sig.uses_fp, rbp_sp);
-            (sp_exact, cur, last_fc) = (sp_exact & ok, next_sp, ins.flow_control());
-            match last_fc {
-                FlowControl::ConditionalBranch => {
-                    succs.extend(branch_target(ins).and_then(idx_of));
-                    succs.extend((b + 1 < b_cnt).then_some(b + 1));
-                }
-                FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
-                    if let Some(tbl) = jt.iter().find(|t| t.jumps_at(ins.ip())) {
-                        succs.extend(tbl.arms.iter().filter_map(|&a| idx_of(a)));
-                    } else {
-                        succs.extend(branch_target(ins).and_then(idx_of));
-                    }
-                }
-                _ => {}
-            }
-        }
-        if b + 1 < b_cnt && matches!(last_fc, FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall) {
-            succs.push(b + 1);
-        }
-        for s in succs {
-            if !visited[s] {
-                (visited[s], block_in[s]) = (true, cur);
-                queue.push(s);
-            } else if block_in[s] != cur && block_in[s].is_some() {
-                (block_in[s], sp_exact) = (None, false);
-                queue.push(s);
-            }
-        }
-    }
-    (block_in, sp_exact)
-}
-
 struct ScanEnv<'a> {
-    sig: &'a FnSig,
+    track: &'a Track,
     frame_sp: i64,
     rbp_sp: Option<i64>,
     any_indexed: bool,
     raw_128_stores: Vec<i64>,
+}
+
+/// Whether `ins` uses `rsp` as a value: `mov [mem], rsp` stores the address of the lowest local (#491).
+/// A comparison looks at how much stack is left.
+fn uses_rsp(ins: &Instruction, rbp_sp: Option<i64>) -> bool {
+    let is = |operand: u32, reg: Register| {
+        ins.op_kind(operand) == OpKind::Register && ins.op_register(operand).full_register() == reg
+    };
+    let sets_frame = rbp_sp.is_some() && ins.mnemonic() == Mnemonic::Mov && is(0, Register::RBP);
+    let checks = matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test);
+    !sets_frame && !checks && (0..ins.op_count()).any(|operand| is(operand, Register::RSP))
 }
 
 impl StackFrame {
@@ -162,22 +113,25 @@ impl StackFrame {
         if insns.is_empty() {
             return Self::default();
         }
-        let Prologue { frame_sp, rbp_sp, .. } = Prologue::read(&insns);
-        let rbp_sp = rbp_sp.filter(|_| sig.uses_fp);
+        let mut prologue = Prologue::read(&insns);
+        prologue.rbp_sp = prologue.rbp_sp.filter(|_| sig.uses_fp);
         let starts: Vec<u64> = leaders.into_iter().collect();
-        let (block_in, sp_exact) = propagate_sp_deltas(&insns, &starts, function.end, sig, rbp_sp, jt);
-        let mut out = Self { sp_exact, ..Self::default() };
-        let mut env = ScanEnv { sig, frame_sp, rbp_sp, any_indexed: false, raw_128_stores: Vec::new() };
+        let track = Track::new(image, Code { insns: &insns, starts: &starts, tables: jt }, &prologue);
+        let Prologue { frame_sp, rbp_sp, saves } = prologue;
+        let arg_by_ip = sig.stack.places.clone();
+        let mut out = Self { sp_exact: track.exact, saves, frame_sp, arg_by_ip, ..Self::default() };
+        let mut env = ScanEnv { track: &track, frame_sp, rbp_sp, any_indexed: false, raw_128_stores: Vec::new() };
         let (mut abi_unmodified, mut in_entry) = (0b0011_1111u8, true);
 
         for (ord, ins) in insns.iter().enumerate() {
             let b = starts.partition_point(|&s| s <= ins.ip()).saturating_sub(1);
             in_entry &= b == 0;
-            let mut cur_sp = block_in[b];
-            for prev in insns.iter().filter(|p| p.ip() >= starts[b] && p.ip() < ins.ip()) {
-                cur_sp = step_sp(prev, cur_sp, sig.uses_fp, rbp_sp).0;
+            if ins.flow_control() != FlowControl::Next
+                && let Some(sp) = track.at(ord)
+            {
+                out.sp_at_call.insert(ins.ip(), sp);
             }
-            out.record_insn(ins, ord, cur_sp, in_entry, abi_unmodified, &mut env);
+            out.record_insn(ins, ord, in_entry, abi_unmodified, &mut env);
             if ins.op0_kind() == OpKind::Register
                 && let Some(ak) = ABI_ARGS.iter().position(|&r| r == ins.op0_register().full_register())
             {
@@ -193,47 +147,50 @@ impl StackFrame {
         &mut self,
         ins: &Instruction,
         ord: usize,
-        cur_sp: Option<i64>,
         in_entry: bool,
         abi_unmodified: u8,
         env: &mut ScanEnv<'_>,
     ) {
         let (m, dst_k) = (ins.mnemonic(), ins.op0_kind());
-        if m == Mnemonic::Mov
-            && dst_k == OpKind::Register
-            && ins.op1_kind() == OpKind::Register
-            && ins.op1_register().full_register() == Register::RSP
-            && !(env.sig.uses_fp && ins.op0_register().full_register() == Register::RBP)
+        // `lea rsp, [rsp-16]` opens the frame and takes no address.
+        let moves_sp =
+            dst_k == OpKind::Register && ins.op0_register().full_register() == Register::RSP && m != Mnemonic::Push;
+        if moves_sp || self.saves.contains(&ins.ip()) {
+            return;
+        }
+        if uses_rsp(ins, env.rbp_sp)
+            && let Some(sp) = env.track.at(ord)
         {
-            let norm = cur_sp.map_or(0, |c| c - env.frame_sp);
-            self.rsp_copy_by_ip.insert(ins.ip(), norm);
-            self.slots.entry(norm).or_insert_with(|| StackSlot { offset: norm, ..StackSlot::default() }).addr_taken =
-                true;
+            let norm = sp - env.frame_sp;
+            self.rsp_by_ip.insert(ins.ip(), norm);
+            self.take_address(norm);
         }
         let has_mem = (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory);
-        if !has_mem || ins.is_ip_rel_memory_operand() || matches!(m, Mnemonic::Push | Mnemonic::Pop) {
+        if !has_mem || ins.is_ip_rel_memory_operand() || m == Mnemonic::Pop {
             return;
         }
-        let (base, raw_disp) = (ins.memory_base().full_register(), ins.memory_displacement64().cast_signed());
-        let stk_off = if base == Register::RSP {
-            Some(raw_disp + cur_sp.map_or(0, |c| c - env.frame_sp))
-        } else if env.sig.uses_fp && base == Register::RBP && raw_disp < 0 {
-            env.rbp_sp.map(|r_sp| raw_disp + (r_sp - env.frame_sp))
-        } else {
-            None
+        if self.arg_by_ip.contains_key(&ins.ip()) {
+            return;
+        }
+        let base = ins.memory_base().full_register();
+        let from_entry = env
+            .track
+            .place(ord, ins)
+            .or_else(|| (base == Register::RSP).then(|| crate::stack_pointer::displacement(ins) + env.frame_sp));
+        // The return address and what stands below it are no locals.
+        let above = |at: i64| at >= crate::abi::ptr() || crate::stack_pointer::displacement(ins) < 0;
+        let Some(norm) = from_entry.filter(|&at| base == Register::RSP || above(at)).map(|at| at - env.frame_sp) else {
+            return;
         };
-        let Some(norm) = stk_off else { return };
-        if is_caller_arg(env.sig, base, norm) {
-            self.arg_by_ip.insert(ins.ip(), norm);
-            return;
-        }
         if ins.memory_index() != Register::None {
             env.any_indexed = true;
+            self.indexed_by_ip.insert(ins.ip(), norm);
+            self.take_address(norm);
             return;
         }
         self.norm_by_ip.insert(ins.ip(), norm);
         let sz = ins.memory_size().size();
-        let is_w = dst_k == OpKind::Memory && !matches!(m, Mnemonic::Cmp | Mnemonic::Test);
+        let is_w = dst_k == OpKind::Memory && !matches!(m, Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Push);
         if is_w && sz == 16 {
             env.raw_128_stores.push(norm);
         }
@@ -259,6 +216,11 @@ impl StackFrame {
             sl.reads += 1;
             sl.first_read_ord.get_or_insert(ord);
         }
+    }
+
+    fn take_address(&mut self, norm: i64) {
+        let slot = self.slots.entry(norm).or_insert_with(|| StackSlot { offset: norm, ..StackSlot::default() });
+        slot.addr_taken = true;
     }
 
     fn finalize_overlaps_and_spills(&mut self, any_indexed: bool, raw_128_stores: &[i64]) {
@@ -341,6 +303,6 @@ mod tests {
 
         let r2 = 0x1040..0x1040 + f2.len() as u64;
         let sf2 = StackFrame::analyze(&img, &r2, &fn_sig(&img, &r2), &[]);
-        assert!(sf2.rsp_copy_by_ip.contains_key(&0x1049) && !sf2.spill_to_arg.contains_key(&8));
+        assert!(sf2.rsp_by_ip.contains_key(&0x1049) && !sf2.spill_to_arg.contains_key(&8));
     }
 }

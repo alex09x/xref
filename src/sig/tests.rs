@@ -48,9 +48,9 @@ fn recovers_branched_params_stack_args_thunks_imports_and_rdx_returns() {
     };
     let (s1, s2, sw) = (fn_sig(&image, &r1), fn_sig(&image, &r2), fn_sig(&image, &rw));
     let four = vec![Register::RDI, Register::RSI, Register::RDX, Register::RCX];
-    assert_eq!((&s1.regs, &s1.stack_args, s1.arg_base_rsp), (&four, &vec![0], Some(0x20)));
+    assert_eq!((&s1.regs, s1.stack.indexes()), (&four, vec![0]));
     assert!(s1.exact && !s1.uses_fp && s2.uses_fp && has_frame_pointer(f2, 0x1100));
-    assert_eq!((&s2.regs, &s2.stack_args), (&four, &vec![0]));
+    assert_eq!((&s2.regs, s2.stack.indexes()), (&four, vec![0]));
     assert_eq!((sw.regs, sw.exact), (vec![Register::RDI, Register::RSI, Register::RDX], true));
     assert!(!fn_sig(&image, &(0x1320..0x1322)).exact);
     assert!(!fn_sig(&image, &(0x1340..0x1342)).exact);

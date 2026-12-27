@@ -183,6 +183,7 @@ fn u64_to_f64_idiom_matches_when_not_in_first_six_instructions() {
     let ssa = SsaCfg { insns, ..Default::default() };
     let rt = crate::runtime::RuntimeMap::default();
     let ctx = FnCtx {
+        singles: Vec::new(),
         image: &image,
         locations: &[],
         runtime: &rt,
@@ -197,6 +198,7 @@ fn u64_to_f64_idiom_matches_when_not_in_first_six_instructions() {
         xmm_live: None,
         dispatches: &[],
         chrono: &crate::chrono_ms::Chrono::default(),
+        types: crate::c_types::Types::default(),
     };
 
     let mut state = State::default();

@@ -270,6 +270,9 @@ pub fn simplify_linear(expr: &str) -> String {
 }
 
 pub fn simplify_ternary(cond: &str, src: &str, prev: &str) -> String {
+    if let Some(holds) = crate::const_tests::value(cond) {
+        return if holds { src } else { prev }.to_owned();
+    }
     let carry_sum = cond
         .strip_suffix(" == 0")
         .or_else(|| cond.strip_suffix(" < 0"))

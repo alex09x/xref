@@ -20,6 +20,7 @@ use crate::locations::Location;
 use crate::reduce::trim_parens;
 use crate::simplify::simplify_linear;
 use crate::source::location_at;
+use crate::stack_args::Place;
 
 /// The argument and callee-saved registers of the convention this run reads code with (#301).
 pub use crate::abi::{ABI_ARGS, CALLEE_SAVED};
@@ -97,24 +98,32 @@ pub struct State {
     pub fn_saved: HashMap<usize, String>,
     /// The webs the current instruction reads, by register.
     pub read_webs: Vec<(Register, usize)>,
-    pub arg_base_rsp: Option<i64>,
     pub cur_norm_sp: Option<i64>,
-    /// Where above the frame the current instruction reads or writes a stack argument.
-    pub cur_arg_sp: Option<i64>,
+    /// The stack argument that the current instruction names.
+    pub cur_arg: Option<Place>,
+    /// The place on the stack that the current instruction adds an index register to.
+    pub cur_indexed: Option<i64>,
     pub uses_fp: bool,
-    pub arg_base_rbp: Option<i64>,
     pub in_prologue: bool,
     /// Variable standing for a non-GPR register between blocks (`arg_f0` for a float parameter in
     /// `xmm0`); registers not listed use their own name.
     pub homes: Vec<(Register, String)>,
     /// The x87 register stack, `st(0)` last (`crate::float_alu::x87`).
     pub x87: Vec<String>,
-    /// On 32-bit x86, the number the first stack argument takes: after `ecx` and `edx` for a
-    /// fastcall or thiscall function (`crate::abi::stack_arg_first`).
+    /// The number the first stack argument takes, after those in registers
+    /// (`crate::abi::stack_arg_first`).
     pub stack_arg_first: usize,
     /// On 32-bit x86, the values stored at `[esp+N]` since `esp` last moved: the outgoing stack
     /// arguments of the next call, by `N`.
     pub outgoing: std::collections::BTreeMap<i64, String>,
+    /// What x86-64 code has stored in the frame since the start of the block.
+    pub stores: crate::outgoing::Stores,
+    /// The floating-point side of the call that the current instruction makes, when it is known.
+    pub call_floats: Option<crate::call_floats::CallFloats>,
+    /// The stack arguments of the call that the current instruction makes.
+    pub stack_args: Vec<String>,
+    /// The names of single-precision values.
+    pub singles: std::collections::HashSet<String>,
     /// The calls whose text waits in an expression that is not printed yet.
     pub pending_calls: Vec<crate::inlined_calls::Pending>,
 }
@@ -132,6 +141,11 @@ impl State {
         let full = reg.full_register();
         self.dirty.retain(|r| *r != full);
         self.regs.get(&full).cloned().unwrap_or_else(|| self.home(full))
+    }
+
+    /// The name of the stack argument at `place`.
+    pub fn stack_arg(&self, place: Place) -> String {
+        format!("arg_{}", self.stack_arg_first + place.index)
     }
 
     pub fn home(&self, reg: Register) -> String {
@@ -199,7 +213,28 @@ pub fn mem_type(size: MemorySize) -> &'static str {
     MEM_TYPES.iter().find(|(s, _)| *s == size).map_or("u64", |(_, name)| *name)
 }
 
-pub fn describe_rip(image: &Image, locations: &[Location], place: u64, is_lea: bool, size: MemorySize) -> String {
+/// The type of the value that `ins` reads or writes in memory: `movsx` and `movsxd` load a signed one.
+fn access_type(ins: &Instruction) -> &'static str {
+    let ty = mem_type(ins.memory_size());
+    if !matches!(ins.mnemonic(), Mnemonic::Movsx | Mnemonic::Movsxd) {
+        return ty;
+    }
+    match ty {
+        "u8" => "i8",
+        "u16" => "i16",
+        "u32" => "i32",
+        other => other,
+    }
+}
+
+/// What the code at an address names; else the load of type `ty` from it.
+pub fn describe_rip(
+    image: &Image,
+    locations: &[Location],
+    place: u64,
+    is_lea: bool,
+    (size, ty): (MemorySize, &str),
+) -> String {
     if let Some(loc) = location_at(locations, place) {
         return format!("\"{}:{}:{}\"", crate::callee_meta::sanitize_panic_path(&loc.file), loc.line, loc.col);
     }
@@ -232,39 +267,14 @@ pub fn describe_rip(image: &Image, locations: &[Location], place: u64, is_lea: b
     if is_lea && let Some((text, true)) = image.rodata_preview(place) {
         return format!("{text:?}");
     }
-    if is_lea { format!("{place:#x}") } else { format!("*({} *){place:#x}", mem_type(size)) }
-}
-
-fn caller_arg_name(state: &State, base: Register, disp: i64) -> Option<String> {
-    // Stack arguments follow the register ones, above the return address and the Windows x64
-    // shadow area.
-    let abi = crate::abi::current();
-    let shadow = i64::try_from(abi.shadow()).unwrap_or(0);
-    let ptr = abi.ptr();
-    let idx = if let Some(above) = state.arg_base_rbp
-        && base == Register::RBP
-        && disp >= above + shadow
-        && (disp - above) % ptr == 0
-    {
-        (disp - above - shadow) / ptr
-    } else if let Some(ab) = state.arg_base_rsp
-        && base == Register::RSP
-        && disp >= ab + shadow
-        && (disp - ab) % ptr == 0
-        && !state.stack.contains_key(&disp)
-    {
-        (disp - ab - shadow) / ptr
-    } else {
-        return None;
-    };
-    let first = if abi == crate::abi::Abi::I386 { state.stack_arg_first } else { abi.register_args() };
-    (idx < 8).then(|| format!("arg_{}", first + usize::try_from(idx).unwrap_or(0)))
+    if is_lea { format!("{place:#x}") } else { format!("*({ty} *){place:#x}") }
 }
 
 pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instruction: &Instruction) -> String {
     let is_lea = instruction.mnemonic() == Mnemonic::Lea;
     if instruction.is_ip_rel_memory_operand() {
-        return describe_rip(image, locations, instruction.ip_rel_memory_address(), is_lea, instruction.memory_size());
+        let access = (instruction.memory_size(), access_type(instruction));
+        return describe_rip(image, locations, instruction.ip_rel_memory_address(), is_lea, access);
     }
     let seg = match instruction.segment_prefix() {
         Register::FS => Some("fs:"),
@@ -274,13 +284,18 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
     let base = instruction.memory_base();
     let index = instruction.memory_index();
     let disp = instruction.memory_displacement64().cast_signed();
-    if seg.is_none()
-        && !is_lea
-        && index == Register::None
-        && (base.full_register() != Register::RSP || state.cur_norm_sp.is_none())
-        && let Some(arg) = caller_arg_name(state, base.full_register(), state.cur_arg_sp.unwrap_or(disp))
-    {
-        return arg;
+    // The name of a place on the stack stands for the base register of an indexed access (#491).
+    let on_stack = match state.cur_arg {
+        Some(place) => Some(crate::stack_args::address(&state.stack_arg(place), place)),
+        None => state.cur_indexed.map(|norm| format!("&{}", stack_name(norm))),
+    };
+    if let Some(place) = state.cur_arg.filter(|_| index == Register::None) {
+        let name = state.stack_arg(place);
+        return if is_lea {
+            crate::stack_args::address(&name, place)
+        } else {
+            crate::stack_args::read(instruction, &name, place, access_type(instruction))
+        };
     }
     if seg.is_none()
         && index == Register::None
@@ -291,7 +306,8 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
         let slot = stack_name(norm);
         return if is_lea { format!("&{slot}") } else { state.stack.get(&norm).cloned().unwrap_or(slot) };
     }
-    let ty = mem_type(instruction.memory_size());
+    let ty = access_type(instruction);
+    let disp = if on_stack.is_some() { 0 } else { disp };
     let (msz, scale) = (instruction.memory_size().size(), i64::from(instruction.memory_index_scale()));
     if seg.is_none()
         && base != Register::None
@@ -299,7 +315,7 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
         && !is_lea
         && ((msz == 1 && scale == 1 && disp == 0) || (msz == 8 && scale == 8 && disp % 8 == 0))
     {
-        let (b, i) = (state.reg(base), state.reg(index));
+        let (b, i) = (on_stack.unwrap_or_else(|| state.reg(base)), state.reg(index));
         let elem_off = if scale > 0 { disp / scale } else { 0 };
         let idx = match elem_off.cmp(&0) {
             std::cmp::Ordering::Greater => simplify_linear(&format!("{i} + {}", num(elem_off.cast_unsigned()))),
@@ -311,7 +327,7 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
     }
     let mut parts = Vec::new();
     if base != Register::None {
-        parts.push(state.reg(base));
+        parts.push(on_stack.unwrap_or_else(|| state.reg(base)));
     }
     if index != Register::None {
         let i = state.reg(index);

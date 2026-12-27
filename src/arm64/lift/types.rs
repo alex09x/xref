@@ -234,6 +234,17 @@ impl Facts {
         Self { regs, params, returned, slots }
     }
 
+    /// The types by the names that the lifter gives registers, parameters and slots.
+    pub fn declared(&self) -> crate::c_types::Types {
+        let registers = (0..31).map(|n| (format!("x{n}"), self.ty(n)));
+        let parameters = (0..8).map(|n| (super::state::parameter_name(n), self.param_ty(n)));
+        let slots = self.slots.keys().map(|&at| {
+            let name = if at < 0 { format!("local_{:x}", at.unsigned_abs()) } else { format!("stack_{at:x}") };
+            (name, self.slot_type(at))
+        });
+        registers.chain(parameters).chain(slots).collect()
+    }
+
     /// The type of the value the function returns in `x0`, by the instructions writing it.
     pub const fn return_ty(&self) -> &'static str {
         ty_of(self.returned, 0)

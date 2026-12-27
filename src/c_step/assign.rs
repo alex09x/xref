@@ -1,0 +1,119 @@
+/*
+ * xref — Ultra blazing fast cross-references of an x86-64 ELF binary
+ * Copyright (c) 2026 Alexander Panasenko
+ *
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! The assignment of a lifted value to a variable, a stack slot or memory.
+
+use iced_x86::{Instruction, Mnemonic, OpKind, Register};
+
+use super::{FnCtx, moves};
+use crate::expr::{State, mem_expr, stack_name};
+use crate::sig::import_arity;
+use crate::ssa_cfg::gpr_idx;
+
+pub fn assign(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    instruction: &Instruction,
+    ins_idx: usize,
+    mut rhs: String,
+    lines: &mut Vec<String>,
+) -> Option<String> {
+    if instruction.op0_kind() == OpKind::Register {
+        if instruction.op0_register().size() == 4
+            && let Some(v) = rhs
+                .strip_prefix("0x")
+                .and_then(|h| u64::from_str_radix(h, 16).ok())
+                .or_else(|| rhs.parse::<i64>().ok().map(i64::cast_unsigned))
+        {
+            rhs = crate::expr::num(v & 0xffff_ffff);
+        }
+        let full = instruction.op0_register().full_register();
+        state.rodata_ptrs.remove(&full);
+        state.inline_regs.remove(&full);
+        if gpr_idx(full).is_none() {
+            state.set_reg(full, rhs);
+            return None;
+        }
+        let meta = &ctx.ssa.metas[ins_idx];
+        if meta.elide_def {
+            return None;
+        }
+        let wid = meta.def_web?;
+        let web = &ctx.ssa.webs[wid];
+        // Only a web one instruction defines, with no value from the caller and no bytes kept, holds
+        // the same value at every read.
+        if web.defs.len() == 1 && web.is_param.is_none() && web.init_from_arg.is_none() && meta.partial_merge.is_none()
+        {
+            if matches!(rhs.as_str(), "-1" | "0xffffffffffffffff" | "0") {
+                state.const_saved.insert(wid, rhs.clone());
+            }
+            if import_arity(&rhs).is_some() || rhs.starts_with("fn_") {
+                state.fn_saved.insert(wid, rhs.clone());
+            }
+        }
+        if let Some(bits) = meta.partial_merge {
+            let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
+            let wname = &web.name;
+            let rp = if rhs.contains(' ') && !rhs.starts_with('(') { format!("({rhs})") } else { rhs.clone() };
+            let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
+            let merged =
+                if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") };
+            lines.push(format!("{wname} = {merged};"));
+            state.regs.insert(full, wname.clone());
+            return Some(wname.clone());
+        }
+        if meta.can_inline
+            && !ctx.is_marked(instruction)
+            && (instruction.mnemonic() == Mnemonic::Lea || rhs.len() <= 56)
+        {
+            // A register keeps the low bits of a sum only, which C computes as an `int`.
+            let bits = instruction.op0_register().size() * 8;
+            let small = u8::try_from(bits).ok().filter(|bits| *bits < 32 && crate::c_types::is_sum(&rhs));
+            state.inline_regs.insert(full, small.map_or_else(|| rhs.clone(), |bits| crate::c_types::fit(&rhs, bits)));
+            return None;
+        }
+        if web.total_reads == 0 && !ctx.partial_slice && !ctx.is_marked(instruction) {
+            return None;
+        }
+        let wname = web.name.clone();
+        if wname != rhs {
+            lines.push(format!("{wname} = {rhs};"));
+        }
+        state.regs.insert(full, wname.clone());
+        return Some(wname);
+    }
+    let rhs = crate::c_types::stored(&rhs, instruction.memory_size().size() * 8).to_owned();
+    crate::outgoing::store(ctx, state, instruction, &rhs);
+    if let Some(&norm) = ctx.ssa.stack.norm_by_ip.get(&instruction.ip())
+        && !instruction.is_ip_rel_memory_operand()
+    {
+        if ctx.ssa.stack.spill_to_arg.contains_key(&norm) {
+            return None;
+        }
+        if instruction.memory_size().size() == 16 && rhs == "0" && ctx.ssa.stack.split_zero_128.contains(&norm) {
+            lines.push(format!("{} = 0;", stack_name(norm)));
+            lines.push(format!("{} = 0;", stack_name(norm + 8)));
+            return None;
+        }
+        let sname = stack_name(norm);
+        lines.push(format!("{sname} = {rhs};"));
+        return Some(sname);
+    }
+    let lhs = match state.cur_arg.filter(|_| instruction.memory_index() == Register::None) {
+        Some(place) => {
+            let ty = crate::expr::mem_type(instruction.memory_size());
+            crate::stack_args::stored(instruction, &state.stack_arg(place), place, ty)
+        }
+        None => mem_expr(ctx.image, ctx.locations, state, instruction),
+    };
+    let lhs = moves::sse_store_lhs(instruction, lhs);
+    lines.push(format!("{lhs} = {rhs};"));
+    None
+}

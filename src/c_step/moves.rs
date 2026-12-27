@@ -22,6 +22,9 @@ use crate::source::location_at;
 pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction) -> bool {
     let mnemonic = instruction.mnemonic();
     let dst = instruction.op0_register().full_register();
+    if ctx.ssa.stack.saves.contains(&instruction.ip()) {
+        return true;
+    }
     if IGNORED.contains(&mnemonic)
         || (mnemonic == Mnemonic::Mov
             && dst == Register::RBP
@@ -29,9 +32,10 @@ pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instr
     {
         return true;
     }
-    // `lea rsp, [rbp+N]` restores rsp in an epilogue, as `add rsp, N` does.
+    // `lea rsp, [rbp+N]` and `mov rsp, rbp` restore rsp in an epilogue, as `add rsp, N` does.
+    let from_rbp = mnemonic == Mnemonic::Mov && instruction.op1_register().full_register() == Register::RBP;
     if mnemonic == Mnemonic::Pop
-        || (matches!(mnemonic, Mnemonic::Add | Mnemonic::Sub | Mnemonic::Lea) && dst == Register::RSP)
+        || ((matches!(mnemonic, Mnemonic::Add | Mnemonic::Sub | Mnemonic::Lea) || from_rbp) && dst == Register::RSP)
     {
         state.in_prologue = false;
         state.pushed.clear();
@@ -72,6 +76,38 @@ pub(super) fn sse_store_lhs(instruction: &Instruction, lhs: String) -> String {
         .unwrap_or(lhs)
 }
 
+/// `movsx rax, sil` is `(i8)value`, and `movsx eax, sil` keeps the 32 bits of it: a reader of the whole
+/// register sees zeros above them (#483).
+fn sign_extended(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, value: String) -> String {
+    if !matches!(ins.mnemonic(), Mnemonic::Movsx | Mnemonic::Movsxd) {
+        return value;
+    }
+    if let (OpKind::Register, Some(number)) = (ins.op1_kind(), crate::carry_cond::parse_const_u64(&value, 64)) {
+        // A constant has its sign in the bits that are moved.
+        let above = 64 - 8 * u32::try_from(ins.op1_register().size().min(8)).unwrap_or(8);
+        let number = ((number << above).cast_signed() >> above).cast_unsigned();
+        return crate::expr::num(if ins.op0_register().size() == 4 { number & 0xffff_ffff } else { number });
+    }
+    let value = match (ins.op1_kind(), ins.op1_register().size()) {
+        (OpKind::Register, size @ (1 | 2 | 4)) if size < ins.op0_register().size() && value.parse::<u64>().is_err() => {
+            let cast = format!("(i{})", size * 8);
+            // An unsigned byte or word has no sign to extend.
+            let small = size == 4 && (value.starts_with("*(u8 *)") || value.starts_with("*(u16 *)"));
+            if value.starts_with(&cast) || (small && !value.contains(' ')) {
+                value
+            } else {
+                format!("{cast}{}", crate::cond::wrap_term(&value))
+            }
+        }
+        _ => value,
+    };
+    let read = ctx.ssa.metas[ins_idx].def_web.map_or(0, |web| ctx.ssa.webs[web].max_read_bytes);
+    if ins.op0_register().size() == 4 && read > 4 && value.parse::<u64>().is_err() {
+        return format!("(u32){}", crate::cond::wrap_term(&value));
+    }
+    value
+}
+
 pub(super) fn step_move(
     ctx: &FnCtx<'_>,
     state: &mut State,
@@ -83,7 +119,7 @@ pub(super) fn step_move(
     let src_ro = (ins.mnemonic() == Mnemonic::Mov && ins.op1_kind() == OpKind::Register)
         .then(|| state.rodata_ptrs.get(&ins.op1_register().full_register()).copied())
         .flatten();
-    let (rhs, prev_len) = (ctx.op(state, ins, 1), block.stmts.len());
+    let (rhs, prev_len) = (sign_extended(ctx, ins, ins_idx, ctx.op(state, ins, 1)), block.stmts.len());
     // On 32-bit x86 a value stored at `[esp+N]` is the next call's stack argument N / 4.
     if crate::abi::current() == crate::abi::Abi::I386
         && ins.op0_kind() == OpKind::Memory

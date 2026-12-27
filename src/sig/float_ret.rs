@@ -59,6 +59,8 @@ pub struct RetScan<'a> {
     pub params: &'a [FloatParam],
     /// Float type returned by the direct callee of a call at this ip.
     pub call_ret: &'a dyn Fn(u64) -> Option<&'static str>,
+    /// The type of the value whose sign the instruction at this index flips or clears with a mask.
+    pub masked: &'a dyn Fn(usize) -> Option<&'static str>,
     /// Some path leaves the function by a tail call (`jmp` to another function, indirect `jmp`).
     pub has_tail: bool,
 }
@@ -92,7 +94,8 @@ fn reads_rax(factory: &mut InstructionInfoFactory, ins: &Instruction) -> bool {
 }
 
 impl RetScan<'_> {
-    fn transfer(&self, factory: &mut InstructionInfoFactory, st: &mut RetState, ins: &Instruction) {
+    fn transfer(&self, factory: &mut InstructionInfoFactory, st: &mut RetState, at: usize) {
+        let ins = &self.insns[at];
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             st.kinds = [OTHER; 16];
             st.kinds[0] = (self.call_ret)(ins.ip()).map_or(OTHER, width_bit);
@@ -119,7 +122,7 @@ impl RetScan<'_> {
             } else if is_reg_copy(ins) {
                 reg_operand(ins, 1).map_or(OTHER, |s| self.resolve_entry(st.kinds[usize::from(s)], s))
             } else {
-                result_width(ins.mnemonic()).map_or(OTHER, width_bit)
+                (self.masked)(at).or_else(|| result_width(ins.mnemonic())).map_or(OTHER, width_bit)
             };
         }
     }
@@ -152,7 +155,8 @@ impl RetScan<'_> {
         let (mut work, mut ret_kinds, mut ret_rax, mut any_ret) = (vec![0usize], 0u8, 0u8, false);
         while let Some(b) = work.pop() {
             let Some(mut st) = in_state[b].clone() else { continue };
-            for ins in &self.insns[idx_range(b)] {
+            for at in idx_range(b) {
+                let ins = &self.insns[at];
                 match ins.flow_control() {
                     FlowControl::Return => {
                         (ret_kinds, ret_rax, any_ret) = (ret_kinds | st.kinds[0], ret_rax | st.rax, true);
@@ -162,7 +166,7 @@ impl RetScan<'_> {
                     {
                         return None;
                     }
-                    _ => self.transfer(&mut factory, &mut st, ins),
+                    _ => self.transfer(&mut factory, &mut st, at),
                 }
             }
             for &s in &self.succs[b] {

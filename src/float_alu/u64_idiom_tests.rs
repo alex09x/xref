@@ -58,6 +58,7 @@ fn run(code: &[u8]) -> (State, Vec<bool>, Vec<String>) {
     let ssa = SsaCfg { insns, ..Default::default() };
     let runtime = crate::runtime::RuntimeMap::default();
     let ctx = FnCtx {
+        singles: Vec::new(),
         image: &image,
         locations: &[],
         runtime: &runtime,
@@ -72,6 +73,7 @@ fn run(code: &[u8]) -> (State, Vec<bool>, Vec<String>) {
         xmm_live: None,
         dispatches: &[],
         chrono: &crate::chrono_ms::Chrono::default(),
+        types: crate::c_types::Types::default(),
     };
     let mut state = State::default();
     let mut block = crate::cfg::Block { start: 0x1000, stmts: Vec::new(), term: crate::cfg::Term::Fall };

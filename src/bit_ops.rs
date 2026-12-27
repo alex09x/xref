@@ -47,7 +47,18 @@ pub fn sets_known_flags(ins: &Instruction) -> bool {
         || matches!(ins.mnemonic(), M::Adc | M::Sbb | M::Inc | M::Dec | M::Neg | M::Popcnt | M::Div | M::Idiv)
         || matches!(
             ins.mnemonic(),
-            M::Tzcnt | M::Lzcnt | M::Bt | M::Bts | M::Btr | M::Btc | M::Bsf | M::Bsr | M::Cmpxchg | M::Stc | M::Clc
+            M::Xadd
+                | M::Tzcnt
+                | M::Lzcnt
+                | M::Bt
+                | M::Bts
+                | M::Btr
+                | M::Btc
+                | M::Bsf
+                | M::Bsr
+                | M::Cmpxchg
+                | M::Stc
+                | M::Clc
         )
         || crate::float_alu::x87::sets_flags(ins.mnemonic())
 }
@@ -57,6 +68,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc => bit_test(ctx, state, ins, ins_idx, block),
         Mnemonic::Tzcnt | Mnemonic::Lzcnt | Mnemonic::Bsf | Mnemonic::Bsr => count(ctx, state, ins, ins_idx, block),
         Mnemonic::Cmpxchg => exchange(ctx, state, ins, ins_idx, block),
+        Mnemonic::Xadd | Mnemonic::Xchg => old_value(ctx, state, ins, ins_idx, block),
         Mnemonic::Stc | Mnemonic::Clc => {
             // The other flags stay: `test edx, edx; stc; je`.
             let known = if ins.mnemonic() == Mnemonic::Stc { ("1", "0") } else { ("0", "1") };
@@ -217,6 +229,60 @@ fn exchange(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         (done.clone(), format!("!{done}"))
     };
     state.flags = Some(Flags::known(None, Some((set, clear))));
+    true
+}
+
+/// `lock xadd [p], r` and `xchg [p], r`, which give `r` the value that was in memory (#492).
+fn old_value(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
+    let adds = ins.mnemonic() == Mnemonic::Xadd;
+    if ins.op0_kind() != OpKind::Memory || ins.op1_kind() != OpKind::Register || (adds && !ins.has_lock_prefix()) {
+        return false;
+    }
+    let meta = &ctx.ssa.metas[ins_idx];
+    if meta.partial_merge.is_some() {
+        return false;
+    }
+    let target = mem_expr(ctx.image, ctx.locations, state, ins);
+    let place = target.strip_prefix('*').map_or_else(|| format!("&{target}"), str::to_owned);
+    let bits = op_byte_width(ins) * 8;
+    let value = ctx.op(state, ins, 1);
+    // -1 in 32 bits is 0xffffffff.
+    let value = match crate::carry_cond::parse_const_u64(&value, 64) {
+        Some(number) if adds && bits == 32 => {
+            num(i64::from(u32::try_from(number & 0xffff_ffff).unwrap_or(0).cast_signed()).cast_unsigned())
+        }
+        _ => value,
+    };
+    let call = if adds {
+        format!("__sync_fetch_and_add({place}, {value})")
+    } else {
+        format!("__atomic_exchange_n({place}, {value}, __ATOMIC_SEQ_CST)")
+    };
+    let full = ins.op1_register().full_register();
+    state.inline_regs.remove(&full);
+    state.rodata_ptrs.remove(&full);
+    let old = meta.def_web.map(|web| &ctx.ssa.webs[web]).filter(|web| web.total_reads > 0);
+    let name = if let Some(old) = old {
+        old.name.clone()
+    } else if adds && flag_reads(ctx.ssa, ins_idx) > 0 {
+        format!("old_{:x}", ins.ip())
+    } else {
+        block.stmts.push(format!("{call};"));
+        return true;
+    };
+    // The value goes into the variable that it is replaced by.
+    let added = before(ins, value, adds.then_some(name.as_str()), "added", block);
+    let call = if adds { format!("__sync_fetch_and_add({place}, {added})") } else { call };
+    let declared = if old.is_some() { String::new() } else { format!("u{bits} ") };
+    block.stmts.push(format!("{declared}{name} = {call};"));
+    if old.is_some() {
+        state.regs.insert(full, name.clone());
+    }
+    if adds {
+        let width = u8::try_from(bits).unwrap_or(64);
+        let sum = crate::simplify::simplify_linear(&format!("({name} + {added})")).replace(" + -", " - ");
+        state.flags = Some(Flags::arith_width(FlagOp::Add(width), width, sum, name, added));
+    }
     true
 }
 

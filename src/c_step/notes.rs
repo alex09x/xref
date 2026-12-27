@@ -51,8 +51,9 @@ pub(super) fn tail_call(
     lines: &mut Vec<String>,
 ) -> String {
     let meta = &ctx.ssa.metas[ins_idx];
-    let (target, call) =
-        call_expr(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(&meta.call_arg_regs));
+    let regs = crate::outgoing::registers(state, &meta.call_arg_regs);
+    state.stack_args = crate::outgoing::args(ctx, state, instruction, (regs.len(), meta.call_arg_regs.len()));
+    let (target, call) = call_expr(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
     push_callee_note(ctx, state, target, lines);
     push_dispatch_note(ctx, instruction, target, lines);
     call

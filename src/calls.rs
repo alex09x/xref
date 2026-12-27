@@ -177,7 +177,7 @@ pub fn call_expr_abi(
                 return callee.as_ref().map(|f| fn_sig(img, f).regs).unwrap_or_default();
             }
             match (known_arity, callee.clone()) {
-                (Some(arity), _) => ABI_ARGS[..arity].to_vec(),
+                (Some(arity), _) => ABI_ARGS[..arity.min(crate::abi::current().register_args())].to_vec(),
                 (None, Some(f)) => {
                     let sig = fn_sig(img, &f);
                     if sig.exact {
@@ -192,19 +192,27 @@ pub fn call_expr_abi(
         <[Register]>::to_vec,
     );
     resolve_call_strings(img, state, &regs, rt_kind, &name);
+    let places = regs.clone();
     let mut rendered: Vec<String> = regs.into_iter().map(|r| state.reg(r)).collect();
     let pushes = !state.pushed.is_empty();
     rendered.extend(state.pushed.drain(..).rev());
     let outgoing = std::mem::take(&mut state.outgoing);
-    if i386 && !pushes {
+    if i386 && !pushes && state.stack_args.is_empty() {
         rendered.extend(outgoing_args(img, &outgoing, callee.as_ref()));
     }
-    let (floats, float_ret) = target.map_or_else(|| (Vec::new(), None), |t| callee_float_abi(img, t));
-    // The callee's own signature drops a float return no caller reads; the call site agrees.
-    let float_ret = float_ret.filter(|_| target.is_none_or(|t| runtime.xmm0_result_used(img, t)));
-    rendered.extend(floats.into_iter().map(|p| state.reg(p.reg())));
+    rendered.append(&mut state.stack_args);
+    let floats = state.call_floats.take().unwrap_or_else(|| {
+        let (params, result) = target.map_or_else(|| (Vec::new(), None), |t| callee_float_abi(img, t));
+        let args = params.iter().fold(0, |mask, param| mask | 1 << param.index);
+        crate::call_floats::CallFloats { args, result }
+    });
+    // Windows x64 passes a number for a variable argument in both registers of its place.
+    let doubled = |index: u8| crate::abi::shadow() > 0 && places.contains(&ABI_ARGS[usize::from(index.min(5))]);
+    for index in (0..8u8).filter(|index| floats.args & (1 << index) != 0 && !doubled(*index)) {
+        rendered.push(state.reg(crate::sig::xmm::zmm(index)));
+    }
     let note = starts_as.map_or_else(String::new, |at| format!(" /* starts as {} */", runtime.callee(img, at)));
-    (target, format!("{name}({}){note}", rendered.join(", ")), float_ret)
+    (target, format!("{name}({}){note}", rendered.join(", ")), floats.result)
 }
 
 /// Whether `at` lies in data the program may store to.
@@ -245,8 +253,9 @@ mod tests {
         };
         let rt = RuntimeMap::detect(&image);
         let (_, t3) = c_one(&image, &[], &rt, 0x1270, None, None).unwrap_or_default();
-        assert!(t3.contains("memcpy(") && t3.contains(") = fn_1220(") && t3.contains("return ("), "{t3}");
-        assert!(t3.contains("rust_panic_fmt(\"hello\", 5, ") && t3.contains("saturating_add("), "{t3}");
+        // `fn_1220` leaves `rdx` alone and finds nothing in `rdi`, which `memcpy` may have changed.
+        assert!(t3.contains("memcpy(") && t3.contains("fn_1220();") && t3.contains("return ("), "{t3}");
+        assert!(t3.contains("rust_panic_fmt(\"hello\", 5)") && t3.contains("saturating_add("), "{t3}");
         assert!(c_one(&image, &[], &rt, 0x1260, None, None).unwrap_or_default().1.contains("rust_panic_fmt"));
     }
 

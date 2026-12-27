@@ -28,8 +28,9 @@ pub enum Expr {
     Shr(Box<Self>, u32),
 }
 
-/// A temporary's declared type and right-hand side, by name.
-pub type Resolve<'a> = dyn FnMut(&str) -> Option<(Option<String>, String)> + 'a;
+/// A temporary's declared type, right-hand side and line, by its name and the line that reads it. The
+/// name of a variable that has none is read where it stands: the answer is `None`.
+pub type Resolve<'a> = dyn FnMut(&str, usize) -> Option<(Option<String>, String, usize)> + 'a;
 
 /// The width and signedness of an integer type name.
 fn int_type(name: &str) -> Option<(u32, bool)> {
@@ -48,10 +49,10 @@ fn int_type(name: &str) -> Option<(u32, bool)> {
     })
 }
 
-/// `text` as an expression, its temporaries read through `resolve`.
-pub fn parse(text: &str, resolve: &mut Resolve<'_>) -> Option<Expr> {
+/// `text` at the line `line` as an expression, its temporaries read through `resolve`.
+pub fn parse(text: &str, line: usize, resolve: &mut Resolve<'_>) -> Option<Expr> {
     let tokens = tokens(text)?;
-    let mut parser = Parser { tokens: &tokens, at: 0, resolve, depth: 0 };
+    let mut parser = Parser { tokens: &tokens, at: 0, line, resolve, depth: 0 };
     let tree = parser.shift()?;
     (parser.at == tokens.len()).then_some(tree)
 }
@@ -107,6 +108,7 @@ fn tokens(text: &str) -> Option<Vec<Token>> {
 struct Parser<'t, 'r, 'a> {
     tokens: &'t [Token],
     at: usize,
+    line: usize,
     resolve: &'r mut Resolve<'a>,
     depth: usize,
 }
@@ -183,7 +185,14 @@ impl Parser<'_, '_, '_> {
                     && let Some((bits, signed)) = int_type(name)
                 {
                     self.at += 3;
-                    return Some(Expr::Cast(bits, signed, Box::new(self.unary()?)));
+                    let inner = self.unary()?;
+                    // `(u64)(i64)(i32)x` is the sign extension the machine makes before it multiplies.
+                    let extends = |inner: &Expr| matches!(inner, Expr::Cast(64, true, x) if matches!(**x, Expr::Cast(32, true, _)));
+                    return Some(if (bits, signed) == (64, false) && extends(&inner) {
+                        inner
+                    } else {
+                        Expr::Cast(bits, signed, Box::new(inner))
+                    });
                 }
                 self.at += 1;
                 let inner = self.shift()?;
@@ -198,9 +207,9 @@ impl Parser<'_, '_, '_> {
         if self.depth >= MAX_DEPTH {
             return Some(Expr::Var(name.to_owned()));
         }
-        let Some((ty, rhs)) = (self.resolve)(name) else { return Some(Expr::Var(name.to_owned())) };
+        let Some((ty, rhs, line)) = (self.resolve)(name, self.line) else { return Some(Expr::Var(name.to_owned())) };
         let tokens = tokens(&rhs)?;
-        let mut inner = Parser { tokens: &tokens, at: 0, resolve: &mut *self.resolve, depth: self.depth + 1 };
+        let mut inner = Parser { tokens: &tokens, at: 0, line, resolve: &mut *self.resolve, depth: self.depth + 1 };
         let value = inner.shift()?;
         if inner.at != tokens.len() {
             return None;

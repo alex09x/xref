@@ -231,11 +231,14 @@ fn a_call_gets_the_whole_object_and_a_return_ends_a_loop() -> Result<(), Box<dyn
     for kept in ["slot_20 = 1;", "slot_28 = arg_0;", "if (step(&slot_28) == 0) {\n      return;\n    }"] {
         assert!(slice.contains(kept), "{kept}: {slice}");
     }
-    assert!(!slice.contains("slot_40") && !slice.contains("ignored"), "{slice}");
+    // Nothing says where the objects of the two calls end: `&slot_28` can be a part of the first (#521).
+    assert!(slice.contains("slot_40 = 2;") && !slice.contains("ignored"), "{slice}");
+    assert!(!slice.contains("objects that its calls get"), "{slice}");
     // `fill` leaves something in the object that only `target` reads.
     let calls = "void demo(void) {\n  fill(&slot_20, 1);\n  slot_20 = 2;\n  other(&slot_40);\n  target(&slot_20);\n}\n";
     let slice = rendered(calls, "target(")?;
     assert!(slice.contains("fill(&slot_20, 1);") && !slice.contains("other("), "{slice}");
+    assert!(slice.contains("&slot_20 up to slot_40"), "the next address ends an object: {slice}");
     Ok(())
 }
 

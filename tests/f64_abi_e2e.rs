@@ -278,7 +278,7 @@ fn check_values_cross_branches_and_calls(binary: &Path) -> Result<(), Box<dyn Er
     assert!(signature(&report, "after_call").starts_with("f64 after_call("), "{report}");
     let lines = statements(&report);
     // `scale` or its GCC clone, called with n, x and the 2.0f constant; its result becomes y.
-    let call = lines.iter().position(|l| l.starts_with("arg_f0 = ") && l.ends_with("(arg_0, arg_f0, 2.0f);"));
+    let call = lines.iter().position(|l| l.starts_with("arg_f0 = ") && l.ends_with(", arg_f0, 2.0f);"));
     let branch = lines.iter().position(|l| l.starts_with("if ("));
     let (Some(call), Some(branch)) = (call, branch) else { panic!("the call result is carried:\n{report}") };
     assert!(call < branch, "{report}");

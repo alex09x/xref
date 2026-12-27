@@ -24,6 +24,8 @@ pub(super) struct Closed {
     first: usize,
     /// The `return` lines whose value the slice does not explain.
     pub(super) without_result: HashSet<usize>,
+    /// The objects on the stack that its calls get and that may go on behind the part it counts.
+    pub(super) objects: Vec<String>,
 }
 
 /// What each line does with the variables that some line sets, by number.
@@ -158,7 +160,8 @@ impl Closed {
             keep[line] && sources(&values, &before, &numbers[line], line, &mut seen).iter().any(|&from| !keep[from])
         });
         let without_result = half_known.collect();
-        Self { first, without_result }
+        let objects = stack.bounds((first..code.len() - 1).filter(|&line| keep[line]).map(|line| code[line]));
+        Self { first, without_result, objects }
     }
 
     /// Adds the declarations of the variables in `keep` and the comments right above its lines. Returns

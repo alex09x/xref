@@ -23,7 +23,7 @@ const fn bit_mask(bits: u8) -> u64 {
     }
 }
 
-fn parse_const_u64(s: &str, bits: u8) -> Option<u64> {
+pub fn parse_const_u64(s: &str, bits: u8) -> Option<u64> {
     let mask = bit_mask(bits);
     s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).map_or_else(
         || s.parse::<u64>().ok().or_else(|| s.parse::<i64>().ok().map(i64::cast_unsigned)).map(|v| v & mask),
@@ -111,11 +111,16 @@ pub fn arith_cond_expr(cc: ConditionCode, f: &Flags, is_add: bool, bits: u8) -> 
     if f.rhs != "0" {
         return None;
     }
+    // A 64-bit variable has no cast unless it is declared with a sign.
+    let term = |text: &str, signed: bool| {
+        if signed && bits >= 64 { crate::c_types::fit(text, 64) } else { u_term(text, bits) }
+    };
+    let (ua, ub) = (term(a, f.signed.0), term(b, f.signed.1));
     Some(match cc {
-        ConditionCode::b => format!("{} < {}", u_term(a, bits), u_term(b, bits)),
-        ConditionCode::ae => format!("{} >= {}", u_term(a, bits), u_term(b, bits)),
-        ConditionCode::be => format!("{} <= {}", u_term(a, bits), u_term(b, bits)),
-        ConditionCode::a => format!("{} > {}", u_term(a, bits), u_term(b, bits)),
+        ConditionCode::b => format!("{ua} < {ub}"),
+        ConditionCode::ae => format!("{ua} >= {ub}"),
+        ConditionCode::be => format!("{ua} <= {ub}"),
+        ConditionCode::a => format!("{ua} > {ub}"),
         ConditionCode::l => format!("{} < {}", i_term(a, bits), i_term(b, bits)),
         ConditionCode::ge => format!("{} >= {}", i_term(a, bits), i_term(b, bits)),
         ConditionCode::le => format!("{} <= {}", i_term(a, bits), i_term(b, bits)),

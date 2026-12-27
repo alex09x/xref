@@ -243,12 +243,13 @@ fn float_read_evidence(ins: &Instruction) -> bool {
 }
 
 impl XmmBlock {
-    pub fn step(&mut self, factory: &mut InstructionInfoFactory, ins: &Instruction) {
+    /// `masked` is the type of a value whose sign `ins` flips or clears with a constant mask.
+    pub fn step(&mut self, factory: &mut InstructionInfoFactory, ins: &Instruction, masked: Option<&'static str>) {
         let (r, w) = xmm_rw(factory, ins);
         let r = if is_packed_spill(ins) || !float_read_evidence(ins) { 0 } else { r };
         // A full-width move (`movapd`, `movups`) copies bits; it is not a float operation even
         // when its mnemonic ends in `pd`.
-        let width = read_width(ins.mnemonic()).filter(|_| !is_full_width_move(ins));
+        let width = masked.or_else(|| read_width(ins.mnemonic()).filter(|_| !is_full_width_move(ins)));
         let written = self.written;
         // A float use of a register holding a copied entry value is evidence for the copy's source.
         if let Some(ty) = width {

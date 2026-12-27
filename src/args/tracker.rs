@@ -57,6 +57,8 @@ pub struct Tracker {
     pub stack: BTreeMap<u64, String>,
     pub pushed: Vec<String>,
     pub last_cmp: Option<(String, String)>,
+    /// The pushes that save registers for the caller: no arguments (#498).
+    saves: std::collections::HashSet<u64>,
 }
 
 impl Default for Tracker {
@@ -68,7 +70,22 @@ impl Default for Tracker {
 impl Tracker {
     #[must_use]
     pub fn new() -> Self {
-        Self { regs: HashMap::new(), stack: BTreeMap::new(), pushed: Vec::new(), last_cmp: None }
+        Self {
+            regs: HashMap::new(),
+            stack: BTreeMap::new(),
+            pushed: Vec::new(),
+            last_cmp: None,
+            saves: std::collections::HashSet::new(),
+        }
+    }
+
+    /// A tracker for the function with the instructions `insns`.
+    #[must_use]
+    pub fn of(insns: &[Instruction]) -> Self {
+        // 32-bit code passes arguments with the pushes that look like saves in front of a call.
+        let saves =
+            if crate::abi::ptr() == 4 { crate::saves::of(insns) } else { crate::prologue::Prologue::read(insns).saves };
+        Self { saves, ..Self::new() }
     }
 
     pub fn step(&mut self, image: &Image, locs: &[Location], instruction: &Instruction, max_stack: usize) {
@@ -78,6 +95,9 @@ impl Tracker {
             self.last_cmp = None;
         }
         if m == Mnemonic::Push {
+            if self.saves.contains(&instruction.ip()) {
+                return;
+            }
             let val = op_val(image, locs, &self.regs, instruction, 0);
             self.pushed.push(val);
             return;

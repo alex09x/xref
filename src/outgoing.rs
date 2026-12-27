@@ -1,0 +1,226 @@
+/*
+ * XRef — the arguments that x86-64 code stores on the stack for a call (#494)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! The stack arguments of a call in x86-64 code that does not push them: `mov [rsp+0x20], 2` in front
+//! of the call. Windows x64 passes every argument after the fourth this way, System V records by value
+//! and what follows the sixth. A value that cannot have changed since stands in the call, else the slot.
+
+use std::collections::BTreeMap;
+
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
+
+use crate::c_step::FnCtx;
+use crate::expr::{State, reg_name, stack_name};
+
+/// How many stack arguments of an unknown number are looked for.
+const MOST: usize = 64;
+
+/// What the block has stored at a place of the frame.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stored {
+    /// A name or a constant that still has the value.
+    value: Option<String>,
+    /// No call has come after the store.
+    fresh: bool,
+    /// How many bytes were stored.
+    size: i64,
+}
+
+/// The stores of a block, by their distance from `rsp` at the entry of the function.
+pub type Stores = BTreeMap<i64, Stored>;
+
+/// Whether `text` is a constant, a name or the address of one.
+fn is_simple(text: &str) -> bool {
+    let name = text.strip_prefix('&').unwrap_or(text);
+    let quoted =
+        text.len() > 1 && text.starts_with('"') && text.ends_with('"') && !text[1..text.len() - 1].contains('"');
+    let register = name.starts_with("zmm") || name.starts_with("xmm");
+    let number = name.strip_prefix('-').unwrap_or(name);
+    quoted || (!register && !number.is_empty() && number.chars().all(|c| c.is_alphanumeric() || "_.$:".contains(c)))
+}
+
+/// The place of the operand that `ins` stores to, from `rsp` at the entry.
+fn place(ctx: &FnCtx<'_>, state: &State, ins: &Instruction) -> Option<i64> {
+    let norm = ctx.ssa.stack.norm_by_ip.get(&ins.ip());
+    norm.map(|norm| norm + ctx.ssa.stack.frame_sp).or_else(|| state.cur_arg.map(crate::stack_args::Place::offset))
+}
+
+/// The two halves of a 16-byte value.
+fn halves(ctx: &FnCtx<'_>, state: &State, text: &str) -> Option<[Option<String>; 2]> {
+    if text == "0" {
+        return Some([Some("0".to_owned()), Some("0".to_owned())]);
+    }
+    if let Some(index) = text.strip_prefix("*(u128 *)&arg_").and_then(|index| index.parse::<usize>().ok()) {
+        return Some([Some(format!("arg_{index}")), Some(format!("arg_{}", index + 1))]);
+    }
+    let at = i64::from_str_radix(text.strip_prefix("slot_")?, 16).ok()?;
+    let half = |norm: i64| {
+        let kept = state.stores.get(&(norm + ctx.ssa.stack.frame_sp)).and_then(|stored| stored.value.clone());
+        kept.or_else(|| ctx.ssa.stack.slots.contains_key(&norm).then(|| stack_name(norm)))
+    };
+    Some([half(at), half(at + 8)])
+}
+
+fn size(ins: &Instruction) -> i64 {
+    i64::try_from(ins.memory_size().size()).unwrap_or(0).max(1)
+}
+
+/// Forgets what the memory operand of `ins` replaces, whatever the instruction puts there.
+pub fn overwrite(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
+    let reads = matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Push | Mnemonic::Bt);
+    if state.stores.is_empty() || ins.op0_kind() != OpKind::Memory || reads {
+        return;
+    }
+    let (stack, ptr) = (&ctx.ssa.stack, crate::abi::ptr());
+    let Some(at) = place(ctx, state, ins) else {
+        // A store through a pointer can reach a local whose address is known somewhere.
+        if !ins.is_ip_rel_memory_operand() && stack.slots.values().any(|slot| slot.addr_taken) {
+            state.stores.values_mut().for_each(|stored| stored.value = None);
+        }
+        return;
+    };
+    // What stood there is gone, and so is each copy that is known by the name of the place.
+    let end = at + size(ins);
+    // A part of a value leaves the rest of it.
+    let part = |place: i64, stored: &Stored| place == at && stored.size > end - at;
+    state.stores.retain(|&place, stored| place < at || place >= end || part(place, stored));
+    for (_, stored) in state.stores.range_mut(at - ptr + 1..=at) {
+        stored.value = None;
+    }
+    if let Some(argument) = state.cur_arg.map(|place| state.stack_arg(place)) {
+        assigned(state, &argument);
+    } else {
+        for place in at - ptr + 1..end {
+            assigned(state, &stack_name(place - stack.frame_sp));
+        }
+    }
+}
+
+/// Notes that `ins` stores the value `text`.
+pub fn store(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, text: &str) {
+    let Some(at) = place(ctx, state, ins) else { return };
+    let (ptr, size) = (crate::abi::ptr(), size(ins));
+    let halves = if size == 2 * ptr { halves(ctx, state, text) } else { None };
+    let (low, high) = match halves {
+        Some([low, high]) => (low, Some(high)),
+        None => ((size <= ptr && is_simple(text)).then(|| text.to_owned()), None),
+    };
+    let half = if high.is_some() { ptr } else { size };
+    // What is left of a longer value there keeps its length.
+    let (value, kept) = state.stores.get(&at).map_or((low, half), |whole| (None, whole.size));
+    state.stores.insert(at, Stored { value, fresh: true, size: kept });
+    if let Some(value) = high {
+        state.stores.insert(at + ptr, Stored { value, fresh: true, size: ptr });
+    }
+}
+
+/// Forgets the values that are known by the name of a variable that gets a new value.
+pub fn assigned(state: &mut State, name: &str) {
+    for stored in state.stores.values_mut().filter(|stored| stored.value.as_deref() == Some(name)) {
+        stored.value = None;
+    }
+}
+
+/// The registers of `regs` that hold arguments of a call: not the last ones when the code has put nothing
+/// into them. A callee with a variable number of arguments saves them all.
+pub fn registers<'a>(state: &State, regs: &'a [Register]) -> &'a [Register] {
+    let empty = |reg: &&Register| state.regs.get(&reg.full_register()).is_none_or(|text| *text == reg_name(**reg));
+    &regs[..regs.len() - regs.iter().rev().take_while(empty).count()]
+}
+
+/// The stack arguments of the call `ins`, which has its other arguments in `filled` of the registers
+/// `regs`.
+pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (usize, usize)) -> Vec<String> {
+    let (stack, ptr) = (&ctx.ssa.stack, crate::abi::ptr());
+    let calls = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+    let Some(&sp) = stack.sp_at_call.get(&ins.ip()) else { return Vec::new() };
+    // A 32-bit call takes what was pushed or stored in front of it (`crate::calls`).
+    if calls && ptr == 4 {
+        return Vec::new();
+    }
+    // At a jump to another function the return address is on the stack already.
+    let first = sp + i64::try_from(crate::abi::shadow()).unwrap_or(0) + if calls { 0 } else { ptr };
+    let at = |index: usize| first + ptr * i64::try_from(index).unwrap_or(0);
+    let slot = |place: i64| stack.slots.get(&(place - stack.frame_sp));
+    let named = |place: i64| {
+        let kept = state.stores.get(&place).and_then(|stored| stored.value.clone());
+        kept.unwrap_or_else(|| stack_name(place - stack.frame_sp))
+    };
+    // The code stores them for the call and never reads them.
+    let stored = |place: &i64| {
+        state.stores.get(place).is_some_and(|stored| stored.fresh)
+            && slot(*place).is_some_and(|slot| slot.reads == 0 && !slot.addr_taken)
+    };
+    if let Some(callee) = crate::call_regs::code_of(ctx.image, ins) {
+        let mut args = Vec::new();
+        let sig = crate::sig::fn_sig(ctx.image, &callee).stack;
+        for index in sig.indexes() {
+            let place = at(index);
+            // How far a record or a variable number of arguments goes shows in what the code has stored.
+            if sig.taken.contains(&index) {
+                if filled == regs {
+                    args.extend((index..index + MOST).map(at).take_while(stored).map(named));
+                }
+                break;
+            }
+            // A jump that has replaced a part of the function's own argument passes that argument on.
+            let part = state.stores.get(&place).is_some_and(|stored| stored.size < sig.size(index));
+            let own = !calls && part && crate::sig::fn_sig(ctx.image, ctx.function).stack.types.contains_key(&index);
+            if !own && (state.stores.contains_key(&place) || slot(place).is_some_and(|slot| slot.writes > 0)) {
+                args.push(named(place));
+            } else if !calls {
+                // The function's own argument is still there.
+                args.push(format!("arg_{}", state.stack_arg_first + index));
+            } else {
+                break;
+            }
+        }
+        return args;
+    }
+    // Nothing tells how many arguments an unknown callee takes. The registers come first.
+    if ptr == 4 || filled < crate::abi::current().register_args() {
+        return Vec::new();
+    }
+    (0..MOST).map(at).take_while(stored).map(named).collect()
+}
+
+/// After a call the places that it had its arguments in belong to the callee, and an address that has
+/// left the function can have been written through.
+pub fn called(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, args: usize) {
+    if state.stores.is_empty() {
+        return;
+    }
+    let stack = &ctx.ssa.stack;
+    let taken = |norm: i64| stack.slots.get(&norm).is_some_and(|slot| slot.addr_taken);
+    let any_taken = stack.slots.values().any(|slot| slot.addr_taken);
+    let sp = stack.sp_at_call.get(&ins.ip()).copied().unwrap_or(i64::MAX);
+    let behind = sp.saturating_add(
+        i64::try_from(crate::abi::shadow()).unwrap_or(0) + crate::abi::ptr() * i64::try_from(args).unwrap_or(0),
+    );
+    state.stores.retain(|&place, _| place >= behind && !taken(place - stack.frame_sp));
+    for stored in state.stores.values_mut() {
+        stored.fresh = false;
+        stored.value = stored.value.take().filter(|value| !(any_taken && value.starts_with("slot_")));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_simple;
+
+    #[test]
+    fn a_value_that_stands_in_the_call_is_a_name_or_a_constant() {
+        for simple in ["7", "-1", "0x4000", "arg_0", "v_12", "&slot_18", "\"text\"", "TITEMS.TOTAL", "game::step"] {
+            assert!(is_simple(simple), "{simple}");
+        }
+        for other in ["v_1 + 3", "(u8)v_1", "*(u64 *)(arg_0)", "zmm0", "load(arg_0)", ""] {
+            assert!(!is_simple(other), "{other}");
+        }
+    }
+}

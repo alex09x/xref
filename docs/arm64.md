@@ -44,8 +44,9 @@ Starting with v0.13.0 `c` lifts AArch64 code under the AAPCS64 convention:
 `x0` to `x7` carry the arguments and `x0` the result, and `x19` to `x28` keep
 their values across a call. A function's parameters are the argument registers
 it reads before writing them (`arg_0`, `arg_1`); a call passes as many
-arguments as its callee reads (an import's, as many argument registers as were
-set before the call). Within a block a register keeps its value as an
+arguments as its callee reads. For an import or a function pointer these are the argument
+registers set for the call and all before the last of them, which still hold
+parameters when nothing has written them (v0.14.8). Within a block a register keeps its value as an
 expression, so an `adrp` and `add` pair reads as one address (or string
 literal), a load feeds the expression using it, and a call's result is used
 where it is read. Loads and stores read `*(T *)(address)`, with the type from

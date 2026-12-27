@@ -38,12 +38,13 @@ pub struct State {
     /// The names registers go by: `x19`, `arg_0`, `d0`.
     names: Vec<String>,
     pub statements: Vec<String>,
-    /// The operands of the last flag-setting instruction: left, right, and how they compare
-    /// (`-` for a subtraction, `&` for a test, `f` for a floating-point compare).
-    pub flags: Option<(String, String, char)>,
+    /// The last instruction that set the flags.
+    pub flags: Option<super::compare::Comparison>,
     /// After a conditional compare: the condition under which it compared, and the flags it set
     /// otherwise (`nzcv`).
     pub guard: Option<(String, u8)>,
+    /// The types of the registers and slots, by the names they have here.
+    pub types: std::rc::Rc<crate::c_types::Types>,
 }
 
 /// The indirect result register: AAPCS64 passes in `x8` where a returned object goes.
@@ -73,6 +74,7 @@ impl State {
             statements: Vec::new(),
             flags: None,
             guard: None,
+            types: std::rc::Rc::default(),
         }
     }
 
@@ -173,12 +175,6 @@ impl State {
                 *pending = None;
             }
         }
-    }
-
-    /// How many argument registers hold a value set in this block: for a call whose parameters
-    /// are unknown, the arguments it is given.
-    pub fn pending_arguments(&self) -> usize {
-        (0..8).rev().find(|&register| self.pending[register].is_some()).map_or(0, |register| register + 1)
     }
 
     /// At the end of a block: keep the pending values of the registers live past it.

@@ -16,6 +16,8 @@ use crate::{
     sig::xmm::{F32, F64, read_width},
     ssa_webs::SsaCfg,
 };
+use std::collections::HashSet;
+
 use iced_x86::{ConditionCode, Instruction, Mnemonic, OpKind, Register};
 
 /// The C condition a branch on `ucomisd` flags takes. An unordered compare (a NaN) sets ZF, PF and
@@ -238,7 +240,29 @@ fn expression(mnemonic: Mnemonic, left: &str, right: &str, source_bits: u32, des
     })
 }
 
+/// Whether the xmm register that `ins_idx` writes is read as a float, and with what width: by the next
+/// instructions in the order of the code, up to one that writes it.
+fn float_use(ssa: &SsaCfg, ins_idx: usize) -> Option<&'static str> {
+    let index = crate::sig::xmm::xmm_index(ssa.insns[ins_idx].op0_register())?;
+    let mut factory = iced_x86::InstructionInfoFactory::new();
+    for ins in &ssa.insns[ins_idx + 1..] {
+        let (reads, writes) = crate::sig::xmm::xmm_rw(&mut factory, ins);
+        if reads & (1 << index) != 0 {
+            let lifted = lifted_type(ins).filter(|_| !ins.is_string_instruction());
+            return lifted.and_then(|_| read_width(ins.mnemonic()).or(lifted));
+        }
+        let ends = matches!(ins.flow_control(), iced_x86::FlowControl::Call | iced_x86::FlowControl::IndirectCall);
+        if writes & (1 << index) != 0 || ends {
+            return None;
+        }
+    }
+    None
+}
+
 fn write_float(state: &mut State, ins: &Instruction, block: &mut crate::cfg::Block, expression: &str, ty: &str) {
+    if ty == F32 {
+        state.singles.insert(format!("fp_{:x}", ins.ip()));
+    }
     let register = ins.op0_register().full_register();
     let name = format!("fp_{:x}", ins.ip());
     block.stmts.push(format!("{ty} {name} = {expression};"));
@@ -295,11 +319,14 @@ pub fn step(
     block: &mut crate::cfg::Block,
 ) -> bool {
     let mnemonic = legacy(ins.mnemonic());
-    if mask::step(ctx, state, ins, block) || x87::step(ctx, state, ins, ins_idx, block) {
+    if mask::step(ctx, state, ins, block)
+        || x87::step(ctx, state, ins, ins_idx, block)
+        || bits::step(ctx, state, ins, ins_idx, block)
+    {
         return true;
     }
     // `vmovss dst, merge, src` takes the scalar from `src`; the two-operand `movss` forms are moves.
-    let Some(ty) = lifted_type(ins) else { return false };
+    let Some(ty) = lifted_type(ins).filter(|_| !ins.is_string_instruction()) else { return false };
     if (0..ins.op_count()).any(|i| ins.op_kind(i) == OpKind::Register && ins.op_register(i).size() > 16) {
         // `vmovapd ymm0, ymm1`, packed AVX work: not a scalar.
         return false;
@@ -358,19 +385,22 @@ pub fn rip_memory_address(ins: &Instruction) -> Option<u64> {
     }
 }
 
+mod bits;
 mod fused;
 pub mod guards;
 mod mask;
 mod u64_idiom;
 pub mod x87;
+pub use mask::masked_type;
 pub use u64_idiom::step_u64_conversion_idiom;
 
 /// Adds `f64 zmmN;` (`f32` when every lifted use is single precision) for xmm registers used by
-/// lifted scalar instructions, except float parameter registers (`homes`) and names already in `decls`.
-pub fn merge_declarations(ssa: &SsaCfg, homes: &[(Register, String)], decls: &mut Vec<String>) {
+/// lifted scalar instructions and named in `lines`, except float parameter registers (`homes`) and names already in `decls`.
+pub fn merge_declarations(ssa: &SsaCfg, homes: &[(Register, String)], lines: &[String], decls: &mut Vec<String>) {
+    let used: HashSet<String> = lines.iter().flat_map(|line| crate::c::line_idents(line)).collect();
     let mut registers: std::collections::BTreeMap<String, bool> = std::collections::BTreeMap::new();
     for ins in &ssa.insns {
-        let Some(result) = lifted_type(ins) else { continue };
+        let Some(result) = lifted_type(ins).filter(|_| !ins.is_string_instruction()) else { continue };
         let fma = fused::fma(ins.mnemonic()).is_some();
         // The upper-lane merge operand of a single-source VEX form holds no scalar value.
         let merge = (!fma && !binary(legacy(ins.mnemonic())) && sources(ins) == (1, 2)).then_some(1);
@@ -387,7 +417,8 @@ pub fn merge_declarations(ssa: &SsaCfg, homes: &[(Register, String)], decls: &mu
             *registers.entry(reg_name(register)).or_insert(true) &= width == F32;
         }
     }
-    for (name, single) in registers {
+    // A value that the listing folds or carries under another name needs no variable.
+    for (name, single) in registers.into_iter().filter(|(name, _)| used.contains(name)) {
         let declared = decls
             .iter()
             .any(|line| line.split_whitespace().nth(1).is_some_and(|declared| declared.trim_end_matches(';') == name));

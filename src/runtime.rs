@@ -82,7 +82,13 @@ pub fn plt_import(image: &Image, target: u64) -> Option<&str> {
     }
     let bytes = image.read(target, 16)?;
     let mut found = None;
+    let mut ended = false;
     decode(bytes, target, |ins| {
+        if ended {
+            return;
+        }
+        // The next stub of a Mach-O file starts right behind the jump (#481).
+        ended = matches!(ins.flow_control(), FlowControl::IndirectBranch | FlowControl::UnconditionalBranch);
         if ins.flow_control() == FlowControl::IndirectBranch
             && ins.is_ip_rel_memory_operand()
             && let Some(Slot::Import(name)) = image.slot(ins.ip_rel_memory_address())
