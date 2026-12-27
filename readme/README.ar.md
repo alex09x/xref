@@ -320,7 +320,7 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
     slot_0 = 1;
     /* &slot_0 passes the object stored above: slot_0 = 1, slot_8 = arg_2 */
     ptr_9 = fn_fb8e0(v_8, &slot_0);
-    u32 v_10 = ptr_9;
+    u8 v_10 = ptr_9;
     ptr_9 = 1;
     v_1 = v_7;
     if (v_10 != 0) {

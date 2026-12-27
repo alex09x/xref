@@ -48,22 +48,30 @@ $ xref -b rg profile annotate rg.xprof 0x10b0c0 --min-samples 1
 ```
 
 ```text output
-   0.11% function    0.01% profile        1 0x10b144  test byte ptr fs:[rax], 1
-   0.11% function    0.01% profile        1 0x10b148  je 0x10b213
-   0.11% function    0.01% profile        1 0x10b191  mov rax, [rsi+0x18]
-   0.11% function    0.01% profile        1 0x10b1b8  call qword ptr [rax+0x70]
-   0.56% function    0.06% profile        5 0x10b1bb  mov rsi, [rsp+8]
-   0.11% function    0.01% profile        1 0x10b1cf  cmp rsi, 2
-   0.33% function    0.04% profile        3 0x10b1d3  je 0x10b29b
-   0.56% function    0.06% profile        5 0x10b1dd  jmp short 0x10b1f5
-  97.32% function   10.94% profile      872 0x10b1fa  mov [rbx+0x10], rax
-   0.22% function    0.03% profile        2 0x10b206  add rsp, 0x70
-   0.11% function    0.01% profile        1 0x10b20a  pop rbx
-   0.33% function    0.04% profile        3 0x10b20f  pop r15
+   0.12% function    0.01% profile        1 0x10b0d7  mov rax, [rax+0xa8]
+   0.36% function    0.04% profile        3 0x10b0fc  jne short 0x10b13d
+   0.36% function    0.04% profile        3 0x10b144  test byte ptr fs:[rax], 1
+   0.12% function    0.01% profile        1 0x10b15a  add rax, 8
+   0.12% function    0.01% profile        1 0x10b161  mov r8, [rdx+0x28]
+   0.12% function    0.01% profile        1 0x10b188  mov byte ptr [rsp+0x18], 0
+   0.12% function    0.01% profile        1 0x10b191  mov rax, [rsi+0x18]
+   0.12% function    0.01% profile        1 0x10b199  dec rsi
+   0.24% function    0.02% profile        2 0x10b1bb  mov rsi, [rsp+8]
+   0.24% function    0.02% profile        2 0x10b1cf  cmp rsi, 2
+   0.36% function    0.04% profile        3 0x10b1d3  je 0x10b29b
+   0.36% function    0.04% profile        3 0x10b1dd  jmp short 0x10b1f5
+   0.12% function    0.01% profile        1 0x10b1f5  mov rax, [rsp+0x38]
+  94.90% function    9.77% profile      782 0x10b1fa  mov [rbx+0x10], rax
+   0.12% function    0.01% profile        1 0x10b1fe  movups xmm0, [rsp+0x28]
+   0.36% function    0.04% profile        3 0x10b203  movups [rbx], xmm0
+   0.49% function    0.05% profile        4 0x10b206  add rsp, 0x70
+   0.61% function    0.06% profile        5 0x10b20a  pop rbx
+   0.49% function    0.05% profile        4 0x10b20f  pop r15
+   0.24% function    0.02% profile        2 0x10b212  ret
 ```
 
 ```stderr
-xref: load 2.6ms, total 135.4ms
+xref: load 3.0ms, total 169.9ms
 ```
 <!-- /xref -->
 
@@ -77,5 +85,5 @@ xref: load 2.6ms, total 135.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.8 (the remapped Linux x86-64 release build of 48979682, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -63,7 +63,7 @@ text 0x492c1a  "searches_with_match"
 ```
 
 ```stderr
-xref: load 3.0ms, total 11.2ms
+xref: load 3.0ms, total 9.7ms
 ```
 <!-- /xref -->
 
@@ -97,7 +97,7 @@ text 0x492c48  "matched_lines"
 ```
 
 ```stderr
-xref: load 2.4ms, total 12.5ms
+xref: load 2.8ms, total 15.6ms
 ```
 <!-- /xref -->
 
@@ -129,7 +129,7 @@ $ xref -b xref.stripped refs 0x162bb0
 ```
 
 ```stderr
-xref: load 706.0µs, total 2.3ms
+xref: load 888.2µs, total 3.1ms
 ```
 <!-- /xref -->
 
@@ -160,7 +160,7 @@ $ xref -b globals.x86_64.elf refs 0x2022a4
 ```
 
 ```stderr
-xref: load 106.2µs, total 1.2ms
+xref: load 87.0µs, total 1.8ms
 ```
 <!-- /xref -->
 
@@ -183,7 +183,7 @@ $ xref -b xref.stripped refs --inline "while ("
 ```
 
 ```stderr
-xref: load 856.6µs, total 1.9ms
+xref: load 751.2µs, total 3.3ms
 ```
 <!-- /xref -->
 
@@ -218,7 +218,7 @@ text 0x150e7  "goto L_"
 *Output cut here: lines 1–16 of 27 shown.*
 
 ```stderr
-xref: load 579.8µs, total 4.2ms
+xref: load 740.1µs, total 4.9ms
 ```
 <!-- /xref -->
 
@@ -268,7 +268,7 @@ text 0x1464c  "overflow("
 *Output cut here: lines 1–14 of 15 shown.*
 
 ```stderr
-xref: load 674.8µs, total 4.6ms
+xref: load 702.8µs, total 7.0ms
 ```
 <!-- /xref -->
 
@@ -309,5 +309,5 @@ note are direct references, the others were found through their template.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.8 (the remapped Linux x86-64 release build of 48979682, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `globals.x86_64.elf` = tests/fixtures/absolute/globals.x86_64.elf, `globals.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `globals.x86_64.elf` = tests/fixtures/absolute/globals.x86_64.elf, `globals.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

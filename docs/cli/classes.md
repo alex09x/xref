@@ -127,7 +127,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 558.2µs, total 740.5µs
+xref: load 591.3µs, total 770.4µs
 ```
 <!-- /xref -->
 
@@ -171,7 +171,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 532.2µs, total 4.5ms
+xref: load 558.2µs, total 4.7ms
 ```
 <!-- /xref -->
 
@@ -196,7 +196,7 @@ $ xref -b records.x86_64.elf classes TConfig --exact --fields
 ```
 
 ```stderr
-xref: load 325.7µs, total 433.5µs
+xref: load 270.0µs, total 360.0µs
 ```
 <!-- /xref -->
 
@@ -224,7 +224,7 @@ void check(void) {
 ```
 
 ```stderr
-xref: load 274.4µs, total 809.1µs
+xref: load 378.4µs, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -258,7 +258,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 517.3µs, total 683.4µs
+xref: load 544.9µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -281,7 +281,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 525.7µs, total 1.2ms
+xref: load 689.0µs, total 1.6ms
 ```
 <!-- /xref -->
 
@@ -310,5 +310,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.8 (the remapped Linux x86-64 release build of 48979682, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `records.x86_64.elf` = tests/fixtures/pascal/records.x86_64.elf, `records.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `records.x86_64.elf` = tests/fixtures/pascal/records.x86_64.elf, `records.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
