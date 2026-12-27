@@ -190,3 +190,16 @@ fn a_copy_without_the_sign_is_the_dividend() {
     let text = "  v = w;\n  x = (v - ((v / 7) * 7)) + (0x1234567 >> 3);\n";
     assert_eq!(super::simplify(text, &variables), text.replace("(v - ((v / 7) * 7))", "(v % 7)"));
 }
+
+/// A loop that is unrolled four times counts the rest with `& 3`.
+#[test]
+fn the_low_bits_of_a_quotient_come_from_the_low_half_of_the_product() {
+    let variables = variables(&|name, _, _| name.to_owned(), &|_| 64);
+    let half = "  u32 v_1 = (u64)(((u128)(u64)w * (u128)(u64)0xaaaaaaaaaaaaaaab) >> 64);\n";
+    let text = format!("{half}  x = (((v_1 >> 5) + 1) & 3);\n");
+    assert_eq!(super::simplify(&text, &variables), "  x = (((w / 48) + 1) & 3);\n");
+    for rest in ["  x = ((v_1 >> 5) + 1);\n", "  x = (((v_1 >> 5) + 1) & 0xffffffff);\n", "  x = ((v_1 >> 5) & y);\n"] {
+        let text = format!("{half}{rest}");
+        assert_eq!(super::simplify(&text, &variables), text);
+    }
+}

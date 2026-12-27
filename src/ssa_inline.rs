@@ -216,8 +216,8 @@ fn mark_inlinable(
     for i in 0..ssa.insns.len() {
         // The text of `setb al` names what the comparison in front of it has read, also through the values
         // that stand in it.
-        let sets = (block_ranges[metas[i].block].start..i).rev().find(|&k| rws[k].flag_rw.1);
-        if let Some(sets) = sets.filter(|_| rws[i].flag_rw.0) {
+        let before = if rws[i].flag_rw.0 { block_ranges[metas[i].block].start..i } else { 0..0 };
+        if let Some(sets) = before.rev().find(|&k| rws[k].flag_rw.1) {
             dep_reads[i] |= dep_reads[sets] | rws[sets].writes;
             dep_mem[i] |= dep_mem[sets];
         }

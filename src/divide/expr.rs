@@ -271,6 +271,21 @@ impl Expr {
         self.any(&|node| matches!(node, Self::Cast(width, _, _) if *width == bits))
     }
 
+    /// This without the casts to a `u32`.
+    pub fn uncut(&self) -> Self {
+        let inner = |value: &Self| Box::new(value.uncut());
+        match self {
+            Self::Var(_) | Self::Const(_) => self.clone(),
+            Self::Cast(32, false, value) => value.uncut(),
+            Self::Cast(bits, signed, value) => Self::Cast(*bits, *signed, inner(value)),
+            Self::Div(value, by) => Self::Div(inner(value), *by),
+            Self::Shr(value, by) => Self::Shr(inner(value), *by),
+            Self::Mul(a, b) => Self::Mul(inner(a), inner(b)),
+            Self::Add(a, b) => Self::Add(inner(a), inner(b)),
+            Self::Sub(a, b) => Self::Sub(inner(a), inner(b)),
+        }
+    }
+
     /// Whether C computes this in more than 32 bits; `bits` are those of the variable.
     pub fn is_long(&self, bits: u32) -> bool {
         match self {

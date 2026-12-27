@@ -60,6 +60,11 @@ impl Passed {
                     calls.extend(target);
                     continue;
                 }
+                // `jrcxz` and `loop` read `rcx`.
+                FlowControl::ConditionalBranch if register == Register::RCX && !ins.is_jcc_short_or_near() => bytes = 8,
+                _ => {}
+            }
+            match ins.flow_control() {
                 FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch => {
                     calls.extend(target.filter(|_| inside.is_none()));
                     queue.extend(inside);

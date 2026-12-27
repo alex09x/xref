@@ -188,6 +188,10 @@ fn double_shift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
 /// `rol` and `ror` by a constant: what leaves the value on one side comes in on the other.
 fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
+    let places = ins.try_immediate(1).map(|places| places % u64::from(bits)).ok();
+    if places == Some(0) {
+        return false;
+    }
     let written = defined(ctx, ins_idx).map(str::to_owned);
     // The zero flag stays from before.
     let zero = state.flags.take().and_then(|flags| {
@@ -196,10 +200,7 @@ fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize,
         (!changed && ins.op0_kind() != OpKind::Memory).then_some(zero)
     });
     state.flags = zero.clone().map(|zero| Flags::known(None, Some(zero)));
-    let places = ins.try_immediate(1).map_or(0, |places| places % u64::from(bits));
-    if places == 0 {
-        return false;
-    }
+    let Some(places) = places else { return false };
     let left = if ins.mnemonic() == Mnemonic::Rol { places } else { u64::from(bits) - places };
     let value = ctx.exact_op(state, ins, 0);
     let value = grouped(&ctx.types.as_number(&value, false, bits));

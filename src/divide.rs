@@ -125,7 +125,8 @@ fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, V
         let behind = &text[at + length..];
         let ordered = behind.starts_with(" >> ")
             || orders.into_iter().any(|order| behind.starts_with(order) || text[..at].ends_with(order));
-        if let Some((mut replacement, reads)) = recognize(group, line, defs, variables, ordered) {
+        let low = low_bits(behind);
+        if let Some((mut replacement, reads)) = recognize(group, line, defs, variables, (ordered, low)) {
             if let Some(bits) = (variables.cast)(text, at..at + length, &replacement) {
                 replacement.insert_str(0, &format!("(u{bits})"));
             }
@@ -148,7 +149,7 @@ fn recognize(
     line: usize,
     defs: &Defs<'_>,
     variables: &Variables<'_>,
-    ordered: bool,
+    (ordered, low): (bool, Option<u32>),
 ) -> Option<(String, Vec<String>)> {
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
@@ -162,7 +163,7 @@ fn recognize(
     // One more has the sign.
     let bits = (variables.bits)(&x) + u32::from(negative);
     let domain = domain(&tree, bits, negative)?;
-    let n = divisor(&tree, &x, domain, bits)?;
+    let n = divisor(&tree, &x, domain, bits).or_else(|| masked_divisor(&tree, &x, domain, low?))?;
     let bits = if domain.bits > 32 { 64 } else { 32 };
     let quotient = format!("({} / {n})", (variables.number)(&x, domain.signed, bits));
     let sign_lost = ordered && domain.signed && tree.is_unsigned(variables.negative);
@@ -259,6 +260,33 @@ fn samples(domain: Domain) -> impl Iterator<Item = i128> {
 fn casts(value: &Expr) -> String {
     let Expr::Cast(bits, signed, inner) = value else { return String::new() };
     format!("({}{bits}){}", if *signed { "i" } else { "u" }, casts(inner))
+}
+
+/// The number that `text` starts with, and what stands behind it.
+fn leading_number(text: &str) -> Option<(u64, &str)> {
+    let (word, rest) = text.split_at(text.find([')', ' ', ';'])?);
+    let value = word.strip_prefix("0x").map_or_else(|| word.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok());
+    Some((value?, rest))
+}
+
+/// How many low bits of a value count when `behind` follows it: `& 3`, also of a sum with a constant, takes no
+/// others.
+fn low_bits(behind: &str) -> Option<u32> {
+    if let Some(sum) = behind.strip_prefix(" + ").or_else(|| behind.strip_prefix(" - ")) {
+        return low_bits(leading_number(sum)?.1.strip_prefix(')')?);
+    }
+    let (mask, _) = leading_number(behind.strip_prefix(" & ")?)?;
+    Some(64 - mask.leading_zeros()).filter(|bits| (1..32).contains(bits))
+}
+
+/// The `N` for which `tree` has the low `bits` of `x / N`: `shr edx, 5; and edx, 3` takes them from the low
+/// half of the product.
+fn masked_divisor(tree: &Expr, x: &str, domain: Domain, bits: u32) -> Option<u64> {
+    let whole = tree.uncut();
+    let n = divisor(&whole, x, domain, 64)?;
+    let low = |value: i128| expr::truncate(value, bits, false);
+    let same = |value| tree.eval(x, value).is_some_and(|got| low(got) == low(value / i128::from(n)));
+    samples(domain).chain(steps(domain, n.into())).all(same).then_some(n)
 }
 
 /// The values around the multiples of `n`, where a quotient changes: `(x >> 22) / 3` rounds down below 0, and
