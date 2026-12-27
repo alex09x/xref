@@ -747,6 +747,8 @@ Other forms that a listing can have:
 - An offset behind an address counts bytes: `*(u8 *)(&arg_8 + 3)` is the fourth byte of
   `arg_8`, as `arg_0 + 8` is 8 bytes behind the address in `arg_0`.
 - `lhs_201853` is the value that a comparison read before the next instruction changed it.
+- `(u32)(c - 48) <= 9` and `(u8)(c + 224) <= 94` compare a sum that wraps at 32 or 8 bits,
+  without a sign. C alone would compute both sums as an `int`.
 - `/* 0x201d83: the binary tests a constant, 0x201d85..0x201d8a never runs */` stands for a
   branch on a constant in the binary and the code that is left out because of it. With
   `--from`, `--to` or an address in that code the listing keeps it.

@@ -45,7 +45,7 @@
 **XRef**(`xref`)는 리버스 엔지니어와 자율 AI 에이전트 모두의 신속하고 반복적인 조사를 위해 설계되었습니다:
 
 - **사전 인덱스 없음, 오래된 캐시 없음.** 분석 명령은 ELF 이미지를 메모리에 매핑하고, `.eh_frame` 언와인드 레코드에서 정확한 함수 범위를 추출하며(자동 스팬 폴백 포함), `rayon`으로 함수를 병렬 스캔합니다. 예외는 `xref field`입니다. 입력 파일과 xref 실행 파일의 내용에 연결된 선택적 디스크 인덱스를 유지하며, 저장된 보고서를 재생하거나 백그라운드 field daemon에 질의할 수 있습니다. 이 두 가지는 정규화된 파일 경로와 그 메타데이터(장치, inode, 크기, 수정 및 상태 변경 시간)에 연결됩니다. 변경이 있으면 다시 빌드되거나 우회됩니다.
-- **네이티브 구조화 및 타입이 명시된 의사 C (`xref c`).** 외부 도구 없이 x86-64 기계어를 읽기 쉬운 C 코드로 직접 리프팅합니다. 불변 `arg_0..arg_5` 서명, SSA 라이브 레인지 웹(`ptr_*`, `v_*`, `slot_*`), 요소 인덱스 방식의 SIB 배열, 단일 피연산자 `128비트` 확장 `mul`/`imul`/`div`/`idiv`, 다중 정밀도 `adc`/`sbb` 캐리/빌림 체인, 부호 있는 산술 오버플로 인트린식, 그리고 구조화된 `if`/`else`/`while`/`do-while`/`switch` 영역을 복원합니다. 스칼라 SSE/AVX 부동소수점 연산(`f32`/`f64` 매개변수, 반환값 및 호출 결과)과 상수 vtable을 통한 간접 호출도 복원하며 각 대상을 선택하는 분기 조건을 표시합니다. 라이브러리 코드도 인식합니다. `HashMap` 항목을 가져오거나 계산하는 피호출 함수와 입력을 포함해 이름 붙인 인라인 chrono `timestamp_millis`가 여기에 해당합니다.
+- **네이티브 구조화 및 타입이 명시된 의사 C (`xref c`).** 외부 도구 없이 x86-64 기계어를 읽기 쉬운 C 코드로 직접 리프팅합니다. 불변 `arg_0..arg_5` 서명, SSA 라이브 레인지 웹(`ptr_*`, `v_*`, `slot_*`), 요소 인덱스 방식의 SIB 배열, 단일 피연산자 `128비트` 확장 `mul`/`imul`/`div`/`idiv`, 다중 정밀도 `adc`/`sbb` 캐리/빌림 체인, 부호 있는 산술 오버플로 인트린식, 그리고 구조화된 `if`/`else`/`while`/`do-while`/`switch` 영역을 복원합니다. 스칼라 SSE/AVX 부동소수점 연산(`f32`/`f64` 매개변수, 반환값 및 호출 결과)과 상수 vtable을 통한 간접 호출도 복원하며 각 대상을 선택하는 분기 조건을 표시합니다. 라이브러리 코드도 인식합니다. `HashMap` 항목을 가져오거나 계산하는 피호출 함수와 입력을 포함해 이름 붙인 인라인 chrono `timestamp_millis`가 여기에 해당합니다. v0.14.8부터 호출에는 레지스터에 남아 있거나 스택에 놓인 인수와, 함수 포인터 및 가져온 함수가 받고 돌려주는 `double` 값도 표시됩니다.
 - **Rust 바이너리 특화 스트립 복원.** 심볼이 제거된 Rust 런타임 헬퍼(`rust_panic_bounds_check`, `rust_slice_index_fail`, `rust_capacity_overflow`)를 인식하고, 정확한 `(ptr, len)` `&str` 리터럴을 슬라이스하며, `core::panic::Location`(`file:line:col`) 설명자를 원래의 크레이트 소스 경로로 역매핑하고, `Display` 점프 테이블 암(arm)을 확인합니다.
 - **슬라이싱 및 빌드 간 비교 (`xref slice`, `xref match`, `xref diff-c`).** 특정 호출 또는 명령어 IP에 도달하는 균형 잡힌 구문과 제어 가드를 분리하고, 빌드 간에 이동된 스트립 함수를 재배치하며, 가변적인 16진수 주소를 추상화한 정규화된 의사 C로 diff를 생성합니다. v0.14.7부터 슬라이스는 루프를 거치는 값도 추적합니다. 한 반복이 다음 반복에 남기는 값과, 대상의 실행 여부를 결정하는 모든 `return`, `break`, `goto`가 포함됩니다.
 - **직렬화된 필드 검색(`xref field`).** 직렬화된 키 문자열을 근거 명령어와 함께 구조체 필드 오프셋에 연결하고, 해당 필드를 쓰는 후보 함수의 순위를 매깁니다. 필요하면 반환된 포인터, 인자 포인터 또는 로드된 포인터를 통해 쓰는 함수만 남길 수 있습니다(`--writer-root`). 결과는 근거가 포함된 후보이며 소스 타입의 증명이 아닙니다.
@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.14.7`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
+스크립트가 설치 방법을 스스로 고릅니다. 플랫폼에 맞는 릴리스 바이너리를 공개된 SHA-256으로 검증해 설치하고, 맞는 사전 빌드 바이너리가 없으면 `cargo install xref-code --locked`를 사용합니다. `XREF_VERSION=v0.14.8`으로 릴리스를 고정하고, `XREF_INSTALL_DIR`로 설치 디렉터리를 지정합니다(기본값은 쓰기 가능하면 `/usr/local/bin`, 아니면 `~/.local/bin`). 원하면 먼저 [스크립트를 읽어 보세요](https://xrefcode.com/install.sh).
 
 ### Windows (x86-64 & ARM64)
 
@@ -102,10 +102,10 @@ xref --version
 `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`용 Unix `.tar.gz`와 Windows `.zip`에는 `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff`가 들어 있습니다. 두 GNU 대상에는 `glibc >= 2.34`가 필요하고 musl은 이전 Linux를 지원하며 macOS Intel, Linux ARM64, musl, Windows 아카이브는 v0.14.0부터 제공됩니다.
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.7/xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.7/xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.7-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.8/xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.8/xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -118,7 +118,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.7 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.8 --locked
 ```
 
 ---

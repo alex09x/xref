@@ -64,7 +64,9 @@ Starting with v0.13.1 the output names no registers. A value a register keeps
 across statements is a variable declared at the top of the function, named as
 the x86-64 pseudo-C names its own: `v_1`, or `ptr_1` for a value used as an
 address. Its type comes from its uses: a `w` register is `u32` and an `x`
-register `u64`, a register compared with a signed condition is `i32` or `i64`,
+register `u64`, a register compared with a signed condition is `i32` or `i64`
+(where a condition, a shift or a division needs the other sign, the value has a cast
+since v0.14.8: `(i32)*(u32 *)arg_0 < 5`),
 a base of an address is `const void *`, a `d` register `f64`. The parameters
 are the argument registers `x0` to `x7` and `d0` to `d7` read before written on
 some path from the entry; the header lists each with its register and type

@@ -1,0 +1,11 @@
+{
+  "version": "0.14.8",
+  "new": [
+    "c: call arguments",
+    "c: doubles"
+  ],
+  "headline": "See what every call passes and returns",
+  "subline": "Pseudo-C shows arguments that stay in a register or stand on the stack, and the doubles of calls through pointers.",
+  "page": "c",
+  "example": "Calls through a table of functions"
+}
