@@ -20,7 +20,7 @@ use std::ops::Range;
 use yaxpeax_arm::armv8::a64::{Opcode, Operand};
 
 use super::access::{self, Regs};
-use super::{Function, Returned, Signatures, decode_function, lift_function};
+use super::{Function, Returned, decode_function, lift_function, signature};
 use crate::card::model::{
     CalleeCall, CardInputs, ExitInfo, FieldStore, FunctionCard, FunctionSpan, IndirectCall, PanicCall,
 };
@@ -30,8 +30,7 @@ use crate::image::Image;
 
 /// The function at `range`, decoded with its callees' parameter counts.
 fn decoded(image: &Image, range: &Range<u64>) -> Option<Function> {
-    let signatures = Signatures::default();
-    decode_function(image, range.clone(), &|target| signatures.of(image, target))
+    decode_function(image, range.clone(), &|target| signature::of(image, target))
 }
 
 /// The pseudo-C `xref c` prints for the function holding `va`.

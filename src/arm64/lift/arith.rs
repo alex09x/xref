@@ -12,9 +12,12 @@
 
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, ShiftStyle, SizeCode};
 
+use super::compare::condition;
 use super::insn::{binary, bits, parse_number, signed_value, value};
 use super::state::{State, Value, trim};
+use crate::brackets::negate;
 use crate::c_types::cast;
+use crate::float_alu::fused::Fma;
 
 fn with(source: &Value, text: String) -> Value {
     Value { text, ..source.clone() }
@@ -39,7 +42,7 @@ pub fn held(state: &State, instruction: &Instruction, value: Value) -> Value {
     }
     // Read as a whole, the register has zeros above, and an `int` below 0 has not.
     let read_whole = state.types.declared_bits(&format!("x{register}")).is_none_or(|bits| bits > 32);
-    if read_whole && state.types.is_negative(&value.text) {
+    if read_whole && (state.types.is_negative(&value.text) || state.types.is_call(&value.text)) {
         return match parse_number(value.text.trim_start_matches('-')) {
             Some(number) => with(&value, format!("{:#x}", number.wrapping_neg() & 0xffff_ffff)),
             None => with(&value, cast(&value.text, "u", 32)),
@@ -69,6 +72,17 @@ pub fn second(state: &State, instruction: &Instruction) -> Value {
 /// `value`, which an instruction with the operand `result` computes.
 pub fn computed(state: &State, result: &Operand, value: Value) -> Value {
     if bits(result) == 64 { with(&value, state.types.computed(&value.text)) } else { value }
+}
+
+/// `adc` and `sbc`: a sum with the carry of the last one, and a difference with what that borrowed.
+pub fn with_carry(state: &State, instruction: &Instruction) -> Value {
+    let ops = &instruction.operands;
+    let (op, code) = if instruction.opcode == Opcode::ADC { ("+", 2) } else { ("-", 3) };
+    let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
+    let (reads, memory) = super::compare::depends(state);
+    let carry = Value { text: format!("({})", condition(state, code)), reads, memory, once: false };
+    let sum = if b.text == "0" { a } else { binary(&a, op, &b) };
+    computed(state, &ops[0], binary(&sum, op, &carry))
 }
 
 /// `~value` for an instruction with the operand `result`.
@@ -102,10 +116,17 @@ pub fn long_product(state: &State, instruction: &Instruction) -> Value {
     let product = with(&product, state.types.computed(&product.text));
     let accumulates = matches!(instruction.opcode, O::SMADDL | O::UMADDL | O::SMSUBL | O::UMSUBL);
     let addend = if accumulates { value(state, &ops[3]) } else { Value::constant("0") };
-    match (instruction.opcode, addend.text.as_str()) {
-        (_, "0") => product,
-        (O::SMADDL | O::UMADDL, _) => binary(&addend, "+", &product),
-        _ => binary(&addend, "-", &product),
+    let sum = accumulated(&addend, matches!(instruction.opcode, O::SMSUBL | O::UMSUBL), &product);
+    if accumulates { with(&sum, state.types.computed(&sum.text)) } else { sum }
+}
+
+/// `addend + product`, or `addend - product`; without the 0 that `mul` and `mneg` have there.
+pub fn accumulated(addend: &Value, minus: bool, product: &Value) -> Value {
+    match (minus, addend.text.as_str()) {
+        (false, "0") => product.clone(),
+        (true, "0") => with(product, negate(&product.text)),
+        (false, _) => binary(addend, "+", product),
+        (true, _) => binary(addend, "-", product),
     }
 }
 
@@ -138,22 +159,24 @@ pub fn converted(state: &State, instruction: &Instruction) -> Value {
     with(&source, text)
 }
 
-/// `fmadd` and the like: a product and a sum in one step.
+/// `fmadd` and the like: a product and a sum that are rounded once.
 pub fn fused(state: &State, instruction: &Instruction) -> Value {
     use Opcode as O;
     let ops = &instruction.operands;
-    let product = binary(&value(state, &ops[1]), "*", &value(state, &ops[2]));
-    let minus = |of: &Value| with(of, format!("-{}", of.text));
+    let [a, b] = [1, 2].map(|operand| value(state, &ops[operand]));
+    let product = binary(&a, "*", &b);
     if instruction.opcode == O::FNMUL {
-        return minus(&product);
+        return with(&product, negate(&product.text));
     }
     let addend = value(state, &ops[3]);
-    match instruction.opcode {
-        O::FMADD => binary(&product, "+", &addend),
-        O::FMSUB => binary(&addend, "-", &product),
-        O::FNMSUB => binary(&product, "-", &addend),
-        _ => binary(&minus(&product), "-", &addend),
-    }
+    let ty = if matches!(ops[0], Operand::SIMDRegister(SIMDSizeCode::S, _)) { "f32" } else { "f64" };
+    let fused = Fma {
+        order: [0; 3],
+        negate: matches!(instruction.opcode, O::FMSUB | O::FNMADD),
+        subtract: matches!(instruction.opcode, O::FNMADD | O::FNMSUB),
+        ty,
+    };
+    with(&binary(&product, "+", &addend), fused.expression([trim(&a.text), trim(&b.text), trim(&addend.text)]))
 }
 
 /// `smulh` and `umulh`: the upper half of a product of 128 bits.

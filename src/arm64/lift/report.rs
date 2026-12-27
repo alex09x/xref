@@ -16,7 +16,7 @@ use std::io::Write;
 
 use rayon::prelude::*;
 
-use super::{Signatures, decode_function, lift_function};
+use super::{decode_function, lift_function, signature};
 use crate::callargs::{Call, CallArgsOptions, Keep, Slot, Source};
 use crate::commands::Res;
 use crate::image::Image;
@@ -39,8 +39,7 @@ fn calls(image: &Image, keep: &Keep<'_>) -> Vec<Call> {
         .functions
         .par_iter()
         .flat_map_iter(|range| {
-            let signatures = Signatures::default();
-            let callee = |target| signatures.of(image, target);
+            let callee = |target| signature::of(image, target);
             let lifted = decode_function(image, range.clone(), &callee).map(|f| lift_function(image, &f).calls);
             lifted.unwrap_or_default().into_iter().filter_map(move |(ip, target, arguments)| {
                 let callee = image.function_at(target).map_or(target, |f| f.start);

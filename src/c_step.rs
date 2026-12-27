@@ -71,12 +71,13 @@ pub struct FnCtx<'a> {
 
 impl FnCtx<'_> {
     pub fn op(&self, state: &mut State, instruction: &Instruction, idx: u32) -> String {
-        crate::float_alu::lift_operand(
-            self.image,
-            instruction,
-            idx,
-            op_expr(self.image, self.locations, state, instruction, idx),
-        )
+        let text = op_expr(self.image, self.locations, state, instruction, idx);
+        if instruction.op_kind(idx) == OpKind::Register && crate::widths::is_high(instruction.op_register(idx)) {
+            // `ah` is the second byte of `rax`.
+            let whole = self.types.as_number(&text, false, 32);
+            return format!("(u8)({} >> 8)", crate::simplify::grouped(&whole));
+        }
+        crate::float_alu::lift_operand(self.image, instruction, idx, text)
     }
 
     /// The operand `idx` for an instruction whose result depends on where the operand ends: `edi` is the
@@ -325,12 +326,16 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     // Float compares (`ucomisd`, `vucomiss`, ...) set float flags in `float_alu`.
     if mnemonic == Mnemonic::Cmp {
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
-        let (lhs, mut rhs) = (tested(ctx, state, instruction, 0), ctx.exact_op(state, instruction, 1));
+        let (lhs, rhs) = (tested(ctx, state, instruction, 0), ctx.exact_op(state, instruction, 1));
+        let (lhs, mut rhs) = ctx.types.sides(&lhs, &rhs, u32::from(bits));
         let mut signed = ctx.types.signed(&lhs, &rhs, bits);
         // The constant of `cmp si, 0xffff` is -1 only for a variable that can be below 0 (#544).
-        if let Some(value) = crate::carry_cond::parse_const_u64(&rhs, bits).filter(|_| bits < 32) {
-            signed = (false, false);
-            if !ctx.types.is_negative(&lhs) {
+        if let Some(value) = crate::carry_cond::parse_const_u64(&rhs, bits).filter(|_| bits < 64) {
+            if bits < 32 {
+                signed = (false, false);
+            }
+            // One of 32 bits has no upper half.
+            if bits < 32 && !ctx.types.is_negative(&lhs) || bits == 32 && !rhs.starts_with('-') {
                 rhs = crate::expr::num(value);
             }
         }
@@ -359,6 +364,8 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
             {
                 src = c;
             }
+            let bits = u32::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
+            let (src, prev) = ctx.types.arms(&src, &prev, bits);
             simplify_ternary((&cond, &opposite), &src, &prev)
         };
         let _ = assign(ctx, state, instruction, ins_idx, expr, &mut block.stmts);

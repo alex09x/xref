@@ -47,8 +47,8 @@ impl Fma {
     /// `fma(a, b, c)` (`fmaf` for single precision) with the signs of the form folded in.
     pub fn expression(self, operands: [&str; 3]) -> String {
         let [a, b, c] = operands;
-        let a = if self.negate { format!("-{a}") } else { a.to_owned() };
-        let c = if self.subtract { format!("-{c}") } else { c.to_owned() };
+        let a = if self.negate { crate::brackets::negate(a) } else { a.to_owned() };
+        let c = if self.subtract { crate::brackets::negate(c) } else { c.to_owned() };
         let function = if self.ty == F32 { "fmaf" } else { "fma" };
         format!("{function}({a}, {b}, {c})")
     }

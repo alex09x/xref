@@ -253,7 +253,12 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
     };
     let flag_lhs = tested(ctx, bits, flag_lhs);
     let (ovf_a, ovf_b) = if swap_add { (safe_r, safe_l) } else { (safe_l, safe_r) };
-    let signed = if is_sub { ctx.types.signed(&ovf_a, &ovf_b, bits) } else { (false, false) };
+    let signed = match (is_sub, bits) {
+        (true, _) => ctx.types.signed(&ovf_a, &ovf_b, bits),
+        // The carry of a sum compares it with an operand.
+        (false, 64) => ctx.types.signed(&flag_lhs, &ovf_a, bits),
+        _ => (false, false),
+    };
     state.flags = Some(Flags { signed, ..Flags::arith(fop, flag_lhs, ovf_a, ovf_b) });
     true
 }
@@ -302,7 +307,7 @@ pub fn step_carry(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
         let (lhs, rhs) = (wrap_atom(&raw_l), wrap_atom(&raw_r));
         let op = if m == Mnemonic::Adc { "+" } else { "-" };
         let body = if rhs == "0" { format!("({lhs} {op} {cfp})") } else { format!("({lhs} {op} {rhs} {op} {cfp})") };
-        if sz == 4 { format!("(u32){body}") } else { body }
+        if sz == 4 { format!("(u32){body}") } else { computed(ctx, bits, body) }
     };
     let fop = if m == Mnemonic::Adc { FlagOp::Adc(bits) } else { FlagOp::Sbb(bits) };
     let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
@@ -323,8 +328,11 @@ fn has_new_value(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, later: &[St
 
 pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     let m = ins.mnemonic();
-    let Some((_, pre, post)) = UNARY_OPS.iter().find(|(u, _, _)| *u == m) else { return false };
-    let mut val = ctx.op(state, ins, u32::from(ins.op_count() > 1));
+    let Some(&(_, pre, post)) = UNARY_OPS.iter().find(|(u, _, _)| *u == m) else { return false };
+    let source = u32::from(ins.op_count() > 1);
+    let counts = matches!(m, Mnemonic::Bswap | Mnemonic::Popcnt);
+    let mut val = if counts { ctx.exact_op(state, ins, source) } else { ctx.op(state, ins, source) };
+    let pre = if m == Mnemonic::Bswap && op_byte_width(ins) == 4 { "__builtin_bswap32(" } else { pre };
     if matches!(m, Mnemonic::Not | Mnemonic::Bswap) {
         if let Some(wid) = ctx.ssa.metas[ins_idx].def_web {
             let wn = &ctx.ssa.webs[wid].name;
@@ -348,7 +356,8 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
                 }
             }
         }
-        let expr = wrap_unary(pre, &val, post);
+        let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
+        let expr = computed(ctx, bits, wrap_unary(pre, &val, post));
         let _ = assign(ctx, state, ins, ins_idx, expr, &mut block.stmts);
         return true;
     }

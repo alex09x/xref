@@ -25,6 +25,8 @@ pub mod listing;
 pub mod search;
 pub mod text;
 
+pub use lift::SignatureCache;
+
 use crate::cli::Command;
 
 /// The commands that answer on an arm64 image, as the error names them.

@@ -14,6 +14,17 @@ typedef signed char i8; typedef short i16; typedef int i32; typedef long i64;
 typedef u64 unk64; typedef u64 usize; typedef u32 unk32;
 typedef unsigned __int128 u128; typedef __int128 i128;
 
+/* Whether `-x` does not fit the type of `x`. */
+#define neg_overflow(x) __builtin_sub_overflow(0, x, &(typeof(x)){0})
+
+/* `rbit` of a `w` or an `x` register. */
+#define __rbit(x) (sizeof(x) == 8 ? __builtin_bitreverse64(x) : __builtin_bitreverse32(x))
+
+/* What the functions of `scripts/roundtrip.py` call. */
+static u64 mix(u64 a, u64 b) { return a * 3 + (b ^ a >> 7); }
+static u32 low(u32 a, i32 b) { return a / 3 - b; }
+static u64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
+
 static sigjmp_buf late;
 static void rang(int number) { (void)number; siglongjmp(late, 1); }
 

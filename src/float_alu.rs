@@ -386,7 +386,7 @@ pub fn rip_memory_address(ins: &Instruction) -> Option<u64> {
 }
 
 mod bits;
-mod fused;
+pub mod fused;
 pub mod guards;
 mod mask;
 mod u64_idiom;

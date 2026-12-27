@@ -9,7 +9,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! tests/fixtures/native/turned.c, slots.c, casts.c, floats.c and joined.s (#532 to #549). Whole functions run
+//! tests/fixtures/native/turned.c, slots.c, casts.c, calls.c, floats.c and joined.s (#532 to #556). Whole functions run
 //! against their listings in tests/roundtrip.rs.
 
 use std::{error::Error, path::Path, process::Command};
@@ -99,7 +99,7 @@ fn a_value_keeps_the_width_and_the_sign_of_its_instructions() -> Test {
 
 #[test]
 fn an_arm64_condition_of_two_comparisons_has_its_brackets() -> Test {
-    has("joined.aarch64.elf", "either", &["} while (arg_0 != 0 && (arg_1 == arg_0 || arg_2 == 2));"])
+    has("joined.aarch64.elf", "either", &["} while (v_1 != 0 && (arg_1 == v_1 || arg_2 == 2));"])
 }
 
 #[test]
@@ -112,6 +112,24 @@ fn an_arm64_index_is_extended_and_then_shifted() -> Test {
 #[test]
 fn an_arm64_value_reads_a_register_before_it_changes() -> Test {
     has("joined.aarch64.elf", "order", &["v_1 = (v_2 - 1) + (v_1 + (v_1 << 1)); v_2 = v_2 - 1; if (v_2 == 0) {"])
+}
+
+/// `mov x0, #0x100000001` behind the last read of `w0`, and `add w1, w9, w10` between `cmp w1, #10` and `csel`.
+#[test]
+fn an_arm64_parameter_keeps_its_value_when_its_register_takes_another() -> Test {
+    has(
+        "joined.aarch64.elf",
+        "reused",
+        &["u64 reused(u32 arg_0) {", "v_1 = 0x100000001; v_2 = arg_0;", "return v_1;"],
+    )?;
+    has("joined.aarch64.elf", "changed", &["return (((i32)arg_1 < 0xa ? arg_0 : arg_2) + "])?;
+    has("joined.aarch64.elf", "taken", &["return note(2, arg_1, arg_2, note);"])
+}
+
+#[test]
+fn an_arm64_sum_of_128_bits_has_its_carry() -> Test {
+    let sum = "((arg_1 + arg_3) + ((u64)(arg_0 + arg_2) < arg_0))";
+    has("joined.aarch64.elf", "added", &[&format!("({sum} - (arg_0 + arg_2 < arg_4))")])
 }
 
 #[test]
@@ -130,7 +148,7 @@ fn an_arm64_function_returns_a_number_in_floating_point() -> Test {
     for (name, parts) in [
         ("scale", ["f64 scale(u32 arg_0, f64 arg_1) {", "return v_1 * tens((i16)arg_0);"]),
         ("half", ["f64 half(u32 arg_0) {", "return (f64)(i32)arg_0 / 2.0;"]),
-        ("single", ["f32 single(f32 arg_0, f32 arg_1) {", "return (arg_0 * arg_1) + 1.0;"]),
+        ("single", ["f32 single(f32 arg_0, f32 arg_1) {", "return fmaf(arg_0, arg_1, 1.0);"]),
         ("most", ["f64 most(f64 arg_0, f64 arg_1) {", "return arg_0 > arg_1 ? arg_0 : arg_1;"]),
         ("put", ["void put(const void *arg_0, f64 arg_1) {", "= arg_1 + arg_1; return; }"]),
         ("whole", ["u32 whole(f64 arg_0) {", "return (i32)(arg_0 + 0.5);"]),
@@ -142,4 +160,59 @@ fn an_arm64_function_returns_a_number_in_floating_point() -> Test {
         has("floats.aarch64.elf", name, &parts)?;
     }
     Ok(())
+}
+
+/// `mov eax, eax` behind a call takes the low half of the result, and `movzx eax, ax` a word of it.
+#[test]
+fn the_result_of_a_call_is_cut_where_the_code_cuts_it() -> Test {
+    for (name, x86, arm) in [
+        ("half", "((u32)size(arg_0) + arg_0);", "return arg_0 + (u32)size(arg_0);"),
+        ("word", "u32 v_2 = low(arg_0, arg_1); return ((u64)(u16)v_2 + v_1);", "(low(arg_0, arg_1) & 0xffff) + arg_0;"),
+        // `low` returns no more than 32 bits.
+        ("fits", "u32 v_1 = low(arg_0, arg_1); return (v_1 % 1000);", "v_1 = low(arg_0, arg_1); return v_1 % 1000;"),
+    ] {
+        has("calls.x86_64.elf", name, &[x86])?;
+        has("calls.aarch64.elf", name, &[arm])?;
+    }
+    Ok(())
+}
+
+/// A result that two instructions read has a variable, and the parameter in its register keeps its own.
+#[test]
+fn an_arm64_call_runs_once() -> Test {
+    has("calls.aarch64.elf", "again", &["v_1 = size(arg_0); v_2 = v_1; return mix(v_1, v_1) + v_2;"])?;
+    has(
+        "calls.aarch64.elf",
+        "chosen",
+        &["v_1 = mix(arg_0, arg_0) & 0xff; return (i32)arg_1 < (i32)v_1 ? v_1 : (v_1 + 1);"],
+    )?;
+    has("calls.aarch64.elf", "behind", &["return arg_0 + (mix(arg_1, 5) * arg_1);"])
+}
+
+/// `cmp edi, 5; jl L; jmp mix`: the comparison reads half of what `mix` gets.
+#[test]
+fn a_parameter_that_goes_on_to_a_callee_keeps_its_width() -> Test {
+    has("calls.x86_64.elf", "hands_on", &["unk64 hands_on(i64 arg_0) {", "return mix(arg_0, 1);"])?;
+    has("calls.aarch64.elf", "hands_on", &["u64 hands_on(i64 arg_0) {", "return mix(arg_0, 1);"])
+}
+
+/// `cmp al, cl; js`: the difference can overflow, and then `a < b` says the opposite.
+#[test]
+fn the_sign_of_a_difference_is_no_comparison() -> Test {
+    has("calls.x86_64.elf", "below", &["(i32)(arg_0 - arg_1) < 0 ? arg_0 : arg_1"])?;
+    has("calls.x86_64.elf", "before", &["return (i8)(arg_0 - arg_1) >= 0;"])?;
+    has("calls.aarch64.elf", "below", &["(i32)(arg_0 - arg_1) < 0 ? arg_0 : arg_1"])
+}
+
+#[test]
+fn an_int_keeps_the_type_that_its_place_needs() -> Test {
+    has("calls.aarch64.elf", "far", &["return (u32)((i32)arg_0 / 7) - 2 < 0x31 ? 0x80 : 5;"])?;
+    has("calls.aarch64.elf", "longer", &["return arg_0 < 8 ? 0xffffffff : (i64)(i16)arg_1;"])?;
+    has("calls.x86_64.elf", "longer", &[">= 8 ? (i64)(i16)arg_1 : 0xffffffff);"])
+}
+
+#[test]
+fn rotations_and_the_second_byte_of_a_register_have_values() -> Test {
+    has("calls.x86_64.elf", "turned", &["return ((u32)((arg_0 << 7) | (arg_0 >> 25)) + arg_1);"])?;
+    has("calls.x86_64.elf", "second", &["u8 v_1 = ((u32)arg_0 >> 8); return v_1 * 3;"])
 }

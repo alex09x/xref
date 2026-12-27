@@ -48,6 +48,8 @@ pub fn sets_known_flags(ins: &Instruction) -> bool {
         || matches!(
             ins.mnemonic(),
             M::Xadd
+                | M::Rol
+                | M::Ror
                 | M::Tzcnt
                 | M::Lzcnt
                 | M::Bt
@@ -68,6 +70,8 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc => bit_test(ctx, state, ins, ins_idx, block),
         Mnemonic::Tzcnt | Mnemonic::Lzcnt | Mnemonic::Bsf | Mnemonic::Bsr => count(ctx, state, ins, ins_idx, block),
         Mnemonic::Cmpxchg => exchange(ctx, state, ins, ins_idx, block),
+        Mnemonic::Rol | Mnemonic::Ror => rotate(ctx, state, ins, ins_idx, block),
+        Mnemonic::Shld | Mnemonic::Shrd => double_shift(ctx, state, ins, ins_idx, block),
         Mnemonic::Xadd | Mnemonic::Xchg => old_value(ctx, state, ins, ins_idx, block),
         Mnemonic::Stc | Mnemonic::Clc => {
             // The other flags stay: `test edx, edx; stc; je`.
@@ -158,6 +162,50 @@ fn bit_test(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
     }
     let _ = assign(ctx, state, ins, ins_idx, changed, &mut block.stmts);
     state.flags = Some(Flags::known(Some((format!("{bit} != 0"), format!("{bit} == 0"))), None));
+    true
+}
+
+/// `shld` and `shrd` by a constant: bits of the second value come in where those of the first have gone.
+fn double_shift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
+    let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
+    let count = u64::from(bits.max(32));
+    let Ok(places) = ins.try_immediate(2).map(|places| places % count) else { return false };
+    if places == 0 || places >= u64::from(bits) || ins.op2_kind() == OpKind::Register {
+        return false;
+    }
+    let values = [0, 1].map(|operand| ctx.types.as_number(&ctx.exact_op(state, ins, operand), false, bits));
+    let up = ins.mnemonic() == Mnemonic::Shld;
+    let part = |value: &str, up: bool, places: u64| {
+        let part = format!("({} {} {places})", grouped(value), if up { "<<" } else { ">>" });
+        if bits == 64 { ctx.types.computed(&part) } else { part }
+    };
+    let text = format!("({} | {})", part(&values[0], up, places), part(&values[1], !up, u64::from(bits) - places));
+    let text = if bits < 32 { crate::c_types::fit(&text, bits) } else { text };
+    let _ = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
+    true
+}
+
+/// `rol` and `ror` by a constant: what leaves the value on one side comes in on the other.
+fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
+    let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
+    let Ok(places) = ins.try_immediate(1).map(|places| places % u64::from(bits)) else { return false };
+    if places == 0 {
+        return false;
+    }
+    let left = if ins.mnemonic() == Mnemonic::Rol { places } else { u64::from(bits) - places };
+    let value = ctx.exact_op(state, ins, 0);
+    let value = grouped(&ctx.types.as_number(&value, false, bits));
+    let text = format!("(({value} << {left}) | ({value} >> {}))", u64::from(bits) - left);
+    // Bytes and words turn in an `int`.
+    let text = if bits < 32 { crate::c_types::fit(&text, bits) } else { text };
+    let _ = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
+    // The zero flag stays from before, and the carry flag is a bit of the result.
+    let written = defined(ctx, ins_idx).map(str::to_owned);
+    state.flags = state.flags.take().and_then(|flags| {
+        let zero = (cond_expr(ConditionCode::e, Some(&flags)), cond_expr(ConditionCode::ne, Some(&flags)));
+        let changed = written.is_none_or(|name| has_ident(&zero.0, &name)) || ins.op0_kind() == OpKind::Memory;
+        (!changed).then(|| Flags::known(None, Some(zero)))
+    });
     true
 }
 

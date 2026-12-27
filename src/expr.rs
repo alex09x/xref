@@ -194,7 +194,9 @@ pub fn stack_name(disp: i64) -> String {
 }
 
 pub fn wrap_unary(pre: &str, val: &str, post: &str) -> String {
-    if matches!(pre, "(-" | "(~") && val.contains(' ') && trim_parens(val) == val {
+    if pre == "(-" && val.starts_with('-') && crate::brackets::is_one(val) {
+        format!("({}{post}", crate::brackets::negate(val))
+    } else if matches!(pre, "(-" | "(~") && val.contains(' ') && trim_parens(val) == val {
         format!("{pre}({val}){post}")
     } else if post.starts_with([' ', '+', '-']) {
         format!("{pre}{}{post}", addend(val))

@@ -15,7 +15,7 @@ use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand};
 use super::access::Regs;
 use super::insn::parse_number;
 use super::state::{State, Value};
-use crate::brackets::operators;
+use crate::brackets::{is_one, negate, operators};
 use crate::c_types::{cast, compared as operand};
 
 /// How an instruction has set the flags.
@@ -75,7 +75,12 @@ pub fn codes_read(instruction: &Instruction) -> u16 {
         Operand::ConditionCode(code) => Some(code),
         _ => None,
     });
-    let branch = if let Opcode::Bcc(code) = instruction.opcode { Some(code) } else { None };
+    let branch = match instruction.opcode {
+        Opcode::Bcc(code) => Some(code),
+        // The carry.
+        Opcode::ADC | Opcode::ADCS | Opcode::SBC | Opcode::SBCS => Some(2),
+        _ => None,
+    };
     codes.chain(branch).fold(0, |mask, code| mask | 1 << (code & 15))
 }
 
@@ -165,6 +170,7 @@ fn ordered(state: &State, (left, right): (&str, &str), op: &str, signed: bool, b
         if longer { cast(text, kind, bits) } else { text.to_owned() }
     };
     let (left, right) = (cut(left), cut(right));
+    let (left, right) = if signed { (left, right) } else { types.sides(&left, &right, u32::from(bits)) };
     // C takes the types that the cut leaves.
     let casts = if signed { types.unsigned(&left, &right) } else { types.signed(&left, &right, bits) };
     let term = |text: String, casts: bool| if casts { cast(&text, kind, bits) } else { text };
@@ -174,7 +180,7 @@ fn ordered(state: &State, (left, right): (&str, &str), op: &str, signed: bool, b
 /// `right` of a `cmn` as the number that the instruction compares with.
 fn negated(state: &State, right: &str, signed: bool, bits: u8) -> String {
     let Some(number) = parse_number(right) else {
-        let text = if right.contains(' ') { format!("-({right})") } else { format!("-{right}") };
+        let text = if is_one(right) { negate(right) } else { format!("-({right})") };
         return state.types.computed_in(&text, u32::from(bits));
     };
     let wrapped = number.wrapping_neg() & (u64::MAX >> (64 - u32::from(bits)));
@@ -183,7 +189,8 @@ fn negated(state: &State, right: &str, signed: bool, bits: u8) -> String {
 
 /// The conditions on the carry of a sum: it is set when the sum is below its first operand.
 fn carry(state: &State, flags: &Comparison, code: u8) -> String {
-    let sum = cast(&format!("({} + {})", flags.left, flags.right), "u", flags.bits);
+    let sum = state.types.computed_in(&format!("({} + {})", flags.left, flags.right), u32::from(flags.bits));
+    let sum = cast(&sum, "u", flags.bits);
     let set = matches!(code, 2 | 8);
     let wraps = ordered(state, (&sum, operand(&flags.left)), if set { "<" } else { ">=" }, false, flags.bits);
     match code {
@@ -215,7 +222,8 @@ fn compared(state: &State, code: u8) -> String {
         0 | 1 => {
             let term =
                 |text: &str| if state.types.is_wide(text, bits) { cast(text, "u", bits) } else { text.to_owned() };
-            return format!("{} {} {}", term(left), if code == 0 { "==" } else { "!=" }, term(&right));
+            let (left, right) = state.types.sides(&term(left), &term(&right), u32::from(bits));
+            return format!("{left} {} {right}", if code == 0 { "==" } else { "!=" });
         }
         2 | 10 => ">=",
         3 | 11 => "<",
@@ -223,10 +231,9 @@ fn compared(state: &State, code: u8) -> String {
         9 | 13 => "<=",
         4 | 5 => {
             let sign = if sum { "+" } else { "-" };
-            let value = match right.as_str() {
-                "0" => left.to_owned(),
-                _ => format!("({} {sign} {})", flags.left, flags.right),
-            };
+            let difference = || format!("({} {sign} {})", flags.left, flags.right);
+            let value =
+                if right == "0" { left.to_owned() } else { state.types.computed_in(&difference(), u32::from(bits)) };
             return ordered(state, (&value, "0"), if code == 4 { "<" } else { ">=" }, true, bits);
         }
         6 => return format!("__overflow({left}, {right})"),

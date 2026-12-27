@@ -10,6 +10,8 @@
 //! The condition of a `do` loop stands outside of its body, where C does not know the names of the body.
 //! One that the condition reads is declared in front of the loop (#545).
 
+use std::collections::HashSet;
+
 use crate::goto_elim::leading_pad;
 use crate::idents::has_ident;
 
@@ -21,8 +23,36 @@ fn declared(line: &str) -> Option<(&str, &str)> {
     types.contains(&ty).then_some((ty, name))
 }
 
+/// `line` without the type of the declaration that it is.
+fn without_type(line: &mut String, ty: usize) {
+    let start = leading_pad(line).len();
+    line.replace_range(start..=start + ty, "");
+}
+
+/// A block that stands in the listing twice declares its names once.
+fn declare_once(lines: &mut [String]) {
+    let (mut scopes, mut opened) = (vec![0], 0);
+    let mut names: HashSet<(usize, String)> = HashSet::new();
+    for line in lines {
+        let text = line.trim();
+        if text.starts_with('}') && scopes.len() > 1 {
+            scopes.pop();
+        }
+        if text.ends_with('{') {
+            opened += 1;
+            scopes.push(opened);
+        }
+        let scope = scopes.last().copied().unwrap_or(0);
+        let Some((ty, name)) = declared(line).map(|(ty, name)| (ty.len(), name.to_owned())) else { continue };
+        if !names.insert((scope, name)) {
+            without_type(line, ty);
+        }
+    }
+}
+
 /// Moves the declarations out of the bodies of the `do` loops in `lines`.
 pub fn hoist(lines: &mut Vec<String>) {
+    declare_once(lines);
     let mut end = 0;
     while end < lines.len() {
         let pad = leading_pad(&lines[end]).to_owned();
@@ -39,8 +69,8 @@ pub fn hoist(lines: &mut Vec<String>) {
         for line in &mut lines[head + 1..end] {
             let Some((ty, name)) = declared(line).filter(|(_, name)| has_ident(&condition, name)) else { continue };
             names.push(format!("{pad}{ty} {name};"));
-            let start = leading_pad(line).len();
-            line.replace_range(start..=start + ty.len(), "");
+            let ty = ty.len();
+            without_type(line, ty);
         }
         names.sort_unstable();
         names.dedup();
@@ -52,6 +82,17 @@ pub fn hoist(lines: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::hoist;
+
+    #[test]
+    fn a_block_that_stands_twice_declares_its_names_once() {
+        let mut lines =
+            ["  if (a) {", "    u64 old_8 = v_1;", "  }", "  u64 old_8 = v_1;", "L_9:", "  u64 old_8 = v_1;"]
+                .map(str::to_owned)
+                .to_vec();
+        hoist(&mut lines);
+        assert_eq!(lines[1], "    u64 old_8 = v_1;");
+        assert_eq!(lines[3..], ["  u64 old_8 = v_1;", "L_9:", "  old_8 = v_1;"]);
+    }
 
     #[test]
     fn a_name_that_the_condition_reads_is_declared_in_front_of_the_loop() {

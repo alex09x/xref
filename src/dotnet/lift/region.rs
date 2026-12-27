@@ -46,6 +46,7 @@ impl Lifter<'_> {
             .collect();
         self.temps = 0;
         self.temp_types.clear();
+        self.opposites = crate::opposite::Opposites::default();
         self.shared.clear();
         self.entry.clear();
         self.out.clear();

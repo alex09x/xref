@@ -93,6 +93,32 @@ const fn reads_only(opcode: Opcode) -> bool {
     )
 }
 
+/// Whether an opcode signs a pointer in place, checks one or takes its signature away.
+const fn signs(opcode: Opcode) -> bool {
+    use Opcode as O;
+    matches!(
+        opcode,
+        O::PACIA
+            | O::PACIB
+            | O::PACDA
+            | O::PACDB
+            | O::PACIZA
+            | O::PACIZB
+            | O::PACDZA
+            | O::PACDZB
+            | O::AUTIA
+            | O::AUTIB
+            | O::AUTDA
+            | O::AUTDB
+            | O::AUTIZA
+            | O::AUTIZB
+            | O::AUTDZA
+            | O::AUTDZB
+            | O::XPACI
+            | O::XPACD
+    )
+}
+
 /// What an instruction reads and writes.
 pub fn access(instruction: &Instruction) -> (Regs, Regs) {
     let operands = &instruction.operands;
@@ -116,6 +142,8 @@ pub fn access(instruction: &Instruction) -> (Regs, Regs) {
         }
         // `movk` and `bfi` keep the bits they do not set.
         Opcode::MOVK | Opcode::BFM => (all, operand_regs(&operands[0])),
+        // A signature goes into the pointer that the register has.
+        _ if signs(opcode) => (all, operand_regs(&operands[0])),
         _ => {
             let target = operand_regs(&operands[0]);
             let rest = operands[1..].iter().fold(0, |set, operand| set | operand_regs(operand));

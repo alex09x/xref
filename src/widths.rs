@@ -31,7 +31,7 @@ fn bits_of(register: Register) -> u8 {
 
 /// How many low bits `ins` can set in the register of a variable; `known` is the same for the variable
 /// that it copies.
-fn written(ins: &Instruction, register: Register, known: &dyn Fn() -> Option<u8>) -> u8 {
+pub fn written(ins: &Instruction, register: Register, known: &dyn Fn() -> Option<u8>) -> u8 {
     if crate::sig::zero_idiom_reg(ins) == Some(register) {
         return 0;
     }

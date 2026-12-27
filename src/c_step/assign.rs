@@ -25,7 +25,8 @@ fn held(ctx: &FnCtx<'_>, instruction: &Instruction, whole: bool, rhs: String) ->
     };
     // `eax` has zeros above. An `int` below 0 has not, and a carry goes there when a longer sum takes the
     // parts of this one.
-    let leaves = bits == 32 && whole && (ctx.types.is_negative(&rhs) || ctx.types.wraps(&rhs));
+    let extends = || ctx.types.is_negative(&rhs) || ctx.types.wraps(&rhs) || ctx.types.is_call(&rhs);
+    let leaves = bits == 32 && whole && extends();
     // A register keeps the low bits of a sum only, which C computes as an `int`.
     let cuts = bits < 32 && crate::c_types::is_sum(&rhs) || ctx.types.is_wide(&rhs, bits) || leaves;
     if cuts { crate::c_types::fit(&rhs, bits) } else { rhs }
@@ -100,10 +101,15 @@ pub fn assign(
         if usize::from(declared) <= instruction.op0_register().size() * 8 {
             crate::c_types::stored(&rhs.clone(), usize::from(declared)).clone_into(&mut rhs);
         }
-        if instruction.op0_register().size() == 4 && cuts {
+        let written = u8::try_from(instruction.op0_register().size() * 8).unwrap_or(64);
+        if written < 32 && declared > written {
+            // `dec cl` of a variable that has more than a byte.
+            rhs = held(ctx, instruction, false, rhs);
+        } else if written == 32 && cuts {
             // The variable cuts the value itself.
             crate::c_types::stored(&rhs.clone(), 32).clone_into(&mut rhs);
-        } else if instruction.op0_register().size() == 4 && (ctx.types.is_wide(&rhs, 32) || ctx.types.is_negative(&rhs))
+        } else if written == 32
+            && (ctx.types.is_wide(&rhs, 32) || ctx.types.is_negative(&rhs) || ctx.types.is_call(&rhs))
         {
             rhs = crate::c_types::fit(&rhs, 32);
         }

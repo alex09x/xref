@@ -135,7 +135,8 @@ impl Moves {
         let to = ins.op0_register().full_register();
         let mut opposite = *ins;
         opposite.negate_condition_code();
-        let both = self.0.contains(&(to, opposite.condition_code()));
+        // A move of 16 bits leaves the rest in any case.
+        let both = ins.op0_register().size() >= 4 && self.0.contains(&(to, opposite.condition_code()));
         self.0.push((to, ins.condition_code()));
         Some((read, if both { bit(to) } else { 0 }))
     }

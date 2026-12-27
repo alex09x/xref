@@ -9,7 +9,8 @@
 roundtrip.py --source COUNT SEED          print the source alone (tests/fixtures/native/mixed.c)
 
 Needs clang and ld.lld. A function that differs prints with its first pair of arguments, the result of the
-source and that of the listing."""
+source and that of the listing, and then as C and as its listing. The exit status says whether one does; what
+does not compile, such as a listing with an instruction that is left as a comment, is only counted."""
 
 import collections
 import random
@@ -24,6 +25,11 @@ FLAGS = "-ffreestanding -fwrapv -w -fno-vectorize -fno-slp-vectorize -fno-unroll
 TYPES = ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"]
 TYPEDEFS = """typedef unsigned char u8; typedef unsigned short u16; typedef unsigned u32; typedef unsigned long u64;
 typedef signed char i8; typedef short i16; typedef int i32; typedef long i64;
+"""
+# What the functions call; `roundtrip.h` has the same for the listings.
+CALLED = """__attribute__((noinline)) u64 mix(u64 a, u64 b) { return a * 3 + (b ^ a >> 7); }
+__attribute__((noinline)) u32 low(u32 a, i32 b) { return a / 3 - b; }
+__attribute__((noinline)) i64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
 """
 CONSTANTS = [1, 2, 3, 5, 7, 9, 10, 48, 58, 100, 127, 128, 200, 255, 256, 1000, 32767, 65535]
 CONSTANTS += [2**31 - 1, 2**31, 2**32 - 1]
@@ -64,7 +70,11 @@ class Source:
         names, lines = ["a", "b"], []
         for index in range(self.random.randrange(2, 7)):
             ty, kind = pick(TYPES), self.random.random()
-            if kind < 0.6 or len(names) < 4:
+            if self.random.random() < 0.12:
+                called = pick(["mix({}, {})", "low({}, {})", "sign({})"])
+                lines.append(f"{ty} v{index} = ({ty}){called.format(pick(names), pick(names))};")
+                names.append(f"v{index}")
+            elif kind < 0.6 or len(names) < 4:
                 lines.append(f"{ty} v{index} = ({ty})({self.expression(names, ty)});")
                 names.append(f"v{index}")
             elif kind < 0.8:
@@ -83,14 +93,14 @@ class Source:
 
 def source(count, seed):
     made = Source(seed)
-    return TYPEDEFS + "".join(made.function(number) for number in range(count))
+    return TYPEDEFS + CALLED + "".join(made.function(number) for number in range(count))
 
 
 def run(command, folder, check=True):
     return subprocess.run(command, cwd=folder, check=check, capture_output=True, text=True)
 
 
-def wrapper(number, listing):
+def wrapper(number, listing, arch):
     """The listing under another name, called with two arguments."""
     body = re.sub(rf"\bf{number}\(", f"x_{number}(", listing)
     ty = body.split(" ", 1)[0]
@@ -98,7 +108,11 @@ def wrapper(number, listing):
     low = f"(u{ty[1:]})" if ty in ("i8", "i16", "i32") else ""
     names = re.findall(r"\b(arg_\w+)\b", body[: body.index("{")])
     given = ", ".join({"arg_0": "a", "arg_1": "b"}.get(name, "0") for name in names)
-    return f"static {body}\nstatic u64 w_{number}(u64 a, u64 b) {{ return (u64){low}x_{number}({given}); }}\n"
+    call = f"return (u64){low}x_{number}({given});"
+    if ty == "void" and arch == "aarch64":
+        # `ret` alone returns the first argument, which has the register of the result.
+        call = f"x_{number}({given}); return a;"
+    return f"static {body}\nstatic u64 w_{number}(u64 a, u64 b) {{ {call} }}\n"
 
 
 def compare(xref, folder, count, arch, level):
@@ -108,14 +122,14 @@ def compare(xref, folder, count, arch, level):
     run(["ld.lld", "-static", "--eh-frame-hdr", "--build-id=none", "-e", "0", f"{name}.o", "-o", name], folder)
     symbols = run([xref, "-b", name, "sym", ""], folder).stdout
     places = {int(n): at for at, n in re.findall(r"^(0x[0-9a-f]+)\s+f(\d+)\b", symbols, re.M)}
-    include, good, refused = f'#include "{HEADER / "roundtrip.h"}"\n', {}, collections.Counter()
+    include, good, refused = f'#include "{HEADER / "roundtrip.h"}"\n', {}, collections.defaultdict(list)
     for number in range(count):
         text = run([xref, "-b", name, "c", places[number]], folder).stdout
-        listing = wrapper(number, text[text.index("*/") + 2 :].strip())
+        listing = wrapper(number, text[text.index("*/") + 2 :].strip(), arch)
         (folder / "one.c").write_text(include + listing)
         errors = run(["clang", "-fsyntax-only", "-w", "one.c"], folder, check=False).stderr
         if errors:
-            refused[(re.findall(r"error: ([^\n]*)", errors) or ["?"])[0][:70]] += 1
+            refused[(re.findall(r"error: ([^\n]*)", errors) or ["?"])[0][:70]].append(f"f{number}")
         else:
             good[number] = listing
     calls = "".join(f"  compare({n}, f{n}, w_{n});\n" for n in good)
@@ -124,8 +138,12 @@ def compare(xref, folder, count, arch, level):
     run(["clang", "-O0", "-w", "-fwrapv", "-fno-strict-aliasing", "all.c", "truth.o", "-o", "all"], folder)
     wrong = run(["./all"], folder).stdout.splitlines()
     print(f"{arch} {level}: {len(good)} of {count} listings compile, {len(wrong)} compute something else")
-    for line in [*wrong, *(f"{count} x {reason}" for reason, count in refused.items())]:
-        print("  " + line)
+    for reason, names in refused.items():
+        print(f"  {', '.join(names)}: {reason}")
+    functions = (folder / "f.c").read_text().split("\nu64 ")
+    for line in wrong:
+        number = int(line.split(" ", 1)[0])
+        print(f"  {line}\nu64 {functions[number + 1]}\n{good[number]}")
     return len(wrong)
 
 
@@ -141,7 +159,7 @@ def main():
         (folder / "f.c").write_text(source(count, seed))
         run(["clang", "-O1", *FLAGS, "-c", "f.c", "-o", "truth.o"], folder)
         archs = sys.argv[4:] or ["x86_64", "aarch64"]
-        wrong = [compare(xref, folder, count, arch, level) for arch in archs for level in ("-O1", "-O2")]
+        wrong = [compare(xref, folder, count, arch, level) for arch in archs for level in ("-O0", "-O1", "-O2")]
     return 1 if any(wrong) else 0
 
 

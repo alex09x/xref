@@ -11,14 +11,13 @@
 //! result in `x0` or `d0` (#549). Its own instructions tell which: those it reads first, and the one it has
 //! set last when it returns.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 
 use yaxpeax_arm::armv8::a64::{Operand, SIMDSizeCode};
 
 use super::super::decode::Kind;
-use super::access::{Regs, gpr, simd};
+use super::access::{Regs, gpr, is_store, simd};
 use super::{Line, decode_function, is_call};
 use crate::image::Image;
 
@@ -39,6 +38,11 @@ pub struct Signature {
     pub integers: usize,
     pub floats: usize,
     pub returned: Returned,
+    /// The type of the result in `x0`, and how many low bits it has at most.
+    pub ty: &'static str,
+    pub bits: u8,
+    /// The argument registers that it reads in whole.
+    pub whole: Regs,
 }
 
 impl Signature {
@@ -48,35 +52,41 @@ impl Signature {
     }
 }
 
-/// The signatures that are known, by the address of the function.
-#[derive(Default)]
-pub struct Signatures(RefCell<HashMap<u64, Signature>>);
+/// The signatures that are known, by the address of the function and how many calls deep it was reached: a
+/// callee is read less far.
+pub type SignatureCache = std::sync::Mutex<HashMap<(u64, usize), Signature>>;
 
 /// How many callees deep a parameter that a function only passes on is looked for.
 const DEPTH: usize = 4;
 
-impl Signatures {
-    /// The signature of the function at `start`, with the arguments that its own calls pass on (a few calls
-    /// deep). None when no function of this file starts there.
-    pub fn of(&self, image: &Image, start: u64) -> Option<Signature> {
-        self.at(image, start, 0)
-    }
+/// The signature of the function at `start`, with the arguments that its own calls pass on (a few calls deep).
+/// None when no function of this file starts there.
+pub fn of(image: &Image, start: u64) -> Option<Signature> {
+    at(image, start, 0)
+}
 
-    fn at(&self, image: &Image, start: u64, depth: usize) -> Option<Signature> {
-        if let Some(&known) = self.0.borrow().get(&start) {
-            return Some(known);
-        }
-        let function = image.function_at(start).filter(|f| f.start == start)?;
-        // A recursive call reads nothing while the function's own signature is worked out.
-        self.0.borrow_mut().insert(start, Signature::default());
-        let callee = |target: u64| if depth >= DEPTH { None } else { self.at(image, target, depth + 1) };
-        let decoded = decode_function(image, function, &callee)?;
-        let read = decoded.live_in.first().copied().unwrap_or(0);
-        let count = |registers: u64| (64 - (registers & 0xff).leading_zeros()) as usize;
-        let found = Signature { integers: count(read), floats: count(read >> 32), returned: decoded.returned };
-        self.0.borrow_mut().insert(start, found);
-        Some(found)
+fn at(image: &Image, start: u64, depth: usize) -> Option<Signature> {
+    let known = &image.metadata.arm64_signatures;
+    if let Some(&known) = known.lock().ok()?.get(&(start, depth)) {
+        return Some(known);
     }
+    let function = image.function_at(start).filter(|f| f.start == start)?;
+    let callee = |target: u64| if depth >= DEPTH { None } else { at(image, target, depth + 1) };
+    let decoded = decode_function(image, function, &callee)?;
+    let read = decoded.live_in.first().copied().unwrap_or(0);
+    let count = |registers: u64| (64 - (registers & 0xff).leading_zeros()) as usize;
+    let facts = super::types::Facts::of(&decoded);
+    let long = |&n: &usize| read & (1 << n) != 0 && !matches!(facts.param_ty(n), "u32" | "i32");
+    let found = Signature {
+        integers: count(read),
+        floats: count(read >> 32),
+        returned: decoded.returned,
+        ty: if decoded.returned == Returned::Integer { facts.return_ty() } else { "" },
+        bits: decoded.result_bits,
+        whole: (0..8).filter(long).fold(0, |set, n| set | 1 << n),
+    };
+    known.lock().ok()?.insert((start, depth), found);
+    Some(found)
 }
 
 /// What `d0` holds on the way through a function.
@@ -84,7 +94,7 @@ impl Signatures {
 enum Number {
     /// What the caller has put there.
     Entry,
-    /// A result of this type that nothing has read since.
+    /// A result of this type that no store has taken since.
     Set(&'static str),
     Gone,
 }
@@ -113,7 +123,8 @@ fn step((mut x, mut d): Place, line: &Line, callee: &dyn Fn(u64) -> Option<Signa
     if line.reads & gpr(0) != 0 {
         x = false;
     }
-    if line.reads & simd(0) != 0 {
+    let stores = line.instruction.as_ref().is_some_and(|instruction| is_store(instruction.opcode));
+    if stores && line.reads & simd(0) != 0 {
         d = Number::Gone;
     }
     x |= line.writes & gpr(0) != 0;

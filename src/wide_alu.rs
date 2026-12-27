@@ -338,6 +338,7 @@ mod tests {
         let (_, c7) = c_one(&img, &[], &rt, 0x10e0, None, None).unwrap_or_default();
         assert!(c7.matches("& ~0xffff").count() == 2 && !c7.contains("u16 v_") && c7.contains("return ("), "{c7}");
         let (_, c8) = c_one(&img, &[], &rt, 0x1100, None, None).unwrap_or_default();
-        assert!(c8.matches("& ~0xffff").count() >= 4 && !c8.contains("/* cbw") && !c8.contains("/* cwd"), "{c8}");
+        // Nothing reads the remainder in `dx`.
+        assert!(c8.matches("& ~0xffff").count() == 2 && !c8.contains("/* cbw") && !c8.contains("/* cwd"), "{c8}");
     }
 }

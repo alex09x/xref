@@ -57,6 +57,15 @@ pub fn trim_parens(text: &str) -> &str {
     if closed == Some(text.len() - 1) { &text[1..text.len() - 1] } else { text }
 }
 
+/// `text` without any of the brackets around all of it: `((a))` is `a`.
+pub fn bare(text: &str) -> &str {
+    let mut inner = trim_parens(text);
+    while trim_parens(inner).len() < inner.len() {
+        inner = trim_parens(inner);
+    }
+    inner
+}
+
 /// The operators outside of every bracket in `text`, with a space on both sides, and where each stands.
 pub fn operators(text: &str) -> impl Iterator<Item = (usize, &str)> {
     code(text).filter(|&(_, byte, depth)| byte == b' ' && depth == 0).filter_map(|(at, ..)| {
@@ -74,6 +83,15 @@ pub fn choice(text: &str) -> Option<(&str, &str, &str)> {
     found.next().is_none().then(|| (&text[..ask], &text[ask + 3..other], &text[other + 3..]))
 }
 
+/// `text`, one operand, with the other sign: two minus signs side by side are another operator in C.
+pub fn negate(text: &str) -> String {
+    match text.strip_prefix('-') {
+        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) && is_one(rest) => rest.to_owned(),
+        Some(_) => format!("-({text})"),
+        None => format!("-{text}"),
+    }
+}
+
 /// Whether `text` is one operand, without a space outside of its brackets but the one before a comment.
 pub fn is_one(text: &str) -> bool {
     let parted = |(at, byte, depth): (usize, u8, i32)| byte == b' ' && depth == 0 && !text[at..].starts_with(" /*");
@@ -82,7 +100,7 @@ pub fn is_one(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{choice, is_one, operators, trim_parens};
+    use super::{bare, choice, is_one, negate, operators, trim_parens};
 
     #[test]
     fn brackets_around_all_of_an_expression_go() {
@@ -102,12 +120,19 @@ mod tests {
         ] {
             assert_eq!(trim_parens(text), inner, "{text}");
         }
+        assert_eq!((trim_parens("((a + b))"), bare("((a + b))"), bare("(a) + (b)")), ("(a + b)", "a + b", "(a) + (b)"));
     }
 
     #[test]
     fn an_operand_has_no_space_outside_of_its_brackets() {
         assert!(["a", "f(a, b)", "*(u8 *)(a + 1)", "\"a b\"", "f(a) /* b c */"].into_iter().all(is_one));
         assert!(!["", "a as T", "a + b", "(u8 *)a b"].into_iter().any(is_one));
+    }
+
+    #[test]
+    fn two_minus_signs_do_not_meet() {
+        let negated = ["x", "-2", "-0x2", "-x", "(-x)"].map(negate);
+        assert_eq!(negated, ["-x", "2", "0x2", "-(-x)", "-(-x)"]);
     }
 
     #[test]

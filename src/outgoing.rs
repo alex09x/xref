@@ -162,14 +162,18 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
     if let Some(callee) = crate::call_regs::code_of(ctx.image, ins) {
         let mut args = Vec::new();
         let sig = crate::sig::fn_sig(ctx.image, &callee).stack;
-        for index in sig.indexes().into_iter().filter(|&index| index >= pushed) {
+        for index in sig.indexes() {
             let place = at(index);
             // How far a record or a variable number of arguments goes shows in what the code has stored.
             if sig.taken.contains(&index) {
                 if filled == regs {
-                    args.extend((index..index + MOST).map(at).take_while(stored).map(named));
+                    let first = index.max(pushed);
+                    args.extend((first..first + MOST).map(at).take_while(stored).map(named));
                 }
                 break;
+            }
+            if index < pushed {
+                continue;
             }
             // A jump that has replaced a part of the function's own argument passes that argument on.
             let part = state.stores.get(&place).is_some_and(|stored| stored.size < sig.size(index));

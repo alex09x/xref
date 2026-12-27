@@ -222,7 +222,9 @@ impl Lifter<'_> {
             token == 0 || !(effect.leaks || effect.calls == Calls::Own)
         };
         let fresh = value.made.filter(|&token| private(token)).map(|_| self.temps).or(value.fresh);
-        Value { fresh, source: value.source, real: value.real, ..Value::from(temp) }
+        // A temporary that holds a truth value is one itself.
+        let opposite = value.opposite.as_ref().map(|_| format!("!{temp}"));
+        Value { fresh, source: value.source, real: value.real, opposite, ..Value::from(temp) }
     }
 
     pub(super) fn pop(&mut self) -> String {

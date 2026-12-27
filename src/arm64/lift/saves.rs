@@ -17,13 +17,13 @@ use std::ops::Range;
 use yaxpeax_arm::armv8::a64::{Opcode, Operand, SizeCode};
 
 use super::super::decode::Kind;
-use super::access::{Regs, gpr, is_pair_load, is_store};
+use super::access::{Regs, gpr, is_pair_load, is_store, operand_regs};
 use super::insn::{frame_bookkeeping, memory_type, width};
 use super::{Line, is_call};
 
-/// The places of the frame that a load or store at `index` names, by their distance from the stack pointer
-/// at the entry.
-fn slots(line: &Line, (sp, fp): (Option<i64>, Option<i64>)) -> Vec<i64> {
+/// The places of the frame that a load or store names, by their distance from the stack pointer at the entry,
+/// with the register that goes there or comes from there.
+fn slots(line: &Line, (sp, fp): (Option<i64>, Option<i64>)) -> Vec<(i64, Regs)> {
     let Some(instruction) = &line.instruction else { return Vec::new() };
     let of = |base: u16| match base {
         31 => sp,
@@ -37,7 +37,8 @@ fn slots(line: &Line, (sp, fp): (Option<i64>, Option<i64>)) -> Vec<i64> {
     });
     let pair = matches!(instruction.opcode, Opcode::STP | Opcode::STNP) || is_pair_load(instruction.opcode);
     let size = width(memory_type(instruction.opcode, &instruction.operands[0]));
-    at.into_iter().flat_map(|at| (0..if pair { 2 } else { 1 }).map(move |k| at + k * size)).collect()
+    let registers = instruction.operands[..if pair { 2 } else { 1 }].iter().map(operand_regs);
+    at.map(|at| (0..).map(|k| at + k * size).zip(registers).collect()).unwrap_or_default()
 }
 
 /// The registers that some way to the start of each block has written.
@@ -76,8 +77,12 @@ pub fn bookkeeping(
             let line = &lines[index];
             if stores(line) {
                 marks[index] = moves(line) && line.reads & written & !gpr(29) == 0;
-                let into = if marks[index] { &mut saved } else { &mut other };
-                into.extend(slots(line, frame[index]));
+                let places = slots(line, frame[index]);
+                if marks[index] {
+                    saved.extend(places);
+                } else {
+                    other.extend(places.into_iter().map(|(at, _)| at));
+                }
             }
             written |= line.writes;
         }
@@ -89,8 +94,8 @@ pub fn bookkeeping(
         let touched = if stores(line) { line.reads } else { line.writes };
         let own = touched & !frame_pair & !gpr(31) == 0 && (stores(line) || loads(line));
         let places = slots(line, frame[index]);
-        let back =
-            loads(line) && !places.is_empty() && places.iter().all(|at| saved.contains(at) && !other.contains(at));
+        let brought = |place: &(i64, Regs)| saved.contains(place) && !other.contains(&place.0);
+        let back = loads(line) && !places.is_empty() && places.iter().all(brought);
         marks[index] |= own || back;
     }
     // Those right before a return, whatever else the frame holds.

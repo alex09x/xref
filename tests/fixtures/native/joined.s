@@ -1,4 +1,5 @@
-# xref - arm64: joined conditions, shifted indexes, the order of values and pair loads (#538, #546 to #548)
+# xref - arm64: joined conditions, shifted indexes, the order of values, pair loads and registers of
+#        parameters that take other values (#538, #546 to #548, #552, #556)
 # Copyright (c) 2026 Alexander Panasenko
 # Contact: alex@prod.codes
 # Author: https://prod.codes/about/
@@ -70,3 +71,43 @@ function turned                  // ror, extr, bics and bfi
   eor x0, x3, x4
   ret
 finish turned
+
+function reused                  // x0 takes 64 bits behind the last read of w0
+  mov w8, w0
+  mov x0, #0x100000001
+1: add x0, x0, x0, lsl #1
+  subs w8, w8, #1
+  b.ne 1b
+  ret
+finish reused
+
+function changed                 // w1 has another value between the comparison and the one that reads it
+  and w9, w0, #7
+  mov w10, w2
+  cmp w1, #10
+  add w1, w9, w10
+  add w10, w9, #1
+  csel x0, x0, x2, lt
+  add x0, x0, x10
+  add x0, x0, w1, uxtw
+  ret
+finish changed
+
+function added                   // the upper half of a sum of 128 bits has the carry of the lower one
+  adds x0, x0, x2
+  adc x1, x1, x3
+  subs x4, x0, x4
+  sbc x5, x1, xzr
+  eor x0, x4, x5
+  ret
+finish added
+
+.arch armv8.3-a
+function taken                   // a signed pointer is the pointer
+  adrp x16, note
+  add x16, x16, :lo12:note
+  mov w0, #2
+  paciza x16
+  mov x3, x16
+  b note
+finish taken

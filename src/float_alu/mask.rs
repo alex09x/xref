@@ -200,7 +200,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut c
         return false;
     }
     let expression = match (mask, ty) {
-        (Mask::Negate, _) => format!("(-{value})"),
+        (Mask::Negate, _) => format!("({})", crate::brackets::negate(&value)),
         (Mask::Abs, F64) => format!("fabs({value})"),
         (Mask::Abs, _) => format!("fabsf({value})"),
     };

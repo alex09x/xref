@@ -69,7 +69,7 @@ pub fn i_term(expr: &str, bits: u8) -> String {
         return format!("{sext}");
     }
     let ipfx = format!("(i{eff})");
-    if expr.starts_with(&ipfx) {
+    if expr.starts_with(&ipfx) && crate::brackets::is_one(expr) {
         return expr.to_owned();
     }
     let upfx = format!("(u{eff})");
@@ -82,13 +82,34 @@ pub fn i_term(expr: &str, bits: u8) -> String {
     }
 }
 
+/// The sign of `left - right` after a `cmp`. It is not that of a comparison: the difference can overflow.
+fn difference_sign(cc: ConditionCode, (left, right): (&str, &str), bits: u8) -> Option<String> {
+    let op = match cc {
+        ConditionCode::s => "<",
+        ConditionCode::ns => ">=",
+        _ => return None,
+    };
+    let bits = if bits == 0 { 64 } else { bits };
+    // Two values of 32 bits have their difference in 64 bits.
+    let left = if bits == 64 { crate::c_types::fit(left, 64) } else { wrap_term(left) };
+    let (sign, right) = right
+        .strip_prefix('-')
+        .filter(|rest| parse_const_u64(rest, 64).is_some())
+        .map_or_else(|| ("-", wrap_term(right)), |rest| ("+", rest.to_owned()));
+    Some(format!("(i{bits})({left} {sign} {right}) {op} 0"))
+}
+
 pub fn arith_cond_expr(cc: ConditionCode, f: &Flags, is_add: bool, bits: u8) -> Option<String> {
     let (a, b) = f.ovf.as_ref()?;
+    // A 64-bit variable has no cast unless it is declared with a sign.
+    let term = |text: &str, signed: bool| {
+        if signed && bits >= 64 { crate::c_types::fit(text, 64) } else { u_term(text, bits) }
+    };
     if is_add {
         if !matches!(cc, ConditionCode::b | ConditionCode::ae | ConditionCode::be | ConditionCode::a) {
             return None;
         }
-        let dst = u_term(&f.lhs, bits);
+        let dst = term(&f.lhs, f.signed.0);
         if parse_const_u64(a, bits) == Some(0) || parse_const_u64(b, bits) == Some(0) {
             return Some(match cc {
                 ConditionCode::b => "0".to_owned(),
@@ -97,7 +118,7 @@ pub fn arith_cond_expr(cc: ConditionCode, f: &Flags, is_add: bool, bits: u8) -> 
                 _ => format!("{dst} != 0"),
             });
         }
-        let lhs_u = u_term(a, bits);
+        let lhs_u = term(a, f.signed.1);
         let b_nonzero_const = parse_const_u64(b, bits).is_some_and(|v| v != 0);
         return Some(match cc {
             ConditionCode::b => format!("{dst} < {lhs_u}"),
@@ -109,12 +130,8 @@ pub fn arith_cond_expr(cc: ConditionCode, f: &Flags, is_add: bool, bits: u8) -> 
         });
     }
     if f.rhs != "0" {
-        return None;
+        return difference_sign(cc, (&f.lhs, &f.rhs), bits);
     }
-    // A 64-bit variable has no cast unless it is declared with a sign.
-    let term = |text: &str, signed: bool| {
-        if signed && bits >= 64 { crate::c_types::fit(text, 64) } else { u_term(text, bits) }
-    };
     let (ua, ub) = (term(a, f.signed.0), term(b, f.signed.1));
     Some(match cc {
         ConditionCode::b => format!("{ua} < {ub}"),

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 
 use super::types::Facts;
-use super::{Function, Returned, Signatures, decode_function, lift_function, vars};
+use super::{Function, Returned, decode_function, lift_function, signature, vars};
 use crate::c_types::Types;
 use crate::commands::Res;
 use crate::divide::Variables;
@@ -34,8 +34,7 @@ pub fn parameters(function: &Function, integer: u64) -> Vec<usize> {
 /// `xref c ADDR` on arm64 code.
 pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     let range = image.function_at(va).ok_or_else(|| format!("{va:#x}: no function holds this address"))?;
-    let signatures = Signatures::default();
-    let function = decode_function(image, range.clone(), &|target| signatures.of(image, target))
+    let function = decode_function(image, range.clone(), &|target| signature::of(image, target))
         .ok_or("the function's bytes do not read")?;
     let lifted = lift_function(image, &function);
     let facts = Facts::of(&function);
@@ -83,13 +82,20 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
         .collect();
     writeln!(out, "{} {name}({}) {{", returned.trim_end(), signature.join(", "))?;
     let lines = crate::cfg::structure(lifted.blocks);
-    let renamed = vars::rename(&lines, &facts, &params);
+    // A parameter that the function does not read has no register: a result in `x0` is another variable.
+    let read = function.live_in.first().copied().unwrap_or(0);
+    let unread = registers.iter().map(|&register| 1 << register).filter(|register| read & register == 0);
+    let apart = unread.fold(lifted.apart, |set, register| set | register);
+    let renamed = vars::rename(&lines, &facts, &params, apart);
     let text = [renamed.declarations, renamed.body].concat().join("\n");
     // A multiply by a magic number and shifts that divide by a constant (#543).
     let types = Types::declarations(signature.iter().map(String::as_str).chain(text.lines()));
+    let types = super::results::typed(types, &function, &|target| super::callee_at(image, target));
+    let types = if lifted.returned == Returned::Integer { types.returning(facts.return_ty()) } else { types };
     let number = |name: &str, signed, bits| types.as_number(name, signed, bits);
     let (bits, negative) = (|name: &str| types.bound(name), |name: &str| types.is_negative(name));
-    let dividends = Variables { number: &number, bits: &bits, negative: &negative };
+    let cast = |text: &str, part, after: &str| types.cast_for(text, part, after);
+    let dividends = Variables { number: &number, bits: &bits, negative: &negative, cast: &cast };
     writeln!(out, "{}", crate::divide::simplify_sides(&text, &dividends))?;
     writeln!(out, "}}")?;
     Ok(())

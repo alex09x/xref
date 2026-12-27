@@ -213,6 +213,14 @@ fn mark_inlinable(
         .iter()
         .map(|ins| matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall))
         .collect();
+    // The text of `setb al` names what the comparison in front of it has read.
+    for i in (0..ssa.insns.len()).filter(|&i| rws[i].flag_rw.0) {
+        let before = (block_ranges[metas[i].block].start..i).rev();
+        if let Some(sets) = before.into_iter().find(|&k| rws[k].flag_rw.1) {
+            dep_reads[i] |= rws[sets].reads | rws[sets].writes;
+            dep_mem[i] |= rws[sets].mem_rw.0;
+        }
+    }
     for i in 0..ssa.insns.len() {
         if metas[i].elide_def || metas[i].partial_merge.is_some() || (ins_defs[i].len() > 1 && !has_call[i]) {
             continue;

@@ -73,7 +73,9 @@ fn reg_op_webs<'a>(ins: &'a Instruction, meta: &'a InsnMeta) -> impl Iterator<It
 fn own_read(ins: &Instruction, reg: Register) -> u8 {
     let calls = ins.flow_control() != FlowControl::Next;
     let operands = (0..ins.op_count()).filter(|&k| ins.op_kind(k) == OpKind::Register).map(|k| ins.op_register(k));
-    let named = operands.filter(|named| named.full_register() == reg).map(Register::size).max();
+    // `ah` is the upper byte of `ax`.
+    let size = |named: Register| if crate::widths::is_high(named) { 2 } else { named.size() };
+    let named = operands.filter(|named| named.full_register() == reg).map(size).max();
     let address = [ins.memory_base(), ins.memory_index()].into_iter().any(|part| part.full_register() == reg);
     let size = match named {
         // `lea ecx, [rdi+rdi*2]` takes the low half of the sum.
@@ -81,6 +83,8 @@ fn own_read(ins: &Instruction, reg: Register) -> u8 {
         _ if address => 8,
         Some(size) => size,
         None if calls => 0,
+        None if ins.mnemonic() == Mnemonic::Cwde => 2,
+        None if ins.mnemonic() == Mnemonic::Cbw => 1,
         // `mul`, `cdqe` and the others that have a register without an operand.
         None => crate::wide_alu::op_byte_width(ins),
     };
@@ -123,8 +127,14 @@ fn collect_evidence(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa:
             cmp_webs.clear();
         }
         let m = ins.mnemonic();
+        // A jump out of the function hands its arguments on as a call does.
+        let calls = matches!(ins.flow_control(), FlowControl::Call | FlowControl::UnconditionalBranch);
+        let callee = calls.then(|| crate::scan::branch_target(ins)).flatten();
         for &(reg, web) in &meta.read_webs[..usize::from(meta.read_cnt)] {
-            ev[web].max_read_bytes = ev[web].max_read_bytes.max(own_read(ins, reg));
+            // Nothing has cut a parameter or a result that goes on to a callee as it is.
+            let whole = ssa.webs[web].is_param.is_some() || ev[web].has(EV_ALL_CALL);
+            let handed_on = callee.filter(|_| whole).map_or(0, |callee| crate::passed_bytes::read(image, callee, reg));
+            ev[web].max_read_bytes = ev[web].max_read_bytes.max(own_read(ins, reg)).max(handed_on);
         }
         for k in 0..ins.op_count() {
             if m == Mnemonic::Imul
@@ -332,9 +342,10 @@ fn initial_web_type(ssa: &SsaCfg, wid: usize, all: &[WebEv]) -> &'static str {
     if is_32 { "u32" } else { "unk64" }
 }
 
-fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, norm: i64, wty: &mut &'static str, read: u8) {
+/// `width` is that of the slot, and `read` how many bytes the code reads of the variable.
+fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, (norm, width): (i64, u8), wty: &mut &'static str, read: u8) {
     let cur = slot_ty.get(&norm).copied().unwrap_or("unk64");
-    if cur == "unk64" && *wty != "unk64" {
+    if cur == "unk64" && *wty != "unk64" && holds(wty, width) {
         slot_ty.insert(norm, *wty);
     } else if *wty == "unk64" && !matches!(cur, "unk64" | "u128") && holds(cur, read) {
         *wty = cur;
@@ -374,17 +385,18 @@ impl LocalTypes {
             for (i, ins) in ssa.insns.iter().enumerate() {
                 let (meta, m) = (&ssa.metas[i], ins.mnemonic());
                 if let Some(&norm) = ssa.stack.norm_by_ip.get(&ins.ip()) {
+                    let width = ssa.stack.slots.get(&norm).map_or(8, |slot| slot.max_width);
                     if m == Mnemonic::Mov {
                         if let Some(w) = (ins.op0_kind() == OpKind::Memory && ins.op1_kind() == OpKind::Register)
                             .then(|| meta.web_of_read(ins.op1_register()))
                             .flatten()
                             .or(meta.def_web)
                         {
-                            sync_slot(&mut slot_ty, norm, &mut web_ty[w], read[w]);
+                            sync_slot(&mut slot_ty, (norm, width), &mut web_ty[w], read[w]);
                         }
                     } else if m == Mnemonic::Cmp {
                         for rw in reg_op_webs(ins, meta) {
-                            sync_slot(&mut slot_ty, norm, &mut web_ty[rw], read[rw]);
+                            sync_slot(&mut slot_ty, (norm, width), &mut web_ty[rw], read[rw]);
                         }
                     }
                 }

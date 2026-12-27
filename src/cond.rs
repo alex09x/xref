@@ -204,7 +204,12 @@ pub fn wrap_term(s: &str) -> String {
 }
 
 pub fn signed_arg(expr: &str) -> String {
-    if expr.parse::<i64>().is_ok() || expr.starts_with("(i64)") { expr.to_owned() } else { format!("(i64){expr}") }
+    let one = crate::brackets::is_one(expr);
+    match expr {
+        _ if expr.parse::<i64>().is_ok() || one && expr.starts_with("(i64)") => expr.to_owned(),
+        _ if one => format!("(i64){expr}"),
+        _ => format!("(i64){}", wrap_term(expr)),
+    }
 }
 
 fn overflow_expr(negated: bool, flags: &Flags) -> String {

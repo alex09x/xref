@@ -20,6 +20,7 @@ mod insn;
 mod passed;
 mod render;
 mod report;
+mod results;
 mod saves;
 mod signature;
 mod state;
@@ -28,9 +29,10 @@ mod types;
 mod upper;
 mod vars;
 
-use signature::{Returned, Signature, Signatures};
+use signature::{Returned, Signature};
 
 pub use render::c;
+pub use signature::SignatureCache;
 pub use summary::{card, slice};
 
 pub use report::{callargs, text};
@@ -59,6 +61,8 @@ struct Line {
     writes: Regs,
     /// The argument registers of a call whose callee is not known, counted from `x0`.
     passes: usize,
+    /// The argument registers that the callee reads in whole, not only `w0`.
+    whole: Regs,
 }
 
 /// The function's instructions, blocks, liveness and frame.
@@ -74,6 +78,8 @@ struct Function {
     /// The lines that save or restore the frame.
     bookkeeping: Vec<bool>,
     returned: Returned,
+    /// How many low bits of `x0` it can set when it returns.
+    result_bits: u8,
 }
 
 /// Decode a function; `callee` gives what a direct call passes and gets back.
@@ -90,17 +96,20 @@ fn decode_function(image: &Image, range: Range<u64>, callee: &dyn Fn(u64) -> Opt
             let instruction = InstDecoder::default().decode(&mut U8Reader::new(word)).ok();
             let kind = super::decode::decode(word_value, pc);
             let (mut reads, writes) = instruction.as_ref().map_or((0, 0), access);
+            let mut whole = 0;
             match kind {
                 // A call reads what its callee takes; through a register, only the register.
-                super::decode::Kind::Call(target) => reads = callee(target).map_or(0, Signature::reads),
+                super::decode::Kind::Call(target) => {
+                    (reads, whole) = callee(target).map_or((0, 0), |known| (known.reads(), known.whole));
+                }
                 super::decode::Kind::IndirectCall(register) => reads = access::gpr(u16::from(register)),
                 // A jump to another function hands its arguments on.
                 super::decode::Kind::Jump(target) if !range.contains(&target) => {
-                    reads = callee(target).map_or(0, Signature::reads);
+                    (reads, whole) = callee(target).map_or((0, 0), |known| (known.reads(), known.whole));
                 }
                 _ => {}
             }
-            Line { pc, word: word_value, instruction, kind, reads, writes, passes: 0 }
+            Line { pc, word: word_value, instruction, kind, reads, writes, passes: 0, whole }
         })
         .collect();
     let mut lines = lines;
@@ -127,11 +136,12 @@ fn decode_function(image: &Image, range: Range<u64>, callee: &dyn Fn(u64) -> Opt
     for line in lines.iter_mut().filter(|line| line.kind == super::decode::Kind::Return) {
         line.reads |= result;
     }
+    let result_bits = results::bits(&lines, &blocks, &range, callee);
     passed::note(image, &mut lines, &blocks, &range);
     let (live_in, live_out) = liveness(&lines, &blocks, &range);
     let frame = frame(&lines);
     let bookkeeping = saves::bookkeeping(&lines, &blocks, &range, &frame);
-    Some(Function { range, lines, blocks, live_in, live_out, frame, bookkeeping, returned })
+    Some(Function { range, lines, blocks, live_in, live_out, frame, bookkeeping, returned, result_bits })
 }
 
 /// Whether a line is a call.
@@ -264,18 +274,20 @@ fn live_after(lines: &[Line], block: &Range<usize>, out: Regs) -> Vec<Regs> {
 struct Lifted {
     blocks: Vec<Block>,
     parameters: Regs,
+    /// The parameters that their register takes longer values than.
+    apart: Regs,
     returned: Returned,
     calls: Vec<(u64, u64, Vec<String>)>,
 }
 
 /// What pseudo-C calls the function or import at `target`, and what it takes and gives back when its code is
 /// known.
-fn callee_at(image: &Image, signatures: &Signatures, target: u64) -> (String, Option<Signature>) {
+fn callee_at(image: &Image, target: u64) -> (String, Option<Signature>) {
     // An import's parameters are unknown: the argument registers set before the call say.
     if let Some(import) = super::listing::stub_import(image, target) {
         return (crate::names::import_c(import), None);
     }
-    (crate::names::c_name(image, target), signatures.of(image, target))
+    (crate::names::c_name(image, target), signature::of(image, target))
 }
 
 /// The data or code at `address` as pseudo-C names it.
@@ -300,11 +312,12 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
     });
     let arguments = parameters & !handed_on;
     let returned = function.returned;
-    let signatures = Signatures::default();
-    let callee = |target: u64| callee_at(image, &signatures, target);
+    let callee = |target: u64| callee_at(image, target);
     let constant = |address: u64| constant_at(image, address);
     let facts = types::Facts::of(function);
-    let types = std::rc::Rc::new(facts.declared());
+    let entering = function.live_in.first().copied().unwrap_or(0) & (parameters | 0xff << 32);
+    let apart = facts.apart(entering) & handed_on;
+    let types = std::rc::Rc::new(results::typed(facts.declared(parameters & handed_on & !apart), function, &callee));
     let next = |block| successors(&function.lines, &function.blocks, block, &function.range);
     let short = upper::clear(&function.lines, &function.blocks, &next);
     let mut blocks = Vec::new();
@@ -316,7 +329,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             state.limit(register, 32);
         }
         if index == 0 {
-            state.enter(parameters & !arguments);
+            state.enter(parameters & !arguments, apart);
         }
         let after = live_after(&function.lines, range, function.live_out[index]);
         let codes = flag_codes(&function.lines[range.clone()]);
@@ -326,12 +339,14 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 state.emit(format!("/* .word at {:#x} */", line.pc));
                 continue;
             };
-            (state.flag_codes, state.pc) = (codes[offset].0, line.pc);
+            (state.flag_codes, state.pc, state.live) = (codes[offset].0, line.pc, after[offset]);
             let address = match line.kind {
                 super::decode::Kind::Adr { target, .. } | super::decode::Kind::Literal { target, .. } => Some(target),
                 super::decode::Kind::Adrp { page, .. } => Some(page),
                 _ => None,
             };
+            // Nothing reads the others any more.
+            state.clobber(!(line.reads | after[offset] & !line.writes));
             let (sp, fp) = function.frame[range.start + offset];
             let fact = super::flow::Fact { ip: line.pc, word: line.word, kind: line.kind, memory: address, via: None };
             let text = || super::text::format(&fact);
@@ -342,7 +357,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             let result = if let Some(Returned::Float(_)) = result { access::simd(0) } else { access::gpr(0) };
             let at = range.start + offset;
             let fold_result =
-                is_call(line) && result_used_once((&function.lines, result), at, range.end, function.live_out[index]);
+                is_call(line) && results::used_once((&function.lines, result), at, range.end, function.live_out[index]);
             let context = Context {
                 kind: line.kind,
                 bookkeeping: function.bookkeeping[range.start + offset],
@@ -363,20 +378,19 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 text: &text,
             };
             if matches!(instruction.opcode, Opcode::BL) {
-                let target = match line.kind {
-                    super::decode::Kind::Call(target) => target,
-                    _ => 0,
-                };
+                let target = if let super::decode::Kind::Call(target) = line.kind { target } else { 0 };
                 let count = callee(target).1.map_or(line.passes, |known| known.integers);
-                calls.push((
-                    line.pc,
-                    target,
-                    (0..count).map(|r| state::trim(&state.read(r).text).to_owned()).collect(),
-                ));
+                let passed = (0..count).map(|r| state::trim(&state.read(r).text).to_owned()).collect();
+                calls.push((line.pc, target, passed));
+            }
+            let behind = &function.lines[at + 1..range.end];
+            if !results::has_operands_once(instruction, behind) {
+                state.keep_calls(line.reads);
             }
             let flow = lift(&mut state, instruction, &context);
             // A call result read by this line is used up; one the line itself produced is not.
             state.consume(line.reads & !line.writes);
+            state.keep_calls(results::read_again(&function.lines, at, range.end, function.live_out[index]));
             match flow {
                 Flow::Next => {}
                 Flow::Jump(target) => term = Term::Jump(target),
@@ -390,7 +404,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
         let start = function.lines.get(range.start).map_or(function.range.start, |line| line.pc);
         blocks.push(Block { start, stmts: state.statements, term });
     }
-    Lifted { blocks, parameters, returned, calls }
+    Lifted { blocks, parameters, apart, returned, calls }
 }
 
 /// For each line of a block, the condition codes that it and those behind it read before the flags are set
@@ -407,37 +421,15 @@ fn flag_codes(lines: &[Line]) -> Vec<(u16, u16)> {
     codes
 }
 
-/// Whether the `x0` (or `d0`: the register in `x0`) a call returns at line `at` is read exactly once
-/// before the block ends or it changes, with no store or call in between, and is not handed on: it can
-/// then be the call itself in the expression reading it.
-fn result_used_once((lines, x0): (&[Line], Regs), at: usize, end: usize, live_out: Regs) -> bool {
-    for line in &lines[at + 1..end] {
-        let effect = is_call(line) || line.instruction.as_ref().is_some_and(|i| access::is_store(i.opcode));
-        if line.reads & x0 != 0 {
-            // Read by one source operand (the first operand is the destination).
-            let reads_once = line.instruction.as_ref().is_some_and(|i| {
-                i.operands[1..].iter().filter(|operand| access::operand_regs(operand) & x0 != 0).count() <= 1
-            });
-            let consumed = line.writes & x0 != 0 || live_out & x0 == 0 || line.kind == super::decode::Kind::Return;
-            return !effect && reads_once && consumed;
-        }
-        if effect || line.writes & x0 != 0 {
-            return false;
-        }
-    }
-    false
-}
-
 /// `xref args TARGET` on arm64 code: the argument values at each direct call of the function.
 pub fn args(image: &Image, spec: &str, out: &mut dyn Write) -> Res {
     let target = crate::cli::hex_address(spec)
         .or_else(|| image.symbols.iter().find(|(_, name)| name == spec).map(|(at, _)| *at))
         .ok_or_else(|| format!("{spec}: give an address or a function name"))?;
     let target = image.function_at(target).map_or(target, |f| f.start);
-    let signatures = Signatures::default();
     let mut sites = 0;
     for range in &image.functions {
-        let callee = |target| signatures.of(image, target);
+        let callee = |target| signature::of(image, target);
         let Some(function) = decode_function(image, range.clone(), &callee) else { continue };
         let calls_target = function.lines.iter().any(|line| line.kind == super::decode::Kind::Call(target));
         if !calls_target {

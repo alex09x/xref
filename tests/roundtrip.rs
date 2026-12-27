@@ -68,9 +68,9 @@ fn wrapped(number: usize, listing: &str) -> String {
 }
 
 /// Runs the functions and their listings, and gives the lines of those that differ.
-fn differences(arch: &str) -> Result<String, Box<dyn Error>> {
+fn differences(binary: &str) -> Result<String, Box<dyn Error>> {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/native");
-    let listings = listings(&fixtures.join(format!("mixed.{arch}.elf")))?;
+    let listings = listings(&fixtures.join(binary))?;
     assert_eq!(listings.len(), COUNT);
     let (mut code, mut calls) = ("#include \"roundtrip.h\"\n".to_owned(), String::new());
     for (&number, listing) in &listings {
@@ -78,7 +78,7 @@ fn differences(arch: &str) -> Result<String, Box<dyn Error>> {
         writeln!(calls, "  compare({number}, f{number}, w_{number});")?;
     }
     writeln!(code, "int main(void) {{\n{calls}  return 0;\n}}")?;
-    let folder = std::env::temp_dir().join(format!("xref-roundtrip-{arch}-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("xref-roundtrip-{binary}-{}", std::process::id()));
     std::fs::create_dir_all(&folder)?;
     let (source, program) = (folder.join("listings.c"), folder.join("compare"));
     std::fs::write(&source, code)?;
@@ -93,12 +93,20 @@ fn differences(arch: &str) -> Result<String, Box<dyn Error>> {
 
 #[test]
 fn x86_64_listings_compute_what_the_functions_compute() -> Result<(), Box<dyn Error>> {
-    assert_eq!(differences("x86_64")?, "");
+    assert_eq!(differences("mixed.x86_64.elf")?, "");
     Ok(())
 }
 
 #[test]
 fn arm64_listings_compute_what_the_functions_compute() -> Result<(), Box<dyn Error>> {
-    assert_eq!(differences("aarch64")?, "");
+    assert_eq!(differences("mixed.aarch64.elf")?, "");
+    Ok(())
+}
+
+#[test]
+fn listings_of_code_that_is_not_optimised_compute_the_same() -> Result<(), Box<dyn Error>> {
+    for arch in ["x86_64", "aarch64"] {
+        assert_eq!(differences(&format!("mixed0.{arch}.elf"))?, "", "{arch}");
+    }
     Ok(())
 }

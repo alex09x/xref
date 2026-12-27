@@ -22,7 +22,7 @@ pub struct Value {
     pub text: String,
     pub reads: Regs,
     pub memory: bool,
-    /// A call's result read once where it is used: the reading consumes it.
+    /// A call, or what is made of one: it is read once where it is used, and the reading consumes it.
     pub once: bool,
 }
 
@@ -58,6 +58,8 @@ pub struct State {
     pub flag_codes: u16,
     /// The address of the instruction, for the names of kept values.
     pub pc: u64,
+    /// The registers that a line behind this one reads.
+    pub live: Regs,
     /// The types of the registers and slots, by the names they have here.
     pub types: std::rc::Rc<crate::c_types::Types>,
 }
@@ -92,23 +94,32 @@ impl State {
             guard_reads: (0, false),
             flag_codes: 0,
             pc: 0,
+            live: Regs::MAX,
             types: std::rc::Rc::default(),
         }
     }
 
-    /// The entry block: the argument registers the function reads start out as `arg_N` (`x8` as
-    /// `sret`).
-    pub fn enter(&mut self, parameters: Regs) {
-        for (register, pending) in self.pending.iter_mut().enumerate().take(SRET + 1) {
-            if parameters & (1 << register) != 0 {
-                // The parameter and the register are one variable.
-                let text = parameter_name(register);
-                *pending = Some(Value { text, reads: 1 << register, memory: false, once: false });
+    /// The entry block: the argument registers the function reads start out as `arg_N` (`x8` as `sret`, `s0`
+    /// as `d0`). A parameter and its register are one variable, but for the registers `apart`.
+    pub fn enter(&mut self, parameters: Regs, apart: Regs) {
+        for (register, pending) in self.pending.iter_mut().enumerate() {
+            let own = apart & (1 << register) != 0;
+            if own || register <= SRET && parameters & (1 << register) != 0 {
+                let text = if register < 32 { parameter_name(register) } else { format!("d{}", register - 32) };
+                let reads = if own { 0 } else { 1 << register };
+                *pending = Some(Value { text, reads, memory: false, once: false });
             }
         }
     }
 
-    pub fn name(&self, register: usize) -> &str {
+    /// The variable that a statement assigns when `register` gets a value. The one of a parameter keeps what
+    /// the caller passed: a register that no other block reads the new value of has a second variable.
+    pub fn target(&mut self, register: usize) -> &str {
+        if self.names[register].starts_with("arg_") || self.names[register] == "sret" {
+            self.names[register] = format!("w{register}");
+            let types = std::rc::Rc::make_mut(&mut self.types);
+            types.alias(&format!("x{register}"), format!("w{register}"));
+        }
         &self.names[register]
     }
 
@@ -134,6 +145,15 @@ impl State {
                 *pending = None;
             }
         }
+    }
+
+    /// The calls among the pending values of `registers` become statements.
+    pub fn keep_calls(&mut self, registers: Regs) {
+        let calls = |&register: &usize| {
+            registers & (1 << register) != 0 && self.pending[register].as_ref().is_some_and(|value| value.once)
+        };
+        let calls = (0..64).filter(calls).fold(0, |set, register| set | 1 << register);
+        self.settle(calls, &mut []);
     }
 
     /// Emit a statement.
@@ -178,12 +198,12 @@ impl State {
     /// on.
     fn keep_old(&mut self, register: usize, readers: &mut [Value]) {
         let name = self.names[register].clone();
-        let old = format!("old_{:x}_{register}", self.pc);
-        let ty = match (register, self.types.declared_bits(&name)) {
-            (32.., _) => "f64",
-            (_, Some(32)) => "u32",
-            _ => "u64",
-        };
+        let mut old = format!("old_{:x}_{register}", self.pc);
+        while self.types.declared_bits(&old).is_some() {
+            old.push('b');
+        }
+        let otherwise = if register < 32 { "u64" } else { "f64" };
+        let ty = std::rc::Rc::make_mut(&mut self.types).copy(&name, &old, otherwise);
         self.statements.push(format!("{ty} {old} = {name};"));
         let values = self.pending.iter_mut().flatten().chain(readers);
         for value in values.filter(|value| value.reads & (1 << register) != 0) {
@@ -199,8 +219,8 @@ impl State {
         {
             self.keep_flags(1 << register, &|_, _| false);
             let long = self.types.is_wide(&value.text, 32) || self.types.is_negative(&value.text);
+            let statement = format!("{} = {};", self.target(register), trim(&value.text));
             self.limit(register, if long { 64 } else { 32 });
-            let statement = format!("{} = {};", self.names[register], trim(&value.text));
             self.statements.push(statement);
         }
     }
@@ -258,7 +278,8 @@ impl State {
         let reads = |register: &usize| {
             self.pending[*register].as_ref().is_some_and(|value| value.reads & changed & !(1 << register) != 0)
         };
-        let keep = (0..64).filter(reads).fold(0, |set, register| set | 1 << register);
+        // This line has read what no other one does.
+        let keep = (0..64).filter(reads).fold(0, |set, register| set | 1 << register) & (self.live | changed);
         self.settle(keep, readers);
     }
 

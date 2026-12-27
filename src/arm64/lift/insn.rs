@@ -127,7 +127,7 @@ pub(super) fn binary(a: &Value, op: &str, b: &Value) -> Value {
         text: format!("({} {op} {})", a.text, b.text),
         reads: a.reads | b.reads,
         memory: a.memory || b.memory,
-        once: false,
+        once: a.once || b.once,
     }
 }
 
@@ -233,7 +233,7 @@ fn deref(address: &Value, ty: &str) -> Value {
     if let Some(local) = address.text.strip_prefix('&') {
         return Value::constant(local.to_owned());
     }
-    Value { text: format!("*({ty} *){}", wrap(&address.text)), reads: address.reads, memory: true, once: false }
+    Value { text: format!("*({ty} *){}", wrap(&address.text)), reads: address.reads, memory: true, once: address.once }
 }
 
 /// What a load of the type `ty` gets from `address`. A slot has a type of its own, without a sign (#532).
@@ -319,7 +319,9 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::ADD | Opcode::SUB if is_sp(&ops[0]) || (dest == Some(29) && is_sp(&ops[1])) => {}
         _ if context.bookkeeping => {}
         Opcode::ADR | Opcode::ADRP => {
-            set(state, Value::constant(context.address.map_or_else(|| "0".to_owned(), |at| format!("{at:#x}"))));
+            // `adrp` has a page, and `adr` what stands there.
+            let name = |at: u64| if opcode == Opcode::ADR { (context.constant)(at) } else { format!("{at:#x}") };
+            set(state, Value::constant(context.address.map_or_else(|| "0".to_owned(), name)));
         }
         // An address in the frame: a local's.
         Opcode::ADD | Opcode::SUB
@@ -415,12 +417,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::MADD | Opcode::MSUB => {
             let product = computed(state, binary(&value(state, &ops[1]), "*", &value(state, &ops[2])));
             let addend = value(state, &ops[3]);
-            let result = match (opcode, addend.text.as_str()) {
-                (_, "0") => product,
-                (Opcode::MADD, _) => binary(&addend, "+", &product),
-                _ => binary(&addend, "-", &product),
-            };
-            let result = computed(state, result);
+            let result = computed(state, arith::accumulated(&addend, opcode == Opcode::MSUB, &product));
             set(state, result);
         }
         Opcode::SMADDL | Opcode::UMADDL | Opcode::SMSUBL | Opcode::UMSUBL => {
@@ -483,15 +480,24 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
                 Opcode::CSINC if b.text == "1" => "2".to_owned(),
                 Opcode::CSINC => computed(state, Value::constant(format!("({} + 1)", b.text))).text,
                 Opcode::CSINV => arith::inverted(state, &ops[0], &b).text,
-                _ => computed(state, Value::constant(format!("-{}", b.text))).text,
+                _ => computed(state, Value::constant(crate::brackets::negate(&b.text))).text,
             };
-            let text = match (a.text.as_str(), other.as_str()) {
+            let (one, other) = state.types.arms(&a.text, &other, u32::from(bits(&ops[0])));
+            let text = match (one.as_str(), other.as_str()) {
                 ("0", "1") => format!("({})", trim(&other_way)),
-                _ => format!("({cond} ? {} : {other})", a.text),
+                _ => format!("({cond} ? {one} : {other})"),
             };
             let (reads, memory) = depends(state);
             let (reads, memory) = (reads | a.reads | b.reads, memory || a.memory || b.memory);
             set(state, Value { text, reads, memory, once: false });
+        }
+        Opcode::ADC | Opcode::SBC => {
+            if state.flags.is_none() {
+                return unknown(state, context, dest);
+            }
+            let sum = arith::with_carry(state, instruction);
+            state.flag_codes = context.flag_codes;
+            set(state, sum);
         }
         Opcode::FMOV | Opcode::MOVZ => set(state, value(state, &ops[1])),
         Opcode::FADD | Opcode::FSUB | Opcode::FMUL | Opcode::FDIV => {
@@ -505,7 +511,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         }
         Opcode::FNEG => {
             let v = value(state, &ops[1]);
-            set(state, Value { text: format!("-{}", v.text), ..v });
+            set(state, Value { text: crate::brackets::negate(&v.text), ..v });
         }
         Opcode::FABS | Opcode::FSQRT => {
             let v = value(state, &ops[1]);
@@ -722,21 +728,23 @@ fn load(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
 /// `d0` to `d7`. The values of the registers the call changes die
 /// with it (the ones it takes are in its arguments); the values that read those registers, or memory, become
 /// statements first.
-fn called(state: &mut State, name: &str, (integers, floats): (usize, usize)) -> String {
+fn called(state: &mut State, name: &str, (integers, floats): (usize, usize)) -> Value {
     let registers = (0..integers).chain((0..floats).map(|register| 32 + register));
     let mut arguments: Vec<Value> = registers.map(|register| state.read(register)).collect();
     state.clobber(CLOBBERED);
     state.before_write(CLOBBERED, &mut arguments);
     state.before_memory_change(Change::Call, &mut arguments);
+    // The call can stand in an expression behind this line, where its arguments still have to be the same.
+    let reads = arguments.iter().fold(0, |set, value| set | value.reads);
     let arguments: Vec<&str> = arguments.iter().map(|value| trim(&value.text)).collect();
-    format!("{name}({})", arguments.join(", "))
+    Value { text: format!("{name}({})", arguments.join(", ")), reads, memory: true, once: true }
 }
 
 /// A call through a register holding `target` (an authenticated `blraa`).
 fn call_through(state: &mut State, context: &Context<'_>, target: &Value) -> Flow {
     let name = wrap(trim(&target.text));
-    let text = called(state, &name, (context.passes, 0));
-    keep_result(state, context, &text, None);
+    let call = called(state, &name, (context.passes, 0));
+    keep_result(state, context, &call.text, None);
     Flow::Next
 }
 
@@ -749,16 +757,17 @@ fn call(state: &mut State, context: &Context<'_>, instruction: &Instruction, tai
         _ => branch_target(instruction, context.pc)
             .map_or_else(|| ("fn_unknown".to_owned(), Some(Signature::default())), |target| (context.callee)(target)),
     };
-    let text = called(state, &name, known.map_or((context.passes, 0), |known| (known.integers, known.floats)));
+    let call = called(state, &name, known.map_or((context.passes, 0), |known| (known.integers, known.floats)));
+    let text = &call.text;
     if tail {
         let gives = context.returned != Returned::Nothing;
         return Flow::Return(if gives { format!("return {text};") } else { format!("{text};") });
     }
     if context.fold_result {
         let register = result_register(context, known);
-        state.write(register, Value { text, reads: 0, memory: true, once: true });
+        state.write(register, call);
     } else {
-        keep_result(state, context, &text, known);
+        keep_result(state, context, text, known);
     }
     Flow::Next
 }
@@ -779,7 +788,8 @@ fn keep_result(state: &mut State, context: &Context<'_>, text: &str, known: Opti
     if context.live_after & (1 << register) == 0 {
         return state.emit(format!("{text};"));
     }
-    state.emit(format!("{} = {text};", state.name(register)));
+    let statement = format!("{} = {text};", state.target(register));
+    state.emit(statement);
     state.assigned(register);
 }
 

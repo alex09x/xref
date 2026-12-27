@@ -211,6 +211,13 @@ const fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
+/// How many bits of a result the functions set that this one ends in with a jump.
+fn tail_bits(image: &Image, function: &Range<u64>, ssa: &SsaCfg) -> u8 {
+    let jumps = ssa.insns.iter().filter(|ins| ins.flow_control() == FlowControl::UnconditionalBranch);
+    let targets = jumps.filter_map(crate::scan::branch_target).filter(|target| !function.contains(target));
+    targets.filter_map(|target| crate::result_bits::of(image, target)).max().unwrap_or(0)
+}
+
 fn infer_return(image: &Image, function: &Range<u64>, ssa: &SsaCfg, lt: &LocalTypes) -> (ReturnKind, String) {
     if is_fn_noreturn(image, function) {
         return (ReturnKind::NoReturn, "noreturn (no return path)".to_owned());
@@ -272,6 +279,12 @@ fn infer_return(image: &Image, function: &Range<u64>, ssa: &SsaCfg, lt: &LocalTy
     } else {
         "unk64"
     };
+    // `jmp f` returns all that `f` does.
+    let short = [("u8", 8), ("u16", 16), ("u32", 32), ("i32", 32)].into_iter().find(|(short, _)| *short == ty);
+    let ty = match short {
+        Some((_, bits)) if st.ret_rax_bytes() != 1 && tail_bits(image, function, ssa) > bits => "unk64",
+        _ => ty,
+    };
     let rax = crate::expr::reg_name(iced_x86::Register::RAX);
     let note = if st.direct_callers > 0 && st.rax_readers == 0 {
         format!("{ty} in {rax} (0/{} direct call site{cs_s} read immediately; may escape)", st.direct_callers)
@@ -298,7 +311,8 @@ impl TypeFacts {
             let ty = known.into_iter().find(|known| *known == ty).unwrap_or("");
             Some((name.to_owned(), Declared { ty, bits: 64 }))
         });
-        webs.chain(slots).chain(parameters).collect()
+        let types: crate::c_types::Types = webs.chain(slots).chain(parameters).collect();
+        if let ReturnKind::Single(ty) = self.ret_kind { types.returning(ty) } else { types }
     }
 
     pub fn build(

@@ -266,7 +266,16 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         dispatches: &dispatches,
         singles: sig.float_params.iter().filter(|p| p.ty == crate::sig::xmm::F32).map(|p| p.name()).collect(),
         chrono: &chrono,
-        types: tf.declared(&ssa),
+        types: {
+            let mut types = tf.declared(&ssa);
+            for (target, bits) in crate::result_bits::of_callees(img, &ssa) {
+                // Its own listing says whether a result of 64 bits has a sign.
+                let ty =
+                    ["u8", "u16", "u32", ""][usize::from(bits > 8) + usize::from(bits > 16) + usize::from(bits > 32)];
+                types.returns(rt.callee(img, target), ty, bits);
+            }
+            types
+        },
         slot_calls: crate::pascal::classes(img)
             .map(|_| crate::pascal::receiver::receivers(ssa.insns.iter(), &targets))
             .unwrap_or_default(),
@@ -388,7 +397,8 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A multiply by a magic number and shifts that divide by a constant.
     let number = |name: &str, signed, bits| ctx.types.as_number(name, signed, bits);
     let (bits, negative) = (|name: &str| ctx.types.bound(name), |name: &str| ctx.types.is_negative(name));
-    let dividends = crate::divide::Variables { number: &number, bits: &bits, negative: &negative };
+    let cast = |text: &str, part, after: &str| ctx.types.cast_for(text, part, after);
+    let dividends = crate::divide::Variables { number: &number, bits: &bits, negative: &negative, cast: &cast };
     let text = crate::divide::simplify(&text, &dividends);
     let text = casts::drop_redundant(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.

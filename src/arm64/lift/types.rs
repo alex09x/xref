@@ -14,10 +14,10 @@
 
 use std::collections::BTreeMap;
 
-use yaxpeax_arm::armv8::a64::{Opcode, Operand, SIMDSizeCode, SizeCode};
+use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, SizeCode};
 
 use super::Function;
-use super::access::is_pair_load;
+use super::access::{Regs, is_pair_load};
 use super::insn::{memory_type, width};
 use crate::c_types::Declared;
 
@@ -138,19 +138,62 @@ fn compared(operand: &Operand) -> Option<usize> {
     }
 }
 
+/// Records the slots from `start` on that a load or a store of `instruction` takes.
+fn note_slots(slots: &mut BTreeMap<i64, Slot>, instruction: &Instruction, start: i64) {
+    let (opcode, first) = (instruction.opcode, &instruction.operands[0]);
+    let size = width(memory_type(opcode, first));
+    let pair = matches!(opcode, Opcode::STP | Opcode::STNP) || is_pair_load(opcode);
+    let count = if pair { 2 } else { 1 };
+    for at in (0..count).map(|k| start + k * size) {
+        let slot = slots.entry(at).or_default();
+        slot.width = slot.width.max(size);
+        slot.float |= matches!(first, Operand::SIMDRegister(..));
+    }
+}
+
+/// For each block, the registers that can still hold what the caller has put there.
+fn passed_on(function: &Function) -> Vec<Regs> {
+    let writes = |block: usize| function.lines[function.blocks[block].clone()].iter().fold(0, |set, l| set | l.writes);
+    let mut held = vec![0; function.blocks.len()];
+    let mut queue = Vec::new();
+    if let Some(entry) = held.first_mut() {
+        *entry = Regs::MAX;
+        queue.push(0);
+    }
+    while let Some(block) = queue.pop() {
+        let behind = held[block] & !writes(block);
+        for next in super::successors(&function.lines, &function.blocks, block, &function.range) {
+            if behind & !held[next] != 0 {
+                held[next] |= behind;
+                queue.push(next);
+            }
+        }
+    }
+    held
+}
+
 impl Facts {
     pub fn of(function: &Function) -> Self {
         let mut regs = [Use::default(); 64];
         let mut params = [Use::default(); 64];
         let mut written: u64 = 0;
+        let passed = passed_on(function);
+        let mut starts = function.blocks.iter().zip(&passed).peekable();
         let mut whole = function.live_in.first().copied().unwrap_or(0);
         let mut returned = Use::default();
         let mut slots: BTreeMap<i64, Slot> = BTreeMap::new();
         let mut last_compare: Vec<usize> = Vec::new();
         for (index, line) in function.lines.iter().enumerate() {
+            if let Some((_, &held)) = starts.next_if(|(block, _)| block.start == index) {
+                written = !held;
+            }
             let Some(instruction) = &line.instruction else { continue };
             let ops = &instruction.operands;
             let opcode = instruction.opcode;
+            // A parameter that goes on to a callee as it is.
+            for register in (0..8).filter(|n| line.whole & !written & (1 << n) != 0) {
+                params[register].wide = true;
+            }
             let mut here = [Use::default(); 64];
             for operand in ops {
                 note(&mut here, operand);
@@ -171,15 +214,7 @@ impl Facts {
                 };
                 if let Some(frame) = frame {
                     if !function.bookkeeping[index] {
-                        let size = width(memory_type(opcode, &ops[0]));
-                        let float = matches!(ops[0], Operand::SIMDRegister(..));
-                        let pair = matches!(opcode, Opcode::STP | Opcode::STNP) || is_pair_load(opcode);
-                        let count = if pair { 2 } else { 1 };
-                        for at in (0..count).map(|k| frame + offset + k * size) {
-                            let slot = slots.entry(at).or_default();
-                            slot.width = slot.width.max(size);
-                            slot.float |= float;
-                        }
+                        note_slots(&mut slots, instruction, frame + offset);
                     }
                 } else if base < 31 && base != 29 {
                     here[usize::from(base)].pointer = true;
@@ -214,9 +249,9 @@ impl Facts {
                 }
                 _ => {}
             }
-            // A parameter's type comes from the reads before the register is first written (in
-            // address order): later values in the register are other variables. The operands
-            // read count, without a destination's width.
+            // A parameter's type comes from the reads that no write to the register stands in front of on
+            // some way from the entry: other values in the register are other variables. The operands read
+            // count, without a destination's width.
             let mut read = [Use::default(); 64];
             let mut destination = [Use::default(); 64];
             for (position, operand) in ops.iter().enumerate() {
@@ -245,10 +280,20 @@ impl Facts {
         Self { regs, params, whole, returned, slots }
     }
 
-    /// The types by the names that the lifter gives registers, parameters and slots.
-    pub fn declared(&self) -> crate::c_types::Types {
+    /// The registers of `parameters` that take longer values than the parameter: `mov x0, x9` behind the last
+    /// read of `w0`. The parameter is another variable there.
+    pub fn apart(&self, parameters: Regs) -> Regs {
+        let short = |ty: &str| matches!(ty, "u32" | "i32" | "f32");
+        let longer = |&n: &usize| parameters & (1 << n) != 0 && short(self.param_ty(n)) && !short(self.ty(n));
+        (0..64).filter(longer).fold(0, |set, n| set | 1 << n)
+    }
+
+    /// The types by the names that the lifter gives registers, parameters and slots. The registers `shared` are
+    /// parameters in one variable.
+    pub fn declared(&self, shared: Regs) -> crate::c_types::Types {
         let bits = |n: usize| if self.whole & (1 << n) == 0 { 32 } else { 64 };
-        let registers = (0..31).map(|n| (format!("x{n}"), Declared { ty: self.ty(n), bits: bits(n) }));
+        let ty = |n: usize| if shared & (1 << n) == 0 { self.ty(n) } else { self.param_ty(n) };
+        let registers = (0..31).map(|n| (format!("x{n}"), Declared { ty: ty(n), bits: bits(n) }));
         let parameters = (0..8).map(|n| (super::state::parameter_name(n), Declared { ty: self.param_ty(n), bits: 64 }));
         let slots = self.slots.keys().map(|&at| {
             let name = if at < 0 { format!("local_{:x}", at.unsigned_abs()) } else { format!("stack_{at:x}") };

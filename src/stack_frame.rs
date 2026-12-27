@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
 use crate::expr::ABI_ARGS;
 use crate::image::Image;
@@ -122,6 +122,7 @@ impl StackFrame {
         let mut out = Self { sp_exact: track.exact, saves, frame_sp, arg_by_ip, ..Self::default() };
         let mut env = ScanEnv { track: &track, frame_sp, rbp_sp, any_indexed: false, raw_128_stores: Vec::new() };
         let (mut abi_unmodified, mut in_entry) = (0b0011_1111u8, true);
+        let mut factory = InstructionInfoFactory::new();
 
         for (ord, ins) in insns.iter().enumerate() {
             let b = starts.partition_point(|&s| s <= ins.ip()).saturating_sub(1);
@@ -132,10 +133,11 @@ impl StackFrame {
                 out.sp_at_call.insert(ins.ip(), sp);
             }
             out.record_insn(ins, ord, in_entry, abi_unmodified, &mut env);
-            if ins.op0_kind() == OpKind::Register
-                && let Some(ak) = ABI_ARGS.iter().position(|&r| r == ins.op0_register().full_register())
-            {
-                abi_unmodified &= !(1u8 << ak);
+            // `idiv` writes `rdx` without naming it.
+            for used in factory.info(ins).used_registers() {
+                let reads = matches!(used.access(), OpAccess::Read | OpAccess::CondRead);
+                let place = ABI_ARGS.iter().position(|&reg| reg == used.register().full_register());
+                abi_unmodified &= !place.filter(|_| !reads).map_or(0, |place| 1u8 << place);
             }
             in_entry &= ins.flow_control() == FlowControl::Next;
         }

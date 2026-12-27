@@ -9,21 +9,29 @@
 
 use super::Variables;
 
-/// With variables that are as long as the operation.
+/// Variables of `bits` bits, which `number` makes a number.
+fn variables<'a>(number: &'a dyn Fn(&str, bool, u8) -> String, bits: &'a dyn Fn(&str) -> u32) -> Variables<'a> {
+    Variables { number, bits, negative: &|_| false, cast: &|_, _, _| None }
+}
+
+/// With variables of 32 bits.
 fn simplify(text: &str) -> String {
-    let plain = |name: &str, _, _| name.to_owned();
-    super::simplify(text, &Variables { number: &plain, bits: &|_| 64, negative: &|_| false })
+    super::simplify(text, &variables(&|name, _, _| name.to_owned(), &|_| 32))
 }
 
 #[test]
 fn a_dividend_of_half_a_variable_keeps_its_cast() {
-    let text = "  u32 v_1 = ((arg_0 * 0x24924925) >> 32);\n  return ((((arg_0 - v_1) >> 1) + v_1) >> 2);\n";
+    let text =
+        "  u32 v_1 = (((u64)(u32)arg_0 * 0x24924925) >> 32);\n  return (((((u32)arg_0 - v_1) >> 1) + v_1) >> 2);\n";
     let number = |name: &str, signed: bool, bits: u8| format!("({}{bits}){name}", if signed { "i" } else { "u" });
-    let variables = Variables { number: &number, bits: &|_| 64, negative: &|_| false };
+    let variables = variables(&number, &|_| 64);
     assert_eq!(super::simplify(text, &variables), "  return ((u32)arg_0 / 7);\n");
     let signed = "  i64 v_1 = (arg_0 * 0x66666667);\n  return ((v_1 >> 33) + ((u64)v_1 >> 63));\n";
     assert_eq!(super::simplify(signed, &variables), "  return ((i32)arg_0 / 5);\n");
-    assert_eq!(simplify(text), "  return (arg_0 / 7);\n");
+    // All of a longer variable is no dividend of 32 bits.
+    let whole = "  u32 v_1 = ((arg_0 * 0x24924925) >> 32);\n  return ((((arg_0 - v_1) >> 1) + v_1) >> 2);\n";
+    assert_eq!(super::simplify(whole, &variables), whole);
+    assert_eq!(simplify(whole), "  return (arg_0 / 7);\n");
 }
 
 /// The pseudo-C gcc 11 -O2 code lifts to, by function of `tests/fixtures/magic_division.c`.
@@ -57,10 +65,7 @@ const LIFTED: [(&str, &str); 8] = [
 fn a_dividend_of_a_byte_has_a_shorter_magic_number() {
     let text = "  return ((v_1 * 0x33333334) >> 32);\n";
     let plain = |name: &str, _, _| name.to_owned();
-    assert_eq!(
-        super::simplify(text, &Variables { number: &plain, bits: &|_| 8, negative: &|_| false }),
-        "  return (v_1 / 5);\n"
-    );
+    assert_eq!(super::simplify(text, &variables(&plain, &|_| 8)), "  return (v_1 / 5);\n");
     assert_eq!(simplify(text), text);
 }
 
@@ -143,4 +148,33 @@ fn what_is_not_a_division_stays() {
     // A temporary another line still reads stays.
     let shared = "  usize v_1 = (((arg_0 * 0x66666667) >> 33) - (arg_0 >> 31));\n  x = v_1 + 1;\n  return (arg_0 - (v_1 * 5));\n";
     assert_eq!(simplify(shared), "  usize v_1 = (arg_0 / 5);\n  x = v_1 + 1;\n  return (arg_0 % 5);\n");
+}
+
+#[test]
+fn a_part_of_a_longer_value_is_no_dividend() {
+    let number = |name: &str, signed: bool, bits: u8| format!("({}{bits}){name}", if signed { "i" } else { "u" });
+    for text in [
+        // `(x >> 22) / 3` rounds down below 0.
+        "  return (((i128)((i64)arg_0 >> 22) * (i128)(i64)0x5555555555555556) >> 64) + ((u64)((i128)((i64)arg_0 >> 22) * (i128)(i64)0x5555555555555556) >> 127));\n",
+        // Half of a quotient, and half of a shifted value.
+        "  return (((u64)(u32)((i64)arg_0 / 5) * 0xaaaaaaab) >> 33);\n",
+        "  return ((((i64)(i32)(arg_0 >> 8) * 0x66666667) >> 34) + ((u64)((i64)(i32)(arg_0 >> 8) * 0x66666667) >> 63));\n",
+    ] {
+        assert_eq!(super::simplify(text, &variables(&number, &|_| 64)), text);
+    }
+}
+
+#[test]
+fn a_declaration_goes_with_the_last_reader_of_its_variable() {
+    let text = "  u64 v_2;\n  v_2 = ((arg_0 * 0x10624dd3) >> 38);\n  return (arg_0 - (v_2 * 1000));\n";
+    assert_eq!(simplify(text), "  return (arg_0 % 1000);\n");
+}
+
+#[test]
+fn a_signed_variable_that_is_read_without_its_sign_is_a_dividend() {
+    let number = |name: &str, signed: bool, bits: u8| format!("({}{bits}){name}", if signed { "i" } else { "u" });
+    let variables = Variables { negative: &|_| true, ..variables(&number, &|_| 64) };
+    let text =
+        "  u64 v_1 = (u64)(((u128)(u64)v_3 * (u128)(u64)0xcccccccccccccccd) >> 64);\n  usize v_5 = (v_1 >> 3);\n";
+    assert_eq!(super::simplify(text, &variables), "  usize v_5 = ((u64)v_3 / 10);\n");
 }

@@ -16,6 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use super::access::Regs;
 use super::types::Facts;
 
 /// A stack slot the lifter names: `local_N` below the entry stack pointer, `stack_N` above it.
@@ -26,18 +27,25 @@ fn slot_offset(token: &str) -> Option<i64> {
     i64::from_str_radix(token.strip_prefix("stack_")?, 16).ok()
 }
 
-/// The register a lifter name stands for: `x8` is 8, `v1` is 33.
+/// What a second variable of a register counts from.
+const SECOND: usize = 64;
+/// What a parameter in floating point counts from that its register is not one variable with.
+const PASSED: usize = 128;
+
+/// The register a lifter name stands for: `x8` is 8, `v1` is 33, and `w8` a second variable of `x8`.
 fn register(token: &str) -> Option<usize> {
     let (base, digits) = match token.as_bytes().first()? {
         b'x' => (0, &token[1..]),
         b'v' => (32, &token[1..]),
+        b'w' => (SECOND, &token[1..]),
+        b'd' => (PASSED, &token[1..]),
         _ => return None,
     };
     if digits.is_empty() || digits.len() > 2 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let n: usize = digits.parse().ok()?;
-    (n < if base == 0 { 31 } else { 32 }).then_some(base + n)
+    (n < if base == 32 || base == PASSED { 32 } else { 31 }).then_some(base + n)
 }
 
 /// `line` with every identifier outside strings and comments replaced as `rename` says; it is
@@ -111,8 +119,9 @@ pub struct Renamed {
     pub body: Vec<String>,
 }
 
-/// Rename the registers and slots of `lines`; `params` names the parameter registers.
-pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>) -> Renamed {
+/// Rename the registers and slots of `lines`; `params` names the parameter registers, and those `apart` have a
+/// variable of their own next to the parameter.
+pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>, apart: Regs) -> Renamed {
     let strings = small_strings(lines);
     // The string a slot is part of, and which part.
     let part = |at: i64| -> Option<(i64, &'static str)> {
@@ -140,13 +149,15 @@ pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>)
                 });
             }
             let register = register(word)?;
-            if let Some(name) = params.get(&register) {
+            let passed = if register >= PASSED { register - PASSED + 32 } else { register };
+            let own = register < SECOND && apart & (1 << register) != 0;
+            if let Some(name) = params.get(&passed).filter(|_| !own) {
                 return Some(name.clone());
             }
             let count = vars.len() + 1;
             let name = vars.entry(register).or_insert_with(|| {
                 order.push(register);
-                let stem = if facts.pointer(register) { "ptr" } else { "v" };
+                let stem = if facts.pointer(register % SECOND) { "ptr" } else { "v" };
                 format!("{stem}_{count}")
             });
             Some(name.clone())
@@ -159,13 +170,13 @@ pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>)
         });
         // A parameter that goes into its own register.
         let same = renamed.trim().strip_suffix(';').and_then(|text| text.split_once(" = "));
-        if same.is_none_or(|(name, value)| name != value) {
+        if same.is_none_or(|(name, value)| name != value || !name.starts_with("arg_")) {
             body.push(renamed);
         }
     }
     let mut declarations = Vec::new();
     for register in order {
-        let ty = facts.ty(register);
+        let ty = facts.ty(register % SECOND);
         let name = &vars[&register];
         declarations.push(if ty.ends_with('*') { format!("  {ty}{name};") } else { format!("  {ty} {name};") });
     }
@@ -200,7 +211,7 @@ mod tests {
         .map(|line| (*line).to_owned())
         .collect();
         let params = BTreeMap::from([(0, "arg_0".to_owned()), (32, "arg_1".to_owned())]);
-        let renamed = rename(&lines, &Facts::empty(), &params);
+        let renamed = rename(&lines, &Facts::empty(), &params, 0);
         assert_eq!(
             renamed.body,
             [

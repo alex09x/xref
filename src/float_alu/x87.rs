@@ -171,7 +171,7 @@ pub fn step(
         M::Fldpi => state.x87.push("M_PI".to_owned()),
         M::Fldl2e => state.x87.push("M_LOG2E".to_owned()),
         M::Fldln2 => state.x87.push("M_LN2".to_owned()),
-        M::Fchs => set(state, 0, format!("(-{})", peek(state, 0))),
+        M::Fchs => set(state, 0, format!("({})", crate::brackets::negate(&peek(state, 0)))),
         M::Fabs => set(state, 0, format!("fabsl({})", peek(state, 0))),
         M::Fsqrt => set(state, 0, format!("sqrtl({})", peek(state, 0))),
         M::Frndint => set(state, 0, format!("nearbyintl({})", peek(state, 0))),

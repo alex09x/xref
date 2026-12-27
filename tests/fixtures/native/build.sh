@@ -47,9 +47,11 @@ for arch in x86_64 aarch64; do
 done
 
 for arch in x86_64 aarch64; do
-  for name in turned:1 casts:2 slots:0 mixed:1; do
+  # `mixed.c` without optimisation is `mixed0`.
+  for name in turned:1 casts:2 slots:0 calls:1 mixed:1 mixed:0; do
     clang -target $arch-unknown-linux-gnu -fno-ident -O${name#*:} -ffreestanding -fwrapv -fno-pic -fno-vectorize \
       -fno-slp-vectorize -fno-unroll-loops -fasynchronous-unwind-tables -c "$here/${name%:*}.c" -o "$work/$arch.o"
+    [ "$name" = mixed:0 ] && name=mixed0:0
     ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$arch.o" -o "$here/${name%:*}.$arch.elf"
   done
 done

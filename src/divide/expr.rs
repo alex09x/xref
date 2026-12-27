@@ -214,10 +214,11 @@ impl Parser<'_, '_, '_> {
         if inner.at != tokens.len() {
             return None;
         }
-        // A signed declared type truncates (`i64 v = (u64)(hi)` is the high half read as signed). An
-        // unsigned one is not trusted: a sign-extended copy (`movsxd`) is declared `usize`.
+        // A signed declared type truncates (`i64 v = (u64)(hi)` is the high half read as signed), and so
+        // does one of 32 bits or less. A longer unsigned one is not trusted: a sign-extended copy (`movsxd`) is
+        // declared `usize`.
         Some(match ty.as_deref().and_then(int_type) {
-            Some((bits, true)) => Expr::Cast(bits, true, Box::new(value)),
+            Some((bits, signed)) if signed || bits <= 32 => Expr::Cast(bits, signed, Box::new(value)),
             _ => value,
         })
     }
@@ -229,6 +230,16 @@ impl Expr {
         match self {
             Self::Cast(_, _, inner) => inner.uncast(),
             other => other,
+        }
+    }
+
+    /// The byte or the word that the casts around a value leave of it.
+    pub fn part(&self) -> Option<(u32, bool)> {
+        let Self::Cast(bits, signed, inner) = self else { return None };
+        let own = (*bits < 32).then_some((*bits, *signed));
+        match (inner.part(), own) {
+            (Some(inner), Some(own)) => Some(if inner.0 <= own.0 { inner } else { own }),
+            (inner, own) => inner.or(own),
         }
     }
 
@@ -268,6 +279,47 @@ impl Expr {
 
     pub fn has_cast(&self, bits: u32) -> bool {
         self.any(&|node| matches!(node, Self::Cast(width, _, _) if *width == bits))
+    }
+
+    /// Whether C computes this in more than 32 bits; `bits` are those of the variable.
+    pub fn is_long(&self, bits: u32) -> bool {
+        match self {
+            Self::Var(_) => bits > 32,
+            Self::Const(number) => *number > u128::from(u32::MAX),
+            Self::Cast(width, ..) => *width > 32,
+            Self::Mul(a, b) | Self::Add(a, b) | Self::Sub(a, b) => a.is_long(bits) || b.is_long(bits),
+            Self::Div(inner, _) | Self::Shr(inner, _) => inner.is_long(bits),
+        }
+    }
+
+    /// Whether a quotient that was found before is a part of this.
+    pub fn divides(&self) -> bool {
+        self.any(&|node| matches!(node, Self::Div(..)))
+    }
+
+    /// Whether every reader of the variable takes it as a number without a sign: `(u64)x`.
+    pub fn drops_sign(&self) -> bool {
+        match self {
+            Self::Var(_) => false,
+            Self::Cast(_, false, inner) if matches!(**inner, Self::Var(_)) => true,
+            _ => self.children().into_iter().all(Self::drops_sign),
+        }
+    }
+
+    /// Whether this reads more of the variable than its low half.
+    pub fn reads_whole(&self) -> bool {
+        match self {
+            Self::Var(_) => true,
+            Self::Cast(..=32, ..) => false,
+            _ => self.children().into_iter().any(Self::reads_whole),
+        }
+    }
+
+    /// Whether the low half of `x >> 8` is taken, and not that of `x`.
+    pub fn cuts_a_part(&self) -> bool {
+        self.any(&|node| {
+            matches!(node, Self::Cast(..=32, _, inner) if !matches!(inner.uncast(), Self::Var(_)) && inner.reads_whole())
+        })
     }
 
     /// Whether a value is read with a sign before it is multiplied as one of `bits` bits.
@@ -336,7 +388,7 @@ impl Expr {
 }
 
 /// `value` cut to `bits`, read as signed or not.
-const fn truncate(value: i128, bits: u32, signed: bool) -> i128 {
+pub const fn truncate(value: i128, bits: u32, signed: bool) -> i128 {
     if bits >= 128 {
         return value;
     }

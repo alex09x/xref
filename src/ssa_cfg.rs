@@ -160,6 +160,13 @@ pub struct SsaGraph {
     pub rdx_returned: bool,
 }
 
+/// Whether the code reads the flags that the first of `insns` sets.
+fn are_flags_read(insns: &[Instruction]) -> bool {
+    let Some((first, behind)) = insns.split_first() else { return false };
+    let next = behind.iter().find(|ins| crate::bit_ops::reads_flags(ins) || crate::bit_ops::changes_flags(ins));
+    crate::bit_ops::changes_flags(first) && next.is_some_and(crate::bit_ops::reads_flags)
+}
+
 fn classify_rw(
     factory: &mut InstructionInfoFactory,
     ins: &Instruction,
@@ -208,7 +215,8 @@ fn classify_rw(
             OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite | OpAccess::CondWrite
         ) {
             out.reads |= 1 << g;
-            out.read_bytes[g] = out.read_bytes[g].max(sz);
+            // `ah` is the upper byte of `ax`.
+            out.read_bytes[g] = out.read_bytes[g].max(if crate::widths::is_high(r) { 2 } else { sz });
         }
         if matches!(acc, OpAccess::Write | OpAccess::CondWrite | OpAccess::ReadWrite | OpAccess::ReadCondWrite) {
             out.writes |= 1 << g;
@@ -289,6 +297,10 @@ impl SsaGraph {
                         (rws[i].writes & (1 << 2)) != 0
                             && !rws[i].is_zero
                             && !matches!(insns[i].flow_control(), FlowControl::Call | FlowControl::IndirectCall)
+                            // A division leaves its remainder there, whether the code wants it or not, and
+                            // `or edx, eax; jne` computes for the flags.
+                            && !matches!(insns[i].mnemonic(), Mnemonic::Div | Mnemonic::Idiv)
+                            && !are_flags_read(&insns[i..rng.end])
                             && (i + 1..rng.end).all(|k| {
                                 (rws[k].reads & (1 << 2)) == 0
                                     && (rws[k].writes & (1 << 2)) == 0

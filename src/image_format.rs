@@ -94,6 +94,12 @@ pub struct Metadata {
     pub gpr_changes: std::sync::Mutex<std::collections::HashMap<u64, u16>>,
     /// The signatures read from the code of the functions, once asked (`crate::sig::fn_sig`).
     pub signatures: crate::sig::Cache,
+    /// Those of arm64 functions, by the address and how many calls deep each was reached.
+    pub arm64_signatures: crate::arm64::SignatureCache,
+    /// How many bits of its result a function sets (`crate::result_bits`), and how many bytes of an argument
+    /// it reads (`crate::passed_bytes`), once asked.
+    pub result_bits: std::sync::Mutex<std::collections::HashMap<u64, Option<u8>>>,
+    pub passed_bytes: std::sync::Mutex<std::collections::HashMap<(u64, iced_x86::Register), u8>>,
     /// What a Unity IL2CPP game's `global-metadata.dat` adds (`crate::il2cpp`).
     pub il2cpp: Option<Box<crate::il2cpp::Il2Cpp>>,
     /// The slices of a universal Mach-O this image was read from, and which one.

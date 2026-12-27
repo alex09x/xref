@@ -42,6 +42,9 @@ impl Domain {
     }
 }
 
+/// Asks how the second text stands for a part of the first one.
+type Replaced<'a> = dyn Fn(&str, Range<usize>, &str) -> Option<u8> + 'a;
+
 /// What the pass asks about the variables of the function.
 pub struct Variables<'a> {
     /// A variable as a number of some bits with or without a sign: with a cast where its type says
@@ -51,6 +54,9 @@ pub struct Variables<'a> {
     pub bits: &'a dyn Fn(&str) -> u32,
     /// Whether it can be below 0.
     pub negative: &'a dyn Fn(&str) -> bool,
+    /// The bits of the cast that the second text needs to stand for a part of the first one, when its type
+    /// is another one.
+    pub cast: &'a Replaced<'a>,
 }
 
 /// `text` with every division and remainder by a constant that it can prove written as one.
@@ -119,7 +125,10 @@ fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, V
         let behind = &text[at + length..];
         let ordered = behind.starts_with(" >> ")
             || orders.into_iter().any(|order| behind.starts_with(order) || text[..at].ends_with(order));
-        if let Some((replacement, reads)) = recognize(group, line, defs, variables, ordered) {
+        if let Some((mut replacement, reads)) = recognize(group, line, defs, variables, ordered) {
+            if let Some(bits) = (variables.cast)(text, at..at + length, &replacement) {
+                replacement.insert_str(0, &format!("(u{bits})"));
+            }
             out.push_str(&text[copied..at]);
             out.push_str(&replacement);
             used.extend(reads);
@@ -149,9 +158,12 @@ fn recognize(
         return Some((format!("({half}{x} % {n})"), reads));
     }
     let x = tree.single_variable()?;
-    let domain = domain(&tree, (variables.bits)(&x), (variables.negative)(&x))?;
-    let n = divisor(&tree, &x, domain)?;
-    let bits = domain.bits.max(32);
+    let negative = (variables.negative)(&x);
+    // One more has the sign.
+    let bits = (variables.bits)(&x) + u32::from(negative);
+    let domain = domain(&tree, bits, negative)?;
+    let n = divisor(&tree, &x, domain, bits)?;
+    let bits = if domain.bits > 32 { 64 } else { 32 };
     let quotient = format!("({} / {n})", (variables.number)(&x, domain.signed, bits));
     let sign_lost = ordered && domain.signed && tree.is_unsigned(variables.negative);
     Some((if sign_lost { format!("(u{bits}){quotient}") } else { quotient }, reads))
@@ -187,16 +199,28 @@ fn domain(tree: &Expr, bits: u32, negative: bool) -> Option<Domain> {
         return None;
     }
     let wide = tree.has_cast(128) || tree.shifts_variable_by(63);
-    let signed = tree.shifts_by(31) || tree.shifts_by(63) || tree.has_signed_cast(128) || negative;
+    let signed =
+        tree.shifts_by(31) || tree.shifts_by(63) || tree.has_signed_cast(128) || negative && !tree.drops_sign();
     let width = if wide { 64 } else { 32 };
+    // The samples of 64 bits have no sign bit.
+    if wide && !signed && tree.has_signed_cast(64) {
+        return None;
+    }
     let short = u8::try_from(bits).ok().filter(|&bits| !signed && bits < width && bits > 0);
     Some(Domain::new(short.unwrap_or(width), signed))
 }
 
 /// The `N` for which `tree` is `x / N` for every sample of `domain`.
-fn divisor(tree: &Expr, x: &str, domain: Domain) -> Option<u64> {
+fn divisor(tree: &Expr, x: &str, domain: Domain, bits: u32) -> Option<u64> {
+    // `(u32)(x / 5) / 7` and `(u32)(x >> 8) / 7` have more of a longer `x` than its low half, and so has a
+    // product that nothing has cut `x` for.
+    let whole_read = !domain.signed && tree.reads_whole() || tree.divides() || tree.cuts_a_part();
+    let longer = domain.bits <= 32 && bits > 32 && whole_read;
+    // A `u32` has the low half of a quotient below 0.
+    let whole = domain.bits != 32 || !domain.signed || tree.is_long(bits);
+    let result = |value: i128| tree.eval(x, value).map(|got| if whole { got } else { expr::truncate(got, 32, true) });
     let largest = domain.max;
-    let top = tree.eval(x, largest)?;
+    let top = result(largest)?;
     if top <= 0 {
         return None;
     }
@@ -205,7 +229,11 @@ fn divisor(tree: &Expr, x: &str, domain: Domain) -> Option<u64> {
     (low.max(2)..=high.min(low + 64))
         // The upper bit of a product is the sign fix alone: no compiler divides by a power of two this way.
         .filter(|n| n & (n - 1) != 0)
-        .find(|&n| samples(domain).all(|value| tree.eval(x, value) == Some(value / n)))
+        .find(|&n| samples(domain).chain(steps(domain, n)).all(|value| result(value) == Some(value / n)))
+        .filter(|n| {
+            let with = |half: i128| tree.eval(x, half << 32 | 0x5678_9abc) == Some(0x5678_9abc / n);
+            !longer || [1, 2, 7].into_iter().all(with)
+        })
         .and_then(|n| u64::try_from(n).ok())
 }
 
@@ -220,10 +248,26 @@ fn samples(domain: Domain) -> impl Iterator<Item = i128> {
     small.chain(spread).chain([min, max, max / 3, min / 3, max - 1]).filter(move |v| *v >= min && *v <= max)
 }
 
-/// `x - (x / N) * N` (casts and order aside) as `(x, N)` and the cast of the dividend.
-fn remainder(tree: &Expr) -> Option<(String, u64, &'static str)> {
+/// The casts in front of a variable: `(u32)(i8)x` divides another number than `(i8)x`.
+fn casts(value: &Expr) -> String {
+    let Expr::Cast(bits, signed, inner) = value else { return String::new() };
+    format!("({}{bits}){}", if *signed { "i" } else { "u" }, casts(inner))
+}
+
+/// The values around the multiples of `n`, where a quotient changes: `(x >> 22) / 3` rounds down below 0, and
+/// `x / 0xc00000` does not.
+fn steps(domain: Domain, n: i128) -> impl Iterator<Item = i128> {
+    let last = domain.max / n;
+    let multiples = [1, 2, 3, 5, last / 3, last - 1, last].into_iter().flat_map(move |count| [count * n, -count * n]);
+    let around = multiples.flat_map(|value| [value - 1, value, value + 1]);
+    around.filter(move |value| *value >= domain.min && *value <= domain.max)
+}
+
+/// `x - (x / N) * N` (casts and order aside) as `(x, N)` and the casts of the dividend.
+fn remainder(tree: &Expr) -> Option<(String, u64, String)> {
     let Expr::Sub(left, right) = tree.uncast() else { return None };
     let Expr::Var(x) = left.uncast() else { return None };
+    let part = left.part();
     let Expr::Mul(a, b) = right.uncast() else { return None };
     let (quotient, factor) = match (a.uncast(), b.uncast()) {
         (Expr::Const(n), other) | (other, Expr::Const(n)) => (other, *n),
@@ -231,14 +275,11 @@ fn remainder(tree: &Expr) -> Option<(String, u64, &'static str)> {
     };
     let Expr::Div(dividend, divisor) = quotient else { return None };
     let Expr::Var(name) = dividend.uncast() else { return None };
-    let half = match **dividend {
-        Expr::Cast(32, true, _) => "(i32)",
-        Expr::Cast(32, false, _) => "(u32)",
-        Expr::Cast(64, true, _) => "(i64)",
-        Expr::Cast(64, false, _) => "(u64)",
-        _ => "",
-    };
-    (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, half))
+    // Both are the same byte or word of the variable.
+    if dividend.part() != part {
+        return None;
+    }
+    (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, casts(dividend)))
 }
 
 /// `text` without the lines defining `consumed` temporaries that nothing reads any more.
@@ -249,6 +290,10 @@ fn remove_dead(text: &str, consumed: &[String]) -> String {
     let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
     // A temporary read only by another dead one goes on a later round.
     for var in consumed.iter().chain(consumed.iter()) {
+        // `u64 v_2;` at the top is no reader.
+        let declaring = |line: &str| {
+            line.trim().strip_suffix(';').and_then(|line| line.split_once(' ')).is_some_and(|(_, name)| name == var)
+        };
         let defining = |line: &str| {
             line.trim().split_once(" = ").is_some_and(|(lhs, _)| lhs.split_whitespace().last() == Some(var.as_str()))
         };
@@ -259,9 +304,10 @@ fn remove_dead(text: &str, consumed: &[String]) -> String {
                 .and_then(|(_, rhs)| rhs.strip_suffix(';'))
                 .is_some_and(|rhs| parse(rhs, 0, &mut |_, _| None).is_some())
         };
-        let reads = lines.iter().filter(|line| !defining(line) && expr::mentions(line, var)).count();
+        let reads = lines.iter().filter(|line| !defining(line) && !declaring(line) && expr::mentions(line, var));
+        let reads = reads.count();
         if reads == 0 && lines.iter().filter(|line| defining(line)).all(|line| pure(line)) {
-            lines.retain(|line| !defining(line));
+            lines.retain(|line| !defining(line) && !declaring(line));
         }
     }
     lines.concat()
