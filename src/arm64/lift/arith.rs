@@ -79,8 +79,7 @@ pub fn with_carry(state: &State, instruction: &Instruction) -> Value {
     let ops = &instruction.operands;
     let (op, code) = if instruction.opcode == Opcode::ADC { ("+", 2) } else { ("-", 3) };
     let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
-    let (reads, memory) = super::compare::depends(state);
-    let carry = Value { text: format!("({})", condition(state, code)), reads, memory, once: false };
+    let carry = Value { text: format!("({})", condition(state, code)), ..super::compare::depends(state) };
     let sum = if b.text == "0" { a } else { binary(&a, op, &b) };
     computed(state, &ops[0], binary(&sum, op, &carry))
 }

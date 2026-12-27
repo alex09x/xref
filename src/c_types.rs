@@ -186,9 +186,8 @@ impl Types {
             return false;
         }
         if let Some((_, one, other)) = choice(inner) {
-            // Next to a longer value an `int` below 0 goes on with its sign.
-            let long = self.kind(inner).is_some_and(|kind| kind.long);
-            return [one, other].iter().any(|arm| self.is_wide(arm, bits) || long && self.is_negative(arm));
+            let extends = self.extends(inner, bits);
+            return [one, other].iter().any(|arm| self.is_wide(arm, bits) || extends && self.is_negative(arm));
         }
         if terms(inner, &TESTS).len() > 1 {
             return false;
@@ -196,14 +195,13 @@ impl Types {
         // From the operator that binds loosest to the one that binds tightest.
         let parts = terms(inner, &[" | ", " ^ "]);
         if parts.len() > 1 {
-            let long = self.kind(inner).is_some_and(|kind| kind.long);
-            return parts.iter().any(|(_, part)| self.is_wide(part, bits) || long && self.is_negative(part));
+            let extends = self.extends(inner, bits);
+            return parts.iter().any(|(_, part)| self.is_wide(part, bits) || extends && self.is_negative(part));
         }
         let parts = terms(inner, &[" & "]);
         if parts.len() > 1 {
-            // An `int` below 0 is longer than it looks next to a long value.
-            let long = self.kind(inner).is_none_or(|kind| kind.long);
-            let reaches = |part: &str| self.reaches(part, bits) || long && self.is_negative(part);
+            let extends = self.kind(inner).is_none() || self.extends(inner, bits);
+            let reaches = |part: &str| self.reaches(part, bits) || extends && self.is_negative(part);
             return parts.iter().all(|(_, part)| reaches(part));
         }
         let parts = terms(inner, &[" << ", " >> "]);
@@ -228,6 +226,12 @@ impl Types {
             return result.bits > bits;
         }
         self.is_longer(inner, bits)
+    }
+
+    /// Whether a part of `text` that is below 0 has bits of its sign above the low `bits`: those of an `int`,
+    /// and next to a longer value more.
+    fn extends(&self, text: &str, bits: u8) -> bool {
+        bits < 32 || self.kind(text).is_some_and(|kind| kind.long)
     }
 
     /// Whether C computes `text` in a type of more than `bits` bits, as far as the types are known.

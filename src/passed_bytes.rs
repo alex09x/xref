@@ -10,9 +10,9 @@
 //! A function that compares `edi` and calls another one with `rdi` as it is hands on 64 bits when the callee
 //! reads them. Its parameter is no `u32` then.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use iced_x86::{FlowControl, InstructionInfoFactory, OpAccess, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, OpAccess, Register};
 
 use crate::image::Image;
 use crate::scan::{branch_target, decode};
@@ -20,8 +20,8 @@ use crate::scan::{branch_target, decode};
 /// How many callees deep an argument that a function only hands on is followed.
 const DEPTH: usize = 3;
 
-/// How many bytes of `register` the function at `start` reads before it has another value in it, in the order
-/// of the addresses; 0 when that is not known.
+/// How many bytes of `register` the function at `start` reads before it has another value in it, on any way
+/// through it; 0 when that is not known.
 pub fn read(image: &Image, start: u64, register: Register) -> u8 {
     let asked = (start, register);
     let known = image.metadata.passed_bytes.lock().ok().and_then(|known| known.get(&asked).copied());
@@ -45,33 +45,50 @@ impl Passed {
         }
         let Some(code) = image.function_at(start).filter(|code| code.start == start && depth < DEPTH) else { return 0 };
         self.0.insert((start, register), 0);
+        let mut lines = Vec::new();
+        decode(image.code(&code).unwrap_or_default(), code.start, |ins| lines.push(*ins));
+        let (mut bytes, mut calls) = (0, BTreeSet::new());
+        // The instructions that the register reaches with what the caller has put there.
+        let (mut reached, mut queue) = (vec![false; lines.len()], vec![0]);
         let mut factory = InstructionInfoFactory::new();
-        let (mut bytes, mut over, mut calls) = (0, false, Vec::new());
-        decode(image.code(&code).unwrap_or_default(), code.start, |ins| {
-            if over {
-                return;
+        while let Some(at) = queue.pop() {
+            let Some(ins) = lines.get(at).filter(|_| !std::mem::replace(&mut reached[at], true)) else { continue };
+            let target = branch_target(ins);
+            let inside = target.and_then(|target| lines.binary_search_by_key(&target, Instruction::ip).ok());
+            match ins.flow_control() {
+                FlowControl::Call | FlowControl::IndirectCall => {
+                    calls.extend(target);
+                    continue;
+                }
+                FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch => {
+                    calls.extend(target.filter(|_| inside.is_none()));
+                    queue.extend(inside);
+                    if ins.flow_control() == FlowControl::ConditionalBranch {
+                        queue.push(at + 1);
+                    }
+                    continue;
+                }
+                FlowControl::Return | FlowControl::Exception | FlowControl::Interrupt => continue,
+                _ => {}
             }
-            let leaves = branch_target(ins).filter(|target| !code.contains(target));
-            if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) || leaves.is_some() {
-                calls.extend(leaves);
-                over = !matches!(ins.flow_control(), FlowControl::ConditionalBranch);
-                return;
+            if crate::sig::zero_idiom_reg(ins) == Some(register) {
+                continue;
             }
-            let zeroed = crate::sig::zero_idiom_reg(ins) == Some(register);
-            // `push rdi` keeps the value for a caller of nobody.
-            let kept = ins.mnemonic() == iced_x86::Mnemonic::Push;
+            let mut over = false;
             for used in factory.info(ins).used_registers() {
-                if used.register().full_register() != register || kept {
+                if used.register().full_register() != register {
                     continue;
                 }
                 let size = u8::try_from(used.register().size().min(8)).unwrap_or(8);
-                let reads = !matches!(used.access(), OpAccess::Write | OpAccess::CondWrite | OpAccess::NoMemAccess);
-                if reads && !zeroed {
+                if !matches!(used.access(), OpAccess::Write | OpAccess::CondWrite | OpAccess::NoMemAccess) {
                     bytes = bytes.max(size);
                 }
-                over |= used.access() == OpAccess::Write && size >= 4 || zeroed;
+                over |= used.access() == OpAccess::Write && size >= 4;
             }
-        });
+            if !over && ins.flow_control() != FlowControl::IndirectBranch {
+                queue.push(at + 1);
+            }
+        }
         for target in calls {
             bytes = bytes.max(self.at(image, target, register, depth + 1));
         }
@@ -89,7 +106,7 @@ mod tests {
 
     #[test]
     fn an_argument_is_read_as_far_as_its_first_readers_take_it() {
-        // f: test edi, edi; jne +2; xor esi, esi; jmp g
+        // f: test edi, edi; jne +2; xor esi, esi; jmp g, which has `rsi` on one way
         // g: mov rax, rdi; mov eax, esi; mov rsi, rdi; add rax, rsi; ret
         let code = [
             &[0x85, 0xff, 0x75, 0x02, 0x31, 0xf6, 0xe9, 0, 0, 0, 0][..],
@@ -107,7 +124,7 @@ mod tests {
         };
         let read = |start, register| read(&image, start, register);
         assert_eq!((read(0x100b, Register::RDI), read(0x100b, Register::RSI)), (8, 4));
-        assert_eq!((read(0x1000, Register::RDI), read(0x1000, Register::RSI)), (8, 0));
+        assert_eq!((read(0x1000, Register::RDI), read(0x1000, Register::RSI)), (8, 4));
         assert_eq!((read(0x100b, Register::RDX), read(0x2000, Register::RDI)), (0, 0));
     }
 }

@@ -166,6 +166,8 @@ fn a_part_of_a_longer_value_is_no_dividend() {
 
 #[test]
 fn a_declaration_goes_with_the_last_reader_of_its_variable() {
+    let read = "  u64 v_2;\n  v_2 = ((arg_0 * 0x10624dd3) >> 38);\n  x = (arg_0 - (v_2 * 1000));\n  return v_2;\n";
+    assert_eq!(simplify(read), "  u64 v_2;\n  v_2 = (arg_0 / 1000);\n  x = (arg_0 % 1000);\n  return v_2;\n");
     let text = "  u64 v_2;\n  v_2 = ((arg_0 * 0x10624dd3) >> 38);\n  return (arg_0 - (v_2 * 1000));\n";
     assert_eq!(simplify(text), "  return (arg_0 % 1000);\n");
 }
@@ -177,4 +179,14 @@ fn a_signed_variable_that_is_read_without_its_sign_is_a_dividend() {
     let text =
         "  u64 v_1 = (u64)(((u128)(u64)v_3 * (u128)(u64)0xcccccccccccccccd) >> 64);\n  usize v_5 = (v_1 >> 3);\n";
     assert_eq!(super::simplify(text, &variables), "  usize v_5 = ((u64)v_3 / 10);\n");
+}
+
+#[test]
+fn a_copy_without_the_sign_is_the_dividend() {
+    let variables = Variables {
+        negative: &|name| name == "w",
+        ..variables(&|name, _, _| name.to_owned(), &|name| if name == "w" { 63 } else { 64 })
+    };
+    let text = "  v = w;\n  x = (v - ((v / 7) * 7)) + (0x1234567 >> 3);\n";
+    assert_eq!(super::simplify(text, &variables), text.replace("(v - ((v / 7) * 7))", "(v % 7)"));
 }

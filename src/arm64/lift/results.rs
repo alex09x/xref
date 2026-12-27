@@ -139,6 +139,10 @@ fn set_by(instruction: &Instruction) -> u8 {
     };
     let length = |value: u64| u8::try_from(64 - value.leading_zeros()).unwrap_or(64);
     let zero = |operand: &Operand| matches!(operand, Operand::Register(_, 31));
+    // `ldrb w1, [x0], #1` moves the address.
+    if operand_regs(&ops[0]) & gpr(0) == 0 {
+        return 64;
+    }
     match (instruction.opcode, ops[1], ops[2], ops[3]) {
         (O::LDRB | O::LDURB | O::LDARB, ..) => 8,
         (O::LDRH | O::LDURH | O::LDARH, ..) => 16,
@@ -163,7 +167,8 @@ pub fn bits(
     let given = |target: u64| callee(target).map_or(64, |known| known.bits);
     let mut entry: Vec<Option<u8>> = vec![None; blocks.len()];
     let Some(first) = entry.first_mut() else { return 64 };
-    *first = Some(0);
+    // The first parameter.
+    *first = Some(64);
     let (mut queue, mut result) = (vec![0], 0);
     while let Some(block) = queue.pop() {
         let mut held = entry[block].unwrap_or(64);

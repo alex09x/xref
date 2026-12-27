@@ -252,6 +252,8 @@ mod tests {
         assert_eq!(types.sides("(i16)x", "u", 32), ("(i16)x".to_owned(), "u".to_owned()));
         assert_eq!(types.sides("(i16)x", "u", 64), ("(i64)(i16)x".to_owned(), "u".to_owned()));
         assert!(types.is_wide("((x & 0xffff) ^ (i16)x)", 32) && !types.is_wide("(u ^ (i16)x)", 32));
+        // `movzx eax, ax` of a byte with its sign.
+        assert!(types.is_wide("((i8)x & u)", 16) && !types.is_wide("((i8)x & u)", 32));
     }
 
     #[test]

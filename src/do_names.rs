@@ -38,7 +38,8 @@ fn declare_once(lines: &mut [String]) {
         if text.starts_with('}') && scopes.len() > 1 {
             scopes.pop();
         }
-        if text.ends_with('{') {
+        // `switch (v_1) { // table 0x1000`
+        if text.ends_with('{') || text.contains("{ // ") {
             opened += 1;
             scopes.push(opened);
         }

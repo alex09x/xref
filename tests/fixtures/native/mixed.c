@@ -8,7 +8,7 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned u32; type
 typedef signed char i8; typedef short i16; typedef int i32; typedef long i64;
 __attribute__((noinline)) u64 mix(u64 a, u64 b) { return a * 3 + (b ^ a >> 7); }
 __attribute__((noinline)) u32 low(u32 a, i32 b) { return a / 3 - b; }
-__attribute__((noinline)) i64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
+__attribute__((noinline)) u64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
 u64 f0(u64 a, u64 b) {
   u32 v0 = (u32)sign(a);
   u8 v1 = (u8)((u8)a + (u8)a);

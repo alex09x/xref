@@ -52,7 +52,7 @@ pub struct State {
     /// After a conditional compare: the condition under which it compared.
     pub guard: Option<super::compare::Guard>,
     /// The registers that the guard names, and whether it reads memory.
-    pub guard_reads: (Regs, bool),
+    pub guard_reads: (Regs, bool, bool),
     /// The conditions, a bit for each code, that this instruction and those behind it read from the flags as
     /// they are. The comparison keeps its values for them.
     pub flag_codes: u16,
@@ -91,7 +91,7 @@ impl State {
             statements: Vec::new(),
             flags: None,
             guard: None,
-            guard_reads: (0, false),
+            guard_reads: (0, false, false),
             flag_codes: 0,
             pc: 0,
             live: Regs::MAX,
@@ -240,7 +240,7 @@ impl State {
             let name = format!("cond_{pc:x}");
             self.statements.push(format!("u8 {name} = {};", trim(&guard.holds)));
             (guard.holds, guard.fails) = (format!("{name} != 0"), format!("{name} == 0"));
-            self.guard_reads = (0, false);
+            self.guard_reads = (0, false, false);
         }
         let Some(flags) = &mut self.flags else { return };
         if flags.reads & changed == 0 && !memory(&flags.left, flags.memory) && !memory(&flags.right, flags.memory) {
@@ -270,7 +270,7 @@ impl State {
             std::rc::Rc::make_mut(&mut self.types).declare(name.clone(), ty);
             *text = name;
         }
-        (flags.reads, flags.memory) = (0, false);
+        (flags.reads, flags.memory, flags.once) = (0, false, false);
     }
 
     /// Before `changed` registers take new values, keep the pending values that read them.

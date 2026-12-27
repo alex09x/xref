@@ -188,7 +188,15 @@ fn double_shift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
 /// `rol` and `ror` by a constant: what leaves the value on one side comes in on the other.
 fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
-    let Ok(places) = ins.try_immediate(1).map(|places| places % u64::from(bits)) else { return false };
+    let written = defined(ctx, ins_idx).map(str::to_owned);
+    // The zero flag stays from before.
+    let zero = state.flags.take().and_then(|flags| {
+        let zero = (cond_expr(ConditionCode::e, Some(&flags)), cond_expr(ConditionCode::ne, Some(&flags)));
+        let changed = written.as_ref().is_none_or(|name| has_ident(&zero.0, name));
+        (!changed && ins.op0_kind() != OpKind::Memory).then_some(zero)
+    });
+    state.flags = zero.clone().map(|zero| Flags::known(None, Some(zero)));
+    let places = ins.try_immediate(1).map_or(0, |places| places % u64::from(bits));
     if places == 0 {
         return false;
     }
@@ -198,14 +206,18 @@ fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize,
     let text = format!("(({value} << {left}) | ({value} >> {}))", u64::from(bits) - left);
     // Bytes and words turn in an `int`.
     let text = if bits < 32 { crate::c_types::fit(&text, bits) } else { text };
-    let _ = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
-    // The zero flag stays from before, and the carry flag is a bit of the result.
-    let written = defined(ctx, ins_idx).map(str::to_owned);
-    state.flags = state.flags.take().and_then(|flags| {
-        let zero = (cond_expr(ConditionCode::e, Some(&flags)), cond_expr(ConditionCode::ne, Some(&flags)));
-        let changed = written.is_none_or(|name| has_ident(&zero.0, &name)) || ins.op0_kind() == OpKind::Memory;
-        (!changed).then(|| Flags::known(None, Some(zero)))
+    let set = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
+    // The carry flag is the bit that has come in last: the lowest one of `rol`, the highest one of `ror`.
+    let (_, _, _, changed, stores) = bin_flag_needs(ctx, ins_idx, false);
+    let carry = set.filter(|_| ins.op0_kind() == OpKind::Register).map(|name| {
+        let last = if ins.mnemonic() == Mnemonic::Rol { 0 } else { bits - 1 };
+        let bit = if last == 0 { format!("({name} & 1)") } else { format!("(((u{bits}){name} >> {last}) & 1)") };
+        let bit = if is_dirty(&bit, &changed, stores) { kept_bit(ins, &bit, block) } else { bit };
+        (format!("{bit} != 0"), format!("{bit} == 0"))
     });
+    if carry.is_some() || zero.is_some() {
+        state.flags = Some(Flags::known(carry, zero));
+    }
     true
 }
 

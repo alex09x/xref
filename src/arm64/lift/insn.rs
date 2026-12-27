@@ -433,7 +433,8 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::CCMP | Opcode::CCMN => {
             let (Operand::Immediate(nzcv), Operand::ConditionCode(code)) = (ops[2], ops[3]) else { return Flow::Next };
             let (holds, fails) = (condition(state, code), opposite(state, code));
-            state.guard_reads = depends(state);
+            let on = depends(state);
+            state.guard_reads = (on.reads, on.memory, on.once);
             let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
             let how = if opcode == Opcode::CCMP { How::Difference } else { How::Sum };
             state.flags = Some(Comparison::new(a, b, how, bits(&ops[0])));
@@ -487,9 +488,9 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
                 ("0", "1") => format!("({})", trim(&other_way)),
                 _ => format!("({cond} ? {one} : {other})"),
             };
-            let (reads, memory) = depends(state);
-            let (reads, memory) = (reads | a.reads | b.reads, memory || a.memory || b.memory);
-            set(state, Value { text, reads, memory, once: false });
+            let on = depends(state);
+            let (reads, memory) = (on.reads | a.reads | b.reads, on.memory || a.memory || b.memory);
+            set(state, Value { text, reads, memory, once: on.once });
         }
         Opcode::ADC | Opcode::SBC => {
             if state.flags.is_none() {
@@ -527,10 +528,10 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             let cond = condition(state, code);
             state.flag_codes = context.flag_codes;
             let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
-            let (reads, memory) = depends(state);
+            let on = depends(state);
             let text = format!("({cond} ? {} : {})", a.text, b.text);
-            let (reads, memory) = (reads | a.reads | b.reads, memory || a.memory || b.memory);
-            set(state, Value { text, reads, memory, once: false });
+            let (reads, memory) = (on.reads | a.reads | b.reads, on.memory || a.memory || b.memory);
+            set(state, Value { text, reads, memory, once: on.once });
         }
         Opcode::FMADD | Opcode::FMSUB | Opcode::FNMADD | Opcode::FNMSUB | Opcode::FNMUL => {
             let sum = arith::fused(state, instruction);

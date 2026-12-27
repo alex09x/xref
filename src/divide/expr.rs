@@ -33,7 +33,7 @@ pub enum Expr {
 pub type Resolve<'a> = dyn FnMut(&str, usize) -> Option<(Option<String>, String, usize)> + 'a;
 
 /// The width and signedness of an integer type name.
-fn int_type(name: &str) -> Option<(u32, bool)> {
+pub fn int_type(name: &str) -> Option<(u32, bool)> {
     Some(match name {
         "i8" => (8, true),
         "i16" => (16, true),
@@ -230,16 +230,6 @@ impl Expr {
         match self {
             Self::Cast(_, _, inner) => inner.uncast(),
             other => other,
-        }
-    }
-
-    /// The byte or the word that the casts around a value leave of it.
-    pub fn part(&self) -> Option<(u32, bool)> {
-        let Self::Cast(bits, signed, inner) = self else { return None };
-        let own = (*bits < 32).then_some((*bits, *signed));
-        match (inner.part(), own) {
-            (Some(inner), Some(own)) => Some(if inner.0 <= own.0 { inner } else { own }),
-            (inner, own) => inner.or(own),
         }
     }
 

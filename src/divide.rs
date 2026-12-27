@@ -153,8 +153,8 @@ fn recognize(
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
     }
-    let (tree, reads) = read_through(group, line, defs)?;
-    if let Some((x, n, half)) = remainder(&tree) {
+    let (tree, reads) = read_through(group, line, defs, variables)?;
+    if let Some((x, n, half)) = remainder(&tree, tree.single_variable().map_or(64, |x| (variables.bits)(&x))) {
         return Some((format!("({half}{x} % {n})"), reads));
     }
     let x = tree.single_variable()?;
@@ -171,13 +171,20 @@ fn recognize(
 
 /// `group` with its temporaries followed, and their names. A variable that stays in it holds the same
 /// value here as where it was read: a temporary that leads to another one is not followed.
-fn read_through(group: &str, line: usize, defs: &Defs<'_>) -> Option<(Expr, Vec<String>)> {
+fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables<'_>) -> Option<(Expr, Vec<String>)> {
+    // `u64 v = w;` of an `i64` divides another number than `w`.
+    let drops_sign = |name: &str, value: &str| {
+        let bits = (variables.bits)(name);
+        let copy = value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+        copy && !(variables.negative)(name) && (variables.negative)(value) && (variables.bits)(value) + 1 == bits
+    };
     let mut whole: Vec<String> = Vec::new();
     loop {
         let mut reads: Vec<(String, usize)> = Vec::new();
         let mut moved = None;
         let tree = parse(group, line, &mut |name, at| {
             let found = defs.reaching(at, name).filter(|_| !whole.iter().any(|known| known == name));
+            let found = found.filter(|(_, value, _)| !drops_sign(name, value));
             match &found {
                 Some((_, _, from)) => reads.push((name.to_owned(), *from)),
                 None if at != line && !defs.is_kept(name, at, line) => moved = Some(at),
@@ -264,10 +271,9 @@ fn steps(domain: Domain, n: i128) -> impl Iterator<Item = i128> {
 }
 
 /// `x - (x / N) * N` (casts and order aside) as `(x, N)` and the casts of the dividend.
-fn remainder(tree: &Expr) -> Option<(String, u64, String)> {
+fn remainder(tree: &Expr, bits: u32) -> Option<(String, u64, String)> {
     let Expr::Sub(left, right) = tree.uncast() else { return None };
     let Expr::Var(x) = left.uncast() else { return None };
-    let part = left.part();
     let Expr::Mul(a, b) = right.uncast() else { return None };
     let (quotient, factor) = match (a.uncast(), b.uncast()) {
         (Expr::Const(n), other) | (other, Expr::Const(n)) => (other, *n),
@@ -275,8 +281,11 @@ fn remainder(tree: &Expr) -> Option<(String, u64, String)> {
     };
     let Expr::Div(dividend, divisor) = quotient else { return None };
     let Expr::Var(name) = dividend.uncast() else { return None };
-    // Both are the same byte or word of the variable.
-    if dividend.part() != part {
+    // Both are the same number, in as many bits as C computes the difference in.
+    let width = if tree.is_long(bits) { 64 } else { 32 };
+    let low = |value: &Expr, x: &str, of| value.eval(x, of).map(|value| expr::truncate(value, width, false));
+    let same = [0x7f, 0x80, 0xff, 0x8000, 0xffff, 0x8000_0000, 0x1_0000_0000, -1];
+    if same.into_iter().any(|of| low(left, x, of) != low(dividend, x, of)) {
         return None;
     }
     (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, casts(dividend)))
@@ -290,9 +299,10 @@ fn remove_dead(text: &str, consumed: &[String]) -> String {
     let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
     // A temporary read only by another dead one goes on a later round.
     for var in consumed.iter().chain(consumed.iter()) {
-        // `u64 v_2;` at the top is no reader.
+        // `u64 v_2;` at the top is no reader, and `return v_2;` is one.
         let declaring = |line: &str| {
-            line.trim().strip_suffix(';').and_then(|line| line.split_once(' ')).is_some_and(|(_, name)| name == var)
+            let words = line.trim().strip_suffix(';').and_then(|line| line.split_once(' '));
+            words.is_some_and(|(ty, name)| name == var && expr::int_type(ty).is_some())
         };
         let defining = |line: &str| {
             line.trim().split_once(" = ").is_some_and(|(lhs, _)| lhs.split_whitespace().last() == Some(var.as_str()))

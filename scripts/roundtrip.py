@@ -29,7 +29,7 @@ typedef signed char i8; typedef short i16; typedef int i32; typedef long i64;
 # What the functions call; `roundtrip.h` has the same for the listings.
 CALLED = """__attribute__((noinline)) u64 mix(u64 a, u64 b) { return a * 3 + (b ^ a >> 7); }
 __attribute__((noinline)) u32 low(u32 a, i32 b) { return a / 3 - b; }
-__attribute__((noinline)) i64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
+__attribute__((noinline)) u64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
 """
 CONSTANTS = [1, 2, 3, 5, 7, 9, 10, 48, 58, 100, 127, 128, 200, 255, 256, 1000, 32767, 65535]
 CONSTANTS += [2**31 - 1, 2**31, 2**32 - 1]

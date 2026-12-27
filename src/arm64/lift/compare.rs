@@ -42,6 +42,8 @@ pub struct Comparison {
     /// The registers that the operands name, and whether they read memory.
     pub reads: Regs,
     pub memory: bool,
+    /// Whether one of the operands is a call, which runs where the condition is read.
+    pub once: bool,
     /// The register that the difference, the sum or the bits go to.
     pub result: Option<usize>,
 }
@@ -49,13 +51,14 @@ pub struct Comparison {
 impl Comparison {
     pub fn new(left: Value, right: Value, how: How, bits: u8) -> Self {
         let (reads, memory) = (left.reads | right.reads, left.memory || right.memory);
-        Self { left: left.text, right: right.text, how, bits, reads, memory, result: None }
+        let once = left.once || right.once;
+        Self { left: left.text, right: right.text, how, bits, reads, memory, once, result: None }
     }
 
     /// The comparison of a variable with 0.
     pub fn with_zero(name: String, reads: Regs, bits: u8) -> Self {
         let right = "0".to_owned();
-        Self { left: name, right, how: How::Difference, bits, reads, memory: false, result: None }
+        Self { left: name, right, how: How::Difference, bits, reads, memory: false, once: false, result: None }
     }
 }
 
@@ -103,13 +106,13 @@ pub const fn sets_flags(opcode: Opcode) -> bool {
     )
 }
 
-/// What a condition on the flags depends on: registers, and whether it reads memory.
-pub fn depends(state: &State) -> (Regs, bool) {
-    let (reads, memory) = state.flags.as_ref().map_or((0, false), |flags| (flags.reads, flags.memory));
-    if state.guard.is_none() {
-        return (reads, memory);
-    }
-    (reads | state.guard_reads.0, memory || state.guard_reads.1)
+/// What a value made of the condition on the flags depends on: registers, whether it reads memory, and whether
+/// it has a call. It has no text yet.
+pub fn depends(state: &State) -> Value {
+    let flags = state.flags.as_ref().map_or((0, false, false), |flags| (flags.reads, flags.memory, flags.once));
+    let guard = if state.guard.is_none() { (0, false, false) } else { state.guard_reads };
+    let (reads, memory, once) = (flags.0 | guard.0, flags.1 || guard.1, flags.2 || guard.2);
+    Value { text: String::new(), reads, memory, once }
 }
 
 /// Whether condition `code` holds for the flags `nzcv` (N 8, Z 4, C 2, V 1).
