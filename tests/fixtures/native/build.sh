@@ -46,6 +46,18 @@ for arch in x86_64 aarch64; do
   ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/widths.o" -o "$here/widths.$arch.elf"
 done
 
+for arch in x86_64 aarch64; do
+  for name in turned:1 casts:2 slots:0 mixed:1; do
+    clang -target $arch-unknown-linux-gnu -fno-ident -O${name#*:} -ffreestanding -fwrapv -fno-pic -fno-vectorize \
+      -fno-slp-vectorize -fno-unroll-loops -fasynchronous-unwind-tables -c "$here/${name%:*}.c" -o "$work/$arch.o"
+    ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$arch.o" -o "$here/${name%:*}.$arch.elf"
+  done
+done
+clang -target aarch64-unknown-linux-gnu -fno-ident -O1 -ffreestanding -fno-pic -fasynchronous-unwind-tables -c "$here/floats.c" -o "$work/floats.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/floats.o" -o "$here/floats.aarch64.elf"
+clang -target aarch64-unknown-linux-gnu -c "$here/joined.s" -o "$work/joined.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/joined.o" -o "$here/joined.aarch64.elf"
+
 clang $target -O2 -fno-inline -fno-pic -c "$here/args.c" -o "$work/args.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/args.o" -o "$here/args.x86_64.elf"
 clang $target -O2 -fno-inline -fno-pic -fno-omit-frame-pointer -c "$here/args.c" -o "$work/framed.o"

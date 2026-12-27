@@ -15,6 +15,7 @@ use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand};
 use super::access::Regs;
 use super::insn::parse_number;
 use super::state::{State, Value};
+use crate::brackets::operators;
 use crate::c_types::{cast, compared as operand};
 
 /// How an instruction has set the flags.
@@ -56,6 +57,16 @@ impl Comparison {
         let right = "0".to_owned();
         Self { left: name, right, how: How::Difference, bits, reads, memory: false, result: None }
     }
+}
+
+/// What decides whether a conditional compare compares.
+#[derive(Clone, Debug)]
+pub struct Guard {
+    /// The condition under which it does, and the opposite.
+    pub holds: String,
+    pub fails: String,
+    /// The flags that it sets when it does not (N 8, Z 4, C 2, V 1).
+    pub nzcv: u8,
 }
 
 /// The condition codes that `instruction` reads from the flags, a bit for each.
@@ -112,42 +123,59 @@ const fn holds(code: u8, nzcv: u8) -> bool {
     if code & 1 == 1 && code != 15 { !base } else { base }
 }
 
+/// `left || right`, in brackets: the text can become a part of an `&&` (#538).
+fn either(left: &str, right: &str) -> String {
+    let side = |text: &str| {
+        let both = operators(text).any(|(_, operator)| operator == "&&");
+        if both { format!("({text})") } else { text.to_owned() }
+    };
+    format!("({} || {})", side(left), side(right))
+}
+
 /// The text of the condition a branch or select tests, from the last flag-setting instruction:
 /// after a conditional compare, joined with the condition it compared under.
 pub fn condition(state: &State, code: u8) -> String {
     let compared = compared(state, code);
     match &state.guard {
-        Some((guard, nzcv)) if holds(code, *nzcv) => format!("!({guard}) || {compared}"),
-        Some((guard, _)) if guard.contains(" || ") => format!("({guard}) && {compared}"),
-        Some((guard, _)) => format!("{guard} && {compared}"),
+        Some(guard) if holds(code, guard.nzcv) => either(&guard.fails, &compared),
+        Some(guard) => format!("{} && {compared}", guard.holds),
         None => compared,
     }
 }
 
 /// The opposite of [`condition`].
 pub fn opposite(state: &State, code: u8) -> String {
-    if state.guard.is_none() && code < 14 {
-        return compared(state, code ^ 1);
+    if code >= 14 {
+        return "0".to_owned();
     }
-    format!("!({})", condition(state, code))
+    let compared = compared(state, code ^ 1);
+    match &state.guard {
+        Some(guard) if holds(code, guard.nzcv) => format!("{} && {compared}", guard.holds),
+        Some(guard) => either(&guard.fails, &compared),
+        None => compared,
+    }
 }
 
 /// `left op right` of `bits` bits with (`signed`) or without a sign.
 fn ordered(state: &State, (left, right): (&str, &str), op: &str, signed: bool, bits: u8) -> String {
     let types = &state.types;
-    let (kind, casts) =
-        if signed { ("i", types.unsigned(left, right)) } else { ("u", types.signed(left, right, bits)) };
-    let term = |text: &str, casts: bool| {
-        let cut = if signed { types.is_longer(text, bits) } else { types.is_wide(text, bits) };
-        if casts || cut { cast(text, kind, bits) } else { text.to_owned() }
+    let kind = if signed { "i" } else { "u" };
+    let cut = |text: &str| {
+        let longer = if signed { types.is_longer(text, bits) } else { types.is_wide(text, bits) };
+        if longer { cast(text, kind, bits) } else { text.to_owned() }
     };
+    let (left, right) = (cut(left), cut(right));
+    // C takes the types that the cut leaves.
+    let casts = if signed { types.unsigned(&left, &right) } else { types.signed(&left, &right, bits) };
+    let term = |text: String, casts: bool| if casts { cast(&text, kind, bits) } else { text };
     format!("{} {op} {}", term(left, casts.0), term(right, casts.1))
 }
 
 /// `right` of a `cmn` as the number that the instruction compares with.
-fn negated(right: &str, signed: bool, bits: u8) -> String {
+fn negated(state: &State, right: &str, signed: bool, bits: u8) -> String {
     let Some(number) = parse_number(right) else {
-        return if right.contains(' ') { format!("-({right})") } else { format!("-{right}") };
+        let text = if right.contains(' ') { format!("-({right})") } else { format!("-{right}") };
+        return state.types.computed_in(&text, u32::from(bits));
     };
     let wrapped = number.wrapping_neg() & (u64::MAX >> (64 - u32::from(bits)));
     if signed || number == 0 { format!("-{right}") } else { format!("{wrapped:#x}") }
@@ -182,7 +210,7 @@ fn compared(state: &State, code: u8) -> String {
     if sum && matches!(code, 2 | 3 | 8 | 9) && parse_number(right).is_none_or(|number| number == 0) {
         return carry(state, flags, code);
     }
-    let right = if sum { negated(right, signed || code < 2, bits) } else { right.to_owned() };
+    let right = if sum { negated(state, right, signed || code < 2, bits) } else { right.to_owned() };
     let op = match code {
         0 | 1 => {
             let term =
@@ -244,7 +272,7 @@ fn float(left: &str, right: &str, code: u8) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Comparison, How, condition, opposite};
+    use super::{Comparison, Guard, How, condition, opposite};
     use crate::arm64::lift::state::{State, Value};
     use crate::c_types::Declared;
 
@@ -296,8 +324,12 @@ mod tests {
     #[test]
     fn a_conditional_compare_keeps_its_brackets() {
         let mut state = state("x1", "7", How::Difference);
-        state.guard = Some(("!(x2 == 1) || x2 == 2".to_owned(), 0));
-        assert_eq!(condition(&state, 0), "(!(x2 == 1) || x2 == 2) && x1 == 7");
-        assert_eq!(opposite(&state, 0), "!((!(x2 == 1) || x2 == 2) && x1 == 7)");
+        // cmp w2, #1; ccmp w1, #7, #4, ne; ccmp w1, #7, #0, eq
+        state.guard = Some(Guard { holds: "x2 != 1".to_owned(), fails: "x2 == 1".to_owned(), nzcv: 4 });
+        assert_eq!(condition(&state, 0), "(x2 == 1 || x1 == 7)");
+        assert_eq!(opposite(&state, 0), "x2 != 1 && x1 != 7");
+        state.guard = Some(Guard { holds: condition(&state, 0), fails: opposite(&state, 0), nzcv: 0 });
+        assert_eq!(condition(&state, 0), "(x2 == 1 || x1 == 7) && x1 == 7");
+        assert_eq!(opposite(&state, 0), "((x2 != 1 && x1 != 7) || x1 != 7)");
     }
 }

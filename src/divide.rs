@@ -16,21 +16,45 @@
 mod defs;
 mod expr;
 
+use std::ops::Range;
+
 use defs::Defs;
 use expr::{Expr, parse};
 
-/// The widths a dividend has, by how its sign is fixed and what it is multiplied as.
+/// The numbers that a dividend can be, and the width and the sign it is divided with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Domain {
-    I32,
-    U32,
-    I64,
-    U64,
+struct Domain {
+    bits: u8,
+    signed: bool,
+    min: i128,
+    max: i128,
 }
 
-/// `text` with every division and remainder by a constant that it can prove written as one. A dividend of
-/// 32 bits keeps its cast where `wide` says that the variable can have more (#523).
-pub fn simplify(text: &str, wide: &dyn Fn(&str) -> bool) -> String {
+impl Domain {
+    fn new(bits: u8, signed: bool) -> Self {
+        match (bits, signed) {
+            (32, true) => Self { bits, signed, min: i128::from(i32::MIN), max: i128::from(i32::MAX) },
+            (_, true) => Self { bits, signed, min: i128::from(i64::MIN), max: i128::from(i64::MAX) },
+            // An unsigned 64-bit dividend is sampled below 2^63: products of larger ones pass 128 bits.
+            (64, false) => Self { bits, signed, min: 0, max: i128::from(i64::MAX) },
+            (_, false) => Self { bits, signed, min: 0, max: (1 << bits) - 1 },
+        }
+    }
+}
+
+/// What the pass asks about the variables of the function.
+pub struct Variables<'a> {
+    /// A variable as a number of some bits with or without a sign: with a cast where its type says
+    /// something else (#523).
+    pub number: &'a dyn Fn(&str, bool, u8) -> String,
+    /// How many low bits it can have set.
+    pub bits: &'a dyn Fn(&str) -> u32,
+    /// Whether it can be below 0.
+    pub negative: &'a dyn Fn(&str) -> bool,
+}
+
+/// `text` with every division and remainder by a constant that it can prove written as one.
+pub fn simplify(text: &str, variables: &Variables<'_>) -> String {
     // A magic number has seven hex digits or more (0x51eb851f, 0x57619f1): without one there is
     // nothing to find, and a long function is not parsed group by group.
     let magic =
@@ -42,7 +66,7 @@ pub fn simplify(text: &str, wide: &dyn Fn(&str) -> bool) -> String {
     let mut consumed: Vec<String> = Vec::new();
     // A remainder is found once the quotient it multiplies back is.
     for _ in 0..3 {
-        let (next, used) = rewrite(&text, &Defs::new(&text), wide);
+        let (next, used) = rewrite(&text, &Defs::new(&text), variables);
         consumed.extend(used);
         if next == text {
             break;
@@ -52,9 +76,27 @@ pub fn simplify(text: &str, wide: &dyn Fn(&str) -> bool) -> String {
     remove_dead(&text, &consumed)
 }
 
+/// [`simplify`] of a text where the right side of an assignment and the value of a `return` have no brackets
+/// around all of them.
+pub fn simplify_sides(text: &str, variables: &Variables<'_>) -> String {
+    let side = |line: &str| {
+        let start = line.find(" = ").map(|at| at + 3).or_else(|| line.find("return ").map(|at| at + 7))?;
+        Some(start..line.strip_suffix(';')?.len()).filter(|side| side.start < side.end)
+    };
+    let each = |text: &str, change: &dyn Fn(&str) -> String| {
+        let changed = |line: &str, side: Range<usize>| format!("{}{};", &line[..side.start], change(&line[side]));
+        let lines = text.lines().map(|line| side(line).map_or_else(|| line.to_owned(), |side| changed(line, side)));
+        lines.collect::<Vec<_>>().join("\n")
+    };
+    let enclosed = each(text, &|side| {
+        if side.contains(" >> ") || side.contains(" - ") { format!("({side})") } else { side.to_owned() }
+    });
+    each(&simplify(&enclosed, variables), &|side| crate::brackets::trim_parens(side).to_owned())
+}
+
 /// One pass over every parenthesized group: quotients, then remainders, outermost first. Returns
 /// the text and the temporaries the rewritten groups read.
-fn rewrite(text: &str, defs: &Defs<'_>, wide: &dyn Fn(&str) -> bool) -> (String, Vec<String>) {
+fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, Vec<String>) {
     let mut out = String::with_capacity(text.len());
     let mut used = Vec::new();
     let mut copied = 0;
@@ -72,7 +114,12 @@ fn rewrite(text: &str, defs: &Defs<'_>, wide: &dyn Fn(&str) -> bool) -> (String,
         line += text[counted..at].bytes().filter(|&b| b == b'\n').count();
         counted = at;
         let group = &text[at..at + length];
-        if let Some((replacement, reads)) = recognize(group, line, defs, wide) {
+        // What stands behind the group can depend on the sign of its type: a shift, a comparison.
+        let orders = [" < ", " > ", " <= ", " >= ", " / ", " % "];
+        let behind = &text[at + length..];
+        let ordered = behind.starts_with(" >> ")
+            || orders.into_iter().any(|order| behind.starts_with(order) || text[..at].ends_with(order));
+        if let Some((replacement, reads)) = recognize(group, line, defs, variables, ordered) {
             out.push_str(&text[copied..at]);
             out.push_str(&replacement);
             used.extend(reads);
@@ -87,7 +134,13 @@ fn rewrite(text: &str, defs: &Defs<'_>, wide: &dyn Fn(&str) -> bool) -> (String,
 }
 
 /// `(x / N)` or `(x % N)` for a group that computes it, with the temporaries it read.
-fn recognize(group: &str, line: usize, defs: &Defs<'_>, wide: &dyn Fn(&str) -> bool) -> Option<(String, Vec<String>)> {
+fn recognize(
+    group: &str,
+    line: usize,
+    defs: &Defs<'_>,
+    variables: &Variables<'_>,
+    ordered: bool,
+) -> Option<(String, Vec<String>)> {
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
     }
@@ -96,14 +149,12 @@ fn recognize(group: &str, line: usize, defs: &Defs<'_>, wide: &dyn Fn(&str) -> b
         return Some((format!("({half}{x} % {n})"), reads));
     }
     let x = tree.single_variable()?;
-    let domain = domain(&tree)?;
+    let domain = domain(&tree, (variables.bits)(&x), (variables.negative)(&x))?;
     let n = divisor(&tree, &x, domain)?;
-    let half = match domain {
-        Domain::I32 if wide(&x) => "(i32)",
-        Domain::U32 if wide(&x) => "(u32)",
-        _ => "",
-    };
-    Some((format!("({half}{x} / {n})"), reads))
+    let bits = domain.bits.max(32);
+    let quotient = format!("({} / {n})", (variables.number)(&x, domain.signed, bits));
+    let sign_lost = ordered && domain.signed && tree.is_unsigned(variables.negative);
+    Some((if sign_lost { format!("(u{bits}){quotient}") } else { quotient }, reads))
 }
 
 /// `group` with its temporaries followed, and their names. A variable that stays in it holds the same
@@ -128,30 +179,23 @@ fn read_through(group: &str, line: usize, defs: &Defs<'_>) -> Option<(Expr, Vec<
     }
 }
 
-/// The dividend's width: the sign fix (`x >> 31`, `x >> 63`) says signed; a 128-bit product says
-/// 64 bits.
-fn domain(tree: &Expr) -> Option<Domain> {
-    let wide = tree.has_cast(128);
-    let signed = tree.shifts_variable_by(31) || tree.shifts_variable_by(63);
+/// The dividend's width: the sign fix (`x >> 31`, `x >> 63`, or the same of the product) says signed; a
+/// 128-bit product says 64 bits. `bits` are those that the variable can have, and `negative` says that it
+/// can be below 0.
+fn domain(tree: &Expr, bits: u32, negative: bool) -> Option<Domain> {
     if !tree.multiplies_by_constant() {
         return None;
     }
-    Some(match (wide || tree.shifts_variable_by(63), signed) {
-        (false, true) => Domain::I32,
-        (false, false) => Domain::U32,
-        (true, true) => Domain::I64,
-        (true, false) => Domain::U64,
-    })
+    let wide = tree.has_cast(128) || tree.shifts_variable_by(63);
+    let signed = tree.shifts_by(31) || tree.shifts_by(63) || tree.has_signed_cast(128) || negative;
+    let width = if wide { 64 } else { 32 };
+    let short = u8::try_from(bits).ok().filter(|&bits| !signed && bits < width && bits > 0);
+    Some(Domain::new(short.unwrap_or(width), signed))
 }
 
 /// The `N` for which `tree` is `x / N` for every sample of `domain`.
 fn divisor(tree: &Expr, x: &str, domain: Domain) -> Option<u64> {
-    let largest: i128 = match domain {
-        Domain::I32 => i128::from(i32::MAX),
-        Domain::U32 => i128::from(u32::MAX),
-        // An unsigned 64-bit dividend is sampled below 2^63: products of larger ones pass 128 bits.
-        Domain::I64 | Domain::U64 => i128::from(i64::MAX),
-    };
+    let largest = domain.max;
     let top = tree.eval(x, largest)?;
     if top <= 0 {
         return None;
@@ -159,18 +203,15 @@ fn divisor(tree: &Expr, x: &str, domain: Domain) -> Option<u64> {
     // `top = largest / N` rounded down: N is between these.
     let (low, high) = (largest / (top + 1) + 1, largest / top);
     (low.max(2)..=high.min(low + 64))
+        // The upper bit of a product is the sign fix alone: no compiler divides by a power of two this way.
+        .filter(|n| n & (n - 1) != 0)
         .find(|&n| samples(domain).all(|value| tree.eval(x, value) == Some(value / n)))
         .and_then(|n| u64::try_from(n).ok())
 }
 
 /// The values a candidate is checked on: small ones, the ends of the range, and spread values.
 fn samples(domain: Domain) -> impl Iterator<Item = i128> {
-    let (min, max): (i128, i128) = match domain {
-        Domain::I32 => (i128::from(i32::MIN), i128::from(i32::MAX)),
-        Domain::U32 => (0, i128::from(u32::MAX)),
-        Domain::I64 => (i128::from(i64::MIN), i128::from(i64::MAX)),
-        Domain::U64 => (0, i128::from(i64::MAX)),
-    };
+    let Domain { min, max, .. } = domain;
     let small = (-2000_i128..=2000).filter(move |v| *v >= min);
     let spread = (0..=64_u32).flat_map(move |bit| {
         let power = 1_i128 << bit.min(126);
@@ -193,6 +234,8 @@ fn remainder(tree: &Expr) -> Option<(String, u64, &'static str)> {
     let half = match **dividend {
         Expr::Cast(32, true, _) => "(i32)",
         Expr::Cast(32, false, _) => "(u32)",
+        Expr::Cast(64, true, _) => "(i64)",
+        Expr::Cast(64, false, _) => "(u64)",
         _ => "",
     };
     (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, half))

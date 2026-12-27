@@ -7,15 +7,22 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
+use super::Variables;
+
 /// With variables that are as long as the operation.
 fn simplify(text: &str) -> String {
-    super::simplify(text, &|_| false)
+    let plain = |name: &str, _, _| name.to_owned();
+    super::simplify(text, &Variables { number: &plain, bits: &|_| 64, negative: &|_| false })
 }
 
 #[test]
 fn a_dividend_of_half_a_variable_keeps_its_cast() {
     let text = "  u32 v_1 = ((arg_0 * 0x24924925) >> 32);\n  return ((((arg_0 - v_1) >> 1) + v_1) >> 2);\n";
-    assert_eq!(super::simplify(text, &|name| name == "arg_0"), "  return ((u32)arg_0 / 7);\n");
+    let number = |name: &str, signed: bool, bits: u8| format!("({}{bits}){name}", if signed { "i" } else { "u" });
+    let variables = Variables { number: &number, bits: &|_| 64, negative: &|_| false };
+    assert_eq!(super::simplify(text, &variables), "  return ((u32)arg_0 / 7);\n");
+    let signed = "  i64 v_1 = (arg_0 * 0x66666667);\n  return ((v_1 >> 33) + ((u64)v_1 >> 63));\n";
+    assert_eq!(super::simplify(signed, &variables), "  return ((i32)arg_0 / 5);\n");
     assert_eq!(simplify(text), "  return (arg_0 / 7);\n");
 }
 
@@ -45,6 +52,27 @@ const LIFTED: [(&str, &str); 8] = [
         "  return (arg_0 / 60);\n",
     ),
 ];
+
+#[test]
+fn a_dividend_of_a_byte_has_a_shorter_magic_number() {
+    let text = "  return ((v_1 * 0x33333334) >> 32);\n";
+    let plain = |name: &str, _, _| name.to_owned();
+    assert_eq!(
+        super::simplify(text, &Variables { number: &plain, bits: &|_| 8, negative: &|_| false }),
+        "  return (v_1 / 5);\n"
+    );
+    assert_eq!(simplify(text), text);
+}
+
+#[test]
+fn a_shift_of_a_quotient_keeps_the_type_that_it_had() {
+    let product = "(u64)(((i128)(i64)arg_0 * (i128)(i64)0x4924924924924925) >> 64)";
+    let text = format!("  return ((((i64){product} >> 1) + ({product} >> 63)) >> 30);\n");
+    assert_eq!(simplify(&text), "  return ((u64)(arg_0 / 7) >> 30);\n");
+    // Without the sign fix it is no division of a number below 0.
+    let text = "  return ((u64)(((i128)(i64)arg_0 * (i128)(i64)0x5555555555555556) >> 64) + 1);\n";
+    assert_eq!(simplify(text), text);
+}
 
 #[test]
 fn magic_multiplies_read_as_division_and_remainder() {
@@ -101,6 +129,8 @@ fn what_is_not_a_division_stays() {
     for text in [
         // A shift of a product that is not a division of anything by a whole number.
         "  return ((arg_0 * 0x12345) >> 3);\n",
+        // The sign of a product.
+        "  return ((u64)(arg_0 * 0x66666667) >> 63);\n",
         // Two variables.
         "  return (((arg_0 * 0x66666667) >> 33) - (arg_1 >> 31));\n",
         // A call.

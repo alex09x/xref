@@ -167,6 +167,16 @@ fn fmt_bin_expr(lhs: &str, op: &str, rhs: &str) -> String {
     simplify_linear(&raw)
 }
 
+/// `text` for the flags of an instruction of `bits` bits, which say nothing of what stands above.
+fn tested(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
+    if ctx.types.is_wide(&text, bits) { crate::c_types::fit(&text, bits) } else { text }
+}
+
+/// `text`, which an instruction computes in `bits` bits.
+fn computed(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
+    if bits == 64 { ctx.types.computed(&text) } else { text }
+}
+
 pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     let m = ins.mnemonic();
     let Some((_, op)) = BIN_OPS.iter().find(|(bm, _)| *bm == m) else { return false };
@@ -185,6 +195,7 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
         }
     }
     let expr = fmt_bin_expr(&lhs, op, &rhs);
+    let expr = if down { expr } else { computed(ctx, bits, expr) };
     let fop = FlagOp::from_bin_width(m, bits);
     if !matches!(m, Mnemonic::Add | Mnemonic::Sub) {
         let shifted = matches!(m, Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar);
@@ -196,7 +207,7 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
         let carry = (shifted && bin_flag_needs(ctx, ins_idx, false).0)
             .then(|| shifted_out(ins, &lhs, u64::from(bits), &mut block.stmts));
         let emitted = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
-        let mut flags = Flags::arith_width(fop, bits, emitted.unwrap_or(expr), lhs, rhs);
+        let mut flags = Flags::arith_width(fop, bits, tested(ctx, bits, emitted.unwrap_or(expr)), lhs, rhs);
         flags.carry = carry;
         state.flags = Some(flags);
         return true;
@@ -240,6 +251,7 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
         }
         _ => fmt_bin_expr(&safe_l, op, &safe_r),
     };
+    let flag_lhs = tested(ctx, bits, flag_lhs);
     let (ovf_a, ovf_b) = if swap_add { (safe_r, safe_l) } else { (safe_l, safe_r) };
     let signed = if is_sub { ctx.types.signed(&ovf_a, &ovf_b, bits) } else { (false, false) };
     state.flags = Some(Flags { signed, ..Flags::arith(fop, flag_lhs, ovf_a, ovf_b) });
@@ -358,7 +370,7 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
             block.stmts.push(format!("u{bits} {lv} = {};", cast_u(&val, bits)));
             val = lv;
         }
-        let expr = wrap_unary(pre, &val, post);
+        let expr = computed(ctx, bits, wrap_unary(pre, &val, post));
         let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
         let pm = ctx.ssa.metas[ins_idx].partial_merge;
         let flag_lhs = match em {
@@ -381,7 +393,7 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
         return true;
     }
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
-    let expr = wrap_unary(pre, &val, post);
+    let expr = computed(ctx, bits, wrap_unary(pre, &val, post));
     let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
     state.flags = Some(Flags::unary_width(m, bits, em.unwrap_or(expr), val));
     true

@@ -12,56 +12,19 @@
 //! `foreach` print as those loops again.
 
 use super::idioms::{assignment, closing, has_word, pad};
+use crate::opposite::Opposites;
 
 /// The loops of `lines` as C# writes them.
-pub(super) fn read_back(lines: &mut Vec<String>) {
-    loop_heads(lines);
+pub(super) fn read_back(lines: &mut Vec<String>, opposites: &Opposites) {
+    loop_heads(lines, opposites);
     for_loops(lines);
     foreach_arrays(lines);
     foreach_enumerators(lines);
 }
 
-/// The opposite of a condition.
-fn invert(cond: &str) -> String {
-    let balanced = |text: &str| {
-        let mut depth = 0_i32;
-        text.chars().all(|c| {
-            depth += match c {
-                '(' => 1,
-                ')' => -1,
-                _ => 0,
-            };
-            depth >= 0
-        }) && depth == 0
-    };
-    if let Some(inner) = cond.strip_prefix("!(").and_then(|rest| rest.strip_suffix(')'))
-        && balanced(inner)
-    {
-        return inner.to_owned();
-    }
-    if let Some(inner) = cond.strip_prefix('!')
-        && !inner.contains(' ')
-        && !inner.starts_with('(')
-    {
-        return inner.to_owned();
-    }
-    if !cond.contains(" && ") && !cond.contains(" || ") {
-        for (op, opposite) in
-            [(" >= ", " < "), (" <= ", " > "), (" == ", " != "), (" != ", " == "), (" < ", " >= "), (" > ", " <= ")]
-        {
-            let tops: Vec<usize> =
-                cond.match_indices(op).map(|(at, _)| at).filter(|&at| balanced(&cond[..at])).collect();
-            if let [at] = tops[..] {
-                return format!("{}{opposite}{}", &cond[..at], &cond[at + op.len()..]);
-            }
-        }
-    }
-    format!("!({cond})")
-}
-
 /// `while (1) { if (c) { exit; } ... }` as `while (!c) { ... } exit;` when nothing else leaves
 /// the loop.
-fn loop_heads(lines: &mut Vec<String>) {
+fn loop_heads(lines: &mut Vec<String>, opposites: &Opposites) {
     let mut at = 0;
     while at + 1 < lines.len() {
         let indent = pad(&lines[at]);
@@ -96,7 +59,7 @@ fn loop_heads(lines: &mut Vec<String>) {
             {
                 return None;
             }
-            Some((end, last, format!("{}while ({}) {{", " ".repeat(indent), invert(cond)), exit))
+            Some((end, last, format!("{}while ({}) {{", " ".repeat(indent), opposites.of(cond)), exit))
         })();
         if let Some((end, last, head, exit)) = shape {
             lines.splice(end + 1..=end, exit);

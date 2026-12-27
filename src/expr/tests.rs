@@ -82,7 +82,7 @@ fn registers_memory_operands_tls_caller_args_and_conditions() {
     let (flags, two, cmp3) = (
         Flags::test("a".to_owned()),
         Flags::cmp("a".to_owned(), "b".to_owned()),
-        Flags::cmp("((i64)rax > 0 - rcx)".to_owned(), "1".to_owned()),
+        Flags::cmp("(((i64)rax > 0) - ((i64)rax < 0))".to_owned(), "1".to_owned()),
     );
     for (got, exp) in [
         (cond_expr(ConditionCode::e, Some(&flags)), "a == 0"),

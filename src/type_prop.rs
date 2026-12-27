@@ -68,6 +68,25 @@ fn reg_op_webs<'a>(ins: &'a Instruction, meta: &'a InsnMeta) -> impl Iterator<It
         .filter_map(move |op| meta.web_of_read(ins.op_register(op)))
 }
 
+/// How many bytes `ins` itself reads of `reg`. A call says nothing: the callee can take less than the whole
+/// register.
+fn own_read(ins: &Instruction, reg: Register) -> u8 {
+    let calls = ins.flow_control() != FlowControl::Next;
+    let operands = (0..ins.op_count()).filter(|&k| ins.op_kind(k) == OpKind::Register).map(|k| ins.op_register(k));
+    let named = operands.filter(|named| named.full_register() == reg).map(Register::size).max();
+    let address = [ins.memory_base(), ins.memory_index()].into_iter().any(|part| part.full_register() == reg);
+    let size = match named {
+        // `lea ecx, [rdi+rdi*2]` takes the low half of the sum.
+        _ if address && ins.mnemonic() == Mnemonic::Lea => ins.op0_register().size(),
+        _ if address => 8,
+        Some(size) => size,
+        None if calls => 0,
+        // `mul`, `cdqe` and the others that have a register without an operand.
+        None => crate::wide_alu::op_byte_width(ins),
+    };
+    u8::try_from(size.min(8)).unwrap_or(8)
+}
+
 fn is_movzx_sz(ins: &Instruction, msz: MemorySize, rsz: usize) -> bool {
     ins.mnemonic() == Mnemonic::Movzx
         && ((ins.op1_kind() == OpKind::Memory && ins.memory_size() == msz)
@@ -104,21 +123,22 @@ fn collect_evidence(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa:
             cmp_webs.clear();
         }
         let m = ins.mnemonic();
+        for &(reg, web) in &meta.read_webs[..usize::from(meta.read_cnt)] {
+            ev[web].max_read_bytes = ev[web].max_read_bytes.max(own_read(ins, reg));
+        }
         for k in 0..ins.op_count() {
-            if ins.op_kind(k) == OpKind::Register
+            if m == Mnemonic::Imul
+                && ins.op_count() >= 2
+                && ins.op_kind(k) == OpKind::Register
                 && let Some(rw) = meta.web_of_read(ins.op_register(k))
             {
-                let rsz = u8::try_from(ins.op_register(k).size()).unwrap_or(8);
-                ev[rw].max_read_bytes = ev[rw].max_read_bytes.max(rsz);
-                if m == Mnemonic::Imul && ins.op_count() >= 2 {
-                    let last = ins.op_count() - 1;
-                    if matches!(
-                        ins.op_kind(last),
-                        OpKind::Immediate8 | OpKind::Immediate32 | OpKind::Immediate8to64 | OpKind::Immediate32to64
-                    ) {
-                        ev[rw].flags |= EV_IS_INDEX;
-                        ev[rw].scale_factor = Some(ins.immediate(last));
-                    }
+                let last = ins.op_count() - 1;
+                if matches!(
+                    ins.op_kind(last),
+                    OpKind::Immediate8 | OpKind::Immediate32 | OpKind::Immediate8to64 | OpKind::Immediate32to64
+                ) {
+                    ev[rw].flags |= EV_IS_INDEX;
+                    ev[rw].scale_factor = Some(ins.immediate(last));
                 }
             }
         }
@@ -312,19 +332,25 @@ fn initial_web_type(ssa: &SsaCfg, wid: usize, all: &[WebEv]) -> &'static str {
     if is_32 { "u32" } else { "unk64" }
 }
 
-fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, norm: i64, wty: &mut &'static str) {
+fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, norm: i64, wty: &mut &'static str, read: u8) {
     let cur = slot_ty.get(&norm).copied().unwrap_or("unk64");
     if cur == "unk64" && *wty != "unk64" {
         slot_ty.insert(norm, *wty);
-    } else if *wty == "unk64" && cur != "unk64" {
+    } else if *wty == "unk64" && !matches!(cur, "unk64" | "u128") && holds(cur, read) {
         *wty = cur;
     }
 }
 
-fn unify_webs(web_ty: &mut [&'static str], a: usize, b: usize) {
-    if web_ty[a] == "unk64" && web_ty[b] != "unk64" {
+/// Whether a variable of which the code reads `bytes` bytes can have the type `ty` (#540).
+fn holds(ty: &str, bytes: u8) -> bool {
+    let bits = ty.strip_prefix(['u', 'i']).and_then(|bits| bits.parse::<u8>().ok());
+    bits.is_none_or(|bits| bits >= bytes.saturating_mul(8))
+}
+
+fn unify_webs(web_ty: &mut [&'static str], read: &[u8], a: usize, b: usize) {
+    if web_ty[a] == "unk64" && web_ty[b] != "unk64" && holds(web_ty[b], read[a]) {
         web_ty[a] = web_ty[b];
-    } else if web_ty[b] == "unk64" && web_ty[a] != "unk64" {
+    } else if web_ty[b] == "unk64" && web_ty[a] != "unk64" && holds(web_ty[a], read[b]) {
         web_ty[b] = web_ty[a];
     }
 }
@@ -333,6 +359,7 @@ impl LocalTypes {
     pub fn analyze(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa: &SsaCfg) -> Self {
         let web_ev = collect_evidence(image, locs, runtime, ssa);
         let mut web_ty: Vec<&'static str> = (0..ssa.webs.len()).map(|w| initial_web_type(ssa, w, &web_ev)).collect();
+        let read: Vec<u8> = web_ev.iter().map(|ev| ev.max_read_bytes).collect();
         let slot_w = |mw| match mw {
             1 => "u8",
             2 => "u16",
@@ -353,11 +380,11 @@ impl LocalTypes {
                             .flatten()
                             .or(meta.def_web)
                         {
-                            sync_slot(&mut slot_ty, norm, &mut web_ty[w]);
+                            sync_slot(&mut slot_ty, norm, &mut web_ty[w], read[w]);
                         }
                     } else if m == Mnemonic::Cmp {
                         for rw in reg_op_webs(ins, meta) {
-                            sync_slot(&mut slot_ty, norm, &mut web_ty[rw]);
+                            sync_slot(&mut slot_ty, norm, &mut web_ty[rw], read[rw]);
                         }
                     }
                 }
@@ -366,7 +393,7 @@ impl LocalTypes {
                         && ins.op1_kind() == OpKind::Register
                         && let Some(sw) = meta.web_of_read(ins.op1_register())
                     {
-                        unify_webs(&mut web_ty, dw, sw);
+                        unify_webs(&mut web_ty, &read, dw, sw);
                     } else if m == Mnemonic::Lea
                         && !ins.is_ip_rel_memory_operand()
                         && web_ty[dw] == "unk64"
@@ -401,7 +428,7 @@ impl LocalTypes {
                     && let (Some(w0), Some(w1)) =
                         (meta.web_of_read(ins.op0_register()), meta.web_of_read(ins.op1_register()))
                 {
-                    unify_webs(&mut web_ty, w0, w1);
+                    unify_webs(&mut web_ty, &read, w0, w1);
                 }
             }
         }

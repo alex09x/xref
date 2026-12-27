@@ -17,6 +17,7 @@ use crate::cfg::{Block, Term};
 use crate::goto_elim::eliminate_forward_gotos;
 use crate::image::{Image, Segment};
 use crate::loops::{block_targets, step_cond_fallback};
+use crate::opposite::Opposites;
 use crate::reduce::step_loops_and_jumps;
 use crate::runtime::RuntimeMap;
 use crate::sig::fn_sig;
@@ -176,7 +177,7 @@ fn unrotate_reduce_rotated_and_lowering() {
 #[test]
 fn goto_elim_forward_and_sinking() {
     let mut lines1: Vec<String> = vec!["L_50:".to_owned(), "L_10:".to_owned(), "return;".to_owned()];
-    eliminate_forward_gotos(&mut lines1);
+    eliminate_forward_gotos(&mut lines1, &Opposites::default());
     assert!(!lines1.iter().any(|s| s.contains("L_")));
 
     let mut lines2: Vec<String> = vec![
@@ -188,7 +189,7 @@ fn goto_elim_forward_and_sinking() {
         "goto L_20;".to_owned(),
         "return;".to_owned(),
     ];
-    eliminate_forward_gotos(&mut lines2);
+    eliminate_forward_gotos(&mut lines2, &Opposites::default());
 
     let mut lines3: Vec<String> = vec![
         "return;".to_owned(),
@@ -198,7 +199,7 @@ fn goto_elim_forward_and_sinking() {
         "goto L_10;".to_owned(),
         "return;".to_owned(),
     ];
-    eliminate_forward_gotos(&mut lines3);
+    eliminate_forward_gotos(&mut lines3, &Opposites::default());
 
     let mut lines4: Vec<String> = vec![
         "if (c) {".to_owned(),
@@ -207,7 +208,7 @@ fn goto_elim_forward_and_sinking() {
         "L_20:".to_owned(),
         "return;".to_owned(),
     ];
-    eliminate_forward_gotos(&mut lines4);
+    eliminate_forward_gotos(&mut lines4, &Opposites::default());
 
     let mut lines5: Vec<String> = vec![
         "do {".to_owned(),
@@ -217,7 +218,7 @@ fn goto_elim_forward_and_sinking() {
         "} while (x < 10);".to_owned(),
         "return;".to_owned(),
     ];
-    eliminate_forward_gotos(&mut lines5);
+    eliminate_forward_gotos(&mut lines5, &Opposites::default());
 
     let mut lines6: Vec<String> = vec![
         "if (c) {".to_owned(),
@@ -229,7 +230,7 @@ fn goto_elim_forward_and_sinking() {
         "L_80:".to_owned(),
         "return;".to_owned(),
     ];
-    eliminate_forward_gotos(&mut lines6);
+    eliminate_forward_gotos(&mut lines6, &Opposites::default());
 
     let mut lines7: Vec<String> = vec![
         "while (1) {".to_owned(),
@@ -245,7 +246,7 @@ fn goto_elim_forward_and_sinking() {
         "L_90:".to_owned(),
         "return;".to_owned(),
     ];
-    eliminate_forward_gotos(&mut lines7);
+    eliminate_forward_gotos(&mut lines7, &Opposites::default());
 }
 
 #[test]

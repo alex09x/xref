@@ -13,6 +13,7 @@
 use std::fmt::Write as _;
 
 use crate::image::Image;
+use crate::opposite::comparison;
 use crate::reduce::trim_parens;
 
 #[derive(Clone)]
@@ -276,7 +277,8 @@ pub fn simplify_linear(expr: &str) -> String {
     }
 }
 
-pub fn simplify_ternary(cond: &str, src: &str, prev: &str) -> String {
+/// `src` when `cond` holds, else `prev`; `opposite` is that of `cond`.
+pub fn simplify_ternary((cond, opposite): (&str, &str), src: &str, prev: &str) -> String {
     if let Some(holds) = crate::const_tests::value(cond) {
         return if holds { src } else { prev }.to_owned();
     }
@@ -292,14 +294,26 @@ pub fn simplify_ternary(cond: &str, src: &str, prev: &str) -> String {
     {
         return format!("saturating_add({}, {})", trim_parens(lhs), trim_parens(rhs));
     }
+    // `cmovl rax, rcx; cmovge rax, rdx`: what `rax` had before is never left.
+    let before = (trim_parens(prev) != prev).then(|| trim_parens(prev).strip_prefix(opposite)?.strip_prefix(" ? "));
+    if let Some((other, _)) = before.flatten().and_then(|rest| find_top_op(rest, ":")) {
+        return format!("({cond} ? {src} : {other})");
+    }
     format!("({cond} ? {src} : {prev})")
 }
 
+/// `(a > b) - (a < b) == 1` is `a > b`. Any other difference stays: `(a > 5 ? b : c) - d` is no test of `a`
+/// (#535).
 pub fn simplify_cmp_eq_one(lhs: &str) -> Option<String> {
-    let inner = trim_parens(lhs);
-    let (gt_part, _lt_part) = find_top_op(inner, "-")?;
-    let gt = trim_parens(gt_part);
-    (gt.contains(" > ") || gt.contains(" < ")).then(|| gt.to_owned())
+    let (first, second) = find_top_op(trim_parens(lhs), "-")?;
+    let first = trim_parens(first);
+    let (left, operator, right) = comparison(first)?;
+    let mirrored = match operator {
+        ">" => "<",
+        "<" => ">",
+        _ => return None,
+    };
+    (comparison(trim_parens(second))? == (left, mirrored, right)).then(|| first.to_owned())
 }
 
 pub fn resolve_str_slice(image: &Image, place: u64, raw_len: usize, is_fmt_tagged: bool) -> Option<String> {
@@ -339,12 +353,19 @@ mod tests {
         assert_eq!(simplify_linear("(a ? b : c) + 1"), "(a ? b : c) + 1");
 
         assert_eq!(
-            simplify_ternary("(*(u64 *)(r14 + 48) + 1) == 0", "-1", "(*(u64 *)(r14 + 48) + 1)"),
+            simplify_ternary(("(*(u64 *)(r14 + 48) + 1) == 0", ""), "-1", "(*(u64 *)(r14 + 48) + 1)"),
             "saturating_add(*(u64 *)(r14 + 48), 1)"
         );
-        assert_eq!(simplify_ternary("a == 0", "1", "2"), "(a == 0 ? 1 : 2)");
-        assert_eq!(simplify_cmp_eq_one("((i64)rax > 0 - rcx)"), Some("(i64)rax > 0".to_owned()));
-        assert_eq!(simplify_cmp_eq_one("(rax - rcx)"), None);
+        assert_eq!(simplify_ternary(("a == 0", "a != 0"), "1", "2"), "(a == 0 ? 1 : 2)");
+        assert_eq!(
+            simplify_ternary(("a == 0", "a != 0"), "1", "(a != 0 ? (b ? 3 : 4) : c)"),
+            "(a == 0 ? 1 : (b ? 3 : 4))"
+        );
+        assert_eq!(simplify_ternary(("a == 0", "a != 0"), "1", "(a < 5 ? b : c)"), "(a == 0 ? 1 : (a < 5 ? b : c))");
+        assert_eq!(simplify_cmp_eq_one("((rax > rcx) - (rax < rcx))"), Some("rax > rcx".to_owned()));
+        for other in ["(rax - rcx)", "((rax > 5 ? rcx : rdx) - rsi)", "((rax > 5) - rcx)", "((rax > 5) - (rcx < 5))"] {
+            assert_eq!(simplify_cmp_eq_one(other), None, "{other}");
+        }
 
         let mut data = vec![0u8; 128];
         data[..64].copy_from_slice(b"JoinHandle polled after completioninternal error: entered unreac");

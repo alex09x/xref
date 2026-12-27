@@ -66,6 +66,11 @@ impl Lifter<'_> {
             self.entry.insert(target, slots.clone());
             slots
         };
+        for (name, value) in slots.iter().zip(&self.stack) {
+            if is_temp(&name.text) && self.is_real(value) {
+                self.temp_types.insert(name.text.clone(), "double".to_owned());
+            }
+        }
         for (slot, (name, value)) in slots.iter().zip(&mut self.stack).enumerate() {
             if name.text != value.text && same.get(slot).is_none_or(Option::is_none) {
                 self.out.push(format!("{} = {};", name.text, value.text));

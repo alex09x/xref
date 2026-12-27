@@ -35,7 +35,7 @@ pub const ARGUMENTS: Regs = 0xff | (0xff << 32);
 pub const CLOBBERED: Regs = 0x7_ffff | (1 << 30) | (0xff << 32) | (0xffff_u64 << 48);
 
 /// The register an operand names, as a set.
-const fn operand_regs(operand: &Operand) -> Regs {
+pub const fn operand_regs(operand: &Operand) -> Regs {
     match *operand {
         Operand::Register(_, n) | Operand::RegisterOrSP(_, n) | Operand::RegShift(_, _, _, n) => gpr(n),
         Operand::RegisterPair(_, n) => gpr(n) | gpr(n + 1),
@@ -111,10 +111,11 @@ pub fn access(instruction: &Instruction) -> (Regs, Regs) {
         _ if is_store(opcode) || reads_only(opcode) => (all, written_back),
         _ if is_pair_load(opcode) => {
             let targets = operand_regs(&operands[0]) | operand_regs(&operands[1]);
-            (all & !targets, targets | written_back)
+            // `ldp x0, x1, [x0]` reads the address first.
+            (operands[2..].iter().fold(0, |set, operand| set | operand_regs(operand)), targets | written_back)
         }
-        // `movk` keeps the bits it does not set.
-        Opcode::MOVK => (all, operand_regs(&operands[0])),
+        // `movk` and `bfi` keep the bits they do not set.
+        Opcode::MOVK | Opcode::BFM => (all, operand_regs(&operands[0])),
         _ => {
             let target = operand_regs(&operands[0]);
             let rest = operands[1..].iter().fold(0, |set, operand| set | operand_regs(operand));

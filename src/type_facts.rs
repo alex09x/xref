@@ -294,7 +294,7 @@ impl TypeFacts {
         let (_, parameters) = self.sig_line.split_once('(').unwrap_or_default();
         let parameters = parameters.split([',', ')']).filter_map(|parameter| {
             let (ty, name) = parameter.trim().rsplit_once(' ')?;
-            let known = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize"];
+            let known = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize", "unk32", "unk64"];
             let ty = known.into_iter().find(|known| *known == ty).unwrap_or("");
             Some((name.to_owned(), Declared { ty, bits: 64 }))
         });

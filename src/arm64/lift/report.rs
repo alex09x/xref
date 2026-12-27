@@ -11,13 +11,12 @@
 //! `diff-c`), and the constant argument values of every direct call (`callargs`), read from the
 //! argument registers `x0` to `x7` the lifter gives at each `bl`.
 
-use std::collections::HashMap;
 use std::error::Error;
 use std::io::Write;
 
 use rayon::prelude::*;
 
-use super::{call_reads, decode_function, lift_function};
+use super::{Signatures, decode_function, lift_function};
 use crate::callargs::{Call, CallArgsOptions, Keep, Slot, Source};
 use crate::commands::Res;
 use crate::image::Image;
@@ -40,9 +39,9 @@ fn calls(image: &Image, keep: &Keep<'_>) -> Vec<Call> {
         .functions
         .par_iter()
         .flat_map_iter(|range| {
-            let cache = std::cell::RefCell::new(HashMap::new());
-            let reads = |target| call_reads(image, &cache, target);
-            let lifted = decode_function(image, range.clone(), &reads).map(|f| lift_function(image, &f).calls);
+            let signatures = Signatures::default();
+            let callee = |target| signatures.of(image, target);
+            let lifted = decode_function(image, range.clone(), &callee).map(|f| lift_function(image, &f).calls);
             lifted.unwrap_or_default().into_iter().filter_map(move |(ip, target, arguments)| {
                 let callee = image.function_at(target).map_or(target, |f| f.start);
                 let args: Vec<(Slot, u64)> = (arguments.iter().enumerate())

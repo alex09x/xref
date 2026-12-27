@@ -224,6 +224,13 @@ impl State {
         }
     }
 
+    /// Whether the table of the call `ins` through `[base+N]` is that of the object that the function got
+    /// first, when the code has come here straight from the start.
+    fn is_self(&self, ins: &Instruction) -> bool {
+        let own = Value::Load(Rc::new(Value::Entry(ABI_ARGS[0])), 0);
+        self.get(ins.memory_base()) == own && self.get(ABI_ARGS[0]) == Value::Entry(ABI_ARGS[0])
+    }
+
     /// What the call `ins` through `[base+N]` passes.
     fn receiver(&self, ins: &Instruction) -> Receiver {
         let base = ins.memory_base().full_register();
@@ -251,28 +258,40 @@ impl State {
     }
 }
 
+/// Whether `ins` calls through `[register+N]`.
+pub fn is_through_table(ins: &Instruction) -> bool {
+    matches!(ins.flow_control(), FlowControl::IndirectCall | FlowControl::IndirectBranch)
+        && ins.op0_kind() == OpKind::Memory
+        && ins.memory_base() != Register::None
+        && !ins.is_ip_rel_memory_operand()
+        && ins.memory_index() == Register::None
+}
+
 /// The receiver of each call of `insns` through `[register+N]`, by its address. `targets` are the addresses
 /// that a jump of the function goes to.
 pub fn receivers<'a>(insns: impl Iterator<Item = &'a Instruction>, targets: &BTreeSet<u64>) -> HashMap<u64, Receiver> {
+    calls(insns, targets).into_iter().map(|(ip, (receiver, _))| (ip, receiver)).collect()
+}
+
+/// The same with whether the receiver is the object that the function got first.
+pub fn calls<'a>(
+    insns: impl Iterator<Item = &'a Instruction>,
+    targets: &BTreeSet<u64>,
+) -> HashMap<u64, (Receiver, bool)> {
     let mut found = HashMap::new();
     let mut factory = InstructionInfoFactory::new();
-    let mut state = State::default();
+    let (mut state, mut straight) = (State::default(), true);
     for ins in insns {
         if targets.contains(&ins.ip()) {
-            state = State::default();
+            (state, straight) = (State::default(), false);
         }
-        let through = matches!(ins.flow_control(), FlowControl::IndirectCall | FlowControl::IndirectBranch)
-            && ins.op0_kind() == OpKind::Memory
-            && ins.memory_base() != Register::None
-            && !ins.is_ip_rel_memory_operand()
-            && ins.memory_index() == Register::None;
-        if through {
-            found.insert(ins.ip(), state.receiver(ins));
+        if is_through_table(ins) {
+            found.insert(ins.ip(), (state.receiver(ins), straight && state.is_self(ins)));
         }
         state.step(&mut factory, ins);
         // Only a jump leads to the code behind this one.
         if matches!(ins.flow_control(), FlowControl::Return | FlowControl::UnconditionalBranch) {
-            state = State::default();
+            (state, straight) = (State::default(), false);
         }
     }
     found

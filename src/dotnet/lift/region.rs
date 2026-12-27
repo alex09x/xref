@@ -45,6 +45,7 @@ impl Lifter<'_> {
             })
             .collect();
         self.temps = 0;
+        self.temp_types.clear();
         self.shared.clear();
         self.entry.clear();
         self.out.clear();
@@ -114,6 +115,7 @@ impl Lifter<'_> {
         blocks.push(Block { start: keys::end_of(&self.frames), stmts: Vec::new(), term: Term::Fall });
         self.frames.pop();
         let leave = self.leaving(flow, range.start, exit);
+        self.opposites.learn(&blocks);
         crate::cfg::structure_part(blocks, leave.as_deref())
     }
 

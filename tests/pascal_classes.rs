@@ -85,6 +85,18 @@ fn a_method_of_a_known_class_gets_as_many_arguments_as_it_reads() -> Result<(), 
     Ok(())
 }
 
+/// `Fits` calls `Within(Limit)` and never touches the register that has `Limit` (#531).
+#[test]
+fn a_parameter_that_goes_on_to_a_virtual_method_is_one() -> Result<(), Box<dyn Error>> {
+    let created = "pascal/created.x86_64.elf";
+    let fits = run(created, &["c", &address(created, "FITS")?])?;
+    assert!(fits.contains("TSHAPE.FITS(const void *arg_0, unk64 arg_1) {"), "{fits}");
+    assert!(fits.contains(" + 208)(arg_0, arg_1) != 0; /* virtual slot 14 (+0xd0): TSHAPE.WITHIN */"), "{fits}");
+    let called = body(created, "TRY")?;
+    assert!(called.contains("return TSHAPE.FITS(v_1, 25);"), "{called}");
+    Ok(())
+}
+
 #[test]
 fn a_record_of_function_pointers_is_no_class() -> Result<(), Box<dyn Error>> {
     let created = "pascal/created.x86_64.elf";

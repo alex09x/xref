@@ -37,6 +37,32 @@ pub struct SlotNote {
 /// The most methods a virtual slot note names; the rest are counted.
 const SHOWN_TARGETS: usize = 4;
 
+fn distinct(mut targets: Vec<u64>) -> Vec<u64> {
+    targets.sort_unstable();
+    targets.dedup();
+    targets
+}
+
+/// The methods other than `own` that the classes which inherit from `class` have in the slot `index`.
+fn overrides(classes: &Classes, class: &Class, index: usize, own: u64) -> Vec<u64> {
+    let inherits = |other: &&Class| other.vmt != class.vmt && classes.lineage(other.vmt).any(|c| c.vmt == class.vmt);
+    let methods = classes.iter().filter(inherits).filter_map(|other| other.methods.get(index).copied());
+    distinct(methods.filter(|&target| target != own).collect())
+}
+
+/// The methods that a call through the slot at `offset` can reach, of an object of the class at `class` or
+/// of one that inherits from it, or of any class when none is known.
+pub fn methods(image: &Image, classes: &Classes, offset: u64, class: Option<u64>) -> Vec<u64> {
+    let (start, _) = slot_layout(image);
+    let slot = offset.checked_sub(start).filter(|at| at % 8 == 0).and_then(|at| usize::try_from(at / 8).ok());
+    let Some(index) = slot else { return Vec::new() };
+    let method = |class: &Class| class.methods.get(index).copied();
+    if let Some((class, own)) = class.and_then(|vmt| classes.at(vmt)).and_then(|class| Some((class, method(class)?))) {
+        return overrides(classes, class, index, own).into_iter().chain([own]).collect();
+    }
+    distinct(classes.iter().filter_map(method).collect())
+}
+
 /// What a call through the VMT at `offset` reaches: `virtual slot 13 (+0xc8): TShape.Area,
 /// TCircle.Area`, the methods of every class with that slot. When the object is of the class at
 /// `object`, its own method and those of the classes that inherit from it and override it:
@@ -58,20 +84,11 @@ pub fn slot_note(image: &Image, classes: &Classes, offset: u64, object: Option<V
         }
         shown.join(", ")
     };
-    let distinct = |mut targets: Vec<u64>| {
-        targets.sort_unstable();
-        targets.dedup();
-        targets
-    };
     let standard = standard_names.get(index).map_or_else(String::new, |name| format!(", {name}"));
     let made = matches!(object, Some(Value::Made(_)));
     let known = object.and_then(|object| classes.at(object.class()?)).and_then(|class| Some((class, method(class)?)));
     if let Some((class, own)) = known {
-        let inherits =
-            |other: &&Class| other.vmt != class.vmt && classes.lineage(other.vmt).any(|c| c.vmt == class.vmt);
-        let overrides =
-            classes.iter().filter(|_| !made).filter(inherits).filter_map(method).filter(|&target| target != own);
-        let overrides = distinct(overrides.collect());
+        let overrides = if made { Vec::new() } else { overrides(classes, class, index, own) };
         let others =
             if overrides.is_empty() { String::new() } else { format!(", overridden by {}", named(&overrides)) };
         return Some(SlotNote {

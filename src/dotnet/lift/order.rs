@@ -59,6 +59,10 @@ pub(super) struct Value {
     pub twin: usize,
     /// Where its type stands.
     pub source: Option<Source>,
+    /// It is a number in floating point, whatever `source` says.
+    pub real: bool,
+    /// For a comparison: its opposite, which the text alone does not tell when a side can be a NaN.
+    pub opposite: Option<String>,
     /// For `x - n` with `x` of a known type: `x`, its type and `n`, as a `switch` on `x` reads it.
     pub minus: Option<Box<(String, Source, i64)>>,
     /// For a `new` expression, the token of the constructor, 0 for an array's.
@@ -103,6 +107,22 @@ impl Lifter<'_> {
         self.push(text);
         if let Some(value) = self.stack.last_mut() {
             value.source = Some(source);
+        }
+    }
+
+    /// Push an expression that is a number in floating point when `real` holds.
+    pub(super) fn push_number(&mut self, text: String, real: bool) {
+        self.push(text);
+        if let Some(value) = self.stack.last_mut() {
+            value.real = real;
+        }
+    }
+
+    /// Push the comparison `(holds, fails)`.
+    pub(super) fn push_test(&mut self, (holds, fails): (String, String)) {
+        self.push(holds);
+        if let Some(value) = self.stack.last_mut() {
+            value.opposite = Some(fails);
         }
     }
 
@@ -202,7 +222,7 @@ impl Lifter<'_> {
             token == 0 || !(effect.leaks || effect.calls == Calls::Own)
         };
         let fresh = value.made.filter(|&token| private(token)).map(|_| self.temps).or(value.fresh);
-        Value { fresh, source: value.source, ..Value::from(temp) }
+        Value { fresh, source: value.source, real: value.real, ..Value::from(temp) }
     }
 
     pub(super) fn pop(&mut self) -> String {
@@ -241,7 +261,8 @@ impl Lifter<'_> {
         let copied = twin != 0 && self.waiting().iter().any(|&slot| self.stack[slot].twin == twin);
         if copied {
             for copy in self.stack.iter_mut().filter(|copy| copy.twin == twin) {
-                *copy = Value { text: target.to_owned(), twin, source: copy.source, ..Value::default() };
+                *copy =
+                    Value { text: target.to_owned(), twin, source: copy.source, real: copy.real, ..Value::default() };
             }
         }
         self.push_line(indent, &format!("{target} = {value};"));

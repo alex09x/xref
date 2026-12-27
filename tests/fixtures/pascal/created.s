@@ -6,7 +6,11 @@
 # Project: https://github.com/alex09x/xref
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-# type TShape = class function Area: Int64; virtual; end;
+# type TShape = class
+#        function Area: Int64; virtual;
+#        function Within(Limit: Int64): Boolean; virtual;
+#        function Fits(Limit: Int64): Boolean;    begin Result := Within(Limit) end;
+#      end;
 #      TCircle = class(TShape) function Area: Int64; override; end;
 #      TSquare = class(TShape) function Area: Int64; override; end;
 #      TRing = class(TCircle) function Area: Int64; override; end;
@@ -65,6 +69,34 @@ function P$DEMO_$$_LIBRARY$INT64$$INT64    # a record of function pointers, not 
   ret
 finish P$DEMO_$$_LIBRARY$INT64$$INT64
 
+function P$DEMO$_$TSHAPE_$__$$_FITS$INT64$$BOOLEAN    # hands its argument on to a virtual method (#531)
+  push rax
+  mov rax, qword ptr [rdi]
+  call qword ptr [rax+208]
+  test al, al
+  setne al
+  pop rcx
+  ret
+finish P$DEMO$_$TSHAPE_$__$$_FITS$INT64$$BOOLEAN
+
+function P$DEMO_$$_TRY$$BOOLEAN
+  push rax
+  mov esi, 1
+  mov rdi, offset vmt_TCircle
+  call "SYSTEM$_$TOBJECT_$__$$_CREATE$$TOBJECT"
+  mov rdi, rax
+  mov esi, 25
+  call "P$DEMO$_$TSHAPE_$__$$_FITS$INT64$$BOOLEAN"
+  pop rcx
+  ret
+finish P$DEMO_$$_TRY$$BOOLEAN
+
+function P$DEMO$_$TSHAPE_$__$$_WITHIN$INT64$$BOOLEAN
+  cmp qword ptr [rdi+8], rsi
+  setle al
+  ret
+finish P$DEMO$_$TSHAPE_$__$$_WITHIN$INT64$$BOOLEAN
+
 function P$DEMO_$$_MEASURE$$INT64
   mov esi, 1
   mov rdi, offset vmt_TCircle
@@ -119,7 +151,7 @@ vmt_\name: .quad 8, -8, \parent, name_\name, 0, 0, 0, rtti_\name, 0, 0, 0, 0
   .rept 13                              # the virtual methods of TObject
   .quad nothing
   .endr
-  .quad "P$DEMO$_$\symbol\()_$__$$_AREA$$INT64", 0
+  .quad "P$DEMO$_$\symbol\()_$__$$_AREA$$INT64", "P$DEMO$_$TSHAPE_$__$$_WITHIN$INT64$$BOOLEAN", 0
 .endm
 class TShape, TSHAPE, 0
 class TCircle, TCIRCLE, ref_TShape

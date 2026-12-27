@@ -153,6 +153,16 @@ impl Assembly {
     /// instance in place of its type's and method's generic parameters: `TKey` of
     /// `Dictionary<Command, int>::Add` is `Command`.
     pub fn instance_params(&self, token: u32) -> Option<Vec<String>> {
+        self.instance_sig(token).map(|sig| sig.params)
+    }
+
+    /// What the method a call token names returns, with the type arguments put in as in
+    /// [`Self::instance_params`].
+    pub fn instance_return(&self, token: u32) -> Option<String> {
+        self.instance_sig(token).map(|sig| sig.ret)
+    }
+
+    fn instance_sig(&self, token: u32) -> Option<MethodSig> {
         let t = &self.md.tables;
         let (method, method_args) = if table_of(token) == METHOD_SPEC {
             let row = row_of(token);
@@ -183,7 +193,7 @@ impl Assembly {
         let mut reader = Reader::new(self.md.heaps.blob(blob), |inner| self.type_name(inner));
         reader.type_params = type_args;
         reader.method_params = method_args;
-        reader.method().map(|sig| sig.params)
+        reader.method()
     }
 
     /// The field of a `Field` token.

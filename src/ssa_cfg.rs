@@ -199,7 +199,9 @@ fn classify_rw(
             continue;
         }
         let Some(g) = gpr_idx(r) else { continue };
-        let sz = u8::try_from(r.size()).unwrap_or(8);
+        // `lea ecx, [rdi+rdi*2]` takes the low half of the sum, which comes from the low half of `rdi`.
+        let size = if m == Mnemonic::Lea { r.size().min(ins.op0_register().size()) } else { r.size() };
+        let sz = u8::try_from(size).unwrap_or(8);
         let acc = u.access();
         if matches!(
             acc,

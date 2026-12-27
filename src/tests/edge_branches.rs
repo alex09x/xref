@@ -29,6 +29,7 @@ use crate::goto_elim::eliminate_forward_gotos;
 use crate::image::{Image, Segment};
 use crate::layout::{FieldInfo, scan_fn};
 use crate::layout_fmt::render_layout;
+use crate::opposite::Opposites;
 use crate::runtime::RuntimeMap;
 use crate::sig::{FnSig, call_reads_reg, fn_sig};
 use crate::slice::slice_rendered_c;
@@ -332,7 +333,7 @@ fn c_idents_mem_not_fields_sig_ssa_stack_goto_unrotate_and_types() {
         vec!["while (a) {", "  if (b) goto L_80;", "}", "L_80:", "return;"],
     ] {
         let mut lines: Vec<String> = case.into_iter().map(str::to_owned).collect();
-        eliminate_forward_gotos(&mut lines);
+        eliminate_forward_gotos(&mut lines, &Opposites::default());
     }
 
     let blocks = vec![

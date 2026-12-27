@@ -49,9 +49,8 @@ pub struct State {
     pub statements: Vec<String>,
     /// The last instruction that set the flags.
     pub flags: Option<super::compare::Comparison>,
-    /// After a conditional compare: the condition under which it compared, and the flags it set
-    /// otherwise (`nzcv`).
-    pub guard: Option<(String, u8)>,
+    /// After a conditional compare: the condition under which it compared.
+    pub guard: Option<super::compare::Guard>,
     /// The registers that the guard names, and whether it reads memory.
     pub guard_reads: (Regs, bool),
     /// The conditions, a bit for each code, that this instruction and those behind it read from the flags as
@@ -142,12 +141,65 @@ impl State {
         self.statements.push(statement.into());
     }
 
+    /// Makes the pending values of `registers` statements. One that reads the old content of a register comes
+    /// before the statement that changes it, also when it is not one of them itself (#547). `readers` are the
+    /// values that the current instruction has read already.
+    fn settle(&mut self, registers: Regs, readers: &mut [Value]) {
+        let named = |register: &usize| registers & (1 << register) != 0;
+        let mut waiting: Vec<usize> =
+            (0..64).filter(named).filter(|&register| self.pending[register].is_some()).collect();
+        let reads = |state: &Self, reader: usize, register: usize| {
+            reader != register && state.pending[reader].as_ref().is_some_and(|value| value.reads & (1 << register) != 0)
+        };
+        let mut at = 0;
+        while at < waiting.len() {
+            let readers = (0..64).filter(|&reader| reads(self, reader, waiting[at]));
+            let more: Vec<usize> = readers.filter(|reader| !waiting.contains(reader)).collect();
+            waiting.extend(more);
+            at += 1;
+        }
+        waiting.sort_unstable();
+        while !waiting.is_empty() {
+            let free = |&register: &usize| !waiting.iter().any(|&reader| reads(self, reader, register));
+            let next = waiting.iter().position(free).unwrap_or_else(|| {
+                // Two registers change places: the first one keeps its old content under another name.
+                self.keep_old(waiting[0], readers);
+                0
+            });
+            let next = waiting.remove(next);
+            if readers.iter().any(|value| value.reads & (1 << next) != 0) {
+                self.keep_old(next, readers);
+            }
+            self.materialize(next);
+        }
+    }
+
+    /// Gives the content of `register` a name of its own, which the pending values and `readers` read from now
+    /// on.
+    fn keep_old(&mut self, register: usize, readers: &mut [Value]) {
+        let name = self.names[register].clone();
+        let old = format!("old_{:x}_{register}", self.pc);
+        let ty = match (register, self.types.declared_bits(&name)) {
+            (32.., _) => "f64",
+            (_, Some(32)) => "u32",
+            _ => "u64",
+        };
+        self.statements.push(format!("{ty} {old} = {name};"));
+        let values = self.pending.iter_mut().flatten().chain(readers);
+        for value in values.filter(|value| value.reads & (1 << register) != 0) {
+            value.text = crate::idents::replace_ident(&value.text, &name, &old);
+            value.reads &= !(1 << register);
+        }
+    }
+
     /// Make a pending value a statement: `name = value;`.
     fn materialize(&mut self, register: usize) {
         if let Some(value) = self.pending[register].take()
             && value.text != self.names[register]
         {
             self.keep_flags(1 << register, &|_, _| false);
+            let long = self.types.is_wide(&value.text, 32) || self.types.is_negative(&value.text);
+            self.limit(register, if long { 64 } else { 32 });
             let statement = format!("{} = {};", self.names[register], trim(&value.text));
             self.statements.push(statement);
         }
@@ -162,12 +214,12 @@ impl State {
             return;
         }
         let pc = self.pc;
-        if let Some((guard, _)) = &mut self.guard
-            && (self.guard_reads.0 & changed != 0 || memory(guard, self.guard_reads.1))
+        if let Some(guard) = &mut self.guard
+            && (self.guard_reads.0 & changed != 0 || memory(&guard.holds, self.guard_reads.1))
         {
             let name = format!("cond_{pc:x}");
-            self.statements.push(format!("u8 {name} = {guard};"));
-            *guard = format!("{name} != 0");
+            self.statements.push(format!("u8 {name} = {};", trim(&guard.holds)));
+            (guard.holds, guard.fails) = (format!("{name} != 0"), format!("{name} == 0"));
             self.guard_reads = (0, false);
         }
         let Some(flags) = &mut self.flags else { return };
@@ -202,20 +254,17 @@ impl State {
     }
 
     /// Before `changed` registers take new values, keep the pending values that read them.
-    pub fn before_write(&mut self, changed: Regs) {
-        let keep: Vec<usize> = (0..64)
-            .filter(|&register| {
-                self.pending[register].as_ref().is_some_and(|value| value.reads & changed & !(1 << register) != 0)
-            })
-            .collect();
-        for register in keep {
-            self.materialize(register);
-        }
+    pub fn before_write(&mut self, changed: Regs, readers: &mut [Value]) {
+        let reads = |register: &usize| {
+            self.pending[*register].as_ref().is_some_and(|value| value.reads & changed & !(1 << register) != 0)
+        };
+        let keep = (0..64).filter(reads).fold(0, |set, register| set | 1 << register);
+        self.settle(keep, readers);
     }
 
     /// Before memory changes or a call: keep the pending values that read memory. A store to a stack slot
     /// changes its local, `slot`, and a call can change every local whose address it knows.
-    pub fn before_memory_change(&mut self, change: Change<'_>) {
+    pub fn before_memory_change(&mut self, change: Change<'_>, readers: &mut [Value]) {
         let reads = |text: &str, memory: bool| {
             memory
                 || match change {
@@ -226,19 +275,17 @@ impl State {
         };
         let read =
             |register: &usize| self.pending[*register].as_ref().is_some_and(|value| reads(&value.text, value.memory));
-        let keep: Vec<usize> = (0..64).filter(read).collect();
-        for register in keep {
-            self.materialize(register);
-        }
+        let keep = (0..64).filter(read).fold(0, |set, register| set | 1 << register);
+        self.settle(keep, readers);
         self.keep_flags(0, &reads);
     }
 
     /// Give a register a new value.
-    pub fn write(&mut self, register: usize, value: Value) {
+    pub fn write(&mut self, register: usize, mut value: Value) {
         if register >= 64 {
             return;
         }
-        self.before_write(1 << register);
+        self.before_write(1 << register, std::slice::from_mut(&mut value));
         self.pending[register] = Some(value);
         // The register does not have the result of the comparison any more.
         if let Some(flags) = self.flags.as_mut().filter(|flags| flags.result == Some(register)) {
@@ -246,9 +293,16 @@ impl State {
         }
     }
 
+    /// The variable of `register` has a value of `bits` bits.
+    pub fn limit(&mut self, register: usize, bits: u8) {
+        let name = &self.names[register];
+        std::rc::Rc::make_mut(&mut self.types).limit(name, bits);
+    }
+
     /// A register's value is now whatever a statement assigned it, by name.
     pub fn assigned(&mut self, register: usize) {
         if register < 64 {
+            self.limit(register, 64);
             self.pending[register] = None;
         }
     }
@@ -262,13 +316,12 @@ impl State {
         }
     }
 
-    /// At the end of a block: keep the pending values of the registers live past it.
-    pub fn finish(&mut self, live_out: Regs) {
-        for register in 0..64 {
-            if live_out & (1 << register) != 0 {
-                self.materialize(register);
-            }
-        }
+    /// At the end of a block: keep the pending values of the registers live past it. The branch there still
+    /// reads those of `read`.
+    pub fn finish(&mut self, live_out: Regs, read: Regs) {
+        // Nothing reads the others any more.
+        self.clobber(!(live_out | read));
+        self.settle(live_out, &mut []);
     }
 }
 

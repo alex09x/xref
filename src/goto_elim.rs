@@ -12,8 +12,8 @@
 //! skip-flag structuring for multi-level loop/guard exits.
 
 use crate::cfg::{indent, wrap_if};
-use crate::cond::invert_cond;
 use crate::loops::{rewrite_continues, stmt_gotos};
+use crate::opposite::Opposites;
 use crate::text_lines::{opens_block, parse_label, split_top_stmts};
 
 pub fn leading_pad(line: &str) -> &str {
@@ -169,7 +169,16 @@ fn rewrite_loop_gotos(loop_lines: &[String], target: u64, flag: &str) -> Option<
     Some(out)
 }
 
-fn rewrite_seq(seq: &[String], target: u64, flag: &str, need_flag: bool) -> Option<(Vec<String>, bool)> {
+/// The label that the jumps out of a part of the code go to.
+struct Exit<'a> {
+    target: u64,
+    /// The variable that says whether one of them was taken.
+    flag: &'a str,
+    opposites: &'a Opposites,
+}
+
+fn rewrite_seq(seq: &[String], exit: &Exit<'_>, need_flag: bool) -> Option<(Vec<String>, bool)> {
+    let &Exit { target, flag, opposites } = exit;
     let needle = format!("goto L_{target:x};");
     let stmts = split_top_stmts(seq)?;
     let Some(m) = stmts.iter().position(|&(s, e)| seq[s..e].iter().any(|l| l.contains(&needle))) else {
@@ -190,12 +199,12 @@ fn rewrite_seq(seq: &[String], target: u64, flag: &str, need_flag: bool) -> Opti
             out.extend(need_flag.then(|| format!("{pad}if ({cond}) {flag} = 1;")));
             return Some((out, need_flag));
         }
-        let (rest_out, rf) = rewrite_seq(&seq[s_end..], target, flag, need_flag)?;
+        let (rest_out, rf) = rewrite_seq(&seq[s_end..], exit, need_flag)?;
         let unpadded: Vec<String> = rest_out.iter().map(|s| s.strip_prefix(&pad).unwrap_or(s).to_owned()).collect();
         let wrapped = if need_flag {
             wrap_if(cond, &[format!("{flag} = 1;")], Some(&unpadded))
         } else {
-            wrap_if(&invert_cond(cond), &unpadded, None)
+            wrap_if(&opposites.of(cond), &unpadded, None)
         };
         out.extend(pad_lines(&pad, wrapped));
         return Some((out, need_flag || rf));
@@ -209,11 +218,11 @@ fn rewrite_seq(seq: &[String], target: u64, flag: &str, need_flag: bool) -> Opti
         let end = s_m.len() - 1;
         let else_pos = (1..end).find(|&k| leading_pad(&s_m[k]) == pad && s_m[k].trim() == "} else {");
         out.push(s_m[0].clone());
-        let (t_out, tf) = rewrite_seq(&s_m[1..else_pos.unwrap_or(end)], target, flag, has_tail)?;
+        let (t_out, tf) = rewrite_seq(&s_m[1..else_pos.unwrap_or(end)], exit, has_tail)?;
         out.extend(t_out);
         used_flag |= tf;
         if let Some(ep) = else_pos {
-            let (e_out, ef) = rewrite_seq(&s_m[ep + 1..end], target, flag, has_tail)?;
+            let (e_out, ef) = rewrite_seq(&s_m[ep + 1..end], exit, has_tail)?;
             out.push(s_m[ep].clone());
             out.extend(e_out);
             used_flag |= ef;
@@ -224,7 +233,7 @@ fn rewrite_seq(seq: &[String], target: u64, flag: &str, need_flag: bool) -> Opti
     }
 
     if m + 1 < stmts.len() {
-        let (rest_out, _) = rewrite_seq(&seq[s_end..], target, flag, need_flag)?;
+        let (rest_out, _) = rewrite_seq(&seq[s_end..], exit, need_flag)?;
         out.push(format!("{pad}if (!{flag}) {{"));
         out.extend(indent(&rest_out));
         out.push(format!("{pad}}}"));
@@ -233,7 +242,7 @@ fn rewrite_seq(seq: &[String], target: u64, flag: &str, need_flag: bool) -> Opti
     Some((out, used_flag))
 }
 
-fn step_eliminate_forward_label(lines: &mut Vec<String>) -> bool {
+fn step_eliminate_forward_label(lines: &mut Vec<String>, opposites: &Opposites) -> bool {
     let label_positions: Vec<(usize, u64)> =
         lines.iter().enumerate().filter_map(|(idx, s)| Some((idx, parse_label(s)?))).collect();
     for &(lbl_idx, addr) in label_positions.iter().rev() {
@@ -279,9 +288,11 @@ fn step_eliminate_forward_label(lines: &mut Vec<String>) -> bool {
             continue;
         }
         let flag = format!("skip_{addr:x}");
-        let Some((mut rewritten, used_flag)) =
-            rewrite_seq(&lines[sub_start..end_before_lbl], addr, &flag, else_join.is_some())
-        else {
+        let Some((mut rewritten, used_flag)) = rewrite_seq(
+            &lines[sub_start..end_before_lbl],
+            &Exit { target: addr, flag: &flag, opposites },
+            else_join.is_some(),
+        ) else {
             continue;
         };
         if used_flag {
@@ -298,13 +309,15 @@ fn step_eliminate_forward_label(lines: &mut Vec<String>) -> bool {
     false
 }
 
-pub fn eliminate_forward_gotos(lines: &mut Vec<String>) {
-    while sink_labels_inward(lines) || step_eliminate_forward_label(lines) {}
+/// Takes the jumps forward out of `lines`; `opposites` are those of the conditions in them.
+pub fn eliminate_forward_gotos(lines: &mut Vec<String>, opposites: &Opposites) {
+    while sink_labels_inward(lines) || step_eliminate_forward_label(lines, opposites) {}
 }
 
 #[cfg(test)]
 mod tests {
     use super::eliminate_forward_gotos;
+    use crate::opposite::Opposites;
 
     #[test]
     fn eliminates_cold_backward_branch_and_loop_exit_gotos() {
@@ -325,7 +338,7 @@ mod tests {
         .into_iter()
         .map(str::to_owned)
         .collect();
-        eliminate_forward_gotos(&mut lines);
+        eliminate_forward_gotos(&mut lines, &Opposites::default());
         let text = lines.join("\n");
         assert!(!text.contains("goto ") && !text.contains("L_"), "{text}");
         assert!(text.contains("u8 skip_80 = 0;") && text.contains("if (!skip_80)"), "{text}");

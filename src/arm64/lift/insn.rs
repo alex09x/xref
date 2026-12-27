@@ -16,9 +16,10 @@
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, ShiftStyle, SizeCode};
 
 use super::access::{CLOBBERED, gpr, is_pair_load, is_store, simd};
-use super::compare::{Comparison, How, condition, depends, opposite};
+use super::arith;
+use super::compare::{Comparison, Guard, How, condition, depends, opposite};
+use super::signature::{Returned, Signature};
 use super::state::{Change, State, Value, trim};
-use crate::idents::has_ident;
 
 /// How a block ends after an instruction.
 pub enum Flow {
@@ -54,11 +55,12 @@ pub struct Context<'a> {
     pub live_out: u64,
     /// The registers live after this instruction.
     pub live_after: u64,
-    /// Whether the function returns a value in `x0` (or `d0`).
-    pub returns: bool,
-    /// What pseudo-C calls the function or import at a code address, and how many integer
-    /// arguments it reads.
-    pub callee: &'a dyn Fn(u64) -> (String, usize),
+    pub returned: Returned,
+    /// Whether that value has 32 bits.
+    pub returns_half: bool,
+    /// What pseudo-C calls the function or import at a code address, and what it takes and gives back
+    /// when its code is known.
+    pub callee: &'a dyn Fn(u64) -> (String, Option<Signature>),
     /// A data address as pseudo-C names it: a string literal, a function, else the number.
     pub constant: &'a dyn Fn(u64) -> String,
     pub function: &'a std::ops::Range<u64>,
@@ -120,7 +122,7 @@ pub(super) fn width(ty: &str) -> i64 {
 }
 
 /// `a op b` in parentheses.
-fn binary(a: &Value, op: &str, b: &Value) -> Value {
+pub(super) fn binary(a: &Value, op: &str, b: &Value) -> Value {
     Value {
         text: format!("({} {op} {})", a.text, b.text),
         reads: a.reads | b.reads,
@@ -130,7 +132,9 @@ fn binary(a: &Value, op: &str, b: &Value) -> Value {
 }
 
 fn hex(value: i64) -> String {
-    if value < 0 { format!("-{:#x}", value.unsigned_abs()) } else { format!("{value:#x}") }
+    // C takes `0x80000001` as an unsigned number of 32 bits, and so what a minus makes of it.
+    let short = value.unsigned_abs() > u64::from(u32::MAX) || value.unsigned_abs() <= 0x7fff_ffff;
+    if value < 0 && short { format!("-{:#x}", value.unsigned_abs()) } else { format!("{value:#x}") }
 }
 
 /// The value of an operand: a register, a shifted or extended register, an immediate.
@@ -140,7 +144,12 @@ pub fn value(state: &State, operand: &Operand) -> Value {
         Operand::RegShift(style, amount, size, n) => {
             let base = if n == 31 { Value::constant("0") } else { state.read(usize::from(n)) };
             let shifted = |op: &str| {
-                if amount == 0 { base.clone() } else { binary(&base, op, &Value::constant(amount.to_string())) }
+                if amount == 0 {
+                    return base.clone();
+                }
+                let shifted = binary(&base, op, &Value::constant(amount.to_string()));
+                let bits = if size == SizeCode::W { 32 } else { 64 };
+                Value { text: state.types.computed_in(&shifted.text, bits), ..shifted }
             };
             match style {
                 ShiftStyle::LSL | ShiftStyle::UXTX | ShiftStyle::SXTX => shifted("<<"),
@@ -150,13 +159,10 @@ pub fn value(state: &State, operand: &Operand) -> Value {
                     let text = state.types.as_number(&base.text, style == ShiftStyle::ASR, bits);
                     binary(&Value { text, ..base }, ">>", &Value::constant(amount.to_string()))
                 }
-                ShiftStyle::ROR => Value { text: format!("__ror({}, {amount})", base.text), ..base },
-                ShiftStyle::UXTB => Value { text: format!("(u8){}", base.text), ..base },
-                ShiftStyle::UXTH => Value { text: format!("(u16){}", base.text), ..base },
-                ShiftStyle::UXTW => Value { text: format!("(u32){}", base.text), ..base },
-                ShiftStyle::SXTB => Value { text: format!("(i8){}", base.text), ..base },
-                ShiftStyle::SXTH => Value { text: format!("(i16){}", base.text), ..base },
-                ShiftStyle::SXTW => Value { text: format!("(i32){}", base.text), ..base },
+                ShiftStyle::ROR => {
+                    arith::turned(state, (&base, &base), u32::from(amount), if size == SizeCode::W { 32 } else { 64 })
+                }
+                _ => arith::extended(&base, style, amount),
             }
         }
         Operand::Immediate(value) => Value::constant(number(u64::from(value))),
@@ -169,7 +175,7 @@ pub fn value(state: &State, operand: &Operand) -> Value {
 }
 
 /// The width of a register operand: 32 for `w0`.
-const fn bits(operand: &Operand) -> u8 {
+pub(super) const fn bits(operand: &Operand) -> u8 {
     match operand {
         Operand::Register(SizeCode::W, _)
         | Operand::RegisterOrSP(SizeCode::W, _)
@@ -179,7 +185,7 @@ const fn bits(operand: &Operand) -> u8 {
 }
 
 /// The value of an operand for an instruction that takes it with or without a sign.
-fn signed_value(state: &State, operand: &Operand, signed: bool) -> Value {
+pub(super) fn signed_value(state: &State, operand: &Operand, signed: bool) -> Value {
     let value = value(state, operand);
     Value { text: state.types.as_number(&value.text, signed, bits(operand)), ..value }
 }
@@ -230,6 +236,18 @@ fn deref(address: &Value, ty: &str) -> Value {
     Value { text: format!("*({ty} *){}", wrap(&address.text)), reads: address.reads, memory: true, once: false }
 }
 
+/// What a load of the type `ty` gets from `address`. A slot has a type of its own, without a sign (#532).
+fn loaded(state: &State, address: &Value, ty: &str) -> Value {
+    let value = deref(address, ty);
+    let slot = state.types.declared_bits(&value.text);
+    let bits = u8::try_from(width(ty) * 8).unwrap_or(64);
+    let whole = ty.starts_with(['f', 'u']) && slot.is_none_or(|slot| slot <= bits || bits >= 64);
+    if value.text.starts_with('*') || whole {
+        return value;
+    }
+    Value { text: crate::c_types::cast(&value.text, &ty[..1], bits), ..value }
+}
+
 /// An address in parentheses unless it is one name or number.
 fn wrap(text: &str) -> String {
     if text.starts_with('(') || text.chars().all(|c| c.is_alphanumeric() || c == '_') {
@@ -263,9 +281,11 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
     let dest = register(&ops[0]);
     let set = |state: &mut State, value: Value| {
         if let Some(register) = dest {
+            let value = arith::held(state, instruction, value);
             state.write(register, value);
         }
     };
+    let computed = |state: &State, value: Value| arith::computed(state, &ops[0], value);
     // Any other flag-setting instruction ends a conditional compare's guard.
     if matches!(opcode, Opcode::SUBS | Opcode::ADDS | Opcode::ANDS | Opcode::FCMP | Opcode::FCMPE) {
         state.guard = None;
@@ -278,8 +298,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
     match context.kind {
         // The authenticated returns and calls and jumps through a register.
         super::super::decode::Kind::Return if opcode != Opcode::RET => {
-            let value = context.returns.then(|| state.read(0));
-            return Flow::Return(value.map_or_else(|| "return;".to_owned(), |v| format!("return {};", trim(&v.text))));
+            return returned(state, context);
         }
         super::super::decode::Kind::IndirectCall(register) if opcode != Opcode::BLR => {
             let target = state.read(usize::from(register));
@@ -289,8 +308,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
     }
     // A return the address decoder does not know (`retabsppc`).
     if mnemonic.starts_with("reta") {
-        let value = context.returns.then(|| state.read(0));
-        return Flow::Return(value.map_or_else(|| "return;".to_owned(), |v| format!("return {};", trim(&v.text))));
+        return returned(state, context);
     }
     if mnemonic.starts_with("udf") || matches!(opcode, Opcode::BRK | Opcode::HLT) {
         return Flow::Return("__builtin_trap();".to_owned());
@@ -316,7 +334,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             }
         }
         Opcode::ADD | Opcode::SUB => {
-            let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
+            let (a, b) = (value(state, &ops[1]), arith::second(state, instruction));
             // `adrp` and `add` name one address.
             if opcode == Opcode::ADD
                 && let (Some(page), Some(offset)) = (parse_number(&a.text), parse_number(&b.text))
@@ -325,11 +343,13 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             } else if b.text == "0" {
                 set(state, a);
             } else {
-                set(state, binary(&a, if opcode == Opcode::ADD { "+" } else { "-" }, &b));
+                let sum = computed(state, binary(&a, if opcode == Opcode::ADD { "+" } else { "-" }, &b));
+                set(state, sum);
             }
         }
-        Opcode::SUBS | Opcode::ADDS | Opcode::ANDS => {
-            let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
+        Opcode::SUBS | Opcode::ADDS | Opcode::ANDS | Opcode::BICS => {
+            let (a, b) = (value(state, &ops[1]), arith::second(state, instruction));
+            let b = if opcode == Opcode::BICS { arith::inverted(state, &ops[1], &b) } else { b };
             let (how, op) = match opcode {
                 Opcode::SUBS => (How::Difference, "-"),
                 Opcode::ADDS => (How::Sum, "+"),
@@ -338,7 +358,8 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             state.flags = Some(Comparison::new(a.clone(), b.clone(), how, bits(&ops[1])));
             state.guard = None;
             if !is_zero(&ops[0]) {
-                set(state, binary(&a, op, &b));
+                let result = computed(state, binary(&a, op, &b));
+                set(state, result);
                 if let Some(flags) = &mut state.flags {
                     flags.result = dest;
                 }
@@ -346,21 +367,40 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         }
         Opcode::AND | Opcode::ORR | Opcode::EOR | Opcode::BIC | Opcode::ORN | Opcode::EON => {
             let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
+            let not = || arith::inverted(state, &ops[0], &b);
+            if let (Some(a), Some(b)) = (parse_number(&a.text), parse_number(&b.text)) {
+                let known = match opcode {
+                    Opcode::ORR => Some(a | b),
+                    Opcode::AND => Some(a & b),
+                    Opcode::EOR => Some(a ^ b),
+                    _ => None,
+                };
+                if let Some(known) = known {
+                    set(state, Value::constant(number(known)));
+                    return Flow::Next;
+                }
+            }
             let result = match opcode {
-                // `mov` is `orr` with the zero register.
-                Opcode::ORR if a.text == "0" => b,
+                // `mov` is `orr` with the zero register, and `mvn` is `orn` with it.
+                Opcode::ORR if a.text == "0" => return moved(state, instruction, dest, b),
+                Opcode::ORN if a.text == "0" => not(),
                 Opcode::ORR => binary(&a, "|", &b),
                 Opcode::AND => binary(&a, "&", &b),
                 Opcode::EOR => binary(&a, "^", &b),
-                Opcode::BIC => binary(&a, "& ~", &b),
-                Opcode::ORN => binary(&a, "| ~", &b),
-                _ => binary(&a, "^ ~", &b),
+                Opcode::BIC => binary(&a, "&", &not()),
+                Opcode::ORN => binary(&a, "|", &not()),
+                _ => binary(&a, "^", &not()),
             };
+            let result = computed(state, result);
             set(state, result);
         }
         Opcode::MOVN => {
             let v = value(state, &ops[1]);
-            let text = parse_number(&v.text).map_or_else(|| format!("~{}", v.text), |n| hex(!(n.cast_signed())));
+            let inverse = |n: u64| match bits(&ops[0]) {
+                32 if n >> 31 == 1 => hex((!n & 0xffff_ffff).cast_signed()),
+                _ => hex((!n).cast_signed()),
+            };
+            let text = parse_number(&v.text).map_or_else(|| format!("~{}", v.text), inverse);
             set(state, Value::constant(text));
         }
         Opcode::MOVK => {
@@ -373,39 +413,34 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             set(state, merged);
         }
         Opcode::MADD | Opcode::MSUB => {
-            let product = binary(&value(state, &ops[1]), "*", &value(state, &ops[2]));
+            let product = computed(state, binary(&value(state, &ops[1]), "*", &value(state, &ops[2])));
             let addend = value(state, &ops[3]);
             let result = match (opcode, addend.text.as_str()) {
                 (_, "0") => product,
                 (Opcode::MADD, _) => binary(&addend, "+", &product),
                 _ => binary(&addend, "-", &product),
             };
+            let result = computed(state, result);
             set(state, result);
         }
-        // `smull`, `umull` and the accumulating forms: a widening multiply.
         Opcode::SMADDL | Opcode::UMADDL | Opcode::SMSUBL | Opcode::UMSUBL => {
-            let product = binary(&value(state, &ops[1]), "*", &value(state, &ops[2]));
-            let addend = value(state, &ops[3]);
-            let result = match (opcode, addend.text.as_str()) {
-                (_, "0") => product,
-                (Opcode::SMADDL | Opcode::UMADDL, _) => binary(&addend, "+", &product),
-                _ => binary(&addend, "-", &product),
-            };
-            set(state, result);
+            let product = arith::long_product(state, instruction);
+            set(state, product);
         }
         // A scalar widening multiply (`smull x0, w1, w2`).
         Opcode::SMULL | Opcode::UMULL if matches!(ops[1], Operand::Register(..)) => {
-            set(state, binary(&value(state, &ops[1]), "*", &value(state, &ops[2])));
+            let product = arith::long_product(state, instruction);
+            set(state, product);
         }
         // A conditional compare: compares under the condition, else sets the flags it names.
         Opcode::CCMP | Opcode::CCMN => {
             let (Operand::Immediate(nzcv), Operand::ConditionCode(code)) = (ops[2], ops[3]) else { return Flow::Next };
-            let guard = condition(state, code);
+            let (holds, fails) = (condition(state, code), opposite(state, code));
             state.guard_reads = depends(state);
             let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
             let how = if opcode == Opcode::CCMP { How::Difference } else { How::Sum };
             state.flags = Some(Comparison::new(a, b, how, bits(&ops[0])));
-            state.guard = Some((guard, u8::try_from(nzcv & 0xf).unwrap_or(0)));
+            state.guard = Some(Guard { holds, fails, nzcv: u8::try_from(nzcv & 0xf).unwrap_or(0) });
             return Flow::Next;
         }
         Opcode::SDIV | Opcode::UDIV => {
@@ -413,46 +448,45 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             let quotient = binary(&number(&ops[1]), "/", &number(&ops[2]));
             set(state, quotient);
         }
-        Opcode::LSLV => set(state, binary(&value(state, &ops[1]), "<<", &value(state, &ops[2]))),
+        Opcode::LSLV => {
+            let shifted = computed(state, binary(&value(state, &ops[1]), "<<", &value(state, &ops[2])));
+            set(state, shifted);
+        }
         Opcode::LSRV | Opcode::ASRV => {
             let shifted = signed_value(state, &ops[1], opcode == Opcode::ASRV);
             set(state, binary(&shifted, ">>", &value(state, &ops[2])));
         }
         Opcode::SMULH | Opcode::UMULH => {
-            let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
-            set(
-                state,
-                Value {
-                    text: format!("__mulh({}, {})", a.text, b.text),
-                    reads: a.reads | b.reads,
-                    memory: a.memory || b.memory,
-                    once: false,
-                },
-            );
+            let product = arith::high_product(state, instruction);
+            set(state, product);
         }
-        Opcode::UBFM | Opcode::SBFM => {
-            let source = value(state, &ops[1]);
+        Opcode::EXTR => {
+            let Operand::Immediate(places) = ops[3] else { return unknown(state, context, dest) };
+            let (above, low) = (value(state, &ops[1]), value(state, &ops[2]));
+            let turned = arith::turned(state, (&above, &low), places, u32::from(bits(&ops[0])));
+            set(state, turned);
+        }
+        Opcode::UBFM | Opcode::SBFM | Opcode::BFM => {
             let (Operand::Immediate(rotate), Operand::Immediate(top)) = (ops[2], ops[3]) else { return Flow::Next };
-            // A shift to the right keeps the sign or not (`asr`, `lsr`).
-            let signed = opcode == Opcode::SBFM;
-            let shifts = top + 1 == u32::from(bits(&ops[0]));
-            let source = if shifts { signed_value(state, &ops[1], signed) } else { source };
-            set(state, bitfield(signed, &source, rotate, top, u32::from(bits(&ops[0]))));
+            let field = if opcode == Opcode::BFM { arith::inserted } else { arith::bitfield };
+            let field = field(state, instruction, rotate, top);
+            set(state, field);
         }
         Opcode::CSEL | Opcode::CSINC | Opcode::CSINV | Opcode::CSNEG => {
             let Operand::ConditionCode(code) = ops[3] else { return Flow::Next };
-            let cond = condition(state, code);
+            let (cond, other_way) = (condition(state, code), opposite(state, code));
             state.flag_codes = context.flag_codes;
             let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
             let other = match opcode {
                 Opcode::CSEL => b.text.clone(),
                 Opcode::CSINC if b.text == "0" => "1".to_owned(),
-                Opcode::CSINC => format!("({} + 1)", b.text),
-                Opcode::CSINV => format!("~{}", b.text),
-                _ => format!("-{}", b.text),
+                Opcode::CSINC if b.text == "1" => "2".to_owned(),
+                Opcode::CSINC => computed(state, Value::constant(format!("({} + 1)", b.text))).text,
+                Opcode::CSINV => arith::inverted(state, &ops[0], &b).text,
+                _ => computed(state, Value::constant(format!("-{}", b.text))).text,
             };
             let text = match (a.text.as_str(), other.as_str()) {
-                ("0", "1") => format!("!({cond})"),
+                ("0", "1") => format!("({})", trim(&other_way)),
                 _ => format!("({cond} ? {} : {other})", a.text),
             };
             let (reads, memory) = depends(state);
@@ -479,14 +513,22 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             set(state, Value { text: format!("{name}({})", trim(&v.text)), ..v });
         }
         Opcode::SCVTF | Opcode::UCVTF | Opcode::FCVTZS | Opcode::FCVTZU | Opcode::FCVT => {
-            let v = value(state, &ops[1]);
-            let ty = match (&ops[0], opcode) {
-                (Operand::SIMDRegister(SIMDSizeCode::S, _), _) => "f32",
-                (Operand::SIMDRegister(_, _), _) => "f64",
-                (_, Opcode::FCVTZU) => "u64",
-                _ => "i64",
-            };
-            set(state, Value { text: format!("({ty}){}", v.text), ..v });
+            let converted = arith::converted(state, instruction);
+            set(state, converted);
+        }
+        Opcode::FCSEL => {
+            let Operand::ConditionCode(code) = ops[3] else { return unknown(state, context, dest) };
+            let cond = condition(state, code);
+            state.flag_codes = context.flag_codes;
+            let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
+            let (reads, memory) = depends(state);
+            let text = format!("({cond} ? {} : {})", a.text, b.text);
+            let (reads, memory) = (reads | a.reads | b.reads, memory || a.memory || b.memory);
+            set(state, Value { text, reads, memory, once: false });
+        }
+        Opcode::FMADD | Opcode::FMSUB | Opcode::FNMADD | Opcode::FNMSUB | Opcode::FNMUL => {
+            let sum = arith::fused(state, instruction);
+            set(state, sum);
         }
         Opcode::FCMP | Opcode::FCMPE => {
             let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
@@ -513,13 +555,13 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::Bcc(code) => {
             let Some(target) = branch_target(instruction, context.pc) else { return Flow::Next };
             // The values that the block hands on are set in front of the branch.
-            state.finish(context.live_out);
+            state.finish(context.live_out, 0);
             return Flow::Cond { cond: condition(state, code), neg: opposite(state, code), target };
         }
         Opcode::CBZ | Opcode::CBNZ => {
             let Some(target) = branch_target(instruction, context.pc) else { return Flow::Next };
-            state.finish(context.live_out);
-            let v = value(state, &ops[0]);
+            state.finish(context.live_out, register(&ops[0]).map_or(0, |tested| 1 << tested));
+            let v = arith::exact(state, value(state, &ops[0]), bits(&ops[0]));
             let (op, other) = if opcode == Opcode::CBZ { ("==", "!=") } else { ("!=", "==") };
             let test = |op: &str| format!("{} {op} 0", v.text);
             return Flow::Cond { cond: test(op), neg: test(other), target };
@@ -527,25 +569,41 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::TBZ | Opcode::TBNZ => {
             let (Operand::Imm16(bit) | Operand::ImmShift(bit, _)) = ops[1] else { return Flow::Next };
             let Some(target) = branch_target(instruction, context.pc) else { return Flow::Next };
-            state.finish(context.live_out);
+            state.finish(context.live_out, register(&ops[0]).map_or(0, |tested| 1 << tested));
             let v = value(state, &ops[0]);
             let (op, other) = if opcode == Opcode::TBZ { ("==", "!=") } else { ("!=", "==") };
             let test = |op: &str| format!("({} & {:#x}) {op} 0", v.text, 1_u64 << bit);
             return Flow::Cond { cond: test(op), neg: test(other), target };
         }
-        Opcode::RET => {
-            let value = context.returns.then(|| state.read(0));
-            return Flow::Return(value.map_or_else(|| "return;".to_owned(), |v| format!("return {};", trim(&v.text))));
-        }
-        _ => {
-            state.emit(format!("/* {} */", (context.text)()));
-            if let Some(register) = dest {
-                state.write(
-                    register,
-                    Value::constant(format!("__{}", (context.text)().split(' ').next().unwrap_or("op"))),
-                );
-            }
-        }
+        Opcode::RET => return returned(state, context),
+        _ => return unknown(state, context, dest),
+    }
+    Flow::Next
+}
+
+/// The end of the function with what it returns. The type of the function cuts the value itself.
+fn returned(state: &State, context: &Context<'_>) -> Flow {
+    match context.returned {
+        Returned::Nothing => return Flow::Return("return;".to_owned()),
+        Returned::Float(_) => return Flow::Return(format!("return {};", trim(&state.read(32).text))),
+        Returned::Integer => {}
+    }
+    let value = state.read(0).text;
+    let below = parse_number(&value).and_then(|number| u32::try_from(number).ok()).map(u32::cast_signed);
+    let text = match below.filter(|number| context.returns_half && (-0x1000..0).contains(number)) {
+        Some(number) => hex(number.into()),
+        None if context.returns_half => trim(crate::c_types::stored(&value, 32)).to_owned(),
+        None => trim(&value).to_owned(),
+    };
+    Flow::Return(format!("return {text};"))
+}
+
+/// An instruction without pseudo-C of its own stays as a comment, and its result has its name.
+fn unknown(state: &mut State, context: &Context<'_>, dest: Option<usize>) -> Flow {
+    let text = (context.text)();
+    state.emit(format!("/* {text} */"));
+    if let Some(register) = dest {
+        state.write(register, Value::constant(format!("__{}", text.split(' ').next().unwrap_or("op"))));
     }
     Flow::Next
 }
@@ -587,26 +645,13 @@ fn branch_target(instruction: &Instruction, pc: u64) -> Option<u64> {
     })
 }
 
-/// `ubfm` and `sbfm` as the shift, extension or field extraction they encode.
-fn bitfield(signed: bool, source: &Value, rotate: u32, top: u32, bits: u32) -> Value {
-    let with = |text: String| Value { text, ..source.clone() };
-    let s = &source.text;
-    match (signed, rotate, top) {
-        (false, 0, 7) => with(format!("(u8){s}")),
-        (false, 0, 15) => with(format!("(u16){s}")),
-        (true, 0, 7) => with(format!("(i8){s}")),
-        (true, 0, 15) => with(format!("(i16){s}")),
-        (true, 0, 31) => with(format!("(i32){s}")),
-        (_, r, s_) if s_ == bits - 1 => with(format!("({s} >> {r})")),
-        (false, r, s_) if s_ + 1 == r => with(format!("({s} << {})", bits - r)),
-        (true, r, s_) if s_ >= r => {
-            // The top bit of the field is its sign.
-            let left = bits - 1 - s_;
-            with(format!("((i{bits})({s} << {left}) >> {})", left + r))
-        }
-        (false, r, s_) if s_ >= r => with(format!("(({s} >> {r}) & {:#x})", (1_u64 << (s_ - r + 1)) - 1)),
-        _ => with(format!("__bfm({s}, {rotate}, {top})")),
+/// `mov`: the register `dest` gets `value`.
+fn moved(state: &mut State, instruction: &Instruction, dest: Option<usize>, value: Value) -> Flow {
+    if let Some(register) = dest {
+        let value = arith::held(state, instruction, value);
+        state.write(register, value);
     }
+    Flow::Next
 }
 
 /// A store: `*(T *)(address) = value;`, a pair as two.
@@ -619,19 +664,20 @@ fn store(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
     let read = |state: &State| -> Vec<Value> {
         ops.iter().take(if pair { 2 } else { 1 }).map(|operand| value(state, operand)).collect()
     };
-    let mut values = read(state);
-    let mut targets = vec![deref(&address, ty).text];
-    if pair {
-        targets.push(deref(&offset(&address, width(ty)), ty).text);
+    let targets = |address: &Value| {
+        let mut targets = vec![deref(address, ty).text];
+        if pair {
+            targets.push(deref(&offset(address, width(ty)), ty).text);
+        }
+        targets
+    };
+    let locals: Vec<String> = targets(&address).into_iter().filter(|target| !target.starts_with('*')).collect();
+    let mut address = [address];
+    for change in std::iter::once(Change::Memory).chain(locals.iter().map(|local| Change::Slot(local))) {
+        state.before_memory_change(change, &mut address);
     }
-    let locals = targets.iter().filter(|target| !target.starts_with('*'));
-    for change in std::iter::once(Change::Memory).chain(locals.map(|local| Change::Slot(local))) {
-        state.before_memory_change(change);
-    }
-    // The first store of a pair can change what the second one has read.
-    if values.last().is_some_and(|second| pair && (second.memory || has_ident(&second.text, &targets[0]))) {
-        values = read(state);
-    }
+    // What the values were read from has its own statements now.
+    let (values, targets) = (read(state), targets(&address[0]));
     for (target, stored) in targets.iter().zip(&values) {
         state.emit(format!("{target} = {};", trim(&stored.text)));
     }
@@ -659,66 +705,82 @@ fn load(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
     let memory = if pair { &ops[2] } else { &ops[1] };
     let ty = memory_type(instruction.opcode, &ops[0]);
     let (address, writeback) = address(state, context, memory, ty);
-    let loaded = deref(&address, ty);
+    let loaded = loaded(state, &address, ty);
+    let second = pair.then(|| self::loaded(state, &offset(&address, width(ty)), ty));
     if let Some(register) = register(&ops[0]) {
         state.write(register, loaded);
     }
-    if pair && let Some(register) = register(&ops[1]) {
-        state.write(register, deref(&offset(&address, width(ty)), ty));
+    if let (Some(second), Some(register)) = (second, register(&ops[1])) {
+        state.write(register, second);
     }
     if let Some((base, next)) = writeback {
         state.write(base, next);
     }
 }
 
+/// The text of a call of `name` with the arguments in the first `integers` of `x0` to `x7` and `floats` of
+/// `d0` to `d7`. The values of the registers the call changes die
+/// with it (the ones it takes are in its arguments); the values that read those registers, or memory, become
+/// statements first.
+fn called(state: &mut State, name: &str, (integers, floats): (usize, usize)) -> String {
+    let registers = (0..integers).chain((0..floats).map(|register| 32 + register));
+    let mut arguments: Vec<Value> = registers.map(|register| state.read(register)).collect();
+    state.clobber(CLOBBERED);
+    state.before_write(CLOBBERED, &mut arguments);
+    state.before_memory_change(Change::Call, &mut arguments);
+    let arguments: Vec<&str> = arguments.iter().map(|value| trim(&value.text)).collect();
+    format!("{name}({})", arguments.join(", "))
+}
+
 /// A call through a register holding `target` (an authenticated `blraa`).
 fn call_through(state: &mut State, context: &Context<'_>, target: &Value) -> Flow {
     let name = wrap(trim(&target.text));
-    let arguments: Vec<String> =
-        (0..context.passes).map(|register| trim(&state.read(register).text).to_owned()).collect();
-    let text = format!("{name}({})", arguments.join(", "));
-    state.clobber(CLOBBERED);
-    state.before_write(CLOBBERED);
-    state.before_memory_change(Change::Call);
-    if context.live_after & (gpr(0) | simd(0)) != 0 {
-        state.emit(format!("{} = {text};", state.name(0)));
-        state.assigned(0);
-    } else {
-        state.emit(format!("{text};"));
-    }
+    let text = called(state, &name, (context.passes, 0));
+    keep_result(state, context, &text, None);
     Flow::Next
 }
 
 /// A call (`bl`, `blr`) or a tail call (`b` out of the function): its arguments are the argument
 /// registers the callee reads; its result is `x0` when the code after it reads `x0`.
 fn call(state: &mut State, context: &Context<'_>, instruction: &Instruction, tail: bool) -> Flow {
-    let (name, arity) = match instruction.opcode {
+    let (name, known) = match instruction.opcode {
         // A call through a register calls the pointer it holds.
-        Opcode::BLR => (wrap(trim(&value(state, &instruction.operands[0]).text)), usize::MAX),
+        Opcode::BLR => (wrap(trim(&value(state, &instruction.operands[0]).text)), None),
         _ => branch_target(instruction, context.pc)
-            .map_or_else(|| ("fn_unknown".to_owned(), 0), |target| (context.callee)(target)),
+            .map_or_else(|| ("fn_unknown".to_owned(), Some(Signature::default())), |target| (context.callee)(target)),
     };
-    let arity = if arity == usize::MAX { context.passes } else { arity };
-    let arguments: Vec<String> =
-        (0..arity.min(8)).map(|register| trim(&state.read(register).text).to_owned()).collect();
-    let text = format!("{name}({})", arguments.join(", "));
-    // The values of the registers the call changes die with it (the ones it takes are in its
-    // arguments); the values that read those registers, or memory, become statements first.
-    state.clobber(CLOBBERED);
-    state.before_write(CLOBBERED);
-    state.before_memory_change(Change::Call);
+    let text = called(state, &name, known.map_or((context.passes, 0), |known| (known.integers, known.floats)));
     if tail {
-        return Flow::Return(if context.returns { format!("return {text};") } else { format!("{text};") });
+        let gives = context.returned != Returned::Nothing;
+        return Flow::Return(if gives { format!("return {text};") } else { format!("{text};") });
     }
     if context.fold_result {
-        state.write(0, Value { text, reads: 0, memory: true, once: true });
-    } else if context.live_after & (gpr(0) | simd(0)) != 0 {
-        state.emit(format!("{} = {text};", state.name(0)));
-        state.assigned(0);
+        let register = result_register(context, known);
+        state.write(register, Value { text, reads: 0, memory: true, once: true });
     } else {
-        state.emit(format!("{text};"));
+        keep_result(state, context, &text, known);
     }
     Flow::Next
+}
+
+/// The register that a call of a function with the signature `known` has its result in.
+fn result_register(context: &Context<'_>, known: Option<Signature>) -> usize {
+    match known.map(|known| known.returned) {
+        Some(Returned::Float(_)) => 32,
+        // Only one of the two is read behind a call of unknown code.
+        None if context.live_after & gpr(0) == 0 && context.live_after & simd(0) != 0 => 32,
+        _ => 0,
+    }
+}
+
+/// The call `text` as a statement, with its result in a variable when the code behind it reads one.
+fn keep_result(state: &mut State, context: &Context<'_>, text: &str, known: Option<Signature>) {
+    let register = result_register(context, known);
+    if context.live_after & (1 << register) == 0 {
+        return state.emit(format!("{text};"));
+    }
+    state.emit(format!("{} = {text};", state.name(register)));
+    state.assigned(register);
 }
 
 /// A constant as the x86-64 pseudo-C writes one: small values in decimal, the rest in hex.

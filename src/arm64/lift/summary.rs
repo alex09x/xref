@@ -13,15 +13,14 @@
 //! register, and each return with the constant it returns. A slice is the statement slice the
 //! x86-64 command takes, over the pseudo-C the arm64 lifter writes.
 
-use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::ops::Range;
 
 use yaxpeax_arm::armv8::a64::{Opcode, Operand};
 
 use super::access::{self, Regs};
-use super::{Function, call_reads, decode_function, lift_function};
+use super::{Function, Returned, Signatures, decode_function, lift_function};
 use crate::card::model::{
     CalleeCall, CardInputs, ExitInfo, FieldStore, FunctionCard, FunctionSpan, IndirectCall, PanicCall,
 };
@@ -31,8 +30,8 @@ use crate::image::Image;
 
 /// The function at `range`, decoded with its callees' parameter counts.
 fn decoded(image: &Image, range: &Range<u64>) -> Option<Function> {
-    let cache = RefCell::new(HashMap::new());
-    decode_function(image, range.clone(), &|target| call_reads(image, &cache, target))
+    let signatures = Signatures::default();
+    decode_function(image, range.clone(), &|target| signatures.of(image, target))
 }
 
 /// The pseudo-C `xref c` prints for the function holding `va`.
@@ -171,7 +170,11 @@ pub fn card(image: &Image, range: &Range<u64>) -> FunctionCard {
     card.inputs.registers = (super::render::parameters(&function, lifted.parameters).into_iter())
         .map(|register| if register < 32 { format!("x{register}") } else { format!("d{}", register - 32) })
         .collect();
-    let returned: Vec<String> = if lifted.returns { vec!["x0".to_owned()] } else { Vec::new() };
+    let returned: Vec<String> = match lifted.returned {
+        Returned::Nothing => Vec::new(),
+        Returned::Integer => vec!["x0".to_owned()],
+        Returned::Float(_) => vec!["d0".to_owned()],
+    };
     card.return_registers.clone_from(&returned);
     card.stores = stores(&function, lifted.parameters);
     for (ip, target, args) in lifted.calls {

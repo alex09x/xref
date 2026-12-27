@@ -11,12 +11,14 @@
 //! before written) with their registers and types, the signature, the declarations of the
 //! function's variables and stack slots, then the structured statements.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io::Write;
 
 use super::types::Facts;
-use super::{Function, call_reads, decode_function, lift_function, vars};
+use super::{Function, Returned, Signatures, decode_function, lift_function, vars};
+use crate::c_types::Types;
 use crate::commands::Res;
+use crate::divide::Variables;
 use crate::image::Image;
 
 /// The parameter registers of a decoded function, in order: `x0`.. (by the highest one read),
@@ -32,8 +34,8 @@ pub fn parameters(function: &Function, integer: u64) -> Vec<usize> {
 /// `xref c ADDR` on arm64 code.
 pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     let range = image.function_at(va).ok_or_else(|| format!("{va:#x}: no function holds this address"))?;
-    let cache = std::cell::RefCell::new(HashMap::new());
-    let function = decode_function(image, range.clone(), &|target| call_reads(image, &cache, target))
+    let signatures = Signatures::default();
+    let function = decode_function(image, range.clone(), &|target| signatures.of(image, target))
         .ok_or("the function's bytes do not read")?;
     let lifted = lift_function(image, &function);
     let facts = Facts::of(&function);
@@ -66,12 +68,12 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
             .collect();
         writeln!(out, " *   params: {}", entries.join(", "))?;
     }
-    let returned = if lifted.returns { facts.return_ty() } else { "void" };
-    if lifted.returns {
-        writeln!(out, " *   return: {returned} ({})", facts.return_register())?;
-    } else {
-        writeln!(out, " *   return: void")?;
-    }
+    let (returned, register) = match lifted.returned {
+        Returned::Nothing => ("void", None),
+        Returned::Integer => (facts.return_ty(), Some(facts.return_register())),
+        Returned::Float(ty) => (ty, Some(if ty == "f32" { "s0" } else { "d0" }.to_owned())),
+    };
+    writeln!(out, " *   return: {returned}{}", register.map_or_else(String::new, |register| format!(" ({register})")))?;
     writeln!(out, " */")?;
     let signature: Vec<String> = (registers.iter())
         .map(|&register| {
@@ -82,9 +84,13 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     writeln!(out, "{} {name}({}) {{", returned.trim_end(), signature.join(", "))?;
     let lines = crate::cfg::structure(lifted.blocks);
     let renamed = vars::rename(&lines, &facts, &params);
-    for line in renamed.declarations.iter().chain(&renamed.body) {
-        writeln!(out, "{line}")?;
-    }
+    let text = [renamed.declarations, renamed.body].concat().join("\n");
+    // A multiply by a magic number and shifts that divide by a constant (#543).
+    let types = Types::declarations(signature.iter().map(String::as_str).chain(text.lines()));
+    let number = |name: &str, signed, bits| types.as_number(name, signed, bits);
+    let (bits, negative) = (|name: &str| types.bound(name), |name: &str| types.is_negative(name));
+    let dividends = Variables { number: &number, bits: &bits, negative: &negative };
+    writeln!(out, "{}", crate::divide::simplify_sides(&text, &dividends))?;
     writeln!(out, "}}")?;
     Ok(())
 }

@@ -21,6 +21,7 @@ pub mod delphi_rtl;
 mod delphi_vmt;
 mod dwarf_types;
 mod flow;
+pub mod handed_on;
 mod members;
 mod named_access;
 pub mod names;

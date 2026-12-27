@@ -182,7 +182,10 @@ impl SsaGraph {
         self.returns_byte = crate::byte_result::is_left_in_al(blocks, &no_rax);
         self.left = crate::call_floats::left(blocks, &call_floats);
         let ret_rax_bytes = if self.returns_byte { 1 } else { ret_rax_bytes };
-        let at_calls = crate::call_regs::at_calls(&self.insns, &self.block_ranges, &self.succs, &all);
+        let mut at_calls = crate::call_regs::at_calls(&self.insns, &self.block_ranges, &self.succs, &all);
+        for (at, passed) in crate::pascal::handed_on::args(image, function, &self.insns, 0) {
+            at_calls.entry(at).or_default().passed |= passed;
+        }
         // What each instruction reads for certain: a callee whose own calls are not all known can seem to
         // take a register that nothing has set for it.
         let mut firm: Vec<u16> = self.rws.iter().map(|rw| rw.reads).collect();

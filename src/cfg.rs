@@ -12,6 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::opposite::Opposites;
 use crate::reduce::{coalesce_switches, effective_jump, is_stub, prune_unreachable, step_loops_and_jumps, trim_parens};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -310,9 +311,10 @@ pub fn structure(blocks: Vec<Block>) -> Vec<String> {
 /// used when the way there would need a flag.
 pub fn structure_part(blocks: Vec<Block>, leave: Option<&str>) -> Vec<String> {
     let end = blocks.last().map_or(0, |block| block.start);
+    let opposites = Opposites::of_blocks(&blocks);
     let mut lines = structure_with_gotos(blocks, true);
     let mut out = lines.clone();
-    crate::goto_elim::eliminate_forward_gotos(&mut out);
+    crate::goto_elim::eliminate_forward_gotos(&mut out, &opposites);
     let (jump, flag) = (format!("goto L_{end:x};"), format!("skip_{end:x}"));
     if let Some(leave) = leave
         && out.iter().any(|line| line.contains(&jump) || line.contains(&flag))
@@ -322,13 +324,14 @@ pub fn structure_part(blocks: Vec<Block>, leave: Option<&str>) -> Vec<String> {
                 *line = format!("{before}{leave}");
             }
         }
-        crate::goto_elim::eliminate_forward_gotos(&mut lines);
+        crate::goto_elim::eliminate_forward_gotos(&mut lines, &opposites);
         return lines;
     }
     out
 }
 
 pub fn structure_with_gotos(mut blocks: Vec<Block>, keep_gotos: bool) -> Vec<String> {
+    let opposites = if keep_gotos { Opposites::default() } else { Opposites::of_blocks(&blocks) };
     prune_unreachable(&mut blocks);
     coalesce_switches(&mut blocks);
     while step_structured(&mut blocks)
@@ -354,8 +357,9 @@ pub fn structure_with_gotos(mut blocks: Vec<Block>, keep_gotos: bool) -> Vec<Str
         out.extend(indent(&block.stmts));
     }
     if !keep_gotos {
-        crate::goto_elim::eliminate_forward_gotos(&mut out);
+        crate::goto_elim::eliminate_forward_gotos(&mut out, &opposites);
     }
+    crate::do_names::hoist(&mut out);
     out
 }
 

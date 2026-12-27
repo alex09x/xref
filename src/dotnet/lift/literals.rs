@@ -82,14 +82,19 @@ impl Lifter<'_> {
         self.assembly.method_sig(self.current).map(|sig| sig.ret)
     }
 
+    /// The type that `source` gives.
+    pub(super) fn type_from(&self, source: Source) -> Option<String> {
+        match source {
+            Source::Arg(index) => self.names.arg_types.get(index).cloned(),
+            Source::Local(index) => self.names.local_types.get(index).cloned(),
+            Source::Field(token) => self.field_type_of(token),
+            Source::Call(token) => self.assembly.method_sig(token).map(|sig| sig.ret),
+        }
+    }
+
     /// The enum type `source` gives, with its members.
     fn enum_of(&self, source: Option<Source>) -> Option<(String, Members)> {
-        let ty = match source? {
-            Source::Arg(index) => self.names.arg_types.get(index)?.clone(),
-            Source::Local(index) => self.names.local_types.get(index)?.clone(),
-            Source::Field(token) => self.field_type_of(token)?,
-            Source::Call(token) => self.assembly.method_sig(token)?.ret,
-        };
+        let ty = self.type_from(source?)?;
         let members = self.deobf.enum_members(&ty)?;
         Some((ty, members))
     }

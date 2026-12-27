@@ -15,7 +15,7 @@ use iced_x86::{ConditionCode, Instruction, MemorySize, Mnemonic, Register};
 use crate::c::c_one;
 use crate::c_step::flush_non_gpr_dirty;
 use crate::carry_cond::{i_term, u_term};
-use crate::cond::{FlagOp, Flags, cond_expr, has_call, invert_cond, neg_cond_expr, trim_parens};
+use crate::cond::{FlagOp, Flags, cond_expr, has_call, neg_cond_expr, trim_parens};
 use crate::expr::{State, mem_expr};
 use crate::image::{Image, Segment};
 use crate::runtime::RuntimeMap;
@@ -146,10 +146,6 @@ fn carry_cond_and_cond_helpers_cover_all_widths_and_edge_branches() {
     assert_eq!(trim_parens("(a) + (b)"), "(a) + (b)");
     assert!(has_call(r#"foo("escaped \" quote")"#));
     assert!(!has_call("/* comment (not a call) */"));
-    assert_eq!(invert_cond("!(a && b)"), "a && b");
-    assert_eq!(invert_cond("!(a) && !(b)"), "!(!(a) && !(b))");
-    assert_eq!(invert_cond("a == b == c"), "!(a == b == c)");
-    assert_eq!(invert_cond("a < b"), "a >= b");
 
     let mut body = vec![
         "while (y) {".to_owned(),

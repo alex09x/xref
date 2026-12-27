@@ -179,6 +179,7 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
         FlowControl::Call | FlowControl::IndirectCall => {
             let meta = &ctx.ssa.metas[ins_idx];
             let regs = notes::limited(ctx, instruction, crate::outgoing::registers(state, &meta.call_arg_regs));
+            crate::outgoing::keep_pushed(ctx, state, instruction);
             state.stack_args = crate::outgoing::args(ctx, state, instruction, (regs.len(), meta.call_arg_regs.len()));
             let stack_args = state.stack_args.len();
             let (target, call, float_ret) =
@@ -324,8 +325,15 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     // Float compares (`ucomisd`, `vucomiss`, ...) set float flags in `float_alu`.
     if mnemonic == Mnemonic::Cmp {
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
-        let (lhs, rhs) = (tested(ctx, state, instruction, 0), ctx.exact_op(state, instruction, 1));
-        let signed = ctx.types.signed(&lhs, &rhs, bits);
+        let (lhs, mut rhs) = (tested(ctx, state, instruction, 0), ctx.exact_op(state, instruction, 1));
+        let mut signed = ctx.types.signed(&lhs, &rhs, bits);
+        // The constant of `cmp si, 0xffff` is -1 only for a variable that can be below 0 (#544).
+        if let Some(value) = crate::carry_cond::parse_const_u64(&rhs, bits).filter(|_| bits < 32) {
+            signed = (false, false);
+            if !ctx.types.is_negative(&lhs) {
+                rhs = crate::expr::num(value);
+            }
+        }
         state.flags = Some(Flags { signed, ..Flags::from_cmp_width(mnemonic, lhs, rhs, bits) });
         return;
     }
@@ -341,6 +349,7 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     }
     if instruction.condition_code() != ConditionCode::None {
         let cond = cond_expr(instruction.condition_code(), state.flags.as_ref());
+        let opposite = neg_cond_expr(instruction.condition_code(), state.flags.as_ref());
         let expr = if instruction.op_count() == 1 {
             cond
         } else {
@@ -350,7 +359,7 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
             {
                 src = c;
             }
-            simplify_ternary(&cond, &src, &prev)
+            simplify_ternary((&cond, &opposite), &src, &prev)
         };
         let _ = assign(ctx, state, instruction, ins_idx, expr, &mut block.stmts);
         return;

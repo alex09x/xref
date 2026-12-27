@@ -60,10 +60,9 @@ impl Lifter<'_> {
                 } else {
                     let right = self.pop_value();
                     let left = self.pop_value();
-                    let (op, opposite) = comparison(name);
-                    let known = compare(name, op, literal(&left.text), literal(&right.text));
-                    let (left, right) = self.named_constants(op, left, right);
-                    (format!("{left} {op} {right}"), format!("{left} {opposite} {right}"), known)
+                    let known = compare(name, comparison(name).0, literal(&left.text), literal(&right.text));
+                    let (cond, neg) = self.compared(name, left, right);
+                    (cond, neg, known)
                 };
                 // The values below were computed before the condition, and are assigned before it.
                 self.settle(0);

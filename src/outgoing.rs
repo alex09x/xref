@@ -134,8 +134,8 @@ pub fn registers<'a>(state: &State, regs: &'a [Register]) -> &'a [Register] {
     &regs[..regs.len() - regs.iter().rev().take_while(empty).count()]
 }
 
-/// The stack arguments of the call `ins`, which has its other arguments in `filled` of the registers
-/// `regs`.
+/// The stack arguments of the call `ins` behind those that the code has pushed for it. It has its other
+/// arguments in `filled` of the registers `regs`.
 pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (usize, usize)) -> Vec<String> {
     let (stack, ptr) = (&ctx.ssa.stack, crate::abi::ptr());
     let calls = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
@@ -157,10 +157,12 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
         state.stores.get(place).is_some_and(|stored| stored.fresh)
             && slot(*place).is_some_and(|slot| slot.reads == 0 && !slot.addr_taken)
     };
+    // A pushed value stands in the call already.
+    let pushed = if calls && ptr == 8 { state.pushed.len() } else { 0 };
     if let Some(callee) = crate::call_regs::code_of(ctx.image, ins) {
         let mut args = Vec::new();
         let sig = crate::sig::fn_sig(ctx.image, &callee).stack;
-        for index in sig.indexes() {
+        for index in sig.indexes().into_iter().filter(|&index| index >= pushed) {
             let place = at(index);
             // How far a record or a variable number of arguments goes shows in what the code has stored.
             if sig.taken.contains(&index) {
@@ -187,7 +189,30 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
     if ptr == 4 || filled < crate::abi::current().register_args() {
         return Vec::new();
     }
-    (0..MOST).map(at).take_while(stored).map(named).collect()
+    (pushed..MOST).map(at).take_while(stored).map(named).collect()
+}
+
+/// Leaves only the values that code in front of the 64-bit call `ins` has pushed for it. `push rax` in the
+/// middle of a function aligns the stack (#536).
+pub fn keep_pushed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
+    if crate::abi::ptr() == 4 || state.pushed.is_empty() {
+        return;
+    }
+    if let Some(callee) = crate::call_regs::code_of(ctx.image, ins) {
+        let stack = crate::sig::fn_sig(ctx.image, &callee).stack;
+        if stack.taken.is_empty() {
+            let count = stack.indexes().last().map_or(0, |last| last + 1);
+            state.pushed.drain(..state.pushed.len().saturating_sub(count));
+            return;
+        }
+    }
+    // How far a record or a variable number of arguments goes shows in what the code has pushed. A register
+    // that holds nothing is no part of it.
+    let nothing = |text: &String| {
+        crate::expr::CALLEE_SAVED.iter().chain(&crate::abi::VOLATILE).any(|reg| reg_name(*reg) == *text)
+    };
+    let aligns = state.pushed.iter().take_while(|text| nothing(text)).count();
+    state.pushed.drain(..aligns);
 }
 
 /// After a call the places that it had its arguments in belong to the callee, and an address that has

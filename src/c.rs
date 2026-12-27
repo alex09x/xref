@@ -386,7 +386,10 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A parity test before an ordered float comparison adds nothing in C.
     let text = crate::float_alu::guards::simplify(&text);
     // A multiply by a magic number and shifts that divide by a constant.
-    let text = crate::divide::simplify(&text, &|name| ctx.types.is_wide(name, 32));
+    let number = |name: &str, signed, bits| ctx.types.as_number(name, signed, bits);
+    let (bits, negative) = (|name: &str| ctx.types.bound(name), |name: &str| ctx.types.is_negative(name));
+    let dividends = crate::divide::Variables { number: &number, bits: &bits, negative: &negative };
+    let text = crate::divide::simplify(&text, &dividends);
     let text = casts::drop_redundant(&text);
     // A Free Pascal method names its object's fields and the classes it refers to.
     let text = crate::pascal::c_names::rewrite(img, f.start, text, &types, &ctx.receivers.take());

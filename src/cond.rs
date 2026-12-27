@@ -13,6 +13,7 @@
 
 use iced_x86::{ConditionCode, Mnemonic};
 
+pub use crate::brackets::trim_parens;
 use crate::carry_cond::{arith_cond_expr, carry_cond_expr, i_term};
 use crate::simplify::simplify_cmp_eq_one;
 
@@ -290,8 +291,11 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     } else {
         let ordered = !matches!(*op, "==" | "!=");
         let term = |text: &str, signed: bool| {
-            let casts = ordered && signed || f.bits < 32 && crate::c_types::is_sum(text);
-            if casts { crate::c_types::fit(text, f.bits) } else { text.to_owned() }
+            let casts = (ordered || f.bits < 32) && signed || f.bits < 32 && crate::c_types::is_sum(text);
+            // The operand is a comparison itself.
+            let grouped =
+                || if crate::opposite::comparison(text).is_some() { format!("({text})") } else { text.to_owned() };
+            if casts { crate::c_types::fit(text, f.bits) } else { grouped() }
         };
         format!("{} {op} {}", term(&f.lhs, f.signed.0), term(&f.rhs, f.signed.1))
     }
@@ -306,21 +310,6 @@ pub fn neg_cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
         _ => CC_OPS.iter().position(|(c, _, _)| *c == cc).map_or(cc, |i| CC_OPS[i ^ 1].0),
     };
     cond_expr(inv, flags)
-}
-
-pub fn trim_parens(s: &str) -> &str {
-    let bytes = s.as_bytes();
-    if bytes.len() < 2 || bytes[0] != b'(' || bytes[bytes.len() - 1] != b')' {
-        return s;
-    }
-    let mut depth = 0i32;
-    for &b in &bytes[1..bytes.len() - 1] {
-        depth += i32::from(b == b'(') - i32::from(b == b')');
-        if depth < 0 {
-            return s;
-        }
-    }
-    if depth == 0 { &s[1..s.len() - 1] } else { s }
 }
 
 pub fn has_call(stmt: &str) -> bool {
@@ -348,31 +337,6 @@ pub fn has_call(stmt: &str) -> bool {
         i += 1;
     }
     false
-}
-
-pub fn invert_cond(cond: &str) -> String {
-    let c = trim_parens(cond.trim());
-    let plain = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.".contains(&b));
-    if let Some(rest) = c.strip_prefix('!')
-        && (trim_parens(rest) != rest || plain(rest))
-    {
-        return trim_parens(rest).to_owned();
-    }
-    if plain(c) {
-        return format!("!{c}");
-    }
-    if !c.contains("&&") && !c.contains("||") {
-        for (op, inv) in
-            [(" == ", " != "), (" != ", " == "), (" < ", " >= "), (" >= ", " < "), (" > ", " <= "), (" <= ", " > ")]
-        {
-            if let Some((l, r)) = c.split_once(op)
-                && !r.contains(op.trim())
-            {
-                return format!("{l}{inv}{r}");
-            }
-        }
-    }
-    format!("!({c})")
 }
 
 #[cfg(test)]

@@ -95,7 +95,7 @@ fn an_arm64_condition_keeps_the_values_that_it_compared() -> Test {
     let (guard, rest) = chain.split_once(" = arg_0 == 1; arg_0 = arg_0 + 3; u32 lhs_").ok_or("no guard")?;
     let guard = guard.rsplit(' ').next().unwrap_or_default();
     assert!(
-        rest.contains(&format!("if (!(!({guard} != 0) || lhs_")) && rest.contains(" = arg_1; arg_1 = arg_1 + 4;"),
+        rest.contains(&format!("if ({guard} != 0 && lhs_")) && rest.contains(" = arg_1; arg_1 = arg_1 + 4;"),
         "{chain}"
     );
     Ok(())
@@ -122,7 +122,7 @@ fn a_part_of_a_register_has_a_cast_where_the_rest_can_be_set() -> Test {
 fn an_arm64_condition_has_its_sign() -> Test {
     for (name, line) in [
         // `cmn w8, #0xb` compares with -11.
-        ("digit", "if (*(i8 *)arg_0 - 0x3a <= 0xfffffff5) {"),
+        ("digit", "if ((u32)(*(i8 *)arg_0 - 0x3a) <= 0xfffffff5) {"),
         ("graphs", "if (v_2 - 0x20 >= 0x5f) {"),
         ("low", "return (i32)*(u32 *)arg_0 < 5 ?"),
         ("few", "return *(u32 *)(arg_0 + 0x4) < 5 ?"),
@@ -131,7 +131,7 @@ fn an_arm64_condition_has_its_sign() -> Test {
         ("divide", "return (i32)*(u32 *)arg_0 / arg_1;"),
         ("share", "return *(u32 *)(arg_0 + 0x4) / arg_1;"),
         ("field", "return (i32)(*(u32 *)(arg_0 + 0x8) << 22) >> 26;"),
-        ("either", "return (!(arg_1 != 2) || arg_0 == 1) && arg_2 > 7 ?"),
+        ("either", "return (arg_1 == 2 || arg_0 == 1) && arg_2 > 7 ?"),
         ("heavy", "return *(f32 *)(arg_0 + 0xc) <= arg_1 ? 2 :"),
         ("light", "if (*(f32 *)(arg_0 + 0xc) < arg_1) {"),
     ] {

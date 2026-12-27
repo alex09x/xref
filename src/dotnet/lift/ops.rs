@@ -49,7 +49,8 @@ impl Lifter<'_> {
             }
             "unbox.any" | "castclass" => {
                 let value = self.pop();
-                self.push(format!("(({}){value})", short_type(&self.type_text(token))));
+                let ty = self.type_text(token);
+                self.push_number(format!("(({}){value})", short_type(&ty)), matches!(ty.as_str(), "float" | "double"));
             }
             "unbox" => {
                 let value = self.pop();
@@ -73,14 +74,16 @@ impl Lifter<'_> {
                     self.push_ref(&text, vec![inside]);
                 } else {
                     self.reads_in(&array, Place::Memory);
-                    self.push(text);
+                    let real = matches!(self.type_text(token).as_str(), "float" | "double");
+                    self.push_number(text, real);
                 }
             }
             "stelem" => self.store_element(indent),
             "ldobj" => {
                 let address = self.pop_value();
                 self.reads(&pointed(&address));
-                self.push(self.deref(&address.text));
+                let real = matches!(self.type_text(token).as_str(), "float" | "double");
+                self.push_number(self.deref(&address.text), real);
             }
             "stobj" => {
                 let value = self.pop();
@@ -212,6 +215,20 @@ impl Lifter<'_> {
         self.push_line(indent, &format!("{}[{index}] = {value};", receiver(&array.text)));
     }
 
+    /// `ceq`, `cgt` or `clt`: a truth value that knows its opposite, which is what `== 0` makes of it.
+    fn test(&mut self, name: &str) {
+        let right = self.pop_value();
+        let left = self.pop_value();
+        if name == "ceq"
+            && right.text == "0"
+            && let Some(opposite) = left.opposite
+        {
+            return self.push_test((opposite, left.text));
+        }
+        let (holds, fails) = self.compared(name, left, right);
+        self.push_test((format!("({holds})"), format!("({fails})")));
+    }
+
     /// An instruction without an operand that `step` leaves to operators.
     pub(super) fn operator(&mut self, indent: usize, name: &str) {
         if self.fold(name) {
@@ -229,11 +246,11 @@ impl Lifter<'_> {
             "xor" => Some("^"),
             "shl" => Some("<<"),
             "shr" => Some(">>"),
-            "ceq" => Some("=="),
-            "cgt" => Some(">"),
-            "clt" => Some("<"),
             _ => None,
         };
+        if matches!(plain, "ceq" | "cgt" | "clt") {
+            return self.test(name);
+        }
         if let Some(op) = binary {
             let right = self.pop_value();
             let left = self.pop_value();
@@ -242,11 +259,10 @@ impl Lifter<'_> {
             let minus = (op == "-")
                 .then(|| Some(Box::new((left.text.clone(), left.source?, right.text.parse().ok()?))))
                 .flatten();
+            let real = self.is_real(&left) || self.is_real(&right);
             let (left, right) = self.named_constants(op, left, right);
-            // `x > null` (cgt.un) is how C# compiles `x != null`.
-            let op = if op == ">" && right == "null" { "!=" } else { op };
             let text = format!("({left} {op} {right})");
-            self.push(if name.contains(".ovf") { format!("checked{text}") } else { text });
+            self.push_number(if name.contains(".ovf") { format!("checked{text}") } else { text }, real);
             if let Some(value) = self.stack.last_mut() {
                 value.source = source;
                 value.minus = minus;
@@ -256,13 +272,14 @@ impl Lifter<'_> {
         if let Some(ty) = conversion(name) {
             let value = self.pop();
             let text = format!("(({ty}){value})");
-            self.push(if name.starts_with("conv.ovf") { format!("checked{text}") } else { text });
+            let text = if name.starts_with("conv.ovf") { format!("checked{text}") } else { text };
+            self.push_number(text, matches!(ty, "float" | "double"));
             return;
         }
         match name {
             "neg" => {
-                let value = self.pop();
-                self.push(format!("-{value}"));
+                let value = self.pop_value();
+                self.push_number(format!("-{value}", value = value.text), self.is_real(&value));
             }
             "not" => {
                 let value = self.pop();
@@ -281,13 +298,13 @@ impl Lifter<'_> {
                 let index = self.pop();
                 let array = self.pop_object();
                 self.reads_in(&array, Place::Memory);
-                self.push(format!("{}[{index}]", receiver(&array.text)));
+                self.push_number(format!("{}[{index}]", receiver(&array.text)), is_real_form(name));
             }
             _ if name.starts_with("stelem.") => self.store_element(indent),
             _ if name.starts_with("ldind.") => {
                 let address = self.pop_value();
                 self.reads(&pointed(&address));
-                self.push(self.deref(&address.text));
+                self.push_number(self.deref(&address.text), is_real_form(name));
             }
             _ if name.starts_with("stind.") => {
                 let value = self.pop();
@@ -298,6 +315,11 @@ impl Lifter<'_> {
             _ => self.push_line(indent, &format!("/* {name} */")),
         }
     }
+}
+
+/// Whether the load `name` is one of a number in floating point: `ldelem.r8`.
+fn is_real_form(name: &str) -> bool {
+    matches!(name.rsplit('.').next(), Some("r4" | "r8"))
 }
 
 /// The C# type a `conv` instruction converts to.

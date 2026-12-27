@@ -14,9 +14,11 @@
 use std::fmt::Write as _;
 
 use super::literals::CaseNames;
+use crate::opposite::Opposites;
 
-/// The lines of `lift_body` as C#; `names` are those of the cases of its `switch`es on enums.
-pub(super) fn finish(lines: Vec<String>, names: &[CaseNames]) -> Vec<String> {
+/// The lines of `lift_body` as C#; `names` are those of the cases of its `switch`es on enums, and
+/// `opposites` those of its conditions.
+pub(super) fn finish(lines: Vec<String>, names: &[CaseNames], opposites: &Opposites) -> Vec<String> {
     let mut lines: Vec<String> = cases(lines, names).iter().map(|line| reindent(line)).collect();
     super::keys::name_places(&mut lines);
     copies(&mut lines);
@@ -24,7 +26,7 @@ pub(super) fn finish(lines: Vec<String>, names: &[CaseNames]) -> Vec<String> {
     ternaries(&mut lines);
     super::temps::shorten(&mut lines);
     else_ifs(&mut lines);
-    super::loops::read_back(&mut lines);
+    super::loops::read_back(&mut lines, opposites);
     unreachable_returns(&mut lines);
     lines
 }
@@ -315,6 +317,7 @@ fn else_ifs(lines: &mut Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::finish;
+    use crate::opposite::Opposites;
 
     #[test]
     fn a_dictionary_built_with_cached_lambdas_reads_as_one_value() {
@@ -337,7 +340,7 @@ mod tests {
         .map(str::to_owned)
         .to_vec();
         assert_eq!(
-            finish(lines, &[]),
+            finish(lines, &[], &Opposites::default()),
             [
                 "var t1 = new Dictionary<int, Func<int>>();",
                 "t1.Add(39, C.cache0 ?? (C.cache0 = new Func<int>(C.instance, &C::Make0)));",

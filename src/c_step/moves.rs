@@ -88,8 +88,14 @@ fn sign_extended(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, value: Stri
         let number = ((number << above).cast_signed() >> above).cast_unsigned();
         return crate::expr::num(if ins.op0_register().size() == 4 { number & 0xffff_ffff } else { number });
     }
-    let value = match (ins.op1_kind(), ins.op1_register().size()) {
-        (OpKind::Register, size @ (1 | 2 | 4)) if size < ins.op0_register().size() && value.parse::<u64>().is_err() => {
+    // A stack slot has no type of its own at the load (#532).
+    let source = match ins.op1_kind() {
+        OpKind::Register => ins.op1_register().size(),
+        _ if crate::brackets::is_one(&value) && !value.starts_with(['*', '(']) => ins.memory_size().size(),
+        _ => 0,
+    };
+    let value = match source {
+        size @ (1 | 2 | 4) if size < ins.op0_register().size() && value.parse::<u64>().is_err() => {
             let cast = format!("(i{})", size * 8);
             let value = crate::c_types::stored(&value, size * 8).to_owned();
             // An unsigned byte or word has no sign to extend.
@@ -120,7 +126,18 @@ pub(super) fn step_move(
     let src_ro = (ins.mnemonic() == Mnemonic::Mov && ins.op1_kind() == OpKind::Register)
         .then(|| state.rodata_ptrs.get(&ins.op1_register().full_register()).copied())
         .flatten();
-    let (rhs, prev_len) = (sign_extended(ctx, ins, ins_idx, ctx.op(state, ins, 1)), block.stmts.len());
+    // `movzx eax, ax` leaves nothing above the word (#539).
+    let from = if ins.mnemonic() == Mnemonic::Movzx {
+        let text = ctx.exact_op(state, ins, 1);
+        let bits = u8::try_from(ins.op1_register().size() * 8).unwrap_or(64);
+        let negative = ins.op1_kind() == OpKind::Register && ctx.types.is_negative(&text);
+        if negative { crate::c_types::fit(&text, bits) } else { text }
+    } else {
+        ctx.op(state, ins, 1)
+    };
+    let (rhs, prev_len) = (sign_extended(ctx, ins, ins_idx, from), block.stmts.len());
+    let sums = ins.mnemonic() == Mnemonic::Lea && ins.op0_register().size() == 8;
+    let rhs = if sums { ctx.types.computed(&rhs) } else { rhs };
     // On 32-bit x86 a value stored at `[esp+N]` is the next call's stack argument N / 4.
     if crate::abi::current() == crate::abi::Abi::I386
         && ins.op0_kind() == OpKind::Memory

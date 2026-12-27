@@ -270,9 +270,30 @@ impl Expr {
         self.any(&|node| matches!(node, Self::Cast(width, _, _) if *width == bits))
     }
 
+    /// Whether a value is read with a sign before it is multiplied as one of `bits` bits.
+    pub fn has_signed_cast(&self, bits: u32) -> bool {
+        self.any(&|node| matches!(node, Self::Cast(width, true, _) if *width == bits))
+    }
+
+    /// Whether C computes this without a sign; `negative` says it of a variable.
+    pub fn is_unsigned(&self, negative: &dyn Fn(&str) -> bool) -> bool {
+        match self {
+            Self::Var(name) => !negative(name),
+            Self::Const(_) => false,
+            Self::Cast(bits, signed, _) => *bits >= 32 && !signed,
+            Self::Mul(a, b) | Self::Add(a, b) | Self::Sub(a, b) => a.is_unsigned(negative) || b.is_unsigned(negative),
+            Self::Div(inner, _) | Self::Shr(inner, _) => inner.is_unsigned(negative),
+        }
+    }
+
     /// `x >> by` of the variable itself: the sign fix of a signed division.
     pub fn shifts_variable_by(&self, by: u32) -> bool {
         self.any(&|node| matches!(node, Self::Shr(inner, k) if *k == by && matches!(inner.uncast(), Self::Var(_))))
+    }
+
+    /// `… >> by` of anything: of the product, it is the sign of the dividend too.
+    pub fn shifts_by(&self, by: u32) -> bool {
+        self.any(&|node| matches!(node, Self::Shr(_, places) if *places == by))
     }
 
     /// A multiply by a constant wider than a byte: the magic number.

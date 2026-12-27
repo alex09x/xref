@@ -1,0 +1,174 @@
+/*
+ * XRef — AArch64 pseudo-C: what a function takes and gives back
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! A function takes integers in `x0` to `x7` and numbers in floating point in `d0` to `d7`, and leaves its
+//! result in `x0` or `d0` (#549). Its own instructions tell which: those it reads first, and the one it has
+//! set last when it returns.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::ops::Range;
+
+use yaxpeax_arm::armv8::a64::{Operand, SIMDSizeCode};
+
+use super::super::decode::Kind;
+use super::access::{Regs, gpr, simd};
+use super::{Line, decode_function, is_call};
+use crate::image::Image;
+
+/// What a function returns.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Returned {
+    #[default]
+    Nothing,
+    /// In `x0`: something other than a call writes it.
+    Integer,
+    /// In `d0` or `s0`, with its type.
+    Float(&'static str),
+}
+
+/// What a call of a function passes, and what it gets back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Signature {
+    pub integers: usize,
+    pub floats: usize,
+    pub returned: Returned,
+}
+
+impl Signature {
+    /// The argument registers that a call passes.
+    pub const fn reads(self) -> Regs {
+        ((1 << self.integers) - 1) | (((1 << self.floats) - 1) << 32)
+    }
+}
+
+/// The signatures that are known, by the address of the function.
+#[derive(Default)]
+pub struct Signatures(RefCell<HashMap<u64, Signature>>);
+
+/// How many callees deep a parameter that a function only passes on is looked for.
+const DEPTH: usize = 4;
+
+impl Signatures {
+    /// The signature of the function at `start`, with the arguments that its own calls pass on (a few calls
+    /// deep). None when no function of this file starts there.
+    pub fn of(&self, image: &Image, start: u64) -> Option<Signature> {
+        self.at(image, start, 0)
+    }
+
+    fn at(&self, image: &Image, start: u64, depth: usize) -> Option<Signature> {
+        if let Some(&known) = self.0.borrow().get(&start) {
+            return Some(known);
+        }
+        let function = image.function_at(start).filter(|f| f.start == start)?;
+        // A recursive call reads nothing while the function's own signature is worked out.
+        self.0.borrow_mut().insert(start, Signature::default());
+        let callee = |target: u64| if depth >= DEPTH { None } else { self.at(image, target, depth + 1) };
+        let decoded = decode_function(image, function, &callee)?;
+        let read = decoded.live_in.first().copied().unwrap_or(0);
+        let count = |registers: u64| (64 - (registers & 0xff).leading_zeros()) as usize;
+        let found = Signature { integers: count(read), floats: count(read >> 32), returned: decoded.returned };
+        self.0.borrow_mut().insert(start, found);
+        Some(found)
+    }
+}
+
+/// What `d0` holds on the way through a function.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Number {
+    /// What the caller has put there.
+    Entry,
+    /// A result of this type that nothing has read since.
+    Set(&'static str),
+    Gone,
+}
+
+/// The state at a place: whether `x0` has a result, and `d0`.
+type Place = (bool, Number);
+
+fn joined((x, d): Place, (other_x, other_d): Place) -> Place {
+    let number = match (d, other_d) {
+        (a, b) if a == b => a,
+        (Number::Gone, _) | (_, Number::Gone) => Number::Gone,
+        (Number::Set(ty), Number::Entry) | (Number::Entry, Number::Set(ty)) => Number::Set(ty),
+        _ => Number::Set("f64"),
+    };
+    (x || other_x, number)
+}
+
+fn step((mut x, mut d): Place, line: &Line, callee: &dyn Fn(u64) -> Option<Signature>) -> Place {
+    if is_call(line) {
+        let known = if let Kind::Call(target) = line.kind { callee(target) } else { None };
+        return match known.map(|known| known.returned) {
+            Some(Returned::Float(ty)) => (false, Number::Set(ty)),
+            _ => (false, Number::Gone),
+        };
+    }
+    if line.reads & gpr(0) != 0 {
+        x = false;
+    }
+    if line.reads & simd(0) != 0 {
+        d = Number::Gone;
+    }
+    x |= line.writes & gpr(0) != 0;
+    if line.writes & simd(0) != 0 {
+        let first = line.instruction.as_ref().map(|instruction| instruction.operands[0]);
+        d = match first {
+            Some(Operand::SIMDRegister(SIMDSizeCode::D, _)) => Number::Set("f64"),
+            Some(Operand::SIMDRegister(SIMDSizeCode::S, _)) => Number::Set("f32"),
+            _ => Number::Gone,
+        };
+    }
+    (x, d)
+}
+
+/// The type of the number that a function leaves in `d0` wherever it returns, if it does.
+pub fn float_result(
+    lines: &[Line],
+    blocks: &[Range<usize>],
+    range: &Range<u64>,
+    callee: &dyn Fn(u64) -> Option<Signature>,
+) -> Option<&'static str> {
+    let mut entry: Vec<Option<Place>> = vec![None; blocks.len()];
+    *entry.first_mut()? = Some((false, Number::Entry));
+    let (mut queue, mut result) = (vec![0], None);
+    let mut ends: Vec<Option<Place>> = vec![None; blocks.len()];
+    while let Some(block) = queue.pop() {
+        let start = entry[block].unwrap_or((false, Number::Gone));
+        let body = &lines[blocks[block].clone()];
+        let end = body.iter().fold(start, |place, line| step(place, line, callee));
+        match body.last().map(|line| line.kind) {
+            Some(Kind::Return) => ends[block] = Some(end),
+            Some(Kind::Jump(target)) if !range.contains(&target) => {
+                let number = callee(target).map_or(Number::Gone, |known| match known.returned {
+                    Returned::Float(ty) => Number::Set(ty),
+                    _ => Number::Gone,
+                });
+                ends[block] = Some((false, number));
+            }
+            _ => {}
+        }
+        for next in super::successors(lines, blocks, block, range) {
+            let both = entry[next].map_or(end, |known| joined(known, end));
+            if entry[next] != Some(both) {
+                entry[next] = Some(both);
+                queue.push(next);
+            }
+        }
+    }
+    for (x, number) in ends.into_iter().flatten() {
+        match number {
+            _ if x => return None,
+            Number::Gone => return None,
+            Number::Set(ty) => result = Some(if result.is_none_or(|known| known == ty) { ty } else { "f64" }),
+            Number::Entry => {}
+        }
+    }
+    result
+}

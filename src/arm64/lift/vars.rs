@@ -157,7 +157,11 @@ pub fn rename(lines: &[String], facts: &Facts, params: &BTreeMap<usize, String>)
             text.replace(&format!("(&{name} + 0x10)"), &format!("&{name}.buf"))
                 .replace(&format!("&{name} + 0x10"), &format!("&{name}.buf"))
         });
-        body.push(renamed);
+        // A parameter that goes into its own register.
+        let same = renamed.trim().strip_suffix(';').and_then(|text| text.split_once(" = "));
+        if same.is_none_or(|(name, value)| name != value) {
+            body.push(renamed);
+        }
     }
     let mut declarations = Vec::new();
     for register in order {

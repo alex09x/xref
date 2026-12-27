@@ -33,10 +33,11 @@ rm -r "$work"
 # Proxies.exe and Fields.exe: stubs behind a jump, a delegate bound by its token, and fields that
 # getters only look into (#514, #515, #507). BaseCalls.dll and AsyncTry.dll: calls of a base class and
 # awaits in a try (#502, #503, #504, #517). Stubbed.dll and Slots.dll: the methods that calls reach
-# through a slot (#508 to #513). A deterministic build has the same bytes each time.
+# through a slot (#508 to #513). Reals.dll: comparisons of numbers in floating point (#534). A deterministic
+# build has the same bytes each time.
 work=$(mktemp -d)
 cd "$work"
-for name in Listing BaseCalls AsyncTry Stubbed Slots; do
+for name in Listing BaseCalls AsyncTry Stubbed Slots Reals; do
     cp "$here/$name.cs" .
     library=-target:library
     case $name in BaseCalls | AsyncTry) library= ;; esac

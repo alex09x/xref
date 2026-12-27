@@ -17,6 +17,20 @@ use crate::expr::{State, mem_expr, stack_name};
 use crate::sig::import_arity;
 use crate::ssa_cfg::gpr_idx;
 
+/// `rhs` as the register that `instruction` writes holds it, for a place in another expression; `whole` says
+/// that the code reads all of the register.
+fn held(ctx: &FnCtx<'_>, instruction: &Instruction, whole: bool, rhs: String) -> String {
+    let Some(bits) = u8::try_from(instruction.op0_register().size() * 8).ok().filter(|&bits| bits < 64) else {
+        return rhs;
+    };
+    // `eax` has zeros above. An `int` below 0 has not, and a carry goes there when a longer sum takes the
+    // parts of this one.
+    let leaves = bits == 32 && whole && (ctx.types.is_negative(&rhs) || ctx.types.wraps(&rhs));
+    // A register keeps the low bits of a sum only, which C computes as an `int`.
+    let cuts = bits < 32 && crate::c_types::is_sum(&rhs) || ctx.types.is_wide(&rhs, bits) || leaves;
+    if cuts { crate::c_types::fit(&rhs, bits) } else { rhs }
+}
+
 pub fn assign(
     ctx: &FnCtx<'_>,
     state: &mut State,
@@ -73,22 +87,24 @@ pub fn assign(
             && !ctx.is_marked(instruction)
             && (instruction.mnemonic() == Mnemonic::Lea || rhs.len() <= 56)
         {
-            // A register keeps the low bits of a sum only, which C computes as an `int`.
-            let bits = instruction.op0_register().size() * 8;
-            let cuts = |bits: u8| bits < 32 && crate::c_types::is_sum(&rhs) || ctx.types.is_wide(&rhs, bits);
-            let small = u8::try_from(bits).ok().filter(|&bits| bits < 64 && cuts(bits));
-            state.inline_regs.insert(full, small.map_or_else(|| rhs.clone(), |bits| crate::c_types::fit(&rhs, bits)));
+            let text = held(ctx, instruction, web.max_read_bytes > 4, rhs);
+            state.inline_regs.insert(full, text);
             return None;
         }
         if web.total_reads == 0 && !ctx.partial_slice && !ctx.is_marked(instruction) {
             return None;
         }
         let wname = web.name.clone();
-        let cuts = ctx.types.declared_bits(&wname).is_some_and(|declared| declared <= 32);
+        let declared = ctx.types.declared_bits(&wname).unwrap_or(64);
+        let cuts = declared <= 32;
+        if usize::from(declared) <= instruction.op0_register().size() * 8 {
+            crate::c_types::stored(&rhs.clone(), usize::from(declared)).clone_into(&mut rhs);
+        }
         if instruction.op0_register().size() == 4 && cuts {
             // The variable cuts the value itself.
             crate::c_types::stored(&rhs.clone(), 32).clone_into(&mut rhs);
-        } else if instruction.op0_register().size() == 4 && ctx.types.is_wide(&rhs, 32) {
+        } else if instruction.op0_register().size() == 4 && (ctx.types.is_wide(&rhs, 32) || ctx.types.is_negative(&rhs))
+        {
             rhs = crate::c_types::fit(&rhs, 32);
         }
         if wname != rhs {
@@ -97,6 +113,17 @@ pub fn assign(
         state.regs.insert(full, wname.clone());
         return Some(wname);
     }
+    store(ctx, state, instruction, rhs, lines)
+}
+
+/// The assignment of `rhs` to the memory that `instruction` names.
+fn store(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    instruction: &Instruction,
+    mut rhs: String,
+    lines: &mut Vec<String>,
+) -> Option<String> {
     let bits = instruction.memory_size().size() * 8;
     // A slot that is declared longer does not cut the value.
     let slot = ctx.ssa.stack.norm_by_ip.get(&instruction.ip()).map(|&norm| stack_name(norm));

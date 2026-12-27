@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::sync::{Arc, RwLock};
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
+use iced_x86::{ConditionCode, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
 use crate::call_regs::Imports;
 use crate::expr::ABI_ARGS;
@@ -30,9 +30,11 @@ use crate::stack_args::StackArgs;
 use crate::stack_pointer::Track;
 use crate::tables::{arms_within, tables_with_exits};
 
+mod callees;
 mod float_ret;
 mod reads;
 pub mod xmm;
+pub use callees::{least_args, most_args};
 pub use reads::call_reads_rdx;
 #[cfg(test)]
 pub use reads::call_reads_reg;
@@ -58,41 +60,6 @@ pub fn has_frame_pointer(bytes: &[u8], start: u64) -> bool {
     let mut insns = Vec::new();
     decode(bytes, start, |ins| insns.push(*ins));
     Prologue::read(&insns).rbp_sp.is_some()
-}
-
-/// Whether a function that reads no argument does nothing but return, or never leaves (`abstract error`): it
-/// says nothing of the arguments it gets.
-fn is_stub(image: &Image, code: &Range<u64>) -> bool {
-    let (mut works, mut leaves) = (false, false);
-    decode(image.code(code).unwrap_or_default(), code.start, |ins| {
-        leaves |= matches!(ins.flow_control(), FlowControl::Return | FlowControl::IndirectBranch)
-            || branch_target(ins).is_some_and(|to| !code.contains(&to)) && ins.flow_control() != FlowControl::Call;
-        let frame = ins.op0_kind() == OpKind::Register
-            && matches!(ins.op0_register().full_register(), Register::RSP | Register::RBP);
-        works |=
-            !frame && !matches!(ins.mnemonic(), Mnemonic::Ret | Mnemonic::Endbr64 | Mnemonic::Nop | Mnemonic::Leave);
-    });
-    !works || !leaves
-}
-
-/// How many integer arguments a call that reaches one of `targets` passes: as many as the one that reads
-/// the most. None when a target does not tell, since it has unknown calls of its own or takes arguments on
-/// the stack, and when all are stubs.
-pub fn most_args(image: &Image, targets: impl Iterator<Item = u64>) -> Option<usize> {
-    let mut most = None;
-    for target in targets {
-        let code = image.function_at(target).filter(|code| code.start == target)?;
-        let sig = fn_sig(image, &code);
-        if sig.regs.is_empty() && is_stub(image, &code) {
-            continue;
-        }
-        if !sig.exact || !sig.stack.types.is_empty() {
-            return None;
-        }
-        let last = sig.regs.iter().filter_map(|reg| ABI_ARGS.iter().position(|arg| arg == reg)).max();
-        most = most.max(Some(last.map_or(0, |last| last + 1)));
-    }
-    most
 }
 
 fn abi_bit(reg: Register) -> Option<u8> {
@@ -144,7 +111,42 @@ fn changed_args(image: &Image, target: Option<u64>) -> u8 {
     ABI_ARGS.iter().enumerate().filter(|&(_, &reg)| lost(reg)).fold(0, |mask, (bit, _)| mask | (1 << bit))
 }
 
-fn step_abi_rw(factory: &mut InstructionInfoFactory, ins: &Instruction, w: &mut u8, r: &mut u8) {
+/// The conditional moves since the flags were set: the register and the condition of each.
+#[derive(Default)]
+struct Moves(Vec<(Register, ConditionCode)>);
+
+impl Moves {
+    /// The argument registers that a conditional move `ins` reads and writes for certain. `cmovl rsi, rdx`
+    /// can leave `rsi` as it was, so a read behind it reads the parameter too (#537). With `cmovge rsi, rcx`
+    /// in front of it one of the two always writes.
+    fn step(&mut self, ins: &Instruction) -> Option<(u8, u8)> {
+        if ins.condition_code() == ConditionCode::None || ins.op_count() != 2 {
+            if ins.rflags_modified() != 0 {
+                self.0.clear();
+            }
+            return None;
+        }
+        let bit = |reg: Register| abi_bit(reg.full_register()).unwrap_or(0);
+        let read = if ins.op1_kind() == OpKind::Register {
+            bit(ins.op1_register())
+        } else {
+            bit(ins.memory_base()) | bit(ins.memory_index())
+        };
+        let to = ins.op0_register().full_register();
+        let mut opposite = *ins;
+        opposite.negate_condition_code();
+        let both = self.0.contains(&(to, opposite.condition_code()));
+        self.0.push((to, ins.condition_code()));
+        Some((read, if both { bit(to) } else { 0 }))
+    }
+}
+
+fn step_abi_rw(factory: &mut InstructionInfoFactory, ins: &Instruction, moves: &mut Moves, w: &mut u8, r: &mut u8) {
+    if let Some((read, written)) = moves.step(ins) {
+        *r |= read & !*w;
+        *w |= written;
+        return;
+    }
     if let Some(bit) = zero_idiom_reg(ins).and_then(abi_bit) {
         *w |= bit;
         return;
@@ -296,12 +298,12 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     let (mut exact, mut has_tail) = (true, false);
 
     for b in 0..n {
-        let (mut w, mut r) = (0u8, 0u8);
+        let (mut w, mut r, mut moves) = (0u8, 0u8, Moves::default());
         let xb = &mut xblocks[b];
         for at in code.block(b) {
             let ins = &insns[at];
             if !prologue.saves.contains(&ins.ip()) {
-                step_abi_rw(&mut factory, ins, &mut w, &mut r);
+                step_abi_rw(&mut factory, ins, &mut moves, &mut w, &mut r);
             }
             xb.step(&mut factory, ins, crate::float_alu::masked_type(image, &insns, at));
             match ins.flow_control() {
@@ -344,6 +346,14 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     let blocks: Vec<Range<usize>> = (0..n).map(|b| code.block(b)).collect();
     let imports = Imports::new(image, &insns);
     let unknown: Vec<usize> = calls.iter().map(|&(.., at)| at).filter(|&at| imports.is_unknown(&insns[at])).collect();
+    // A virtual method gets the parameters that this one hands on to it (#531).
+    if depth < 2 {
+        for (at, passed) in crate::pascal::handed_on::args(image, function, &insns, depth) {
+            for &(b, _, w_mask, ..) in calls.iter().filter(|call| call.4 == at) {
+                gen_read[b] |= passed & !w_mask;
+            }
+        }
+    }
     for (at, call) in crate::call_regs::at_calls(&insns, &blocks, &succs, &unknown) {
         for &(b, _, w_mask, ..) in calls.iter().filter(|call| call.4 == at) {
             gen_read[b] |= call.passed & !w_mask;

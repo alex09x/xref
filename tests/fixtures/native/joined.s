@@ -1,0 +1,72 @@
+# xref - arm64: joined conditions, shifted indexes, the order of values and pair loads (#538, #546 to #548)
+# Copyright (c) 2026 Alexander Panasenko
+# Contact: alex@prod.codes
+# Author: https://prod.codes/about/
+# Project: https://github.com/alex09x/xref
+# SPDX-License-Identifier: MIT OR Apache-2.0
+.macro function name
+.globl \name
+.type \name, %function
+.balign 4
+\name:
+  .cfi_startproc
+.endm
+.macro finish name
+  .cfi_endproc
+.size \name, .-\name
+.endm
+.text
+function note
+  str w0, [x3]
+  ret
+finish note
+
+function either                  // do { w0 = *x3++; } while (w0 != 0 && (w1 == w0 || w2 == 2));
+  stp x29, x30, [sp, #-16]!
+1: ldr w0, [x3], #4
+  cbz w0, 2f
+  cmp w1, w0
+  ccmp w2, #2, #4, ne
+  b.eq 1b
+2: mov w0, #2
+  bl note
+  mov w0, #3
+  bl note
+  ldp x29, x30, [sp], #16
+  ret
+finish either
+
+function index                   // an index that is extended and shifted
+  ldr w3, [x0, w1, sxtw #2]
+  add x4, x0, w3, sxth #1
+  add x0, x4, w2, uxtb #2
+  ret
+finish index
+
+function order                   // the sum of w11 reads w10 before the block writes it
+  and w9, w1, #0x7
+  add w8, w0, #0xa
+  add w10, w9, w0
+1: add w11, w8, w8, lsl #1
+  sub w10, w10, #0x1
+  add w8, w10, w11
+  cbnz w10, 1b
+  mov w0, w8
+  ret
+finish order
+
+function pair                    // the first register of the pair has the address
+  ldp x0, x1, [x0]
+  add x0, x0, x1
+  ret
+finish pair
+
+function turned                  // ror, extr, bics and bfi
+  ror w2, w0, #5
+  extr x3, x1, x0, #7
+  bics w4, w2, w1
+  cset w4, ne
+  bfi w4, w1, #8, #8
+  eor x0, x3, x4
+  ret
+finish turned

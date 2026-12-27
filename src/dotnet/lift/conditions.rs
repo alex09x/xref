@@ -8,8 +8,11 @@
  */
 
 //! `brtrue` tests an integer against 0, a reference against `null` and a value of an enum type
-//! against the member that is 0; the opposite of a comparison is the opposite operator.
+//! against the member that is 0. The opposite of a comparison is the opposite operator, but not for
+//! numbers in floating point: with a NaN neither `a > b` nor `a <= b` holds, and the `.un` form of an
+//! instruction holds then (#534).
 
+use super::order::{Source, Value};
 use super::{Lifter, is_simple, order};
 
 /// The C# integer types, which a branch on truth compares with 0.
@@ -24,12 +27,47 @@ impl Lifter<'_> {
         if let Some(member) = self.enum_zero(value) {
             return format!("{} {equal} {member}", value.text);
         }
+        if let Some(opposite) = value.opposite.as_ref().filter(|_| !want) {
+            return opposite.clone();
+        }
         let value = value.text.as_str();
         match self.type_of(value) {
             Some(ty) if INTEGERS.contains(&ty) => format!("{value} {equal} 0"),
             Some(ty) if ty == "string" || ty == "object" || ty.ends_with(']') => format!("{value} {equal} null"),
             _ if want => value.to_owned(),
-            _ => negate(value),
+            _ if is_simple(value) => format!("!{value}"),
+            _ => crate::opposite::invert(value),
+        }
+    }
+
+    /// Whether `value` is a number in floating point.
+    pub(super) fn is_real(&self, value: &Value) -> bool {
+        let real = |ty: &str| matches!(ty, "float" | "double");
+        let literal = || value.text.contains(['.', 'E', 'N']) && value.text.parse::<f64>().is_ok();
+        let typed = || match value.source {
+            // `Nullable<double>.Value` returns the type argument.
+            Some(Source::Call(token)) => self.assembly.instance_return(token).is_some_and(|ty| real(&ty)),
+            Some(source) => self.type_from(source).is_some_and(|ty| real(&ty)),
+            None => self.type_of(&value.text).is_some_and(real),
+        };
+        value.real || literal() || typed()
+    }
+
+    /// The comparison that the instruction `name` makes of `left` and `right`, and its opposite.
+    pub(super) fn compared(&self, name: &str, left: Value, right: Value) -> (String, String) {
+        let (mut op, mut other) = comparison(name);
+        // `x > null` (cgt.un) is how C# compiles `x != null`.
+        if op == ">" && right.text == "null" {
+            (op, other) = ("!=", "==");
+        }
+        let ordered = !matches!(op, "==" | "!=");
+        let real = ordered && (self.is_real(&left) || self.is_real(&right));
+        let (left, right) = self.named_constants(op, left, right);
+        let [holds, fails] = [op, other].map(|op| format!("{left} {op} {right}"));
+        match (real, name.contains(".un")) {
+            (false, _) => (holds, fails),
+            (true, false) => (holds.clone(), format!("!({holds})")),
+            (true, true) => (format!("!({fails})"), fails),
         }
     }
 
@@ -43,32 +81,15 @@ impl Lifter<'_> {
     }
 }
 
-/// `!(x)`, or the opposite comparison.
-fn negate(value: &str) -> String {
-    for (op, opposite) in [(" == ", " != "), (" != ", " == "), (" < ", " >= "), (" > ", " <= ")] {
-        if let Some(inner) = value.strip_prefix('(').and_then(|v| v.strip_suffix(')'))
-            && inner.matches(op).count() == 1
-            && !inner.contains('(')
-        {
-            return format!("({})", inner.replace(op, opposite));
-        }
-    }
-    if is_simple(value) { format!("!{value}") } else { format!("!({})", strip_parens(value)) }
-}
-
-fn strip_parens(value: &str) -> &str {
-    value.strip_prefix('(').and_then(|v| v.strip_suffix(')')).filter(|inner| !inner.contains('(')).unwrap_or(value)
-}
-
-/// The operator of a two-operand branch, and the operator of its opposite.
+/// The operator of a branch or a test with two operands, and the operator of its opposite.
 pub(super) fn comparison(name: &str) -> (&'static str, &'static str) {
     match name.trim_end_matches(".s").trim_end_matches(".un") {
-        "beq" => ("==", "!="),
+        "beq" | "ceq" => ("==", "!="),
         "bne" => ("!=", "=="),
         "bge" => (">=", "<"),
-        "bgt" => (">", "<="),
+        "bgt" | "cgt" => (">", "<="),
         "ble" => ("<=", ">"),
-        "blt" => ("<", ">="),
+        "blt" | "clt" => ("<", ">="),
         _ => ("?", "!?"),
     }
 }

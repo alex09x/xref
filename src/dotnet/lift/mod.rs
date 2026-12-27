@@ -29,6 +29,7 @@ use super::il::{Instruction, Operand};
 use super::listing::{Names, declaration};
 use super::xrefs::instructions;
 use crate::image::Image;
+use crate::opposite::Opposites;
 
 mod async_machine;
 mod calls;
@@ -74,6 +75,8 @@ struct Lifter<'a> {
     next: &'static str,
     /// The declared types of the temporaries that keep a variable's value.
     temp_types: HashMap<String, String>,
+    /// The opposites of the conditions of the branches.
+    opposites: Opposites,
     out: Vec<String>,
     temps: usize,
     /// The stack a block is entered with: the values a single predecessor falls through with, or
@@ -169,6 +172,7 @@ fn c(
         twins: 0,
         next: "",
         temp_types: HashMap::new(),
+        opposites: Opposites::default(),
         out: Vec::new(),
         temps: 0,
         entry: HashMap::new(),
@@ -179,7 +183,7 @@ fn c(
         fields,
     };
     let lines = lifter.lift_body(&code, &clauses);
-    let mut lines = idioms::finish(lines, &lifter.switches);
+    let mut lines = idioms::finish(lines, &lifter.switches, &lifter.opposites);
     lifter.fold_returns(&mut lines);
     returns::continues(&mut lines);
     // A void method's closing `return;` says nothing, nor does an iterator's closing `yield break;`.

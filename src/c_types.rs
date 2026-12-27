@@ -14,7 +14,9 @@
 
 use std::collections::HashMap;
 
-use crate::cond::trim_parens;
+use crate::brackets::{choice, trim_parens};
+
+mod longer;
 
 /// The operators that keep the types of numbers.
 const ARITHMETIC: [&str; 10] = [" + ", " - ", " * ", " << ", " >> ", " / ", " % ", " & ", " | ", " ^ "];
@@ -51,8 +53,11 @@ pub fn fit(text: &str, bits: u8) -> String {
 
 /// `text` with a cast to the type `kind` (`u` or `i`) of `bits` bits.
 pub fn cast(text: &str, kind: &str, bits: u8) -> String {
-    // One cast to a width is enough.
-    let inner = trim_parens(stored(trim_parens(text), usize::from(bits)));
+    // One cast to a width is enough, and one to a longer type changes nothing.
+    let mut inner = trim_parens(text);
+    for longer in [64, 32, 16, 8].into_iter().filter(|&longer| longer >= usize::from(bits)) {
+        inner = trim_parens(stored(inner, longer));
+    }
     let grouped = inner.contains(' ') && !is_primary(inner) || is_sum(inner);
     if grouped { format!("({kind}{bits})({inner})") } else { format!("({kind}{bits}){inner}") }
 }
@@ -75,6 +80,11 @@ pub fn stored(value: &str, bits: usize) -> &str {
     inner.filter(|inner| trim_parens(inner) != *inner || is_primary(inner)).unwrap_or(value)
 }
 
+/// The value of a constant without a sign.
+fn number(text: &str) -> Option<u64> {
+    text.strip_prefix("0x").map_or_else(|| text.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok())
+}
+
 /// What C knows of a value after it has widened a small one to an `int`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kind {
@@ -90,9 +100,9 @@ impl Kind {
         let (long, signed, negative) = match ty {
             "u8" | "u16" => (false, true, false),
             "i8" | "i16" | "i32" => (false, true, true),
-            "u32" => (false, false, false),
+            "u32" | "unk32" => (false, false, false),
             "i64" => (true, true, true),
-            "u64" | "usize" => (true, false, false),
+            "u64" | "usize" | "unk64" => (true, false, false),
             _ => return None,
         };
         Some(Self { long, signed, negative })
@@ -100,8 +110,7 @@ impl Kind {
 
     fn number(text: &str) -> Option<Self> {
         let (negative, digits) = text.strip_prefix('-').map_or((false, text), |digits| (true, digits));
-        let hex = digits.strip_prefix("0x");
-        let value = hex.map_or_else(|| digits.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok())?;
+        let (hex, value) = (digits.strip_prefix("0x"), number(digits)?);
         let (int, unsigned) = (value <= 0x7fff_ffff, value <= 0xffff_ffff);
         // Only a hexadecimal constant can be an `unsigned int`.
         let signed = int || (hex.is_none() || !unsigned) && i64::try_from(value).is_ok();
@@ -143,9 +152,28 @@ fn bits_of(ty: &str) -> u8 {
 }
 
 impl Types {
+    /// The variables that `lines` declare: `u32 v_1;` and `i64 arg_0`.
+    pub fn declarations<'a>(lines: impl Iterator<Item = &'a str>) -> Self {
+        let known = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64"];
+        let declared = |line: &'a str| {
+            let (ty, name) = line.trim().trim_end_matches(';').split_once(' ')?;
+            let ty = known.into_iter().find(|known| *known == ty)?;
+            let named = !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
+            named.then(|| (name.to_owned(), Declared { ty, bits: 64 }))
+        };
+        lines.filter_map(declared).collect()
+    }
+
     /// Adds the variable `name`.
     pub fn declare(&mut self, name: String, ty: &'static str) {
         self.0.insert(name, Declared { ty, bits: bits_of(ty) });
+    }
+
+    /// The variable `name` has values of `bits` bits from here on, whatever its type is.
+    pub fn limit(&mut self, name: &str, bits: u8) {
+        if let Some(declared) = self.0.get_mut(name) {
+            declared.bits = bits;
+        }
     }
 
     /// How many bits the type of the variable `name` has.
@@ -156,7 +184,13 @@ impl Types {
     /// Whether the value of `text` can have bits above the low `bits` that an instruction reads.
     pub fn is_wide(&self, text: &str, bits: u8) -> bool {
         let inner = trim_parens(text);
-        if bits >= 64 || inner.contains('"') || inner.contains(" ? ") || terms(inner, &TESTS).len() > 1 {
+        if bits >= 64 || inner.contains('"') {
+            return false;
+        }
+        if let Some((_, one, other)) = choice(inner) {
+            return self.is_wide(one, bits) || self.is_wide(other, bits);
+        }
+        if terms(inner, &TESTS).len() > 1 {
             return false;
         }
         // From the operator that binds loosest to the one that binds tightest.
@@ -166,7 +200,10 @@ impl Types {
         }
         let parts = terms(inner, &[" & "]);
         if parts.len() > 1 {
-            return parts.iter().all(|(_, part)| self.reaches(part, bits));
+            // An `int` below 0 is longer than it looks next to a long value.
+            let long = self.kind(inner).is_none_or(|kind| kind.long);
+            let reaches = |part: &str| self.reaches(part, bits) || long && self.is_negative(part);
+            return parts.iter().all(|(_, part)| reaches(part));
         }
         let parts = terms(inner, &[" << ", " >> "]);
         if let Some((_, first)) = parts.first().filter(|_| parts.len() > 1) {
@@ -190,7 +227,13 @@ impl Types {
     /// Whether C computes `text` in a type of more than `bits` bits, as far as the types are known.
     pub fn is_longer(&self, text: &str, bits: u8) -> bool {
         let inner = trim_parens(text);
-        if bits >= 64 || inner.contains('"') || inner.contains(" ? ") || terms(inner, &TESTS).len() > 1 {
+        if bits >= 64 || inner.contains('"') {
+            return false;
+        }
+        if let Some((_, one, other)) = choice(inner) {
+            return self.is_longer(one, bits) || self.is_longer(other, bits);
+        }
+        if terms(inner, &TESTS).len() > 1 {
             return false;
         }
         let parts = terms(inner, &ARITHMETIC);
@@ -212,8 +255,7 @@ impl Types {
 
     /// Whether the part `text` of an `&` has bits above the low `bits`.
     fn reaches(&self, text: &str, bits: u8) -> bool {
-        let digits = text.strip_prefix("0x").map_or_else(|| text.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok());
-        digits.map_or_else(|| self.is_wide(text, bits), |mask| mask >> bits != 0)
+        number(text).map_or_else(|| self.is_wide(text, bits), |mask| mask >> bits != 0)
     }
 
     /// Which operands of a comparison of `bits` bits without a sign need a cast, since C would compare
@@ -238,20 +280,33 @@ impl Types {
     /// `text` as a number of `bits` bits with or without a sign, for an operator that depends on both.
     pub fn as_number(&self, text: &str, signed: bool, bits: u8) -> String {
         // An unsigned byte has its sign bit in the middle of an `int`.
-        let fits = |kind: Kind| if signed { kind.signed && (bits >= 32 || kind.negative) } else { !kind.negative };
-        let fits = self.kind(text).is_none_or(fits);
+        // A product of two words reaches the sign bit of an `int`.
+        let reaches = |kind: Kind| kind.signed && !kind.long && self.bound(text) > 31;
+        let fits = |kind: Kind| {
+            if signed { kind.signed && (bits >= 32 || kind.negative) } else { !kind.negative && !reaches(kind) }
+        };
+        // The sign of an unknown value is not known either.
+        let fits = self.kind(text).map_or_else(|| !signed || number(text).is_some(), fits);
         // The sign of 32 bits is not the one of a longer variable.
         let cut = if signed { self.is_longer(text, bits) } else { self.is_wide(text, bits) };
         if fits && !cut { text.to_owned() } else { cast(text, if signed { "i" } else { "u" }, bits) }
     }
 
+    /// Whether `text` can be below 0 in C.
+    pub fn is_negative(&self, text: &str) -> bool {
+        self.kind(text).is_some_and(|kind| kind.negative)
+    }
+
     /// The type of `text` in C; none when it is not known.
     fn kind(&self, text: &str) -> Option<Kind> {
         let inner = trim_parens(text);
-        if inner.contains(" ? ") || inner.contains('"') {
+        if inner.contains('"') {
             return None;
         }
-        if terms(inner, &TESTS).len() > 1 {
+        if let Some((_, one, other)) = choice(inner) {
+            return Some(self.kind(one)?.with(self.kind(other)?));
+        }
+        if terms(inner, &TESTS).len() > 1 || inner.starts_with('!') {
             return Some(Kind { long: false, signed: true, negative: false });
         }
         let mut parts = terms(inner, &ARITHMETIC).into_iter();
@@ -324,6 +379,7 @@ mod tests {
             ("(n >> 2)", "9"),
             ("(c << 24)", "9"),
             ("(c * c)", "9"),
+            ("(n < 0 ? n : 1)", "9"),
         ] {
             assert_eq!(types.signed(left, right, 32), (true, false), "{left} {right}");
         }
@@ -341,7 +397,7 @@ mod tests {
             ("f(c - 1)", "9"),
             ("(p - 1)", "9"),
             ("(c == 45)", "9"),
-            ("(n < 0 ? n : 1)", "9"),
+            ("(n < 0 ? c : 1)", "9"),
             ("(3 + 4)", "9"),
         ] {
             assert_eq!(types.signed(left, right, 32), (false, false), "{left} {right}");
@@ -384,6 +440,8 @@ mod tests {
             ("(u + 0x100000000)", 32),
             ("(u + 1)", 8),
             ("(x & 255 | x)", 32),
+            ("(x & -3)", 32),
+            ("((i32)u & x)", 32),
         ] {
             assert!(types.is_wide(text, bits), "{text} {bits}");
         }
