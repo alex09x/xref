@@ -11,7 +11,6 @@
 //! Unit tests for slicing, C diffing, dump, and simplification (`slice`, `slice_parse`, `diffc`,
 //! `dump`, `c`, `simplify`).
 
-use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::c::{c_one, c_one_marked, find_comment_outside_str};
@@ -21,8 +20,9 @@ use crate::image::{Image, Segment};
 use crate::locations::Location;
 use crate::runtime::RuntimeMap;
 use crate::simplify::simplify_linear;
+use crate::slice::effects::{Effects, Stack, effects};
 use crate::slice::slice_fn;
-use crate::slice_parse::{collect_stack_ptr_vars, decl_ident, pure_decl_ident, stmt_def_use, target_hints_for_ip};
+use crate::slice_parse::{decl_ident, pure_decl_ident, target_hints_for_ip};
 
 fn make_img(code: &[u8], f_range: Range<u64>) -> Image {
     let mut data = vec![0x90u8; 0x4000];
@@ -72,28 +72,44 @@ fn slice_parse_coverage() {
 
     // slice_parse.rs line 65: decl_ident for pure declaration
     assert_eq!(decl_ident("u64 var_y;"), Some("var_y".to_owned()));
+    assert_eq!(decl_ident("case 0 (0x0): slot_28 = v_1;"), None);
+    assert_eq!(decl_ident("if (v_1 == 0) v_2 = v_1;"), None);
 
-    // slice_parse.rs line 87: split_single_line_if unclosed parens returns None
-    let empty_set = HashSet::new();
-    let (d_none, u_none) = stmt_def_use("if (x > 0", &empty_set);
-    assert!(d_none.is_empty() && !u_none.is_empty());
+    let none = Stack::default();
+    let unclosed = effects("if (x > 0", &none);
+    assert!(unclosed.sets.is_empty() && unclosed.may_set.is_empty() && !unclosed.reads.is_empty());
+    assert_eq!(effects("", &none), Effects::default());
 
-    // slice_parse.rs line 106: empty statement
-    let (d_empty, u_empty) = stmt_def_use("   /* only comment */  ", &empty_set);
-    assert!(d_empty.is_empty() && u_empty.is_empty());
-
-    // slice_parse.rs lines 95-97: collect_stack_ptr_vars
-    let ptr_lines = ["  ptr_v = &slot_10;"];
-    let ptr_vars = collect_stack_ptr_vars(&ptr_lines);
-    assert!(ptr_vars.contains("ptr_v"));
-
-    // slice_parse.rs lines 116-125 and line 129: stmt_def_use with &slot_ and stack_ptr_vars
-    let (call_defs, call_uses) = stmt_def_use("fn_sub(&slot_20, ptr_v);", &ptr_vars);
-    assert!(call_defs.contains(&"slot_20".to_owned()));
-    assert!(call_defs.contains(&"slot_28".to_owned()));
-    assert!(call_defs.contains(&"slot_30".to_owned()));
-    assert!(call_defs.contains(&"ptr_v".to_owned()));
-    assert!(call_uses.contains(&"ptr_v".to_owned()));
+    // A call can change the objects whose address it gets; a plain use of the address changes nothing.
+    let lines = ["ptr_v = &slot_10;", "ptr_w = ptr_v;", "slot_28 = 1;", "slot_30 = slot_14;"];
+    let stack = Stack::of(lines.iter().copied());
+    let call = effects("fn_sub(&slot_20, 1);", &stack);
+    assert_eq!(call.may_set, ["slot_20", "slot_28", "slot_30"]);
+    assert_eq!(call.sets.len(), 0);
+    let object = ["slot_10", "slot_14", "slot_18", "slot_20"];
+    let through = effects("v_1 = fn_sub(ptr_w);", &stack);
+    assert_eq!(through.sets, ["v_1"]);
+    assert_eq!(through.may_set, object);
+    assert_eq!(effects("v_1 = ptr_w;", &stack).may_set.len(), 0);
+    // Slots below a frame pointer.
+    let below = Stack::of(["slot_m28 = 7;", "slot_m20 = 1;", "slot_m8 = 2;"].into_iter());
+    assert_eq!(effects("fn_sub(&slot_m28);", &below).may_set, ["slot_m28", "slot_m20"]);
+    let read = effects("v_1 = (u32)*(u64 *)(ptr_v + 4);", &stack);
+    assert!(read.may_set.is_empty() && read.reads.contains(&"slot_14".to_owned()));
+    assert_eq!(effects("*(u32 *)(ptr_v + 4) = v_2;", &stack).may_set, object);
+    assert_eq!(effects("(rax, rdx) = fn_sub(v_2);", &stack).sets, ["rax", "rdx"]);
+    // A call through a pointer, and casts that look like one.
+    for (code, calls) in [
+        ("*(u64 *)(v_7)(ptr_v);", true),
+        ("(*(u64 *)(v_7 + 8))(&slot_10);", true),
+        ("v_1 = (u32)(i8)(ptr_v);", false),
+        ("v_1 = (u32)(i8)(fn_sub(ptr_v));", true),
+        ("while (ptr_v != 0) {", false),
+    ] {
+        assert_eq!(effects(code, &stack).may_set.is_empty(), !calls, "{code}");
+    }
+    let guarded = effects("if (v_2 == 0) skip_10 = 1;", &stack);
+    assert!(guarded.sets.is_empty() && guarded.may_set == ["skip_10"]);
 
     // slice_parse.rs lines 179-184: target_hints_for_ip with ip-relative operand and Location / preview
     let code: &[u8] = &[

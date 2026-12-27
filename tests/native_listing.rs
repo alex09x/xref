@@ -10,7 +10,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! tests/fixtures/native/code.c and names.cpp (#453, #457, #463, #467, #470, #471, #472, #473).
+//! tests/fixtures/native/code.c, queue.c and names.cpp (#453, #457, #463, #467, #470, #471, #472, #473,
+//! #477).
 
 use std::{error::Error, path::Path, process::Command};
 
@@ -78,6 +79,17 @@ fn a_conditional_tail_call_is_a_call() -> Result<(), Box<dyn Error>> {
     let calls = run(CODE, &["calls", &address(CODE, "count")?])?;
     assert!(calls.contains(" other\n") && calls.ends_with("2 calls\n"), "{calls}");
     assert!(run(CODE, &["path", "count", "other"])?.ends_with("1 paths\n"));
+    Ok(())
+}
+
+#[test]
+fn a_slice_of_a_loop_has_the_value_for_its_next_pass() -> Result<(), Box<dyn Error>> {
+    let queue = "native/queue.x86_64.elf";
+    let slice = run(queue, &["slice", &address(queue, "drain")?, "--to", "send"])?;
+    for kept in ["take(ptr_1);", "ptr_1 = v_3;", "return /* report(v_2) */;"] {
+        assert!(slice.contains(kept), "{kept}: {slice}");
+    }
+    assert!(!slice.contains("v_2 = "), "{slice}");
     Ok(())
 }
 

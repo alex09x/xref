@@ -11,7 +11,6 @@
 //! Backward program slice (`xref slice`): extracts the minimal set of pseudo-C statements,
 //! referenced local declarations, and enclosing control conditions affecting a target.
 
-use std::collections::HashSet;
 use std::io::Write;
 use std::ops::Range;
 
@@ -22,16 +21,18 @@ use crate::graph::resolve;
 use crate::image::Image;
 use crate::locations::locations;
 use crate::runtime::RuntimeMap;
-use crate::slice_parse::{
-    build_block_spans, collect_stack_ptr_vars, decl_ident, pure_decl_ident, stmt_def_use, strip_comment,
-    target_hints_for_ip,
-};
+use crate::slice_parse::{pure_decl_ident, strip_comment, target_hints_for_ip};
 
 const SLICE_MARK: &str = "/* @xref_slice_target */";
 
+mod closed;
 mod control;
-mod jumps;
-use control::Control;
+mod copies;
+mod depend;
+pub mod effects;
+mod flow;
+use closed::Closed;
+use control::{Control, without_value};
 
 pub mod field;
 
@@ -120,135 +121,21 @@ pub fn slice_rendered_c(f: &Range<u64>, target: &str, hints: &[String], full_c: 
     if !matched_any {
         return Err(format!("slice target {target:?} not found in {:#x}..{:#x}", f.start, f.end).into());
     }
-    let (stack_ptr_vars, spans) = (collect_stack_ptr_vars(&lines), build_block_spans(&lines, sig_idx));
-    let (control, needed) = (Control::new(&lines), jumps::needed(&lines, &spans));
-    let selected = keep.clone();
-    let _ = control.propagate(&lines, sig_idx, &selected, &mut keep);
-    let top_ret = (sig_idx + 1..lines.len() - 1)
-        .find(|&k| {
-            (lines[k].len() - lines[k].trim_start().len()) == 2
-                && (strip_comment(lines[k]).starts_with("return") || strip_comment(lines[k]) == "unreachable();")
-        })
-        .unwrap_or(lines.len() - 1);
-    if top_ret < lines.len() - 1 && keep[top_ret + 1..lines.len() - 1].iter().any(|&k| k) {
-        keep[top_ret] = true;
-    }
-    let last_target = keep[..top_ret].iter().rposition(|&k| k).unwrap_or(sig_idx);
-    for idx in (sig_idx + 1..last_target).rev() {
-        let trimmed = strip_comment(lines[idx]);
-        if !keep[idx] && trimmed.starts_with("if ") {
-            if !trimmed.ends_with('{') {
-                if trimmed.contains("return") || trimmed.contains("unreachable()") {
-                    keep[idx] = true;
-                }
-            } else if let Some(sp) = spans.iter().find(|s| s.open == idx && s.elses.is_empty() && s.close < last_target)
-            {
-                let last_t = strip_comment(lines[sp.close - 1]);
-                if !last_t.starts_with('}')
-                    && (last_t.starts_with("return") || last_t == "unreachable();" || last_t == "break;")
-                {
-                    (keep[sp.open], keep[sp.close - 1], keep[sp.close]) = (true, true, true);
-                }
-            }
-        }
-    }
-
-    control.keep_bypasses(&lines, &spans, last_target, &mut keep);
-    let (mut ever_used, mut changed): (HashSet<String>, bool) = (HashSet::new(), true);
-    while changed {
-        changed = control.propagate(&lines, sig_idx, &selected, &mut keep);
-        for arm in &needed {
-            if keep[arm.with.clone()].contains(&true) {
-                for &line in &arm.lines {
-                    changed |= !std::mem::replace(&mut keep[line], true);
-                }
-            }
-        }
-        let mut live: HashSet<String> = HashSet::new();
-        for idx in (sig_idx + 1..lines.len() - 1).rev() {
-            let trimmed = strip_comment(lines[idx]);
-            if trimmed.is_empty() {
-                continue;
-            }
-            let indent = lines[idx].len() - lines[idx].trim_start().len();
-            let is_uncond = indent <= 2 && !trimmed.starts_with("if ");
-            let is_label = control.is_label(idx);
-            let is_ctrl = (trimmed.starts_with("if ") && trimmed.ends_with('{'))
-                || trimmed.starts_with("} else")
-                || trimmed.starts_with("while ")
-                || trimmed.starts_with("do {")
-                || trimmed.starts_with("} while")
-                || trimmed.starts_with("switch ")
-                || trimmed.starts_with("case ")
-                || is_label;
-            if keep[idx] {
-                let (defs, uses) = stmt_def_use(trimmed, &stack_ptr_vars);
-                for d in &defs {
-                    if is_uncond && !uses.contains(d) {
-                        live.remove(d);
-                    }
-                    ever_used.insert(d.clone());
-                }
-                for u in uses {
-                    live.insert(u.clone());
-                    ever_used.insert(u);
-                }
-                // Keep every comment line directly above a kept statement (callee note, object note).
-                let mut above = idx;
-                while above > sig_idx + 1
-                    && lines[above - 1].trim_start().starts_with("/* ")
-                    && lines[above - 1].trim_end().ends_with("*/")
-                {
-                    above -= 1;
-                    if !keep[above] {
-                        (keep[above], changed) = (true, true);
-                    }
-                }
-            } else if is_label {
-                if ever_used.contains(trimmed.trim_end_matches(':').trim()) {
-                    (keep[idx], changed) = (true, true);
-                }
-            } else if !is_ctrl {
-                let (defs, uses) = stmt_def_use(trimmed, &stack_ptr_vars);
-                let decl_hit = decl_ident(trimmed).is_some_and(|dv| ever_used.contains(&dv));
-                if decl_hit || (!defs.is_empty() && defs.iter().any(|d| live.contains(d))) {
-                    (keep[idx], changed) = (true, true);
-                    for d in &defs {
-                        if is_uncond && !uses.contains(d) {
-                            live.remove(d);
-                        }
-                        ever_used.insert(d.clone());
-                    }
-                    for u in uses {
-                        live.insert(u.clone());
-                        ever_used.insert(u);
-                    }
-                }
-            }
-        }
-        for sp in &spans {
-            let has_inner = (sp.open + 1..sp.close).any(|k| keep[k] && !sp.elses.contains(&k));
-            if keep[sp.open] || keep[sp.close] || sp.elses.iter().any(|&el| keep[el]) || has_inner {
-                for &b_idx in &[sp.open, sp.close] {
-                    if !keep[b_idx] {
-                        (keep[b_idx], changed) = (true, true);
-                    }
-                }
-                for (i, &el) in sp.elses.iter().enumerate() {
-                    let next_bound = sp.elses.get(i + 1).copied().unwrap_or(sp.close);
-                    if (el + 1..next_bound).any(|k| keep[k]) && !keep[el] {
-                        (keep[el], changed) = (true, true);
-                    }
-                }
-            }
-        }
-    }
+    let control = Control::new(&lines);
+    let closed = Closed::new(&control, sig_idx, &mut keep);
+    let types_only = closed.finish(&lines, &mut keep);
 
     let kept_cnt = keep.iter().filter(|&&k| k).count();
     writeln!(out, "/* slice of {:#x}..{:#x} -> {target} ({kept_cnt}/{} lines) */", f.start, f.end, lines.len())?;
     for (idx, &line) in lines.iter().enumerate() {
         if keep[idx] {
             let clean = line.replace(" /* @xref_slice_target */", "").replace(SLICE_MARK, "");
+            let clean = if closed.without_result.contains(&idx) { without_value(&clean) } else { clean };
+            // `u32 v_5 = 0;` whose value nothing in the slice reads: the variable keeps its type.
+            let clean = match clean.split_once(" = ").filter(|_| types_only.contains(&idx)) {
+                Some((declared, _)) => format!("{declared};"),
+                None => clean,
+            };
             let clean = control.terminate_sink(&lines, &keep, idx, clean);
             writeln!(out, "{clean}")?;
         }

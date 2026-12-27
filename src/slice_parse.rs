@@ -10,8 +10,6 @@
 
 //! Pseudo-C line, declaration, def-use, block-span, and target-hint parsers for `xref slice`.
 
-use std::collections::HashSet;
-
 use crate::c::find_comment_outside_str;
 use crate::callee_meta::sanitize_panic_path;
 use crate::graph::call_target;
@@ -66,14 +64,15 @@ pub fn decl_ident(code: &str) -> Option<String> {
     }
     let (lhs, _) = code.strip_suffix(';')?.split_once(" = ")?;
     let lt = lhs.trim();
-    if lt.starts_with('*') || lt.starts_with('(') || lt.contains("->") || lt.contains('[') {
+    if lt.starts_with('*') || lt.starts_with('(') || lt.contains("->") || lt.contains(['[', '(']) {
         return None;
     }
     let mut ids = extract_idents(lt);
     (ids.len() >= 2).then(|| ids.pop()).flatten()
 }
 
-fn split_single_line_if(trimmed: &str) -> Option<(&str, &str)> {
+/// `if (cond) statement;` as its condition and statement.
+pub fn split_single_line_if(trimmed: &str) -> Option<(&str, &str)> {
     if !trimmed.starts_with("if (") || trimmed.ends_with('{') {
         return None;
     }
@@ -85,64 +84,6 @@ fn split_single_line_if(trimmed: &str) -> Option<(&str, &str)> {
         }
     }
     None
-}
-
-pub fn collect_stack_ptr_vars(lines: &[&str]) -> HashSet<String> {
-    let mut out = HashSet::new();
-    for &line in lines {
-        if let Some((lhs, rhs)) = strip_comment(line).strip_suffix(';').and_then(|s| s.split_once(" = "))
-            && rhs.trim().starts_with("&slot_")
-            && let Some(id) = extract_idents(lhs.trim()).pop()
-        {
-            out.insert(id);
-        }
-    }
-    out
-}
-
-pub fn stmt_def_use(raw_trimmed: &str, stack_ptr_vars: &HashSet<String>) -> (Vec<String>, Vec<String>) {
-    let trimmed = strip_comment(raw_trimmed);
-    if trimmed.is_empty() {
-        return (Vec::new(), Vec::new());
-    }
-    if let Some((cond, body)) = split_single_line_if(trimmed) {
-        let (defs, mut uses) = stmt_def_use(body, stack_ptr_vars);
-        uses.extend(extract_idents(cond));
-        return (defs, uses);
-    }
-    let mut call_defs = Vec::new();
-    if trimmed.contains('(') {
-        for rest in trimmed.split("&slot_").skip(1) {
-            let hex_len = rest.bytes().take_while(u8::is_ascii_hexdigit).count();
-            if hex_len > 0
-                && let Ok(off) = u64::from_str_radix(&rest[..hex_len], 16)
-            {
-                call_defs.extend([
-                    format!("slot_{off:x}"),
-                    format!("slot_{:x}", off + 8),
-                    format!("slot_{:x}", off + 16),
-                ]);
-            }
-        }
-        for id in extract_idents(trimmed) {
-            if stack_ptr_vars.contains(&id) {
-                call_defs.push(id);
-            }
-        }
-    }
-    if let Some((lhs, rhs)) = trimmed.strip_suffix(';').and_then(|s| s.split_once(" = ")) {
-        let lhs_t = lhs.trim();
-        if lhs_t.starts_with('*') || lhs_t.contains("->") || lhs_t.contains('[') {
-            let mut uses = extract_idents(lhs_t);
-            uses.extend(extract_idents(rhs));
-            return (call_defs, uses);
-        }
-        let mut lhs_ids = extract_idents(lhs_t);
-        let mut defs: Vec<String> = if lhs_t.starts_with('(') { lhs_ids } else { lhs_ids.pop().into_iter().collect() };
-        defs.extend(call_defs);
-        return (defs, extract_idents(rhs));
-    }
-    (call_defs, extract_idents(trimmed))
 }
 
 pub fn build_block_spans(lines: &[&str], sig_idx: usize) -> Vec<BlockSpan> {

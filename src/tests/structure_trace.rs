@@ -18,7 +18,7 @@ use program::{from_blocks, from_text, mix, run};
 
 use crate::cfg::{Block, Term, structure};
 
-mod program;
+pub mod program;
 
 /// A random program of `count` blocks.
 fn blocks(seed: u64, count: u64) -> Vec<Block> {

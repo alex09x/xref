@@ -103,6 +103,142 @@ fn a_loop_keeps_the_lines_that_leave_it_or_go_on() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+/// #477: what a pass of a loop sets behind the target, the next pass reads.
+#[test]
+fn a_value_for_the_next_pass_of_a_loop_stays() -> Result<(), Box<dyn std::error::Error>> {
+    let slice = rendered(
+        "u64 demo(u32 arg_0) {
+  u64 v_1; /* rax */
+  u32 v_2 = arg_0;
+  u32 v_3 = 0;
+  while (v_2 != 0) {
+    v_2 = next();
+    v_3 = (v_3 + 1);
+    v_1 = target(7);
+    ignored(v_3);
+  }
+  return v_1;
+}
+",
+        "target(",
+    )?;
+    let body = "  while (v_2 != 0) {\n    v_2 = next();\n    v_1 = target(7);\n  }\n}\n";
+    assert!(slice.ends_with(body) && slice.contains("  u32 v_2 = arg_0;\n") && !slice.contains("v_3"), "{slice}");
+    Ok(())
+}
+
+#[test]
+fn a_variable_keeps_its_type_without_a_value_nobody_reads() -> Result<(), Box<dyn std::error::Error>> {
+    let source = "void demo(u64 arg_0) {\n  u64 v_1; /* rax */\n  u32 v_2 = first();\n  v_1 = 3;\n  v_2 = second();\n  target(v_2);\n}\n";
+    let slice = rendered(source, "target(")?;
+    assert!(slice.contains("{\n  u32 v_2;\n  v_2 = second();\n  target(v_2);\n}\n"), "{slice}");
+    Ok(())
+}
+
+/// A `return` ends the loop around the target. Its value is of no use to the target.
+#[test]
+fn a_return_stays_without_a_value_the_slice_does_not_explain() -> Result<(), Box<dyn std::error::Error>> {
+    let source = "u64 demo(u64 arg_0) {
+  u64 v_1 = 0;
+  u64 v_2 = arg_0;
+  while (1) {
+    v_2 = step(v_2);
+    v_1 = (v_1 + 1);
+    if (v_2 == 3) return v_2;
+    if (v_2 == 4) return 4;
+    if (v_2 == 5) {
+      return report(v_1, \"/* ; */\"); /* callers ignore rax */
+    }
+    target(v_2);
+  }
+}
+";
+    let slice = rendered(source, "target(")?;
+    for kept in ["if (v_2 == 3) return v_2;", "return 4;", "      return /* ... */; /* callers ignore rax */"] {
+        assert!(slice.contains(kept), "{kept}: {slice}");
+    }
+    assert!(!slice.contains("v_1"), "{slice}");
+    let whole = rendered(source, "report(")?;
+    assert!(whole.contains("return report(v_1,") && whole.contains("v_1 = (v_1 + 1);"), "{whole}");
+    assert!(!whole.contains("target"), "{whole}");
+    Ok(())
+}
+
+#[test]
+fn every_condition_of_an_else_if_decides() -> Result<(), Box<dyn std::error::Error>> {
+    let source = "void demo(u64 arg_0) {
+  if (arg_0 == 1) {
+    v_1 = 1;
+  } else if (arg_0 == 2) {
+    ignored();
+  } else {
+    target(3);
+  }
+  v_1 = 5;
+  done(v_1);
+}
+";
+    let slice = rendered(source, "target(")?;
+    assert!(
+        slice.contains("  if (arg_0 == 1) {\n  } else if (arg_0 == 2) {\n  } else {\n    target(3);\n  }\n"),
+        "{slice}"
+    );
+    // The last copy is the target: what it reads stays, though it changes nothing.
+    let copies = rendered("void demo(u64 arg_0) {\n  v_1 = arg_0;\n  v_2 = v_1;\n  v_1 = v_2;\n}\n", "v_1 = v_2;")?;
+    assert!(copies.contains("  v_1 = arg_0;\n  v_2 = v_1;\n  v_1 = v_2;\n"), "{copies}");
+    Ok(())
+}
+
+#[test]
+fn a_register_that_comes_back_from_the_stack_brings_no_condition() -> Result<(), Box<dyn std::error::Error>> {
+    let slice = rendered(
+        "void demo(u64 arg_0) {
+  u64 v_1 = arg_0;
+  slot_8 = v_1;
+  do {
+    if (v_2 != 0) {
+      v_2 = other(v_2);
+      v_1 = slot_8;
+    }
+    target(v_1);
+  } while (more() != 0);
+}
+",
+        "target(",
+    )?;
+    assert!(!slice.contains("v_2") && !slice.contains("slot_8") && slice.contains("while (more() != 0);"), "{slice}");
+    Ok(())
+}
+
+#[test]
+fn a_call_gets_the_whole_object_and_a_return_ends_a_loop() -> Result<(), Box<dyn std::error::Error>> {
+    let slice = rendered(
+        "void demo(u64 arg_0) {
+  slot_20 = 1;
+  slot_28 = arg_0;
+  slot_40 = 2;
+  while (1) {
+    target(&slot_20);
+    if (step(&slot_28) == 0) {
+      ignored();
+      return;
+    }
+  }
+}
+",
+        "target(",
+    )?;
+    for kept in ["slot_20 = 1;", "slot_28 = arg_0;", "if (step(&slot_28) == 0) {\n      return;\n    }"] {
+        assert!(slice.contains(kept), "{kept}: {slice}");
+    }
+    assert!(!slice.contains("slot_40") && !slice.contains("ignored"), "{slice}");
+    // `fill` leaves something in the object that only `target` reads.
+    let calls = "void demo(void) {\n  fill(&slot_20, 1);\n  slot_20 = 2;\n  other(&slot_40);\n  target(&slot_20);\n}\n";
+    let slice = rendered(calls, "target(")?;
+    assert!(slice.contains("fill(&slot_20, 1);") && !slice.contains("other("), "{slice}");
+    Ok(())
+}
+
 #[test]
 fn goto_text_in_literals_and_multiline_comments_is_not_control_flow() -> Result<(), Box<dyn std::error::Error>> {
     let source = r#"/* goto L_fake;
