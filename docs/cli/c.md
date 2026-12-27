@@ -854,6 +854,18 @@ xref: load 74.1µs, total 702.7µs
 ```
 <!-- /xref -->
 
+### Numbers in floating point
+
+`less` in `tests/fixtures/native/simd.c` is `x < y ? 1.5 : y`. The compiler makes a mask of the
+comparison and joins the two numbers with it, without a branch. `sizes` adds up absolute values,
+with the mask for the sign loaded in front of the loop:
+
+<!-- xref:run max=60 -->
+```console
+$ xref -b simd.x86_64.elf c 0x2015a0 0x201640
+```
+<!-- /xref -->
+
 ### A string instruction
 
 `append` in `tests/fixtures/native/strings.c` copies bytes with `rep movsb` and writes a 0
@@ -926,6 +938,16 @@ Other forms that a listing can have:
 - `f64_bits(x)` and `f64_from_bits(v)` are the 64 bits of a double, moved without a
   conversion; `low64(x)` is the low half of a vector register.
 - `bits_1dbcb` are 8 bytes that only pass through an xmm register.
+- `(a < b ? c : d)` is also what a compiler makes with `cmpltsd`, `andpd`, `andnpd` and `orpd`,
+  or with `vblendvpd`. `fabs(x)`, `-x` and `copysign(x, y)` stand for masks of the sign, also when
+  the mask is loaded in front of a loop. `f64_from_bits(-(u64)(a < b))` is such a mask itself
+  (v0.14.12).
+- `(f32)(x)` in front of an operand keeps the operation in single precision: the variable of the
+  register is a `f64`, because it has doubles elsewhere (v0.14.12).
+- `((u128)slot_8 << 64 | slot_0)` are two stack slots that the code reads with one move of 16
+  bytes. A store of 16 bytes to two slots prints as two lines (v0.14.12).
+- `old_2015f0` is what a stack slot had before a store, when a later line still needs it
+  (v0.14.12).
 - A string instruction is a comment, and the registers behind it have their values:
   `ptr_1 = (arg_0 + arg_2)` after `rep movsb`. `repne scasb` that looks for the end of a text is
   `strlen(arg_0)`. Where the count depends on the memory the line says so:
@@ -951,18 +973,28 @@ Other forms that a listing can have:
 
 ## How the listings are checked
 
-`scripts/roundtrip.py` makes random C functions that mix the widths and the signs of integers,
-with loops, divisions and calls. It compiles them for x86-64 and arm64 with `-O0`, `-O1` and
-`-O2`, lists them with `c`, compiles the listings and compares the results for 1024 pairs of
-arguments. A function that differs prints with its first pair of arguments, its source and its
-listing (v0.14.10). It needs clang and `ld.lld`:
+`scripts/roundtrip.py` makes random C functions, compiles them for x86-64 and arm64 with `-O0`,
+`-O1` and `-O2`, lists them with `c`, compiles the listings and compares the results. A function
+that differs prints with its first pair of arguments, its source and its listing (v0.14.10). It
+needs clang and `ld.lld`:
 
 ```sh
 python3 scripts/roundtrip.py target/release/xref 200 7
+python3 scripts/roundtrip.py --memory target/release/xref 200 7
+python3 scripts/roundtrip.py --numbers target/release/xref 200 7
 ```
 
-`200` is the number of functions and `7` the seed. Pointers, structures and floating-point
-numbers are not in these functions.
+`200` is the number of functions and `7` the seed. There are three kinds (v0.14.12):
+
+- Without an option the functions mix the widths and the signs of integers, with loops, divisions
+  and calls, and run with 1024 pairs of arguments.
+- With `--memory` they work with a structure behind a pointer: fields of all widths, an array, and
+  copies of two fields. What the structure has afterwards counts, too.
+- With `--numbers` they compute with `double` and `float`: comparisons, choices, conversions to
+  integers and back, and calls. The arguments include 0.0 and -0.0, infinities and a NaN.
+
+Not in these functions: packed vectors, `switch`, recursion, structures passed by value, and
+fields shorter than 8 bytes in a structure on the stack.
 
 ## Limits
 
@@ -972,7 +1004,9 @@ numbers are not in these functions.
   silently dropped. Starting with v0.14.6 the comment says what the registers it
   reads hold (`/* rcl eax, 1; rax = arg_0 */`), and a condition on the flags such an
   instruction leaves prints as `cc_e`, `cc_b` and so on: which test it is, xref does
-  not know. Cross-check critical code with `xref asm`.
+  not know. Cross-check critical code with `xref asm`. Starting with v0.14.12 this is so for
+  vector registers too, `/* paddq xmm0, xmm1; zmm0 = slot_10 */`, and the lines behind the comment
+  read `zmm0`, not the value from before it.
 - Control flow the structurer cannot express without `goto` uses skip flags;
   `--goto` keeps the original labels instead.
 - A call that takes the address of a stack slot (`fn(&slot_130)`) may read more

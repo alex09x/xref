@@ -55,7 +55,7 @@ impl Kind {
 }
 
 /// The type that a function of the listings themselves returns.
-fn of_helper(name: &str) -> Option<&'static str> {
+pub(super) fn of_helper(name: &str) -> Option<&'static str> {
     let counts = ["__builtin_popcount", "__builtin_clz", "__builtin_ctz"];
     match name {
         "__builtin_bswap32" | "__clz" | "__clzll" | "__rbit" | "__rev16" => Some("u32"),

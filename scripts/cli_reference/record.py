@@ -73,6 +73,7 @@ INPUTS = {
     "code.x86_64.elf": "`code.x86_64.elf` = tests/fixtures/native/code.x86_64.elf, `code.c` built for Linux x86-64 with clang and lld",
     "queue.x86_64.elf": "`queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld",
     "ops.x86_64.so": "`ops.x86_64.so` = tests/fixtures/native/ops.x86_64.so, `ops.c` built for Linux x86-64 with clang and lld",
+    "simd.x86_64.elf": "`simd.x86_64.elf` = tests/fixtures/native/simd.x86_64.elf, `simd.c` built for Linux x86-64 with clang and lld",
     "strings.x86_64.elf": "`strings.x86_64.elf` = tests/fixtures/native/strings.x86_64.elf, `strings.c` built for Linux x86-64 with clang and lld",
     "calls.x86_64.elf": "`calls.x86_64.elf` = tests/fixtures/native/calls.x86_64.elf, `calls.c` built for Linux x86-64 with clang and lld",
     "widths.x86_64.elf": "`widths.x86_64.elf` = tests/fixtures/native/widths.x86_64.elf, `widths.c` built for Linux x86-64 with clang and lld",

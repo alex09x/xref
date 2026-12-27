@@ -46,6 +46,8 @@ pub struct State {
     pending: Vec<Option<Value>>,
     /// The names registers go by: `x19`, `arg_0`, `d0`.
     names: Vec<String>,
+    /// The registers that are another variable than the parameter in them.
+    apart: Regs,
     /// Whether the current instruction leaves a vector in the SIMD register that it writes.
     pub vector: bool,
     pub statements: Vec<String>,
@@ -94,6 +96,7 @@ impl State {
         Self {
             pending: vec![None; 64],
             names: (0..64).map(|register| register_name(register, arguments)).collect(),
+            apart: 0,
             vector: false,
             statements: Vec::new(),
             flags: None,
@@ -116,6 +119,7 @@ impl State {
     /// The entry block: the argument registers the function reads start out as `arg_N` (`x8` as `sret`, `s0`
     /// as `d0`). A parameter and its register are one variable, but for the registers `apart`.
     pub fn enter(&mut self, parameters: Regs, apart: Regs) {
+        self.apart = apart;
         for (register, pending) in self.pending.iter_mut().enumerate() {
             let own = apart & (1 << register) != 0;
             if own || register <= SRET && parameters & (1 << register) != 0 {
@@ -222,6 +226,10 @@ impl State {
         let values = self.pending.iter_mut().flatten().chain(readers);
         for value in values.filter(|value| value.reads & (1 << register) != 0) {
             value.text = crate::idents::replace_ident(&value.text, &name, &old);
+            if register <= SRET && self.apart & (1 << register) == 0 {
+                // The first block has the parameter under its own name.
+                value.text = crate::idents::replace_ident(&value.text, &parameter_name(register), &old);
+            }
             value.reads &= !(1 << register);
         }
     }

@@ -1,0 +1,11 @@
+{
+  "version": "0.14.12",
+  "new": [
+    "c: floating point"
+  ],
+  "headline": "Floating point that computes the same",
+  "subline": "Choices made with masks, fabs, constants and float arithmetic print as the code computes them.",
+  "page": "c",
+  "example": "Numbers in floating point",
+  "keep": "^(\\$|f64|  |})"
+}

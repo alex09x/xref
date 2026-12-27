@@ -78,7 +78,8 @@ register `u64`, a register compared with a signed condition is `i32` or `i64`
 since v0.14.8: `(i32)*(u32 *)arg_0 < 5`). A condition keeps the values that it compared
 when they change before the branch (v0.14.9): `u32 lhs_2102b0 = *(u32 *)arg_0;`, and
 `cond_210318` for the first half of a `ccmp`. Further,
-a base of an address is `const void *`, a `d` register `f64`. The parameters
+a base of an address is `const void *`, a `d` register `f64`. A SIMD register that copies 16 bytes
+in one place and has a number in another is two variables, a `u128` and a `f64` (v0.14.12). The parameters
 are the argument registers `x0` to `x7` and `d0` to `d7` read before written on
 some path from the entry; the header lists each with its register and type
 (`params: arg_0 (x0): ptr, arg_1 (x1): u64`), the signature declares them

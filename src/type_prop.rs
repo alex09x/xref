@@ -145,14 +145,14 @@ fn collect_evidence(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa:
         let callee = calls.then(|| crate::scan::branch_target(ins)).flatten();
         for &(reg, web) in &meta.read_webs[..usize::from(meta.read_cnt)] {
             // Nothing has cut a parameter or a result that goes on to a callee as it is.
-            let whole = ssa.webs[web].is_param.is_some() || ev[web].has(EV_ALL_CALL);
+            let sets = ssa.webs[web].defs.iter().any(|&at| sets_whole(&ssa.insns[at]));
+            let whole = ssa.webs[web].is_param.is_some() || ev[web].has(EV_ALL_CALL) || sets;
             let handed_on = callee.filter(|_| whole).map_or(0, |callee| crate::passed_bytes::read(image, callee, reg));
             // `mov rax, rsi; mov [rdi], eax; ret` returns all of the parameter, and `mov rax, [rdi]` all that it
             // loads.
             let returns = ins.flow_control() == FlowControl::Return
                 && reg == Register::RAX
-                && (ssa.webs[web].is_param.is_some()
-                    || ssa.webs[web].defs.iter().any(|&at| sets_whole(&ssa.insns[at])))
+                && (ssa.webs[web].is_param.is_some() || sets)
                 && !ssa.returns_byte;
             let handed_on = if returns { ssa.caller_stats.ret_rax_bytes() } else { handed_on };
             ev[web].max_read_bytes = ev[web].max_read_bytes.max(own_read(ins, reg)).max(handed_on);
@@ -390,7 +390,7 @@ fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, (norm, width): (i64, u8),
 /// shorter `mov eax, [rdi]` and `add eax, ecx`.
 fn sets_whole(ins: &Instruction) -> bool {
     let loads = ins.mnemonic() == Mnemonic::Mov && ins.op1_kind() == OpKind::Memory;
-    let sums = matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Or | Mnemonic::Xor);
+    let sums = matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Lea);
     (loads || sums) && ins.op0_kind() == OpKind::Register && ins.op0_register().size() == 8
 }
 

@@ -266,8 +266,11 @@ impl Types {
         if let Some(declared) = self.0.get(inner) {
             return bits_of(declared.ty) > bits;
         }
-        if let Some(result) = Self::callee(inner).and_then(|name| self.1.get(name)) {
-            return bits_of(result.ty) > bits;
+        if let Some(name) = Self::callee(inner) {
+            let ty = self.1.get(name).map(|result| result.ty).or_else(|| kind::of_helper(name));
+            if let Some(ty) = ty {
+                return bits_of(ty) > bits;
+            }
         }
         Self::accessed(inner).is_some_and(|ty| Kind::of(ty).is_some() && bits_of(ty) > bits)
     }

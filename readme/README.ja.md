@@ -76,7 +76,7 @@
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.14.11` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
+スクリプトがインストール方法を自動で選びます。お使いのプラットフォーム向けのリリースバイナリを公開済み SHA-256 で検証して導入し、該当するビルド済みバイナリがない場合は `cargo install xref-code --locked` を使います。`XREF_VERSION=v0.14.12` でリリースを固定し、`XREF_INSTALL_DIR` で配置先を指定できます（既定は書き込み可能なら `/usr/local/bin`、それ以外は `~/.local/bin`）。必要なら先に[スクリプトを確認](https://xrefcode.com/install.sh)してください。
 
 ### Windows (x86-64 & ARM64)
 
@@ -102,10 +102,10 @@ xref --version
 `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` 向けの Unix `.tar.gz` と Windows `.zip` には `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` が含まれます。両方の GNU ターゲットには `glibc >= 2.34` が必要で、musl は古い Linux に対応し、macOS Intel、Linux ARM64、musl、Windows のアーカイブは v0.14.0 から提供されます。
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.11/xref-v0.14.11-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.11/xref-v0.14.11-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.11-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.11-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.12/xref-v0.14.12-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.12/xref-v0.14.12-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.12-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.12-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -118,7 +118,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.11 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.12 --locked
 ```
 
 ---

@@ -16,7 +16,7 @@ use crate::{
     sig::xmm::{F32, F64, read_width},
     ssa_webs::SsaCfg,
 };
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use iced_x86::{ConditionCode, Instruction, Mnemonic, OpKind, Register};
 
@@ -522,6 +522,19 @@ pub fn merge_declarations(
         let Some((name, single)) = copied else { break };
         registers.insert(name, single);
     }
+    // What gets nothing but numbers is one: `zmm2 = (-arg_f0);`.
+    let mut others: HashMap<&str, bool> = HashMap::new();
+    for line in lines {
+        let Some((name, value)) = line.trim().strip_suffix(';').and_then(|line| line.split_once(" = ")) else {
+            continue;
+        };
+        if name.strip_prefix("zmm").is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit())) {
+            *others.entry(name).or_insert(true) &= is_number(value);
+        }
+    }
+    for (name, _) in others.into_iter().filter(|&(_, number)| number) {
+        registers.entry(name.to_owned()).or_insert(true);
+    }
     keep_doubles(&mut registers, header, lines, decls);
     // A value that the listing folds or carries under another name needs no variable.
     for (name, single) in registers.into_iter().filter(|(name, _)| used.contains(name)) {
@@ -532,6 +545,15 @@ pub fn merge_declarations(
             decls.push(format!("  {} {name};", if single { F32 } else { F64 }));
         }
     }
+}
+
+/// Whether the text of a value shows that it is a number in floating point.
+fn is_number(value: &str) -> bool {
+    let value = crate::brackets::bare(value);
+    let value = value.strip_prefix('-').unwrap_or(value);
+    let starts = ["fp_", "arg_f", "fabs", "sqrt", "copysign", "(f64)", "(f32)", "f64_from_bits(", "f32_from_bits("];
+    starts.iter().any(|start| value.starts_with(start))
+        || value.trim_end_matches('f').parse::<f64>().is_ok() && value.contains('.')
 }
 
 /// A variable that also gets a double, as in `movaps xmm6, xmm3`, cannot be a `f32`.
