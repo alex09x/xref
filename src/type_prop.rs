@@ -231,8 +231,9 @@ fn step_mem_and_calls(
     // The addresses of a string instruction have no operand with a base register.
     for k in 0..ins.op_count() {
         let (reg, stores) = match ins.op_kind(k) {
-            OpKind::MemoryESRDI => (Register::RDI, k == 0),
-            OpKind::MemorySegRSI => (Register::RSI, false),
+            // `cmps` has it behind the other one, and `scas` behind `al`.
+            OpKind::MemoryESRDI | OpKind::MemoryESEDI => (Register::RDI, k == 0),
+            OpKind::MemorySegRSI | OpKind::MemorySegESI => (Register::RSI, false),
             _ => continue,
         };
         if let Some(web) = meta.web_of_read(reg) {
