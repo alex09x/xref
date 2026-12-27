@@ -208,7 +208,8 @@ impl Types {
         if let Some((_, first)) = parts.first().filter(|_| parts.len() > 1) {
             let up = parts.iter().any(|(operator, _)| *operator == " << ");
             // A byte that moves up by 10 places reaches bit 17 of an `int`.
-            let reaches = || self.kind(first).is_some() && self.bound(inner) > u32::from(bits);
+            let reaches =
+                || self.kind(first).is_some_and(|kind| bits < 32 || kind.long) && self.bound(inner) > bits.into();
             return if up { self.is_longer(first, bits) || reaches() } else { self.is_wide(first, bits) };
         }
         // A carry leaves the low bits when C computes the sum in a longer type, at least in an `int`.
