@@ -5,7 +5,7 @@
     "slice: every exit"
   ],
   "headline": "Slice a loop and keep what the next pass needs",
-  "subline": "A backward slice follows every way through the function and keeps the values and jumps that decide whether the target runs.",
+  "subline": "A backward slice keeps the values and jumps that decide whether its target runs, through loops too.",
   "page": "slice",
   "example": "A call in a loop"
 }

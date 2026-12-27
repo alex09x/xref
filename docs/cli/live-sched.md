@@ -68,24 +68,22 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 1515048 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 3533528 --duration 2s --top 5
 ```
 
 ```text output
-live sched: 2000 ms, 1 threads (0 unattached), 8254246 lost and 0 undecoded records, stop duration
-context switches: 3 (1.5/s): 0 voluntary, 3 preempted; wakeups: 0 (0.0/s)
-system calls: 4306597 (2153298.5/s)
-off-CPU: 21.8 us summed over threads
-warning: 8254246 records lost; waits and calls across a loss are left out
+live sched: 2000 ms, 1 threads (0 unattached), 7975814 lost and 0 undecoded records, stop duration
+context switches: 0 (0.0/s): 0 voluntary, 0 preempted; wakeups: 0 (0.0/s)
+system calls: 4236274 (2118137.0/s)
+off-CPU: 0 ns summed over threads
+warning: 7975814 records lost; waits and calls across a loss are left out
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  write                4304354 2152177.0   3739635    359.3 ms      96 ns      91 ns     123 ns     3.0 us
-  read                    2243    1121.5      1950      4.1 ms     2.1 us     2.0 us     2.7 us     3.7 us
+  write                4234066 2117033.0   3738110    361.6 ms      96 ns      91 ns     123 ns     3.0 us
+  read                    2208    1104.0      1960      4.6 ms     2.3 us     2.0 us     3.8 us   148.3 us
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-   1515048 rg                   21.8 us          0          3         0   4306597
-off-CPU stacks by time (root -> leaf):
-    21.8 us 100.00%  target:unknown
+   3533528 rg                      0 ns          0          0         0   4236274
 ```
 <!-- /xref -->
 
@@ -125,5 +123,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.6 (the remapped Linux x86-64 release build of fae4e7f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.7 (the remapped Linux x86-64 release build of f71ca1f3, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
