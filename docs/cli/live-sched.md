@@ -68,25 +68,24 @@ its time waiting in `read`:
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live sched --pid 1526475 --duration 2s --top 5
+$ sudo xref -b rg live sched --pid 1793978 --duration 2s --top 5
 ```
 
 ```text output
-live sched: 2000 ms, 1 threads (0 unattached), 8308751 lost and 0 undecoded records, stop duration
+live sched: 2002 ms, 1 threads (0 unattached), 8328513 lost and 0 undecoded records, stop duration
 context switches: 2 (1.0/s): 0 voluntary, 2 preempted; wakeups: 0 (0.0/s)
-system calls: 4068206 (2034103.0/s)
-off-CPU: 19.1 us summed over threads
-warning: 8308751 records lost; waits and calls across a loss are left out
+system calls: 4253081 (2124416.1/s)
+off-CPU: 22.4 us summed over threads
+warning: 8328513 records lost; waits and calls across a loss are left out
 system calls by total time:
   call                   count        /s  returned       total       mean        p50        p99        max
-  write                4066084 2033042.0   3598047    353.9 ms      98 ns     103 ns     123 ns     3.7 us
-  read                    2122    1061.0      1872      5.0 ms     2.7 us     2.2 us     4.4 us   102.5 us
+  write                4250853 2123303.2   3712566    355.7 ms      95 ns      91 ns     123 ns     2.8 us
+  read                    2228    1112.9      1942      5.6 ms     2.9 us     2.2 us     3.6 us   141.9 us
 threads:
        tid name                 off-CPU  voluntary  preempted   wakeups  syscalls
-   1526475 rg                   19.1 us          0          2         0   4068206
+   1793978 rg                   22.4 us          0          2         0   4253081
 off-CPU stacks by time (root -> leaf):
-    10.7 us  56.31%  target:fn_1918d0 -> target:fn_193790 -> target:fn_171040 -> target:fn_b79e0 -> target:fn_d2680 -> target:fn_fc020 -> target:fn_fb4b0 -> target:fn_de140 -> target:fn_138ef0 -> target:fn_430060 -> target:fn_4302b0
-     8.3 us  43.69%  target:unknown
+    22.4 us 100.00%  target:unknown
 ```
 <!-- /xref -->
 
@@ -126,5 +125,5 @@ blocking frame has no name.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

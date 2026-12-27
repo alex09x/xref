@@ -52,7 +52,7 @@ constants are those set in the call's straight-line run: mov reg, imm; xor reg, 
 ```
 
 ```stderr
-xref: load 2.4ms, total 11.0ms
+xref: load 2.5ms, total 12.0ms
 ```
 <!-- /xref -->
 
@@ -77,5 +77,5 @@ xref: load 2.4ms, total 11.0ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

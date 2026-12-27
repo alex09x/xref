@@ -263,49 +263,49 @@
 <h2 id="examples">Examples</h2>
 <p>The target is ripgrep 14.1.1 (<code>rg</code>) filtering an endless input stream, as on <a href="/docs/cli/live-maps"><code>live maps</code></a>. PIDs and runtime addresses belong to that run.</p>
 <h3 id="record-two-seconds">Record two seconds</h3>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg live profile <span class="tok-flag">--pid</span> 1526475 <span class="tok-flag">--duration</span> 2s <span class="tok-flag">--out</span> rg.xprof</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">capture: 2000 ms, observer thread CPU: 15 ms (excludes target and interrupt-context overhead)
-8011 samples, 0 lost, 0 dropped; partial=true
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg live profile <span class="tok-flag">--pid</span> 1793978 <span class="tok-flag">--duration</span> 2s <span class="tok-flag">--out</span> rg.xprof</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">capture: 2000 ms, observer thread CPU: 15 ms (excludes target and interrupt-context overhead)
+8003 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-  31.72% self   31.72% total       2541 [kernel]:entry_SYSCALL_64
-  20.13% self   27.26% total       1613 target:fn_430060
-  14.51% self   60.34% total       1162 target:unknown
-  11.61% self   11.62% total        930 target:fn_10b0c0
-   3.74% self    3.74% total        300 [kernel]:ksys_write
-   3.25% self    7.00% total        260 target:fn_4302b0
-   3.11% self    3.11% total        249 [kernel]:__fsnotify_parent
-   3.03% self    3.03% total        243 target:fn_4752a0
-   2.95% self    2.95% total        236 [kernel]:vfs_write
-   0.97% self    0.97% total         78 [kernel]:syscall_exit_to_user_mode
-   0.71% self    0.71% total         57 target:fn_42f380
-   0.67% self    0.67% total         54 [kernel]:syscall_exit_to_user_mode_prepare
-   0.52% self    0.52% total         42 [kernel]:arch_exit_to_user_mode_prepare.isra.0
-   0.36% self    0.36% total         29 [kernel]:apparmor_file_permission
-   0.29% self    0.29% total         23 [kernel]:__x64_sys_write
-   0.27% self    0.27% total         22 [kernel]:fpregs_assert_state_consistent
-   0.25% self    0.25% total         20 target:fn_406150</pre></div><div class="sess-note"><em>Output cut here: lines 1–20 of 37 shown.</em></div></div>
+  28.80% self   28.80% total       2305 [kernel]:entry_SYSCALL_64
+  19.72% self   28.70% total       1578 target:fn_430060
+  11.33% self   11.46% total        907 target:fn_10b0c0
+   9.27% self   58.50% total        742 target:unknown
+   6.56% self    6.56% total        525 [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   5.90% self    5.90% total        472 [kernel]:__fsnotify_parent
+   4.01% self    4.01% total        321 target:fn_4752a0
+   2.72% self    7.96% total        218 target:fn_4302b0
+   1.95% self    1.95% total        156 [kernel]:vfs_write
+   1.55% self    1.55% total        124 [kernel]:apparmor_file_permission
+   1.22% self    1.22% total         98 target:fn_42f380
+   1.09% self    1.09% total         87 target:fn_4307b0
+   1.02% self    1.02% total         82 [kernel]:aa_file_perm
+   0.76% self    0.76% total         61 [kernel]:__fdget_pos
+   0.41% self    0.41% total         33 [kernel]:rw_verify_area
+   0.40% self    0.40% total         32 [kernel]:security_file_permission
+   0.39% self    0.39% total         31 [kernel]:__rcu_read_lock</pre></div><div class="sess-note"><em>Output cut here: lines 1–20 of 38 shown.</em></div></div>
 <p>The summary printed after the capture is the same report as <a href="/docs/cli/profile-report"><code>profile report</code></a>. Samples are never attributed to the target when they fall outside it. A shared library whose file on disk is verified to be the one mapped in the process is symbolized as its own module; a library that cannot be verified (changed or missing file) or has no symbols, and kernel samples, stay <code>unknown</code> frames of their module, as <code>[kernel]:unknown</code> does here.</p>
 <h3 id="several-events-in-one-session">Several events in one session</h3>
 <p><code>--event</code> repeated samples up to four events at once, each with its own sampler per thread, so the samples of each event fall where that event happens. The first event leads: the report ranks the rows by it (<code>profile report --sort</code> names another) and prints one column per event, then the ratios two counted events make (cache and branch misses per thousand cycles, instructions per cycle). <code>event</code> lines give each event's samples, its count estimated from the sample periods, and how long it was counted: a hardware event that shared the PMU with others ran part of the time it was enabled, and the line says so.</p>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg live profile <span class="tok-flag">--pid</span> 1526475 <span class="tok-flag">--duration</span> 2s <span class="tok-flag">--event</span> cycles <span class="tok-flag">--event</span> cache-misses <span class="tok-flag">--event</span> instructions</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">capture: 2000 ms, observer thread CPU: 26 ms (excludes target and interrupt-context overhead)
-8009 samples, 0 lost, 0 dropped; partial=true
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg live profile <span class="tok-flag">--pid</span> 1793978 <span class="tok-flag">--duration</span> 2s <span class="tok-flag">--event</span> cycles <span class="tok-flag">--event</span> cache-misses <span class="tok-flag">--event</span> instructions</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">capture: 2001 ms, observer thread CPU: 25 ms (excludes target and interrupt-context overhead)
+8012 samples, 0 lost, 0 dropped; partial=true
 target mapping: /srv/xref-docs/rg
-event cycles: 8009 samples, 6175688764 counted, enabled 2.003 s (leads)
-event cache-misses: 695 samples, 16116 counted, enabled 2.003 s
-event instructions: 8013 samples, 20856097219 counted, enabled 2.003 s
+event cycles: 8012 samples, 6110748438 counted, enabled 2.004 s (leads)
+event cache-misses: 597 samples, 19428 counted, enabled 2.004 s
+event instructions: 8016 samples, 20597089559 counted, enabled 2.004 s
 columns: self share of cycles, cache-misses, instructions, then ratios of the counted events; rows ranked by cycles
-  31.74%   23.31%   41.88%      0.00 cache-miss/kcyc    4.46 IPC  [kernel]:entry_SYSCALL_64
-  19.10%   10.65%    4.38%      0.00 cache-miss/kcyc    0.77 IPC  target:fn_430060
-  12.19%    8.78%    4.14%      0.00 cache-miss/kcyc    1.15 IPC  target:fn_10b0c0
-   8.48%    4.03%    9.11%      0.00 cache-miss/kcyc    3.62 IPC  target:unknown
-   6.11%    0.00%    3.26%      0.00 cache-miss/kcyc    1.80 IPC  [kernel]:arch_exit_to_user_mode_prepare.isra.0
-   5.37%    0.58%    8.81%      0.00 cache-miss/kcyc    5.53 IPC  [kernel]:__fsnotify_parent
-   4.23%    0.29%    6.33%      0.00 cache-miss/kcyc    5.03 IPC  [kernel]:vfs_write
-   3.32%    6.62%    4.64%      0.00 cache-miss/kcyc    4.72 IPC  target:fn_4752a0
-   3.27%    4.46%    8.35%      0.00 cache-miss/kcyc    8.62 IPC  target:fn_4302b0
-   1.16%    1.01%    1.12%      0.00 cache-miss/kcyc    3.26 IPC  [kernel]:__fdget_pos
-   0.80%    1.01%    2.06%      0.00 cache-miss/kcyc    8.71 IPC  target:fn_42f380
-   0.57%    0.43%    0.87%      0.00 cache-miss/kcyc    5.14 IPC  [kernel]:rw_verify_area
-   0.52%    0.00%    0.72%      0.00 cache-miss/kcyc    4.67 IPC  [kernel]:write_null</pre></div><div class="sess-note"><em>Output cut here: lines 1–20 of 41 shown.</em></div></div>
+  32.98%   24.29%   43.55%      0.00 cache-miss/kcyc    4.45 IPC  [kernel]:entry_SYSCALL_64
+  19.47%   10.05%    3.92%      0.00 cache-miss/kcyc    0.67 IPC  target:fn_430060
+  11.21%    6.70%    4.27%      0.00 cache-miss/kcyc    1.28 IPC  target:fn_10b0c0
+   8.11%    0.50%   10.65%      0.00 cache-miss/kcyc    4.43 IPC  [kernel]:__fsnotify_parent
+   7.71%    5.70%    8.78%      0.00 cache-miss/kcyc    3.84 IPC  target:unknown
+   6.52%    0.17%    3.08%      0.00 cache-miss/kcyc    1.60 IPC  [kernel]:arch_exit_to_user_mode_prepare.isra.0
+   3.61%    2.68%    8.98%      0.00 cache-miss/kcyc    8.40 IPC  target:fn_4302b0
+   3.15%    4.69%    4.30%      0.01 cache-miss/kcyc    4.61 IPC  target:fn_4752a0
+   2.75%    0.67%    4.88%      0.00 cache-miss/kcyc    6.00 IPC  [kernel]:vfs_write
+   0.97%    1.01%    1.15%      0.01 cache-miss/kcyc    3.98 IPC  [kernel]:__fdget_pos
+   0.56%    0.50%    2.15%      0.00 cache-miss/kcyc   12.89 IPC  target:fn_42f380
+   0.52%    0.00%    0.97%      0.00 cache-miss/kcyc    6.25 IPC  [kernel]:write_null
+   0.49%    0.67%    0.99%      0.00 cache-miss/kcyc    6.99 IPC  [kernel]:rw_verify_area</pre></div><div class="sess-note"><em>Output cut here: lines 1–20 of 41 shown.</em></div></div>
 <p>The recording keeps every event; <a href="/docs/cli/profile-report"><code>profile report</code></a> gives the columns for functions, caller paths, source lines and call sites, and <a href="/docs/cli/profile-diff"><code>profile diff</code></a> compares each event both recordings sampled.</p>
 <h3 id="daemons-and-processes-that-come-and-go">Daemons and processes that come and go</h3>
 <p><code>--follow-children</code> also samples every process that a sampled process forks without exec, such as a daemon started by <code>fork</code>, <code>setsid</code> and a second <code>fork</code>. xref learns of a fork from the parent's perf fork record and, as a fallback, from <code>/proc</code>. It accepts a process whose parent, process group or session belongs to the target's family, so a daemon whose parent already exited is still found.</p>
@@ -323,7 +323,7 @@ xref <span class="tok-flag">-b</span> ./tako-session-before profile diff before.
 <h2 id="limits">Limits</h2>
 <ul><li>Needs perf access to the process: with <code>kernel.perf_event_paranoid</code> 1 (the setting of the recording host) a user may profile their own processes; kernel samples need <code>--include-kernel</code> and a setting that allows them.</li><li><code>--out</code> does not overwrite an existing file.</li><li>Chains whose unwinding stops (missing CFI, code outside the binary) are counted in the <code>warning:</code> lines rather than guessed.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/live-profile.md" rel="noopener">docs/cli/live-profile.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>

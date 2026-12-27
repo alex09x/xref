@@ -49,7 +49,7 @@ $ xref -b xref-0.4.0 sym field_by_keys
 ```
 
 ```stderr
-xref: load 2.9ms, total 3.0ms
+xref: load 2.8ms, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -69,7 +69,7 @@ $ xref -b rg sym main
 ```
 
 ```stderr
-xref: load 2.7ms, total 2.7ms
+xref: load 2.6ms, total 2.6ms
 ```
 <!-- /xref -->
 
@@ -93,7 +93,7 @@ $ xref -b callsite sym memcpy
 ```
 
 ```stderr
-xref: load 60.9µs, total 69.2µs
+xref: load 82.9µs, total 92.9µs
 ```
 <!-- /xref -->
 
@@ -106,5 +106,5 @@ xref: load 60.9µs, total 69.2µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref-0.4.0` = the xref 0.4.0 Linux release binary (not stripped); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
