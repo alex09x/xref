@@ -1,0 +1,11 @@
+{
+  "version": "0.14.11",
+  "new": [
+    "c: string instructions"
+  ],
+  "headline": "String instructions with their pointers",
+  "subline": "rep movsb, rep stosb and repne scasb have pointers in the signature and values behind them.",
+  "page": "c",
+  "example": "A string instruction",
+  "keep": "^(\\$|unk64|u8|const|  |})"
+}

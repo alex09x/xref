@@ -854,6 +854,18 @@ xref: load 51.2µs, total 658.9µs
 ```
 <!-- /xref -->
 
+### A string instruction
+
+`append` in `tests/fixtures/native/strings.c` copies bytes with `rep movsb` and writes a 0
+behind them, and `length` looks for that 0 with `repne scasb`. The registers of the addresses
+are pointers in the signature, and the ones that the instruction leaves have their values:
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b strings.x86_64.elf c 0x201230 0x201250
+```
+<!-- /xref -->
+
 ## Arguments and results of calls
 
 Starting with v0.14.8 `c` finds more of what a call passes and returns:
