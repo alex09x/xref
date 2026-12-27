@@ -156,7 +156,7 @@ pub fn value(state: &State, operand: &Operand) -> Value {
                 ShiftStyle::LSR | ShiftStyle::ASR if amount == 0 => base,
                 ShiftStyle::LSR | ShiftStyle::ASR => {
                     let bits = if size == SizeCode::W { 32 } else { 64 };
-                    let text = state.types.as_number(&base.text, style == ShiftStyle::ASR, bits);
+                    let text = state.types.moved_down(&base.text, style == ShiftStyle::ASR, bits, &amount.to_string());
                     binary(&Value { text, ..base }, ">>", &Value::constant(amount.to_string()))
                 }
                 ShiftStyle::ROR => {
@@ -451,8 +451,9 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             set(state, shifted);
         }
         Opcode::LSRV | Opcode::ASRV => {
-            let shifted = signed_value(state, &ops[1], opcode == Opcode::ASRV);
-            set(state, binary(&shifted, ">>", &value(state, &ops[2])));
+            let (of, by) = (value(state, &ops[1]), value(state, &ops[2]));
+            let text = state.types.moved_down(&of.text, opcode == Opcode::ASRV, bits(&ops[0]), &by.text);
+            set(state, binary(&Value { text, ..of }, ">>", &by));
         }
         Opcode::SMULH | Opcode::UMULH => {
             let product = arith::high_product(state, instruction);
@@ -491,6 +492,14 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
             let on = depends(state);
             let (reads, memory) = (on.reads | a.reads | b.reads, on.memory || a.memory || b.memory);
             set(state, Value { text, reads, memory, once: on.once });
+        }
+        Opcode::CLZ | Opcode::RBIT | Opcode::REV | Opcode::REV16 if dest.is_some_and(|register| register < 32) => {
+            let turned = arith::turned_around(state, instruction);
+            set(state, turned);
+        }
+        Opcode::RORV => {
+            let turned = arith::turned_by(state, instruction);
+            set(state, turned);
         }
         Opcode::ADC | Opcode::SBC => {
             if state.flags.is_none() {

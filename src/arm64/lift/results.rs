@@ -103,6 +103,10 @@ pub fn has_operands_once(instruction: &Instruction, behind: &[Line]) -> bool {
         | O::FDIV
         | O::FNEG
         | O::FCVT
+        | O::CLZ
+        | O::RBIT
+        | O::REV
+        | O::REV16
         | O::SCVTF
         | O::UCVTF
         | O::FCVTZS

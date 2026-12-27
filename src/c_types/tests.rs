@@ -125,6 +125,13 @@ fn a_shift_keeps_the_sign_of_the_instruction() {
     assert_eq!(types.as_number("n", false, 32), "(u32)n");
     assert_eq!(types.as_number("(u - 1)", true, 32), "(i32)(u - 1)");
     assert_eq!(types.as_number("n", true, 32), "n");
+    assert_eq!(types.moved_down("u", false, 64, "35"), "(u64)u");
+    assert_eq!(types.moved_down("u", false, 64, "(n & 63)"), "(u64)u");
+    assert_eq!(types.moved_down("n", true, 64, "40"), "(i64)n");
+    assert_eq!(
+        (types.moved_down("u", false, 64, "7"), types.moved_down("z", false, 64, "35")),
+        ("u".into(), "z".into())
+    );
     assert_eq!(types.as_number("(c + 1)", false, 32), "(c + 1)");
     assert_eq!(types.as_number("f(n)", false, 32), "f(n)");
 }

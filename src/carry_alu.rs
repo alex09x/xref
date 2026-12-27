@@ -186,7 +186,7 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
     let (mut lhs, mut rhs) = (ctx.op(state, ins, base), ctx.op(state, ins, base + 1));
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
     if down {
-        lhs = ctx.types.as_number(&lhs, m == Mnemonic::Sar, bits);
+        lhs = ctx.types.moved_down(&lhs, m == Mnemonic::Sar, bits, &rhs);
     } else {
         // The low bits of a sum come from the low bits of its parts.
         for bits in [8, 16, 32].into_iter().filter(|&bits| bits >= op_byte_width(ins) * 8) {

@@ -36,3 +36,7 @@ u64 longer(i64 a, i32 b) { return a < 8 ? 0xffffffffu : (i64)(i16)b; }
 /* Rotations, and the second byte of a register. */
 u32 turned(u32 a, u32 b) { return (a << 7 | a >> 25) + b; }
 u64 second(u64 a) { return (a >> 8 & 0xff) * 3; }
+u32 spun(u32 a, u32 n) { return a << (n & 31) | a >> (-n & 31); }
+u32 stirred(u32 a) { u32 got = low(a, 1); return got << 7 | got >> 25; }
+u32 zeros(u32 a) { return __builtin_clz(a | 1); }
+u64 swapped(u64 a) { return __builtin_bswap64(a) + 1; }

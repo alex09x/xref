@@ -58,8 +58,8 @@ impl Kind {
 fn of_helper(name: &str) -> Option<&'static str> {
     let counts = ["__builtin_popcount", "__builtin_clz", "__builtin_ctz"];
     match name {
-        "__builtin_bswap32" => Some("u32"),
-        "__builtin_bswap64" => Some("u64"),
+        "__builtin_bswap32" | "__clz" | "__clzll" | "__rbit" | "__rev16" => Some("u32"),
+        "__builtin_bswap64" | "__rbitll" | "__rev16ll" => Some("u64"),
         "isnan" => Some("u8"),
         _ if name.ends_with("overflow") || counts.iter().any(|count| name.starts_with(count)) => Some("u8"),
         _ => None,

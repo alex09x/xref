@@ -176,8 +176,11 @@ fn double_shift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
     let values = [0, 1].map(|operand| ctx.types.as_number(&ctx.exact_op(state, ins, operand), false, bits));
     let up = ins.mnemonic() == Mnemonic::Shld;
     let part = |value: &str, up: bool, places: u64| {
-        let part = format!("({} {} {places})", grouped(value), if up { "<<" } else { ">>" });
-        if bits == 64 { ctx.types.computed(&part) } else { part }
+        if up {
+            return ctx.types.computed_in(&format!("({} << {places})", grouped(value)), u32::from(bits));
+        }
+        let places = places.to_string();
+        format!("({} >> {places})", grouped(&ctx.types.moved_down(value, false, bits, &places)))
     };
     let text = format!("({} | {})", part(&values[0], up, places), part(&values[1], !up, u64::from(bits) - places));
     let text = if bits < 32 { crate::c_types::fit(&text, bits) } else { text };
@@ -200,17 +203,37 @@ fn rotate(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize,
         (!changed && ins.op0_kind() != OpKind::Memory).then_some(zero)
     });
     state.flags = zero.clone().map(|zero| Flags::known(None, Some(zero)));
-    let Some(places) = places else { return false };
-    let left = if ins.mnemonic() == Mnemonic::Rol { places } else { u64::from(bits) - places };
+    let up = ins.mnemonic() == Mnemonic::Rol;
     let value = ctx.exact_op(state, ins, 0);
-    let value = grouped(&ctx.types.as_number(&value, false, bits));
-    let text = format!("(({value} << {left}) | ({value} >> {}))", u64::from(bits) - left);
+    let mut value = grouped(&ctx.types.as_number(&value, false, bits));
+    if crate::cond::has_call(&value) {
+        // The expression has the value twice, and the call runs once.
+        let kept = format!("old_{:x}", ins.ip());
+        block.stmts.push(format!("u{bits} {kept} = {};", crate::brackets::trim_parens(&value)));
+        value = kept;
+    }
+    let (first, second) = if let Some(places) = places {
+        (places.to_string(), (u64::from(bits) - places).to_string())
+    } else if bits >= 32 {
+        // The processor takes the count modulo the width.
+        let by = grouped(&ctx.op(state, ins, 1));
+        let last = bits - 1;
+        (format!("({by} & {last})"), format!("({} & {last})", crate::brackets::negate(&by)))
+    } else {
+        return false;
+    };
+    let (left, right) = if up { (first, second) } else { (second, first) };
+    let raised = format!("({value} << {left})");
+    let raised = ctx.types.computed_in(&raised, u32::from(bits));
+    let lowered = grouped(&ctx.types.moved_down(&value, false, bits, &right));
+    let text = format!("({raised} | ({lowered} >> {right}))");
     // Bytes and words turn in an `int`.
     let text = if bits < 32 { crate::c_types::fit(&text, bits) } else { text };
     let set = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
     // The carry flag is the bit that has come in last: the lowest one of `rol`, the highest one of `ror`.
     let (_, _, _, changed, stores) = bin_flag_needs(ctx, ins_idx, false);
-    let carry = set.filter(|_| ins.op0_kind() == OpKind::Register).map(|name| {
+    // A count that is 0 leaves the flags alone.
+    let carry = set.filter(|_| places.is_some() && ins.op0_kind() == OpKind::Register).map(|name| {
         let last = if ins.mnemonic() == Mnemonic::Rol { 0 } else { bits - 1 };
         let bit = if last == 0 { format!("({name} & 1)") } else { format!("(((u{bits}){name} >> {last}) & 1)") };
         let bit = if is_dirty(&bit, &changed, stores) { kept_bit(ins, &bit, block) } else { bit };

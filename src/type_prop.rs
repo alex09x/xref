@@ -83,10 +83,14 @@ fn own_read(ins: &Instruction, reg: Register) -> u8 {
         _ if address => 8,
         Some(size) => size,
         None if calls => 0,
-        None if ins.mnemonic() == Mnemonic::Cwde => 2,
-        None if ins.mnemonic() == Mnemonic::Cbw => 1,
-        // `mul`, `cdqe` and the others that have a register without an operand.
-        None => crate::wide_alu::op_byte_width(ins),
+        None => match ins.mnemonic() {
+            Mnemonic::Cbw => 1,
+            Mnemonic::Cwde | Mnemonic::Cwd => 2,
+            Mnemonic::Cdqe | Mnemonic::Cdq => 4,
+            Mnemonic::Cqo => 8,
+            // `mul` and the others that have a register without an operand.
+            _ => crate::wide_alu::op_byte_width(ins),
+        },
     };
     u8::try_from(size.min(8)).unwrap_or(8)
 }

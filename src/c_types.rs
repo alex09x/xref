@@ -305,6 +305,15 @@ impl Types {
         if fits && !cut { text.to_owned() } else { cast(text, if signed { "i" } else { "u" }, bits) }
     }
 
+    /// `text`, which an instruction of `bits` bits shifts to the right by `places` with or without its sign. C
+    /// cannot shift 32 bits by 32 places and more.
+    pub fn moved_down(&self, text: &str, signed: bool, bits: u8, places: &str) -> String {
+        let text = self.as_number(text, signed, bits);
+        let far = places.parse::<u32>().map_or(true, |places| places > 31);
+        let short = bits == 64 && far && self.kind(&text).is_some_and(|kind| !kind.long);
+        if short { cast(&text, if signed { "i" } else { "u" }, 64) } else { text }
+    }
+
     /// Whether `text` can be below 0 in C.
     pub fn is_negative(&self, text: &str) -> bool {
         self.kind(text).is_some_and(|kind| kind.negative)

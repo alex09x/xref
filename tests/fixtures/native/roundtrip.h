@@ -17,8 +17,13 @@ typedef unsigned __int128 u128; typedef __int128 i128;
 /* Whether `-x` does not fit the type of `x`. */
 #define neg_overflow(x) __builtin_sub_overflow(0, x, &(typeof(x)){0})
 
-/* `rbit` of a `w` or an `x` register. */
-#define __rbit(x) (sizeof(x) == 8 ? __builtin_bitreverse64(x) : __builtin_bitreverse32(x))
+/* The names of `arm_acle.h`. */
+#define __clz(x) clz32(x)
+#define __clzll(x) clz64(x)
+#define __rbit(x) __builtin_bitreverse32(x)
+#define __rbitll(x) __builtin_bitreverse64(x)
+static inline u32 clz32(u32 x) { return x ? __builtin_clz(x) : 32; }
+static inline u32 clz64(u64 x) { return x ? __builtin_clzl(x) : 64; }
 
 /* What the functions of `scripts/roundtrip.py` call. */
 static u64 mix(u64 a, u64 b) { return a * 3 + (b ^ a >> 7); }

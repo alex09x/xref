@@ -86,9 +86,12 @@ impl FnCtx<'_> {
     pub fn exact_op(&self, state: &mut State, instruction: &Instruction, idx: u32) -> String {
         let text = self.op(state, instruction, idx);
         let register = instruction.op_register(idx);
-        let part =
-            instruction.op_kind(idx) == OpKind::Register && register.is_gpr() && !crate::widths::is_high(register);
-        let bits = u8::try_from(register.size() * 8).unwrap_or(64);
+        // A stack slot can have more than the instruction reads of it.
+        let memory = instruction.op_kind(idx) == OpKind::Memory;
+        let part = memory
+            || instruction.op_kind(idx) == OpKind::Register && register.is_gpr() && !crate::widths::is_high(register);
+        let size = if memory { instruction.memory_size().size() } else { register.size() };
+        let bits = u8::try_from(size * 8).unwrap_or(64);
         if part && self.types.is_wide(&text, bits) { crate::c_types::fit(&text, bits) } else { text }
     }
 

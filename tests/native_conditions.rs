@@ -214,5 +214,14 @@ fn an_int_keeps_the_type_that_its_place_needs() -> Test {
 #[test]
 fn rotations_and_the_second_byte_of_a_register_have_values() -> Test {
     has("calls.x86_64.elf", "turned", &["return ((u32)((arg_0 << 7) | (arg_0 >> 25)) + arg_1);"])?;
-    has("calls.x86_64.elf", "second", &["u8 v_1 = ((u32)arg_0 >> 8); return v_1 * 3;"])
+    has("calls.x86_64.elf", "second", &["u8 v_1 = ((u32)arg_0 >> 8); return v_1 * 3;"])?;
+    has("calls.x86_64.elf", "spun", &["return ((arg_0 << (arg_1 & 31)) | (arg_0 >> (-arg_1 & 31)));"])?;
+    has("calls.aarch64.elf", "spun", &["(arg_0 >> ((0 - arg_1) & 31)) | (arg_0 << (-(0 - arg_1) & 31));"])?;
+    has("calls.aarch64.elf", "zeros", &["return __clz(arg_0 | 1);"])?;
+    has("calls.aarch64.elf", "swapped", &["return __builtin_bswap64(arg_0) + 1;"])?;
+    // The rotation has the result twice, and the call runs once.
+    for binary in ["calls.x86_64.elf", "calls.aarch64.elf"] {
+        assert_eq!(c(binary, "stirred")?.matches("low(").count(), 1, "{binary}");
+    }
+    Ok(())
 }

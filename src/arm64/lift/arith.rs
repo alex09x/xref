@@ -84,6 +84,35 @@ pub fn with_carry(state: &State, instruction: &Instruction) -> Value {
     computed(state, &ops[0], binary(&sum, op, &carry))
 }
 
+/// `clz`, `rbit` and `rev16` by their names in `arm_acle.h`, and `rev` as x86-64 listings have it.
+pub fn turned_around(state: &State, instruction: &Instruction) -> Value {
+    let ops = &instruction.operands;
+    let width = bits(&ops[1]);
+    let of = value(state, &ops[1]);
+    let (name, long) = match instruction.opcode {
+        Opcode::CLZ => ("__clz", "ll"),
+        Opcode::RBIT => ("__rbit", "ll"),
+        Opcode::REV16 => ("__rev16", "ll"),
+        _ => ("__builtin_bswap", ""),
+    };
+    let size = if name == "__builtin_bswap" { width.to_string() } else { String::new() };
+    let long = if width == 64 { long } else { "" };
+    let text = state.types.as_number(&of.text, false, width);
+    with(&of, format!("{name}{long}{size}({})", trim(&text)))
+}
+
+/// `ror` by a register, which the processor takes modulo the width.
+pub fn turned_by(state: &State, instruction: &Instruction) -> Value {
+    let ops = &instruction.operands;
+    let width = bits(&ops[0]);
+    let (of, by) = (signed_value(state, &ops[1], false), value(state, &ops[2]));
+    let places = |sign: &str| Value { text: format!("({sign}{} & {})", by.text, width - 1), ..by.clone() };
+    let up = binary(&of, "<<", &places("-"));
+    let up = with(&up, state.types.computed_in(&up.text, u32::from(width)));
+    let down = with(&of, state.types.moved_down(&of.text, false, width, &by.text));
+    binary(&binary(&down, ">>", &places("")), "|", &up)
+}
+
 /// `~value` for an instruction with the operand `result`.
 pub fn inverted(state: &State, result: &Operand, value: &Value) -> Value {
     computed(state, result, with(value, format!("~{}", value.text)))
@@ -206,13 +235,14 @@ pub fn bitfield(state: &State, instruction: &Instruction, rotate: u32, top: u32)
         field(width)
     } else if width == bits {
         // A shift to the right keeps the sign or not (`asr`, `lsr`).
-        let shifted = signed_value(state, &ops[1], signed);
-        Some(if rotate == 0 { shifted.text } else { format!("({} >> {rotate})", shifted.text) })
+        let shifted = state.types.moved_down(s, signed, u8::try_from(bits).unwrap_or(64), &rotate.to_string());
+        Some(if rotate == 0 { shifted } else { format!("({shifted} >> {rotate})") })
     } else if !signed && width == rotate {
         Some(state.types.computed_in(&format!("({s} << {})", bits - rotate), bits))
     } else if width > rotate {
         let mask = (1_u64 << (width - rotate)) - 1;
-        (!signed).then(|| format!("(({} >> {rotate}) & {mask:#x})", signed_value(state, &ops[1], false).text))
+        let shifted = || state.types.moved_down(s, false, u8::try_from(bits).unwrap_or(64), &rotate.to_string());
+        (!signed).then(|| format!("(({} >> {rotate}) & {mask:#x})", shifted()))
     } else {
         let left = bits - rotate;
         field(width).map(|field| state.types.computed_in(&format!("({field} << {left})"), bits))
@@ -233,7 +263,7 @@ pub fn turned(state: &State, (above, value): (&Value, &Value), places: u32, widt
     if places == 0 {
         return value.clone();
     }
-    let down = state.types.as_number(&value.text, false, u8::try_from(width).unwrap_or(64));
+    let down = state.types.moved_down(&value.text, false, u8::try_from(width).unwrap_or(64), &places.to_string());
     let up = state.types.computed_in(&format!("({} << {})", above.text, width - places), width);
     with(&binary(above, "|", value), format!("(({down} >> {places}) | {up})"))
 }

@@ -53,6 +53,8 @@ class Source:
     def expression(self, names, ty):
         pick, kind = self.random.choice, self.random.random()
         left = self.operand(names, ty)
+        if kind < 0.04 and ty in ("u32", "u64"):
+            return self.bits(self.operand(names, ty), ty)
         if kind < 0.45:
             return f"{left} {pick(['+', '-', '*', '&', '|', '^'])} {self.operand(names, ty)}"
         if kind < 0.62:
@@ -64,6 +66,13 @@ class Source:
         other = pick(TYPES)
         test = f"{self.operand(names, other)} {pick(['<', '>=', '==', '>'])} {self.operand(names, other)}"
         return f"({test}) ? {left} : {self.operand(names, ty)}"
+
+    def bits(self, value, ty):
+        """Rotations and what counts or turns around the bits of a value."""
+        width, pick = int(ty[1:]), self.random.choice
+        places, long = self.random.randrange(1, width), "l" if ty == "u64" else ""
+        turned = f"({value}) << {places} | ({value}) >> {width - places}"
+        return pick([turned, turned, f"__builtin_clz{long}(({value}) | 1)", f"__builtin_bswap{width}({value})"])
 
     def function(self, number):
         pick = self.random.choice
