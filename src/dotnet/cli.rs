@@ -43,7 +43,7 @@ pub fn run(image: &Image, assembly: &Assembly, command: Command, out: &mut dyn W
             super::xrefs::refs(image, assembly, &targets, out)
         }
         Command::Istr { targets } => super::xrefs::refs(image, assembly, &targets, out),
-        Command::Callers { addr, .. } if il_spec(&addr) => super::xrefs::callers(image, assembly, &addr, out),
+        Command::Callers { addr, .. } if il_spec(&addr) => super::callers::callers(image, assembly, &addr, out),
         Command::Calls { addr, .. } if il(addr) => super::xrefs::calls(image, assembly, addr, out),
         Command::Asm { addr, from, to } if addr.or(from).is_some_and(il) => addr.or(from).map_or_else(
             || Err("asm needs an address".into()),

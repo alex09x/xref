@@ -11,8 +11,9 @@
 //! accessors as properties and `get_Item` and `set_Item` as indexers.
 
 use super::super::signature::Reader;
-use super::super::tables::{STAND_ALONE_SIG, row_of, table_of};
+use super::super::tables::{METHOD_DEF, STAND_ALONE_SIG, row_of, table_of};
 use super::Lifter;
+use super::idioms::is_temp;
 use super::ops::{receiver, short_type};
 use super::order::Source;
 
@@ -61,7 +62,7 @@ impl Lifter<'_> {
             })
             .collect();
         let args = arg_list.join(", ");
-        let notes: Vec<String> = via.into_iter().collect();
+        let mut note = via.map_or_else(String::new, |via| format!(" {via}"));
         let full = assembly.method_name(shown);
         let (owner, method) = full.rsplit_once("::").unwrap_or(("", &full));
         let owner_short = short_type(owner).to_owned();
@@ -71,7 +72,12 @@ impl Lifter<'_> {
             return;
         }
         let this = if sig.has_this && name != "calli" {
-            Some(self.receiver_of(name, shown))
+            let base = name == "call" && method != ".ctor" && self.calls_base(shown, owner, method);
+            let object = self.receiver_of(name, shown);
+            if base && self.skips_a_base(owner, method) {
+                note = format!("{note} /* {owner_short}::{method} */");
+            }
+            Some(if base { "base".to_owned() } else { object })
         } else {
             self.calls(name, shown);
             None
@@ -89,7 +95,7 @@ impl Lifter<'_> {
             (Some(object), "get_Item") if !sig.params.is_empty() => format!("{}[{args}]", receiver(object)),
             (Some(object), "set_Item") if arg_list.len() >= 2 => {
                 let (value, index) = arg_list.split_last().unwrap_or((&arg_list[0], &[]));
-                self.push_line(indent, &format!("{}[{}] = {value};", receiver(object), index.join(", ")));
+                self.push_line(indent, &format!("{}[{}] = {value}{note};", receiver(object), index.join(", ")));
                 return;
             }
             // A value type built in place: `call T::.ctor(ref x, ...)`.
@@ -102,7 +108,7 @@ impl Lifter<'_> {
                 format!("{}.{}", receiver(object), &method[4..])
             }
             (Some(object), _) if method.starts_with("set_") && sig.params.len() == 1 => {
-                self.push_line(indent, &format!("{}.{} = {args};", receiver(object), &method[4..]));
+                self.push_line(indent, &format!("{}.{} = {args}{note};", receiver(object), &method[4..]));
                 return;
             }
             (Some(object), _) => format!("{}.{method}({args})", receiver(object)),
@@ -116,12 +122,66 @@ impl Lifter<'_> {
             }
             (None, _) => format!("{owner_short}.{method}({args})"),
         };
-        let text = if notes.is_empty() { text } else { format!("{text} {}", notes.join(" ")) };
+        let text = format!("{text}{note}");
         if sig.ret == "void" || name == "jmp" {
             self.push_line(indent, &format!("{text};"));
         } else {
             self.push_from(text, Source::Call(shown));
         }
+    }
+
+    /// Whether a `call` of `owner::method` on the top of the stack reads as `base.method` (#502):
+    /// the receiver is `this`, also through a temporary, the method is one of another type, and
+    /// this type declares one of the same name, which the call skips and a `callvirt` would run.
+    fn calls_base(&self, token: u32, owner: &str, method: &str) -> bool {
+        let assembly = self.assembly;
+        let Some(current) = assembly.method(self.current) else { return false };
+        let Some(ty) = assembly.type_def(current.owner) else { return false };
+        // A generic type may print its own name in another form than its methods name it.
+        if table_of(token) == METHOD_DEF && assembly.method(token).is_some_and(|m| m.owner == current.owner) {
+            return false;
+        }
+        // In a static method argument 0 is a parameter.
+        let has_this = current.flags & 0x10 == 0;
+        let on_this = self.stack.last().is_some_and(|object| {
+            matches!(object.text.as_str(), "this" | "*this")
+                || matches!(object.source, Some(Source::Arg(0)))
+                || (is_temp(&object.text) && self.only_this(&object.text))
+        });
+        has_this
+            && on_this
+            && assembly.def_name(ty) != owner
+            && ty.methods.clone().filter_map(|row| assembly.methods.get(row as usize - 1)).any(|m| m.name == method)
+    }
+
+    /// Whether a type between this one and `owner` has a `method` of its own, which `base.method` names
+    /// in C#. The IL can call past it.
+    fn skips_a_base(&self, owner: &str, method: &str) -> bool {
+        let assembly = self.assembly;
+        let of_type = |token: u32| super::super::slots::own_type(assembly, token);
+        let mut ty = assembly.method(self.current).and_then(|m| assembly.type_def(m.owner)).map_or(0, |ty| ty.extends);
+        for _ in 0..super::super::slots::MOST {
+            let Some(base) = of_type(ty) else { return false };
+            if assembly.type_name(ty) == owner || assembly.def_name(base) == owner {
+                return false;
+            }
+            if base.methods.clone().filter_map(|row| assembly.methods.get(row as usize - 1)).any(|m| m.name == method) {
+                return true;
+            }
+            ty = base.extends;
+        }
+        false
+    }
+
+    /// Whether every edge into a join stored `this` in the temporary `temp`, as when a `?:` in an
+    /// argument stands behind the receiver.
+    fn only_this(&self, temp: &str) -> bool {
+        self.entry.iter().any(|(offset, slots)| {
+            slots.iter().position(|slot| slot.text == temp).is_some_and(|slot| {
+                let handed = self.seen.get(offset).and_then(|seen| seen.get(slot));
+                handed.is_some_and(|values| !values.is_empty() && values.keys().all(|text| text == "this"))
+            })
+        })
     }
 
     /// The object the method `token` is called on. A method of a structure in a variable may change

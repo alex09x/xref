@@ -28,6 +28,9 @@ pub enum Sym {
     Static(u32),
     /// Argument 0: `this` in an instance method.
     First,
+    /// A type of another assembly (`typeof(string)`), or its module: a token of that module is no
+    /// method of this one.
+    Foreign,
 }
 
 /// What the walk knows: the static fields holding a constant, and the fields of a struct held in
@@ -86,6 +89,26 @@ fn pop(stack: &mut Vec<Sym>) -> Sym {
     stack.pop().unwrap_or(Sym::Unknown)
 }
 
+/// The method a reflection call returns when it binds one by a constant token: the method
+/// `Module.ResolveMethod(token)` names, and the delegate `Delegate.CreateDelegate` makes from it
+/// (#515). `args` are popped, so the last parameter comes first.
+fn reflected(assembly: &Assembly, token: u32, this: Sym, args: &[Sym]) -> Sym {
+    let name = assembly.method_name(token);
+    if this == Sym::Foreign {
+        let keeps = ["::get_Module", "::get_Assembly", "::get_ManifestModule"];
+        return if keeps.iter().any(|end| name.ends_with(end)) { Sym::Foreign } else { Sym::Unknown };
+    }
+    match (name.as_str(), args) {
+        ("System.Type::GetTypeFromHandle", [Sym::Foreign]) => Sym::Foreign,
+        ("System.Reflection.Module::ResolveMethod", [Sym::Const(Const::I32(method))]) => {
+            let method = method.cast_unsigned();
+            if assembly.method(method).is_some() { Sym::Method(method) } else { Sym::Unknown }
+        }
+        ("System.Delegate::CreateDelegate", [Sym::Method(method), ..]) => Sym::Method(*method),
+        _ => Sym::Unknown,
+    }
+}
+
 fn step(assembly: &Assembly, instruction: &Instruction, known: &Known, stack: &mut Vec<Sym>) {
     let name = instruction.name;
     if let Some(value) = ldc(instruction) {
@@ -116,6 +139,7 @@ fn step(assembly: &Assembly, instruction: &Instruction, known: &Known, stack: &m
         }
         "ldarg.0" => stack.push(Sym::First),
         _ if name.starts_with("ldarg") || name.starts_with("ldloc") => stack.push(Sym::Unknown),
+        "ldtoken" if crate::dotnet::foreign::defined_in(assembly, token).is_some() => stack.push(Sym::Foreign),
         "ldnull" | "ldstr" | "ldtoken" => stack.push(Sym::Unknown),
         "ldsflda" => stack.push(Sym::Static(token)),
         "ldsfld" => stack.push(known.constants.get(&token).map_or(Sym::Static(token), |value| Sym::Const(*value))),
@@ -145,13 +169,13 @@ fn step(assembly: &Assembly, instruction: &Instruction, known: &Known, stack: &m
                 stack.push(delegate);
                 return;
             }
-            if sig.has_this {
-                pop(stack);
-            }
+            let this = if sig.has_this { pop(stack) } else { Sym::Unknown };
             if sig.ret != "void" {
-                stack.push(Sym::Unknown);
+                stack.push(reflected(assembly, token, this, &args));
             }
         }
+        // A cast keeps the value: `(MethodInfo)module.ResolveMethod(token)` (#515).
+        "castclass" => {}
         _ => stack.clear(),
     }
 }

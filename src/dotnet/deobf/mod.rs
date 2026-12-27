@@ -21,6 +21,7 @@
 // Metadata rows and indexes are at most 24 bits: the casts below keep them.
 #![allow(clippy::cast_possible_truncation)]
 
+mod always;
 mod bcl;
 pub mod bodies;
 mod cipher;
@@ -54,6 +55,7 @@ mod saved;
 mod session;
 mod statics;
 mod structs;
+mod stubs;
 pub mod tokens;
 mod values;
 mod walk;
@@ -66,9 +68,9 @@ use rayon::prelude::*;
 use fold::Const;
 use walk::{Known, Sym, walk};
 
-use super::assembly::{Assembly, MethodDef};
+use super::assembly::Assembly;
 use super::il::{Instruction, Operand};
-use super::tables::{MEMBER_REF, METHOD_DEF, row_of, table_of};
+use super::tables::{MEMBER_REF, row_of};
 use super::xrefs::instructions;
 use crate::image::Image;
 
@@ -283,74 +285,24 @@ impl<'a> Analysis<'a> {
             let mut found = Vec::new();
             walk(self.assembly, self.code(row), &known, |instruction, stack| {
                 if let ("stsfld", Operand::Token(field)) = (instruction.name, &instruction.operand) {
-                    found.push((*field, stack.last().copied().unwrap_or(Sym::Unknown)));
+                    found.push((*field, stack.last().copied().unwrap_or(Sym::Unknown), instruction.offset));
                 }
             });
-            for (field, value) in found {
+            for (field, value, offset) in found {
                 if self.home(field) != Some(row) {
                     continue;
                 }
                 match value {
-                    Sym::Const(value) => {
+                    // A store on one way only leaves the default on the others (#506).
+                    Sym::Const(value) if self.always(row, offset) => {
                         self.constants.insert(field, value);
                     }
                     Sym::Method(target) => {
                         self.delegates.insert(field, target);
                     }
-                    Sym::Unknown | Sym::Static(_) | Sym::First => {}
+                    Sym::Const(_) | Sym::Unknown | Sym::Static(_) | Sym::First | Sym::Foreign => {}
                 }
             }
-        }
-    }
-
-    /// The static methods whose body loads its arguments, perhaps a delegate field, calls the
-    /// delegate's `Invoke` or a method directly, and returns.
-    fn read_stubs(&mut self) {
-        let stubs: HashMap<u32, u32> =
-            self.assembly.methods.iter().filter_map(|method| Some((method.token, self.stub_target(method)?))).collect();
-        self.direct = stubs
-            .keys()
-            .copied()
-            .filter(|&stub| self.code(row_of(stub)).iter().find(|i| i.name != "nop").is_none_or(|i| i.name != "ldsfld"))
-            .collect();
-        self.stubs = stubs;
-    }
-
-    fn stub_target(&self, method: &MethodDef) -> Option<u32> {
-        let sig = self.assembly.method_sig(method.token)?;
-        if sig.has_this || method.flags & 0x10 == 0 || method.name.starts_with('.') {
-            return None;
-        }
-        let code: Vec<&Instruction> = self.code(row_of(method.token)).iter().filter(|i| i.name != "nop").collect();
-        let (field, rest) = match code.split_first() {
-            Some((first, rest)) if first.name == "ldsfld" => (Some(first.operand.clone()), rest),
-            _ => (None, code.as_slice()),
-        };
-        let count = sig.params.len();
-        let (last, body) = rest.split_last()?;
-        let (call, args) = body.split_last()?;
-        if last.name != "ret" || args.len() != count {
-            return None;
-        }
-        for (index, arg) in args.iter().enumerate() {
-            let loaded = match (arg.name, &arg.operand) {
-                ("ldarg.s" | "ldarg", Operand::Var(at)) => usize::from(*at),
-                (name, Operand::None) if name.starts_with("ldarg.") => {
-                    usize::try_from(walk::short_value(name)?).ok()?
-                }
-                _ => return None,
-            };
-            if loaded != index {
-                return None;
-            }
-        }
-        let Operand::Token(token) = call.operand else { return None };
-        match field {
-            Some(Operand::Token(field)) => {
-                let invoke = self.assembly.method_name(token).ends_with("::Invoke");
-                (matches!(call.name, "call" | "callvirt") && invoke).then(|| self.delegates.get(&field).copied())?
-            }
-            _ => (call.name == "call" && token != method.token && table_of(token) == METHOD_DEF).then_some(token),
         }
     }
 

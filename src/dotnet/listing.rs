@@ -40,7 +40,10 @@ impl Names {
         let named = assembly.param_names(method);
         for (index, ty) in sig.params.iter().enumerate() {
             let name = named.get(index).filter(|name| readable(name));
-            args.push(name.cloned().unwrap_or_else(|| format!("arg_{index}")));
+            // A parameter named like a keyword is marked, or it would read as one (#502).
+            let name = name
+                .map(|name| if matches!(name.as_str(), "base" | "this") { format!("@{name}") } else { name.clone() });
+            args.push(name.unwrap_or_else(|| format!("arg_{index}")));
             arg_types.push(ty.clone());
         }
         let local_types = assembly.locals(method);

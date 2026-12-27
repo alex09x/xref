@@ -37,7 +37,7 @@ impl Analysis<'_> {
         if sig.has_this || method.flags & 0x10 == 0 || method.name.starts_with('.') || sig.params.is_empty() {
             return false;
         }
-        let code: Vec<&Instruction> = self.code(row_of(method.token)).iter().filter(|i| i.name != "nop").collect();
+        let code = self.run(row_of(method.token));
         let count = sig.params.len();
         let [first, args @ .., call, ret] = code.as_slice() else { return false };
         if ret.name != "ret" || call.name != "callvirt" || loaded(first) != Some(count - 1) || args.len() != count - 1 {

@@ -49,10 +49,14 @@ pub fn struct_constants(analysis: &Analysis) -> HashMap<(u32, u32), Const> {
             if let ("stfld", Operand::Token(field)) = (instruction.name, &instruction.operand)
                 && let [.., Sym::Static(owner), Sym::Const(value)] = stack
             {
-                candidates.push((*owner, *field, *value));
+                candidates.push((*owner, *field, *value, instruction.offset));
             }
         });
-        for (owner, field, value) in candidates {
+        for (owner, field, value, offset) in candidates {
+            // A store on one way only leaves the default on the others (#506).
+            if !analysis.always(row, offset) {
+                continue;
+            }
             let Some(def) = assembly.fields.get(row_of(owner).wrapping_sub(1) as usize) else { continue };
             let only_here = escapes.get(&owner).is_none_or(|rows| rows.iter().all(|&r| r == row));
             if analysis.initializes(row, def.owner) && !analysis.stores.contains_key(&owner) && only_here {

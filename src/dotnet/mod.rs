@@ -15,10 +15,12 @@
 
 pub mod assembly;
 pub mod bundle;
+mod callers;
 mod classes;
 pub mod cli;
 mod deobf;
 mod enums;
+mod foreign;
 mod generated;
 mod heaps;
 pub mod il;
@@ -28,6 +30,7 @@ mod listing;
 mod metadata;
 mod names;
 mod opcodes;
+mod open;
 pub mod pdb;
 pub mod r2r;
 mod r2r_instances;

@@ -52,16 +52,18 @@ impl Lifter<'_> {
                 Term::Jump(keys::target(&self.frames, *target))
             }
             (Operand::Target(target), _) if name.starts_with('b') => {
-                let (cond, neg) = if name.starts_with("brtrue") || name.starts_with("brfalse") {
+                let (cond, neg, known) = if name.starts_with("brtrue") || name.starts_with("brfalse") {
                     let value = self.pop_value();
                     let want = name.starts_with("brtrue");
-                    (self.truth(&value, want), self.truth(&value, !want))
+                    let known = literal(&value.text).map(|v| (v != 0) == want);
+                    (self.truth(&value, want), self.truth(&value, !want), known)
                 } else {
                     let right = self.pop_value();
                     let left = self.pop_value();
                     let (op, opposite) = comparison(name);
+                    let known = compare(name, op, literal(&left.text), literal(&right.text));
                     let (left, right) = self.named_constants(op, left, right);
-                    (format!("{left} {op} {right}"), format!("{left} {opposite} {right}"))
+                    (format!("{left} {op} {right}"), format!("{left} {opposite} {right}"), known)
                 };
                 // The values below were computed before the condition, and are assigned before it.
                 self.settle(0);
@@ -69,7 +71,15 @@ impl Lifter<'_> {
                 if let Some(next) = next {
                     self.hand_over(flow, next, true);
                 }
-                Term::Cond { cond, neg, target: keys::target(&self.frames, *target) }
+                // A test on values the obfuscator fixed has one answer, so only its arm stays (#518).
+                // A clean assembly keeps the test, which documents a choice of its author.
+                match (known, next) {
+                    (Some(true), _) if self.deobf.obfuscated() => Term::Jump(keys::target(&self.frames, *target)),
+                    (Some(false), Some(next)) if self.deobf.obfuscated() => {
+                        Term::Jump(keys::target(&self.frames, next))
+                    }
+                    _ => Term::Cond { cond, neg, target: keys::target(&self.frames, *target) },
+                }
             }
             (Operand::Targets(targets), "switch") => {
                 let value = self.pop_value();
@@ -100,5 +110,40 @@ impl Lifter<'_> {
             self.stack.clear();
         }
         Some(term)
+    }
+}
+
+/// The integer a literal text stands for: a number, `true`, `false` or `null`.
+fn literal(text: &str) -> Option<i64> {
+    match text {
+        "true" => return Some(1),
+        "false" | "null" => return Some(0),
+        _ => {}
+    }
+    let (negative, digits) = text.strip_prefix('-').map_or((false, text), |rest| (true, rest));
+    let digits = digits.trim_end_matches(['L', 'U', 'l', 'u']);
+    let value = match digits.strip_prefix("0x") {
+        Some(hex) => i64::from_str_radix(hex, 16).ok()?,
+        None if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => digits.parse().ok()?,
+        None => return None,
+    };
+    Some(if negative { value.checked_neg()? } else { value })
+}
+
+/// Whether the comparison `op` of branch `name` holds for two literals. An unsigned one of a
+/// negative literal is left alone, since its width is not known here.
+fn compare(name: &str, op: &str, left: Option<i64>, right: Option<i64>) -> Option<bool> {
+    let (left, right) = (left?, right?);
+    if name.contains(".un") && (left < 0 || right < 0) {
+        return None;
+    }
+    match op {
+        "==" => Some(left == right),
+        "!=" => Some(left != right),
+        "<" => Some(left < right),
+        "<=" => Some(left <= right),
+        ">" => Some(left > right),
+        ">=" => Some(left >= right),
+        _ => None,
     }
 }

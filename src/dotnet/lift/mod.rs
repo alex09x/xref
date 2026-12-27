@@ -33,7 +33,7 @@ use crate::image::Image;
 mod async_machine;
 mod calls;
 mod conditions;
-mod flow;
+pub(super) mod flow;
 mod idioms;
 mod iterator;
 mod joins;
@@ -181,6 +181,7 @@ fn c(
     let lines = lifter.lift_body(&code, &clauses);
     let mut lines = idioms::finish(lines, &lifter.switches);
     lifter.fold_returns(&mut lines);
+    returns::continues(&mut lines);
     // A void method's closing `return;` says nothing, nor does an iterator's closing `yield break;`.
     if lines.last().is_some_and(|line| line == "    return;" || line == "    yield break;") {
         lines.pop();

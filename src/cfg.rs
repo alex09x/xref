@@ -140,6 +140,12 @@ fn lower_switch(blocks: &mut Vec<Block>, i: usize, p: &[usize]) {
             removed.push(arm);
             continue;
         }
+        // A case that goes straight to where the switch goes on does nothing (#519).
+        if Some(arm) == break_target {
+            lines.push(format!("  {header} break;"));
+            has_break = true;
+            continue;
+        }
         lines.push(format!("  {header} goto L_{arm:x};"));
     }
     lines.push("}".to_owned());

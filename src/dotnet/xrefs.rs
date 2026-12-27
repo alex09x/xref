@@ -130,20 +130,24 @@ pub fn resolve(image: &Image, assembly: &Assembly, spec: &str) -> Result<Vec<u32
         return Err(format!("{spec}: no method body holds this address and it is no method token"));
     }
     let _ = image;
-    let matches =
-        |name: &str| name == spec || name.ends_with(&format!(".{spec}")) || name.ends_with(&format!("::{spec}"));
     let mut tokens: Vec<u32> = assembly
         .methods
         .iter()
-        .filter(|method| matches(&assembly.method_name(method.token)))
+        .filter(|method| name_matches(&assembly.method_name(method.token), spec))
         .map(|method| method.token)
         .collect();
     let t = &assembly.md.tables;
-    tokens.extend(
-        (1..=t.rows[MEMBER_REF])
-            .map(|row| (MEMBER_REF as u32) << 24 | row)
-            .filter(|&token| matches(&assembly.method_name(token))),
-    );
+    let references = (1..=t.rows[MEMBER_REF]).map(|row| (MEMBER_REF as u32) << 24 | row);
+    // The instances of generic methods have names too: `P::Show<bool>` (#511).
+    let instances = (1..=t.rows[METHOD_SPEC]).map(|row| (METHOD_SPEC as u32) << 24 | row);
+    tokens.extend(references.chain(instances).filter(|&token| {
+        name_matches(&assembly.method_name(token), spec) || {
+            // `calls` names the parameters of the calling code, and a parameter can be any type:
+            // `Report<T>::Print` may be `Report<string>::Print` (#511).
+            let _open = super::open::open_scope();
+            super::open::fits_end(&assembly.method_name(token), spec)
+        }
+    }));
     if tokens.is_empty() {
         return Err(format!("{spec}: no method of this name"));
     }
@@ -151,6 +155,11 @@ pub fn resolve(image: &Image, assembly: &Assembly, spec: &str) -> Result<Vec<u32
     all.sort_unstable();
     all.dedup();
     Ok(all)
+}
+
+/// Whether `name` is `spec` or ends with it after a `.` or `::`.
+fn name_matches(name: &str, spec: &str) -> bool {
+    name == spec || name.ends_with(&format!(".{spec}")) || name.ends_with(&format!("::{spec}"))
 }
 
 /// The text of a call target, with the address of its body when this assembly defines it.
@@ -166,82 +175,6 @@ pub fn target_text(assembly: &Assembly, token: u32) -> String {
         Some((va, _)) => format!("{name} ({va:#x})"),
         None => name,
     }
-}
-
-/// `xref callers SPEC`: the instructions that call or take the address of the methods `spec` names.
-pub fn callers(image: &Image, assembly: &Assembly, spec: &str, out: &mut dyn Write) -> Res {
-    let tokens = resolve(image, assembly, spec)?;
-    // The calls of stubs that reach the methods count as theirs, marked with the stub.
-    let deobf = Analysis::new(image, assembly);
-    let mut stubs = report::stubs_to(&deobf, &tokens);
-    // A stub taking its delegate last reaches the methods only at some of its calls.
-    let delegate_stubs = report::delegate_stubs_to(&deobf, &tokens);
-    stubs.extend(&delegate_stubs);
-    let found: Vec<Site> = sites(image, assembly, |instruction| {
-        is_call(instruction)
-            && matches!(instruction.operand, Operand::Token(token)
-                if tokens.contains(&token) || (instruction.code == 0x28 && stubs.contains(&token)))
-    })
-    .into_iter()
-    .filter(|site| match site.instruction.operand {
-        Operand::Token(token) if delegate_stubs.contains(&token) && !tokens.contains(&token) => deobf
-            .forward_at(token, site.method, site.instruction.offset)
-            .is_some_and(|(target, _)| tokens.contains(&target)),
-        _ => true,
-    })
-    .collect();
-    write_callers(assembly, &deobf, &tokens, &found, out)?;
-    writeln!(out, "{} callers", found.len())?;
-    // The calls of the interface or base method that may reach it (#468).
-    for (method, slot) in super::slots::through(assembly, &tokens) {
-        // `call` and `ldftn` take the method they name; `callvirt` and `ldvirtftn` the object's own.
-        let through = sites(image, assembly, |instruction| {
-            matches!(instruction.name, "callvirt" | "ldvirtftn")
-                && matches!(instruction.operand, Operand::Token(token)
-                    if slot.tokens.contains(&token) && !tokens.contains(&token))
-        });
-        let another = if slot.how == "implements" { "implementation" } else { "override" };
-        let name = assembly.method_name(method.token);
-        let place = format!("through {}, which {name} {}", slot.name, slot.how);
-        if through.is_empty() {
-            writeln!(out, "{place}: 0 callers")?;
-            continue;
-        }
-        writeln!(out, "{place} (a call may reach another {another}):")?;
-        write_callers(assembly, &deobf, &slot.tokens, &through, out)?;
-        writeln!(out, "{} callers", through.len())?;
-    }
-    Ok(())
-}
-
-/// A line for each call in `found` of the methods `tokens`, or of a stub that reaches one.
-fn write_callers(
-    assembly: &Assembly,
-    deobf: &Analysis,
-    tokens: &[u32],
-    found: &[Site],
-    out: &mut dyn Write,
-) -> std::io::Result<()> {
-    for site in found {
-        let method = &assembly.methods[site.method as usize - 1];
-        let _names = assembly.scope(method);
-        let start = method.body.as_ref().map_or(0, |(va, _)| *va);
-        let Operand::Token(token) = site.instruction.operand else { continue };
-        let target = match deobf.forward_at(token, site.method, site.instruction.offset) {
-            Some((target, stub)) if !tokens.contains(&token) => {
-                format!("{} {}", assembly.method_name(target), report::via(deobf, stub))
-            }
-            _ => assembly.method_name(token),
-        };
-        writeln!(
-            out,
-            "{:#x}  in {start:#x} {}  {} {target}",
-            site.va,
-            assembly.method_name(method.token),
-            site.instruction.name,
-        )?;
-    }
-    Ok(())
 }
 
 /// `xref calls ADDR`: the calls of the method holding `va`, in code order.
@@ -310,7 +243,7 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
             writeln!(out, "string {:#010x}  {text:?}", 0x7000_0000 | index)?;
             tokens.push(0x7000_0000 | index);
         }
-        names(assembly, target, out)?;
+        tokens.extend(names(assembly, target, out)?);
     }
     tokens.retain(|&token| token != 0);
     let found = sites(
@@ -341,17 +274,34 @@ pub fn refs(image: &Image, assembly: &Assembly, targets: &[String], out: &mut dy
     Ok(())
 }
 
-/// The types, methods and fields whose names hold `text`.
-fn names(assembly: &Assembly, text: &str, out: &mut dyn Write) -> Res {
+/// The types, methods and fields whose names hold `text`, and the tokens that name the methods and
+/// fields that `text` names, alone or with their type (#512).
+fn names(assembly: &Assembly, text: &str, out: &mut dyn Write) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
     for ty in assembly.types.iter().filter(|ty| ty.name.contains(text) || ty.namespace.contains(text)) {
         writeln!(out, "type {:#010x}  {}", ty.token, assembly.def_name(ty))?;
     }
-    for method in assembly.methods.iter().filter(|method| method.name.contains(text)) {
-        let at = method.body.as_ref().map(|(va, _)| format!("  {va:#x}")).unwrap_or_default();
-        writeln!(out, "method {:#010x}  {}{at}", method.token, assembly.method_name(method.token))?;
+    let mut tokens = Vec::new();
+    for method in &assembly.methods {
+        let full = assembly.method_name(method.token);
+        let named = method.name == text || name_matches(&full, text);
+        if named || method.name.contains(text) {
+            let at = method.body.as_ref().map(|(va, _)| format!("  {va:#x}")).unwrap_or_default();
+            writeln!(out, "method {:#010x}  {full}{at}", method.token)?;
+        }
+        if named {
+            tokens.extend(method_tokens(assembly, method.token));
+        }
     }
-    for field in assembly.fields.iter().filter(|field| field.name.contains(text)) {
-        writeln!(out, "field {:#010x}  {}", field.token, assembly.field_name(field.token))?;
+    for field in &assembly.fields {
+        let full = assembly.field_name(field.token);
+        let named = field.name == text || name_matches(&full, text);
+        if named || field.name.contains(text) {
+            writeln!(out, "field {:#010x}  {full}", field.token)?;
+        }
+        if named {
+            tokens.push(field.token);
+            tokens.extend(instance_refs(assembly, field.token));
+        }
     }
-    Ok(())
+    Ok(tokens)
 }

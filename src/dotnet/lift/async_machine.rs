@@ -24,6 +24,7 @@ use super::super::il::{Clause, Instruction, Operand};
 use super::Lifter;
 use super::iterator::{Use, field_name, local_of, readable_fields, unwrapped};
 
+mod state;
 mod work;
 
 use work::Work;

@@ -220,11 +220,21 @@ fn name_type(analysis: &Analysis, row: u32, names: &mut HashMap<u32, String>) {
         if let Some(field) = returned_field(analysis, method) {
             returned.insert(field, property.to_owned());
         }
+        // A getter that only looks into a field of another type says nothing about what the field
+        // holds: a list read by `get_Count` is no `_count` (#507).
+        let returns = assembly.method_sig(method.token).map(|sig| sig.ret).unwrap_or_default();
+        let holds = |field: u32| {
+            assembly
+                .fields
+                .get(row_of(field).wrapping_sub(1) as usize)
+                .is_some_and(|f| assembly.field_type(f) == returns)
+        };
         for instruction in plain(analysis, method) {
             if let Some(field) =
                 field_of(analysis, instruction, "ldfld").or_else(|| field_of(analysis, instruction, "ldsfld"))
             {
-                readers.entry(field).or_default().insert(property.to_owned());
+                let property = if holds(field) { property.to_owned() } else { String::new() };
+                readers.entry(field).or_default().insert(property);
             }
         }
     }
@@ -242,7 +252,10 @@ fn name_type(analysis: &Analysis, row: u32, names: &mut HashMap<u32, String>) {
     for field in renamed_fields {
         let name = match (returned.get(&field.token), readers.get(&field.token)) {
             (Some(property), _) => Some(format!("<{property}>k__BackingField")),
-            (None, Some(getters)) if getters.len() == 1 => getters.iter().next().map(|property| camel(property)),
+            // An empty name stands for a getter of another type than the field.
+            (None, Some(getters)) if getters.len() == 1 => {
+                getters.iter().next().filter(|property| !property.is_empty()).map(|property| camel(property))
+            }
             _ => None,
         };
         if let Some(name) = &name {

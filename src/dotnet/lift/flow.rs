@@ -112,6 +112,35 @@ fn reached(code: &[Instruction], clauses: &[Clause]) -> Vec<bool> {
     live
 }
 
+/// The instructions of a method without branches in the order they run, without `nop` and the
+/// unconditional jumps between them: a stub behind a jump over dead code reads as the plain one
+/// (#514). `None` when the code branches, loops or leaves its bounds.
+pub(in crate::dotnet) fn straight(code: &[Instruction]) -> Option<Vec<&Instruction>> {
+    let place = |offset: u32| code.binary_search_by_key(&offset, |instruction| instruction.offset).ok();
+    let mut seen = vec![false; code.len()];
+    let mut run = Vec::new();
+    let mut index = 0;
+    loop {
+        let instruction = code.get(index)?;
+        if std::mem::replace(seen.get_mut(index)?, true) {
+            return None;
+        }
+        match instruction.name {
+            "br" | "br.s" => {
+                index = place(*targets(instruction).first()?)?;
+                continue;
+            }
+            "nop" => {}
+            _ if !targets(instruction).is_empty() => return None,
+            _ => run.push(instruction),
+        }
+        if ends_flow(instruction.name) {
+            return Some(run);
+        }
+        index += 1;
+    }
+}
+
 impl<'c> Flow<'c> {
     pub(super) fn new(code: &'c [Instruction], clauses: &'c [Clause]) -> Self {
         let live = reached(code, clauses);
@@ -149,6 +178,7 @@ impl<'c> Flow<'c> {
         for group in &mut groups {
             group.clauses.sort_by_key(|clause| handler_start(clause));
             let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
+            let mut returns: BTreeMap<u32, usize> = BTreeMap::new();
             for (index, instruction) in self.code.iter().enumerate() {
                 if self.live[index]
                     && group.span.contains(&instruction.offset)
@@ -157,8 +187,14 @@ impl<'c> Flow<'c> {
                     && !group.span.contains(&target)
                     && self.stored_return(index).is_none()
                 {
-                    *counts.entry(target).or_default() += 1;
+                    // A place that only returns prints as `return;` where the `leave` stands, so
+                    // it is no reason to go on there (#516).
+                    let only_returns = matches!(self.returned(instruction.offset, target), Some(Returned::Nothing));
+                    *(if only_returns { &mut returns } else { &mut counts }).entry(target).or_default() += 1;
                 }
+            }
+            if counts.is_empty() {
+                counts = returns;
             }
             // A handler that leaves to the code right behind the statement ends there (#456).
             let behind = group.span.end;

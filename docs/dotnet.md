@@ -135,6 +135,14 @@ static bool Retry(int n)
 }
 ```
 
+Starting with v0.14.8, a `call` that skips the method of its own type prints as
+`base.Price(item)`, and a parameter with the name of a keyword as `@base`. A
+`continue` in nested `try` blocks is `continue;`, a `switch` without a `default`
+prints an empty one instead of a jump, and `(a ?? (a = b)).Add(x)` has its brackets. A
+static field counts as a constant only when its static constructor sets it on
+every way. In an obfuscated assembly a test of such a constant is left out with the
+arm that never runs.
+
 What is left as a `goto` has its label in the listing. xref checks that at the
 end: a `goto` without one would say `is not in this listing`, and `dump` would
 count such methods. IL that nothing reaches, which obfuscators put in front of a
@@ -204,6 +212,8 @@ the same way. Fields read as in an iterator. Starting with v0.14.6 the state
 machines of async lambdas (`<<Run>b__0>d`) and async local functions
 (`<<Run>g__Inner|0>d`) read back too. A state machine of another shape prints as
 before with a header line `async: the state machine of NAME, not read back`.
+Starting with v0.14.8, `while` loops around a `try` with an await in it, loops at the
+start of a `try`, and a `try` with two awaits read back as they were written.
 
 ## Calls through an interface or a base class
 
@@ -226,6 +236,25 @@ interface method, also one inherited from a base class, and an `override`. It wo
 for interfaces and base types of other assemblies, such as
 `System.IDisposable::Dispose`, when the assembly calls them. When a name stands for
 more than 16 methods, the slots are left out.
+
+The block also has the calls through proxy stubs that reach the interface or base
+method, since a delegate made from a virtual method calls the object's own. A call
+in generic code counts for a closed type when its type parameters can stand for the
+arguments: `IStore<T>::Put` in `Fill<T>` may reach the `Put` of a class that
+implements `IStore<int>`, while `IStore<string>::Put` does not. An `override` also
+gets the interfaces that its base types implement with the overridden method, up to
+a `new virtual` method, which starts a slot of its own. An override of `ToString`,
+`Equals`, `GetHashCode` or `Finalize` is connected with `object` even when its base
+type, such as `System.ValueType`, is in another assembly. When a method implements
+an interface of another assembly that this one never calls, a line names it:
+`ByLength implements System.Collections.Generic.IComparer<string> of mscorlib: calls
+through it in other files are not listed`.
+
+`callers` takes the names that `calls` and `callers` print: a type parameter of the
+calling code stands for any type (`IComparer<T>::Compare`, `Report<string>::Print`),
+and an instance of a generic method has its own (`P::Show<bool>`). `refs` with the
+name of a field or method, alone or with its type (`cookies`, `Jar::cookies`), lists
+its uses after the line that names it.
 
 ## Methods that share a body
 
@@ -447,7 +476,10 @@ methods and the entry point all keep theirs. The rules apply in this order:
   the field is visible, else `<Type>_e<N>`.
 - **Field.** A field a getter `get_X` only returns becomes
   `<X>k__BackingField`; a field read by exactly one getter `get_X` that does
-  more than return it becomes `_x`. Other fields keep their names. Starting with
+  more than return it becomes `_x` when the field has the type the property
+  returns. A getter that only looks into the field, as `get_Count` does with a
+  list, says nothing about what it holds, so such a field keeps the name from
+  the metadata. Other fields keep their names. Starting with
   v0.14.5, fields that would share a name are numbered in token order
   (`_x1`, `_x2`), and so are methods.
 - **Method.** Every other renamed method becomes `<Type>_m<N>`, with `N`

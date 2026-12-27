@@ -19,16 +19,17 @@ use std::collections::HashMap;
 
 use super::assembly::{Assembly, MethodDef, TypeDef};
 use super::deobf::tokens::generic_definition;
+use super::open::{fits, open_scope};
 use super::signature::Reader;
 use super::tables::{
     INTERFACE_IMPL, MEMBER_REF, METHOD_DEF, METHOD_IMPL, METHOD_SPEC, TYPE_DEF, TYPE_REF, TYPE_SPEC, row_of, table_of,
 };
 
 /// `Virtual` and `NewSlot` in a method's flags.
-const VIRTUAL: u16 = 0x0040;
-const NEW_SLOT: u16 = 0x0100;
+pub const VIRTUAL: u16 = 0x0040;
+pub const NEW_SLOT: u16 = 0x0100;
 /// The most base types and interfaces followed.
-const MOST: usize = 64;
+pub const MOST: usize = 64;
 
 /// A method that a call may name to reach another one.
 pub struct Slot {
@@ -75,7 +76,7 @@ pub fn named_in(assembly: &Assembly, scope: &[String], token: u32) -> (String, V
 }
 
 /// The type of this assembly that `token` names, itself or as a generic instance.
-fn own_type(assembly: &Assembly, token: u32) -> Option<&TypeDef> {
+pub fn own_type(assembly: &Assembly, token: u32) -> Option<&TypeDef> {
     match table_of(token) {
         TYPE_DEF => assembly.type_def(row_of(token)),
         TYPE_SPEC => {
@@ -104,16 +105,22 @@ fn references(assembly: &Assembly, owner: u32, text: &str, method: &MethodDef, w
         let sig = Reader::new(blob, |inner| assembly.type_name(inner)).method();
         sig.map(|sig| sig.generic_count as usize)
     };
+    // A call in generic code names the type with its own parameters, which may be these (#509).
+    let _open = open_scope();
     let named = (1..=t.rows[MEMBER_REF])
         .filter(|&row| {
             let parent = t.coded(MEMBER_REF, row, 0);
             matches!(table_of(parent), TYPE_REF | TYPE_SPEC)
                 && assembly.md.heaps.string(t.get(MEMBER_REF, row, 1)) == method.name
-                && (parent == owner || assembly.type_name(parent) == text)
+                && (parent == owner || fits(&assembly.type_name(parent), text))
                 && of_own(row) == Some(method.generic_params.len())
         })
         .map(|row| (MEMBER_REF as u32) << 24 | row)
-        .filter(|&token| assembly.instance_params(token).is_some_and(|params| params == wanted));
+        .filter(|&token| {
+            assembly.instance_params(token).is_some_and(|params| {
+                params.len() == wanted.len() && params.iter().zip(wanted).all(|(param, want)| fits(param, want))
+            })
+        });
     // With the instances of a generic method: `provider.Execute<int>(e)`.
     let tokens: std::collections::BTreeSet<u32> =
         named.flat_map(|token| super::xrefs::method_tokens(assembly, token)).collect();
@@ -123,7 +130,7 @@ fn references(assembly: &Assembly, owner: u32, text: &str, method: &MethodDef, w
 /// The slot of `method` in the type `token` (an interface, or a base type), named in the code of a type
 /// whose generic parameters are `scope`; `inherited` are the type arguments with which that type
 /// inherits `method`, none for the parameters of its own type.
-fn slot_in(
+pub fn slot_in(
     assembly: &Assembly,
     method: &MethodDef,
     (scope, inherited): (&[String], &[String]),
@@ -148,10 +155,11 @@ fn slot_in(
             let tables = &assembly.md.tables;
             let member =
                 if table_of(token) == METHOD_SPEC { tables.coded(METHOD_SPEC, row_of(token), 0) } else { token };
-            table_of(member) != MEMBER_REF
-                || args.is_empty()
-                || args.iter().any(|arg| scope.contains(arg))
-                || assembly.type_name(tables.coded(MEMBER_REF, row_of(member), 0)) == text
+            table_of(member) != MEMBER_REF || args.is_empty() || args.iter().any(|arg| scope.contains(arg)) || {
+                // A parameter of the calling code may stand for the argument (#509).
+                let _open = open_scope();
+                fits(&assembly.type_name(tables.coded(MEMBER_REF, row_of(member), 0)), &text)
+            }
         };
         let tokens = tokens.into_iter().filter(same).collect();
         return Some(Slot { name: format!("{text}::{}", declared.name), tokens, how });
@@ -162,7 +170,7 @@ fn slot_in(
 }
 
 /// The interface methods `method` implements and the base methods it overrides.
-fn slots(assembly: &Assembly, interfaces: &Interfaces, method: &MethodDef) -> Vec<Slot> {
+pub fn slots(assembly: &Assembly, interfaces: &Interfaces, method: &MethodDef) -> Vec<Slot> {
     let t = &assembly.md.tables;
     let Some(owner) = assembly.type_def(method.owner).filter(|_| method.flags & VIRTUAL != 0) else {
         return Vec::new();
@@ -188,15 +196,31 @@ fn slots(assembly: &Assembly, interfaces: &Interfaces, method: &MethodDef) -> Ve
     if method.flags & NEW_SLOT == 0 {
         // `D : B<int>`, `B<T> : A<T>`: what `A` gets is known through `B`.
         let (mut ty, mut scope) = (owner, owner.generic_params.clone());
+        let wanted = params(assembly, method, &[]);
+        let mut overrides = Vec::new();
         for _ in 0..MOST {
             if ty.extends == 0 {
                 break;
             }
-            found.extend(slot_in(assembly, method, (&scope, &[]), ty.extends, "overrides"));
-            let Some(base) = own_type(assembly, ty.extends) else { break };
+            overrides.extend(slot_in(assembly, method, (&scope, &[]), ty.extends, "overrides"));
+            let Some(base) = own_type(assembly, ty.extends) else {
+                // Every chain of base types ends at `object` (#513).
+                overrides.extend(super::foreign::object_slot(assembly, method, ty.extends));
+                break;
+            };
             scope = named_in(assembly, &scope, ty.extends).1;
             ty = base;
+            // A base type may implement an interface with the method overridden here (#510).
+            for &interface in interfaces.of(ty) {
+                let slot = slot_in(assembly, method, (&scope, &[]), interface, "implements");
+                found.extend(slot.filter(|slot| !stated.contains(&slot.name)));
+            }
+            // A `new virtual` method starts the slot: the methods above it are others (#510).
+            if introduces(assembly, ty, &scope, method, &wanted) {
+                break;
+            }
         }
+        found.extend(overrides);
     }
     let mut names = std::collections::HashSet::new();
     found.retain(|slot| names.insert(slot.name.clone()));
@@ -243,8 +267,20 @@ fn defines(assembly: &Assembly, ty: &TypeDef, scope: &[String], method: &MethodD
     })
 }
 
+/// Whether `ty`, with the type arguments `scope`, starts a slot with a `newslot virtual` method like
+/// `method` with the parameters `wanted`.
+fn introduces(assembly: &Assembly, ty: &TypeDef, scope: &[String], method: &MethodDef, wanted: &[String]) -> bool {
+    let mut methods = ty.methods.clone().filter_map(|row| assembly.methods.get(row as usize - 1));
+    methods.any(|other| {
+        other.flags & (VIRTUAL | NEW_SLOT) == VIRTUAL | NEW_SLOT
+            && other.name == method.name
+            && other.generic_params.len() == method.generic_params.len()
+            && params(assembly, other, scope) == wanted
+    })
+}
+
 /// The most methods one name may stand for when their slots are looked up.
-const MOST_METHODS: usize = 16;
+pub const MOST_METHODS: usize = 16;
 
 /// The methods defined here among `tokens`, each with the slots a call may reach it through that
 /// `tokens` do not name already; none when a name stands for many methods.

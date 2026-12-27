@@ -213,7 +213,14 @@ fn coalesce(lines: &mut Vec<String>) {
                     && !line[index + temp.len()..].chars().next().is_some_and(is_word)
             });
             if let Some((index, _)) = found {
-                lines[at + 6] = format!("{}{value}{}", &line[..index], &line[index + temp.len()..]);
+                let (before, after) = (&line[..index], &line[index + temp.len()..]);
+                // A member, an index, a comparison or a cast around it would bind tighter than the
+                // `??` (#505); a whole argument, value or assignment needs no brackets.
+                let head = before.trim_end();
+                let whole = ["(", ",", " =", "return"].iter().any(|end| head.ends_with(end))
+                    && after.trim_start().starts_with([')', ',', ';']);
+                let value = if whole { value } else { format!("({value})") };
+                lines[at + 6] = format!("{before}{value}{after}");
                 lines.drain(at..at + 6);
                 continue;
             }

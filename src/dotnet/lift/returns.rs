@@ -61,3 +61,69 @@ impl Lifter<'_> {
         lines.retain(|line| !line.is_empty());
     }
 }
+
+/// Whether `line` opens a loop, which a `continue` in it would go on.
+fn opens_loop(line: &str) -> bool {
+    let text = line.trim();
+    ["while (", "for (", "foreach (", "do {"].iter().any(|start| text.starts_with(start))
+}
+
+/// `goto L;` to a label `L:` at the end of a try statement that ends the body of a loop as
+/// `continue;`: the loop goes on behind the `finally` either way, and `continue;` says it (#516).
+pub(super) fn continues(lines: &mut Vec<String>) {
+    let mut at = 0;
+    while at < lines.len() {
+        let Some(label) = lines[at].trim().strip_suffix(':').filter(|label| label.ends_with("_end")).map(str::to_owned)
+        else {
+            at += 1;
+            continue;
+        };
+        let Some(changed) = to_continue(lines, at, &label) else {
+            at += 1;
+            continue;
+        };
+        let jump = format!("goto {label};");
+        if changed && !lines.iter().any(|line| line.trim() == jump) {
+            lines.remove(at);
+        } else {
+            at += 1;
+        }
+    }
+}
+
+/// The gotos to `label` on line `at` as `continue;`, when the label ends the last statement of a
+/// loop's body; whether any changed.
+fn to_continue(lines: &mut [String], at: usize, label: &str) -> Option<bool> {
+    // The handlers that follow the label, to the closing brace of the try statement.
+    let mut end = at + 1;
+    if !lines.get(end)?.trim_start().starts_with("} ") {
+        return None;
+    }
+    loop {
+        let close = closing(lines, end)?;
+        let text = lines[close].trim();
+        end = close;
+        if !(text.starts_with("} ") && text.ends_with('{')) {
+            break;
+        }
+    }
+    let after = lines.get(end + 1)?;
+    if after.trim() != "}" || pad(after) + 4 != pad(&lines[end]) {
+        return None;
+    }
+    let opener = (0..at).rev().find(|&o| pad(&lines[o]) == pad(after) && !lines[o].trim_end().ends_with(':'))?;
+    if !opens_loop(&lines[opener]) || closing(lines, opener) != Some(end + 1) {
+        return None;
+    }
+    let jump = format!("goto {label};");
+    let mut changed = false;
+    for line in opener + 1..at {
+        // A loop between the goto and the label would take the `continue` for its own.
+        let inner = (opener + 1..line).any(|k| opens_loop(&lines[k]) && closing(lines, k).is_some_and(|c| c > line));
+        if lines[line].trim() == jump && !inner {
+            lines[line] = format!("{}continue;", " ".repeat(pad(&lines[line])));
+            changed = true;
+        }
+    }
+    Some(changed)
+}

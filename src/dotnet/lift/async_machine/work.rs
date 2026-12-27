@@ -17,7 +17,7 @@ use std::ops::RangeInclusive;
 use super::super::super::assembly::Assembly;
 use super::super::super::il::{Clause, Handler, Instruction, Operand};
 use super::super::iterator::{Use, int_of, like, local_of};
-use super::{AWAIT, AWAIT_VOID, BUILDER, RETURN, STATE};
+use super::{AWAIT, AWAIT_VOID, BUILDER, RETURN, STATE, state};
 
 /// The rewrite of one `MoveNext` under way.
 pub(super) struct Work<'a> {
@@ -120,22 +120,12 @@ impl Work<'_> {
             if let Some((Use::Load, slot)) = local_of(&code[index])
                 && slot == state
             {
-                let mut end = index + 1;
-                if code.get(end).and_then(int_of).is_some() {
-                    end += 1;
-                    if matches!(code.get(end)?.name, "add" | "sub") {
-                        end += 1;
-                    }
+                let test = state::test(code, index)?;
+                self.nop(index..=test.end);
+                // A branch the first run takes stays as a jump (#503).
+                if let Some(target) = test.jump {
+                    self.out[test.end] = like(&code[test.end], "br", Operand::Target(target));
                 }
-                let branch = code.get(end)?;
-                // Before a try with an await in it the copy is read and dropped.
-                let dropped = end == index + 1 && branch.name == "pop";
-                let conditional = matches!(branch.operand, Operand::Target(_) | Operand::Targets(_))
-                    && !matches!(branch.name, "br" | "br.s" | "leave" | "leave.s");
-                if !conditional && !dropped {
-                    return None;
-                }
-                self.nop(index..=end);
             }
             // `this.<>1__state = state = k;` and `this.<>1__state = -2;`.
             if fields[index].as_deref() == Some(STATE) && code[index].name == "stfld" {
@@ -194,7 +184,19 @@ impl Work<'_> {
             if let Operand::Target(target) = out[index].operand
                 && let Some(&to) = self.index_of.get(&target)
             {
-                let start = (0..to).rev().take_while(|&at| out[at].name == "nop").last().unwrap_or(to);
+                // A jump back in a try stays in it, or the loop would read as one around it (#504).
+                let from = out[index].offset;
+                let opens = |offset: u32| {
+                    kept.iter().any(|clause| {
+                        (clause.try_range.start == offset && clause.try_range.contains(&from))
+                            || (clause.handler_range.start == offset && clause.handler_range.contains(&from))
+                    })
+                };
+                let start = (0..to)
+                    .rev()
+                    .take_while(|&at| out[at].name == "nop" && !opens(out[at + 1].offset))
+                    .last()
+                    .unwrap_or(to);
                 out[index].operand = Operand::Target(out[start].offset);
             }
         }
