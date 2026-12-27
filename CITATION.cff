@@ -30,9 +30,9 @@ version: 0.14.11
 date-released: 2026-12-27
 doi: 10.5281/zenodo.23878789
 identifiers:
-  - description: "The archived version DOI for version 0.14.9."
+  - description: "The archived version DOI for version 0.14.10."
     type: doi
-    value: 10.5281/zenodo.25687391
+    value: 10.5281/zenodo.25697055
   - description: "The concept DOI representing all versions of the software."
     type: doi
     value: 10.5281/zenodo.23878789

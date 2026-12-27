@@ -562,10 +562,10 @@ cargo test --workspace --locked
 <a name="citation"></a>
 ## Citação
 
-A entrada abaixo corresponde à versão arquivada mais recente (`v0.14.9`).
+A entrada abaixo corresponde à versão arquivada mais recente (`v0.14.10`).
 
 ```bibtex
-@software{panasenko_2026_25687391,
+@software{panasenko_2026_25697055,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast Reverse Engineering of
                    ELF, Mach-O and PE Binaries and .NET Assemblies:
@@ -575,13 +575,13 @@ A entrada abaixo corresponde à versão arquivada mais recente (`v0.14.9`).
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.14.9},
-  doi          = {10.5281/zenodo.25687391},
-  url          = {https://doi.org/10.5281/zenodo.25687391}
+  version      = {0.14.10},
+  doi          = {10.5281/zenodo.25697055},
+  url          = {https://doi.org/10.5281/zenodo.25697055}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP* (v0.14.9). Zenodo. https://doi.org/10.5281/zenodo.25687391 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP* (v0.14.10). Zenodo. https://doi.org/10.5281/zenodo.25697055 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
