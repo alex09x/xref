@@ -64,7 +64,10 @@ the object's own class when that class is known, and the classes inheriting from
 it that override the method. Starting with v0.14.6, an object that a constructor
 makes (`TCircle.Create`, `fn_412aa0(TCircle, 1)` in a listing without names) is of
 the class the constructor is given, so its fields read by name and a virtual call on
-it has one target. A field is named only by an access of its size: a store of eight
+it has one target. Starting with v0.14.9, a call that does not pass the object that has
+the table is not virtual and gets no such note: a program can call the functions of a
+library out of a record of pointers. When the code around the call does not show the
+object, the note says `if virtual, slot 13`. A field is named only by an access of its size: a store of eight
 bytes over three small fields reads `*(u64 *)(&ptr_1->Side) = 0`.
 
 A binary with neither `.symtab` nor DWARF names still gets some from the

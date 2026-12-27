@@ -12,19 +12,19 @@
     <meta property="og:description" content="Ultra blazing fast native analysis: ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP, typed pseudo-C, bounded evidence trails, versioned JSON, local stdio MCP and live Linux process inspection." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://xrefcode.com/" />
-    <meta property="og:image" content="https://xrefcode.com/og-v0.14.8.png" />
+    <meta property="og:image" content="https://xrefcode.com/og-v0.14.9.png" />
     <meta property="og:image:width" content="1280" />
     <meta property="og:image:height" content="640" />
-    <meta property="og:image:alt" content="Ultra Blazing Fast XRef v0.14.8: pseudo-C of calls through a table of functions with every argument" />
+    <meta property="og:image:alt" content="Ultra Blazing Fast XRef v0.14.9: pseudo-C with a cast where the code compares a part of a variable" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="XRef — Ultra Blazing Fast ELF, Mach-O, PE &amp; .NET CLI: xrefs, pseudo-C, MCP" />
     <meta name="twitter:description" content="Ultra blazing fast ELF, Mach-O, PE and .NET analysis, typed pseudo-C, bounded investigations, local MCP and live Linux process inspection." />
-    <meta name="twitter:image" content="https://xrefcode.com/og-v0.14.8.png" />
+    <meta name="twitter:image" content="https://xrefcode.com/og-v0.14.9.png" />
     <link rel="me" href="https://github.com/alex09x" />
     <meta name="author" content="Alexander Panasenko" />
     <link rel="author" href="https://prod.codes/about/" />
     <script type="application/ld+json">
-      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","softwareVersion":"0.14.8","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.14.8","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
+      {"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://xrefcode.com/#software","name":"XRef","alternateName":["xref","XRef Code"],"applicationCategory":"DeveloperApplication","operatingSystem":"Linux, macOS, Windows","softwareVersion":"0.14.9","license":"https://spdx.org/licenses/MIT.html","url":"https://xrefcode.com/","downloadUrl":"https://github.com/alex09x/xref/releases/tag/v0.14.9","codeRepository":"https://github.com/alex09x/xref","identifier":"https://doi.org/10.5281/zenodo.23878789","sameAs":["https://github.com/alex09x/xref","https://crates.io/crates/xref-code","https://doi.org/10.5281/zenodo.23878789"],"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","@id":"https://prod.codes/about/#person","name":"Alexander Panasenko","url":"https://prod.codes/about/"},"publisher":{"@id":"https://prod.codes/about/#person"},"description":"Ultra blazing fast ELF, Mach-O and PE (x86-64, arm64, i386), .NET and Unity IL2CPP analysis, typed pseudo-C, bounded evidence trails, local MCP and live Linux process inspection."}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -72,7 +72,7 @@
         <div class="install-wrap" id="install">
           <div class="install-head">
             <span class="install-title">Install XRef</span>
-            <span class="brand-tag">xref v0.14.8</span>
+            <span class="brand-tag">xref v0.14.9</span>
             <a class="brand-tag brand-tag-doi" href="https://doi.org/10.5281/zenodo.23878789" rel="noopener">DOI 10.5281/zenodo.23878789</a>
           </div>
           <div class="install-grid">
@@ -97,9 +97,9 @@ brew install xref &amp;&amp; xref --version</pre>
             </div>
             <div class="install-card install-card-wide">
               <div class="install-lbl"><strong>Direct release archives</strong> <span>Linux x86-64 and ARM64 (glibc &gt;= 2.34), Linux x86-64 musl, macOS Intel and ARM64, Windows x86-64 and ARM64 · SHA-256 checksums on Releases</span></div>
-              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.8/xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.8/xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.14.8-x86_64-unknown-linux-gnu.tar.gz</pre>
+              <pre class="install-pre">curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.9/xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.9/xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz.sha256 &amp;&amp; tar -xzf xref-v0.14.9-x86_64-unknown-linux-gnu.tar.gz</pre>
             </div>
           </div>
         </div>

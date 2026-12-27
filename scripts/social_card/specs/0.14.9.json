@@ -1,0 +1,11 @@
+{
+  "version": "0.14.9",
+  "new": [
+    "c: width of values"
+  ],
+  "headline": "See how much of a value the code reads",
+  "subline": "Pseudo-C has a cast where an instruction compares a half or a byte of a longer variable.",
+  "page": "c",
+  "example": "A part of a register",
+  "keep": "^(\\$|u32|i32|  |}|unk64)"
+}

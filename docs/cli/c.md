@@ -750,6 +750,18 @@ xref: load 94.8µs, total 827.3µs
 ```
 <!-- /xref -->
 
+### A part of a register
+
+`low_half` in `tests/fixtures/native/widths.c` stores its 64-bit argument and compares the
+low half of it (`cmp edi, 5`). `low_byte` compares one byte of a value (`cmp cl, 7`), and
+`long_text` reads only the low half of what `measure` returns, so the variable has 32 bits:
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b widths.x86_64.elf c 0x201290 0x2012b0 0x201320
+```
+<!-- /xref -->
+
 ## Arguments and results of calls
 
 Starting with v0.14.8 `c` finds more of what a call passes and returns:
@@ -758,14 +770,17 @@ Starting with v0.14.8 `c` finds more of what a call passes and returns:
   import, the arguments are the registers set for the call and all before the last of
   them. One that nothing has written still holds the function's own parameter. When no
   register is set and the call goes through a table read from the first parameter, that
-  object is passed.
+  object is passed. The register that held only the address of the table is no argument,
+  and neither is one behind a place that nothing fills: `rcx` without `rdx` is left over
+  (v0.14.9). When the note behind the call names the methods it can reach, the call has no
+  more arguments than they read.
 - **The stack.** Values stored at `[rsp+N]` stand in the call as many as the callee reads:
   every argument after the fourth on Windows x64, records passed by value on Linux.
 - **Parts of a stack argument.** A read of a small field prints as a part of its 8 bytes:
   `(u16)arg_8`, `(u8)(arg_8 >> 24)`, `(i32)(arg_8 >> 32)`. Its address is `&arg_8`. Functions
   without a frame have their stack arguments too.
 - **Floating point.** An xmm register that is set and not read before the call is an
-  argument. When the code behind the call reads `xmm0` first, the call has returned a
+  argument, loaded with `movsd` or `movq`. When the code behind the call reads `xmm0` first, the call has returned a
   number, which gets a name such as `fp_201b77`.
 - **Kept registers.** What a callee does not change keeps its value over the call.
   Registers that a function only saves for its caller are no statements and no arguments.
@@ -775,6 +790,11 @@ Other forms that a listing can have:
 
 - `f64_bits(x)` and `f64_from_bits(v)` are the 64 bits of a double, moved without a
   conversion; `low64(x)` is the low half of a vector register.
+- `bits_1dbcb` are 8 bytes that only pass through an xmm register.
+- A string instruction is a comment, and the registers behind it have their values:
+  `ptr_1 = (arg_0 + arg_2)` after `rep movsb`. `repne scasb` that looks for the end of a text is
+  `strlen(arg_0)`. Where the count depends on the memory the line says so:
+  `v_1 = rcx; /* after repne scasw */` (v0.14.9).
 - An offset behind an address counts bytes: `*(u8 *)(&arg_8 + 3)` is the fourth byte of
   `arg_8`, as `arg_0 + 8` is 8 bytes behind the address in `arg_0`.
 - `lhs_201853` is the value that a comparison read before the next instruction changed it.
