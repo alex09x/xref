@@ -1,7 +1,7 @@
-<!-- translation-source: afbf226fc9a7fd4ab7affb7319ee0ff37e166836 -->
+<!-- translation-source: 56931f9e610ad49bacbcfb129e08f4311e58ea83 -->
 
 > [!NOTE]
-> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit afbf226](https://github.com/alex09x/xref/blob/afbf226fc9a7fd4ab7affb7319ee0ff37e166836/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
+> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit 56931f9](https://github.com/alex09x/xref/blob/56931f9e610ad49bacbcfb129e08f4311e58ea83/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
 
 <div align="center">
 

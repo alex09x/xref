@@ -1,7 +1,7 @@
-<!-- translation-source: afbf226fc9a7fd4ab7affb7319ee0ff37e166836 -->
+<!-- translation-source: 56931f9e610ad49bacbcfb129e08f4311e58ea83 -->
 
 > [!NOTE]
-> Это перевод официальной англоязычной документации [коммита afbf226](https://github.com/alex09x/xref/blob/afbf226fc9a7fd4ab7affb7319ee0ff37e166836/README.md). Каноническая и самая актуальная версия всегда доступна на [английском языке](https://github.com/alex09x/xref/blob/main/README.md).
+> Это перевод официальной англоязычной документации [коммита 56931f9](https://github.com/alex09x/xref/blob/56931f9e610ad49bacbcfb129e08f4311e58ea83/README.md). Каноническая и самая актуальная версия всегда доступна на [английском языке](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 
