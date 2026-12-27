@@ -143,6 +143,11 @@ fn bits_of(ty: &str) -> u8 {
 }
 
 impl Types {
+    /// Adds the variable `name`.
+    pub fn declare(&mut self, name: String, ty: &'static str) {
+        self.0.insert(name, Declared { ty, bits: bits_of(ty) });
+    }
+
     /// How many bits the type of the variable `name` has.
     pub fn declared_bits(&self, name: &str) -> Option<u8> {
         self.0.get(name).map(|declared| bits_of(declared.ty))

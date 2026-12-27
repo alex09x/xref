@@ -361,12 +361,14 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             state.enter(parameters & !arguments);
         }
         let after = live_after(&function.lines, range, function.live_out[index]);
+        let codes = flag_codes(&function.lines[range.clone()]);
         let mut term = Term::Fall;
         for (offset, line) in function.lines[range.clone()].iter().enumerate() {
             let Some(instruction) = &line.instruction else {
                 state.emit(format!("/* .word at {:#x} */", line.pc));
                 continue;
             };
+            (state.flag_codes, state.pc) = (codes[offset].0, line.pc);
             let address = match line.kind {
                 super::decode::Kind::Adr { target, .. } | super::decode::Kind::Literal { target, .. } => Some(target),
                 super::decode::Kind::Adrp { page, .. } => Some(page),
@@ -385,6 +387,8 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 address,
                 sp,
                 fp,
+                flag_codes: codes[offset].1,
+                live_out: function.live_out[index],
                 live_after: after[offset],
                 returns,
                 passes: line.passes,
@@ -418,11 +422,27 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 Flow::Return(statement) => term = Term::Return(statement),
             }
         }
+        // The branch has read the flags.
+        state.flag_codes = 0;
         state.finish(function.live_out[index]);
         let start = function.lines.get(range.start).map_or(function.range.start, |line| line.pc);
         blocks.push(Block { start, stmts: state.statements, term });
     }
     Lifted { blocks, parameters, returns, calls }
+}
+
+/// For each line of a block, the condition codes that it and those behind it read before the flags are set
+/// anew, and those that only the lines behind it read. A line that sets them counts what comes behind it.
+fn flag_codes(lines: &[Line]) -> Vec<(u16, u16)> {
+    let mut codes = vec![(0, 0); lines.len()];
+    let mut behind = 0;
+    for (index, line) in lines.iter().enumerate().rev() {
+        let Some(instruction) = &line.instruction else { continue };
+        let read = compare::codes_read(instruction);
+        codes[index] = (behind | read, behind);
+        behind = if compare::sets_flags(instruction.opcode) { read } else { behind | read };
+    }
+    codes
 }
 
 /// Whether the `x0` a call returns at line `at` is read exactly once before the block ends or

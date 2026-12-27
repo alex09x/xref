@@ -16,8 +16,9 @@
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, ShiftStyle, SizeCode};
 
 use super::access::{CLOBBERED, gpr, is_pair_load, is_store, simd};
-use super::compare::{Comparison, How, condition, opposite};
-use super::state::{State, Value, trim};
+use super::compare::{Comparison, How, condition, depends, opposite};
+use super::state::{Change, State, Value, trim};
+use crate::idents::has_ident;
 
 /// How a block ends after an instruction.
 pub enum Flow {
@@ -47,6 +48,10 @@ pub struct Context<'a> {
     /// The stack pointer and frame pointer, as offsets from the stack pointer at entry.
     pub sp: Option<i64>,
     pub fp: Option<i64>,
+    /// The conditions that the instructions behind this one read from the flags as it leaves them.
+    pub flag_codes: u16,
+    /// The registers live after the block.
+    pub live_out: u64,
     /// The registers live after this instruction.
     pub live_after: u64,
     /// Whether the function returns a value in `x0` (or `d0`).
@@ -330,10 +335,13 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
                 Opcode::ADDS => (How::Sum, "+"),
                 _ => (How::Bits, "&"),
             };
-            state.flags = Some(Comparison { left: a.text.clone(), right: b.text.clone(), how, bits: bits(&ops[1]) });
+            state.flags = Some(Comparison::new(a.clone(), b.clone(), how, bits(&ops[1])));
             state.guard = None;
             if !is_zero(&ops[0]) {
                 set(state, binary(&a, op, &b));
+                if let Some(flags) = &mut state.flags {
+                    flags.result = dest;
+                }
             }
         }
         Opcode::AND | Opcode::ORR | Opcode::EOR | Opcode::BIC | Opcode::ORN | Opcode::EON => {
@@ -393,9 +401,10 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::CCMP | Opcode::CCMN => {
             let (Operand::Immediate(nzcv), Operand::ConditionCode(code)) = (ops[2], ops[3]) else { return Flow::Next };
             let guard = condition(state, code);
+            state.guard_reads = depends(state);
             let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
             let how = if opcode == Opcode::CCMP { How::Difference } else { How::Sum };
-            state.flags = Some(Comparison { left: a.text, right: b.text, how, bits: bits(&ops[0]) });
+            state.flags = Some(Comparison::new(a, b, how, bits(&ops[0])));
             state.guard = Some((guard, u8::try_from(nzcv & 0xf).unwrap_or(0)));
             return Flow::Next;
         }
@@ -433,6 +442,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::CSEL | Opcode::CSINC | Opcode::CSINV | Opcode::CSNEG => {
             let Operand::ConditionCode(code) = ops[3] else { return Flow::Next };
             let cond = condition(state, code);
+            state.flag_codes = context.flag_codes;
             let (a, b) = (value(state, &ops[1]), value(state, &ops[2]));
             let other = match opcode {
                 Opcode::CSEL => b.text.clone(),
@@ -445,7 +455,9 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
                 ("0", "1") => format!("!({cond})"),
                 _ => format!("({cond} ? {} : {other})", a.text),
             };
-            set(state, Value { text, reads: a.reads | b.reads, memory: a.memory || b.memory, once: false });
+            let (reads, memory) = depends(state);
+            let (reads, memory) = (reads | a.reads | b.reads, memory || a.memory || b.memory);
+            set(state, Value { text, reads, memory, once: false });
         }
         Opcode::FMOV | Opcode::MOVZ => set(state, value(state, &ops[1])),
         Opcode::FADD | Opcode::FSUB | Opcode::FMUL | Opcode::FDIV => {
@@ -478,7 +490,8 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         }
         Opcode::FCMP | Opcode::FCMPE => {
             let (a, b) = (value(state, &ops[0]), value(state, &ops[1]));
-            state.flags = Some(Comparison { left: a.text, right: b.text, how: How::Float, bits: 64 });
+            let bits = if matches!(ops[0], Operand::SIMDRegister(SIMDSizeCode::S, _)) { 32 } else { 64 };
+            state.flags = Some(Comparison::new(a, b, How::Float, bits));
             state.guard = None;
         }
         _ if is_store(opcode) => store(state, instruction, context),
@@ -499,10 +512,13 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         }
         Opcode::Bcc(code) => {
             let Some(target) = branch_target(instruction, context.pc) else { return Flow::Next };
+            // The values that the block hands on are set in front of the branch.
+            state.finish(context.live_out);
             return Flow::Cond { cond: condition(state, code), neg: opposite(state, code), target };
         }
         Opcode::CBZ | Opcode::CBNZ => {
             let Some(target) = branch_target(instruction, context.pc) else { return Flow::Next };
+            state.finish(context.live_out);
             let v = value(state, &ops[0]);
             let (op, other) = if opcode == Opcode::CBZ { ("==", "!=") } else { ("!=", "==") };
             let test = |op: &str| format!("{} {op} 0", v.text);
@@ -511,6 +527,7 @@ pub fn lift(state: &mut State, instruction: &Instruction, context: &Context<'_>)
         Opcode::TBZ | Opcode::TBNZ => {
             let (Operand::Imm16(bit) | Operand::ImmShift(bit, _)) = ops[1] else { return Flow::Next };
             let Some(target) = branch_target(instruction, context.pc) else { return Flow::Next };
+            state.finish(context.live_out);
             let v = value(state, &ops[0]);
             let (op, other) = if opcode == Opcode::TBZ { ("==", "!=") } else { ("!=", "==") };
             let test = |op: &str| format!("({} & {:#x}) {op} 0", v.text, 1_u64 << bit);
@@ -599,13 +616,24 @@ fn store(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
     let memory = if pair { &ops[2] } else { &ops[1] };
     let ty = memory_type(instruction.opcode, &ops[0]);
     let (address, writeback) = address(state, context, memory, ty);
-    let values: Vec<Value> =
-        if pair { vec![value(state, &ops[0]), value(state, &ops[1])] } else { vec![value(state, &ops[0])] };
-    state.before_memory_change();
-    for (index, stored) in values.iter().enumerate() {
-        let at = if index == 0 { address.clone() } else { offset(&address, width(ty)) };
-        let target = deref(&at, ty);
-        state.emit(format!("{} = {};", target.text, trim(&stored.text)));
+    let read = |state: &State| -> Vec<Value> {
+        ops.iter().take(if pair { 2 } else { 1 }).map(|operand| value(state, operand)).collect()
+    };
+    let mut values = read(state);
+    let mut targets = vec![deref(&address, ty).text];
+    if pair {
+        targets.push(deref(&offset(&address, width(ty)), ty).text);
+    }
+    let locals = targets.iter().filter(|target| !target.starts_with('*'));
+    for change in std::iter::once(Change::Memory).chain(locals.map(|local| Change::Slot(local))) {
+        state.before_memory_change(change);
+    }
+    // The first store of a pair can change what the second one has read.
+    if values.last().is_some_and(|second| pair && (second.memory || has_ident(&second.text, &targets[0]))) {
+        values = read(state);
+    }
+    for (target, stored) in targets.iter().zip(&values) {
+        state.emit(format!("{target} = {};", trim(&stored.text)));
     }
     if let Some((base, next)) = writeback {
         state.write(base, next);
@@ -651,7 +679,7 @@ fn call_through(state: &mut State, context: &Context<'_>, target: &Value) -> Flo
     let text = format!("{name}({})", arguments.join(", "));
     state.clobber(CLOBBERED);
     state.before_write(CLOBBERED);
-    state.before_memory_change();
+    state.before_memory_change(Change::Call);
     if context.live_after & (gpr(0) | simd(0)) != 0 {
         state.emit(format!("{} = {text};", state.name(0)));
         state.assigned(0);
@@ -678,7 +706,7 @@ fn call(state: &mut State, context: &Context<'_>, instruction: &Instruction, tai
     // arguments); the values that read those registers, or memory, become statements first.
     state.clobber(CLOBBERED);
     state.before_write(CLOBBERED);
-    state.before_memory_change();
+    state.before_memory_change(Change::Call);
     if tail {
         return Flow::Return(if context.returns { format!("return {text};") } else { format!("{text};") });
     }

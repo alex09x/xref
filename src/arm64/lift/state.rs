@@ -14,6 +14,7 @@
 //! a call. An argument register the function reads before writing is named `arg_N`.
 
 use super::access::Regs;
+use crate::idents::has_ident;
 
 /// A register's value: its text, the registers it reads, and whether it reads memory.
 #[derive(Clone, Debug)]
@@ -31,6 +32,14 @@ impl Value {
     }
 }
 
+/// What an instruction changes besides registers.
+#[derive(Clone, Copy)]
+pub enum Change<'s> {
+    Memory,
+    Slot(&'s str),
+    Call,
+}
+
 /// The state of one block's lifting.
 pub struct State {
     /// The pending value of each register (0..=30 general, 32..=63 SIMD), if any.
@@ -43,6 +52,13 @@ pub struct State {
     /// After a conditional compare: the condition under which it compared, and the flags it set
     /// otherwise (`nzcv`).
     pub guard: Option<(String, u8)>,
+    /// The registers that the guard names, and whether it reads memory.
+    pub guard_reads: (Regs, bool),
+    /// The conditions, a bit for each code, that this instruction and those behind it read from the flags as
+    /// they are. The comparison keeps its values for them.
+    pub flag_codes: u16,
+    /// The address of the instruction, for the names of kept values.
+    pub pc: u64,
     /// The types of the registers and slots, by the names they have here.
     pub types: std::rc::Rc<crate::c_types::Types>,
 }
@@ -74,6 +90,9 @@ impl State {
             statements: Vec::new(),
             flags: None,
             guard: None,
+            guard_reads: (0, false),
+            flag_codes: 0,
+            pc: 0,
             types: std::rc::Rc::default(),
         }
     }
@@ -83,7 +102,9 @@ impl State {
     pub fn enter(&mut self, parameters: Regs) {
         for (register, pending) in self.pending.iter_mut().enumerate().take(SRET + 1) {
             if parameters & (1 << register) != 0 {
-                *pending = Some(Value::constant(parameter_name(register)));
+                // The parameter and the register are one variable.
+                let text = parameter_name(register);
+                *pending = Some(Value { text, reads: 1 << register, memory: false, once: false });
             }
         }
     }
@@ -126,9 +147,58 @@ impl State {
         if let Some(value) = self.pending[register].take()
             && value.text != self.names[register]
         {
+            self.keep_flags(1 << register, &|_, _| false);
             let statement = format!("{} = {};", self.names[register], trim(&value.text));
             self.statements.push(statement);
         }
+    }
+
+    /// Before the variables of `changed` registers, or memory, get new values: names what the comparison has
+    /// read of them, when a condition still needs it.
+    fn keep_flags(&mut self, changed: Regs, memory: &dyn Fn(&str, bool) -> bool) {
+        // `subs w1, w1, #1; b.ne` tests the new value against 0.
+        const OF_RESULT: u16 = 0b11_0011;
+        if self.flag_codes == 0 {
+            return;
+        }
+        let pc = self.pc;
+        if let Some((guard, _)) = &mut self.guard
+            && (self.guard_reads.0 & changed != 0 || memory(guard, self.guard_reads.1))
+        {
+            let name = format!("cond_{pc:x}");
+            self.statements.push(format!("u8 {name} = {guard};"));
+            *guard = format!("{name} != 0");
+            self.guard_reads = (0, false);
+        }
+        let Some(flags) = &mut self.flags else { return };
+        if flags.reads & changed == 0 && !memory(&flags.left, flags.memory) && !memory(&flags.right, flags.memory) {
+            return;
+        }
+        if self.guard.is_none()
+            && self.flag_codes & !OF_RESULT == 0
+            && let Some(result) = flags.result.filter(|&result| changed == 1 << result)
+        {
+            let name = self.names[result].clone();
+            *flags = super::compare::Comparison::with_zero(name, 1 << result, flags.bits);
+            return;
+        }
+        let float = flags.how == super::compare::How::Float;
+        let ty = match (float, flags.bits) {
+            (true, 32) => "f32",
+            (true, _) => "f64",
+            (false, 32) => "u32",
+            _ => "u64",
+        };
+        for (text, side) in [(&mut flags.left, "lhs"), (&mut flags.right, "rhs")] {
+            if text.parse::<f64>().is_ok() || text.starts_with("0x") {
+                continue;
+            }
+            let name = format!("{side}_{pc:x}");
+            self.statements.push(format!("{ty} {name} = {};", trim(text)));
+            std::rc::Rc::make_mut(&mut self.types).declare(name.clone(), ty);
+            *text = name;
+        }
+        (flags.reads, flags.memory) = (0, false);
     }
 
     /// Before `changed` registers take new values, keep the pending values that read them.
@@ -143,13 +213,24 @@ impl State {
         }
     }
 
-    /// Before memory changes or a call: keep the pending values that read memory.
-    pub fn before_memory_change(&mut self) {
-        let keep: Vec<usize> =
-            (0..64).filter(|&register| self.pending[register].as_ref().is_some_and(|value| value.memory)).collect();
+    /// Before memory changes or a call: keep the pending values that read memory. A store to a stack slot
+    /// changes its local, `slot`, and a call can change every local whose address it knows.
+    pub fn before_memory_change(&mut self, change: Change<'_>) {
+        let reads = |text: &str, memory: bool| {
+            memory
+                || match change {
+                    Change::Memory => false,
+                    Change::Slot(slot) => has_ident(text, slot),
+                    Change::Call => text.contains("local_") || text.contains("stack_"),
+                }
+        };
+        let read =
+            |register: &usize| self.pending[*register].as_ref().is_some_and(|value| reads(&value.text, value.memory));
+        let keep: Vec<usize> = (0..64).filter(read).collect();
         for register in keep {
             self.materialize(register);
         }
+        self.keep_flags(0, &reads);
     }
 
     /// Give a register a new value.
@@ -159,6 +240,10 @@ impl State {
         }
         self.before_write(1 << register);
         self.pending[register] = Some(value);
+        // The register does not have the result of the comparison any more.
+        if let Some(flags) = self.flags.as_mut().filter(|flags| flags.result == Some(register)) {
+            flags.result = None;
+        }
     }
 
     /// A register's value is now whatever a statement assigned it, by name.

@@ -10,8 +10,11 @@
 //! What a condition code says after `cmp`, `cmn`, `tst`, `fcmp` and their conditional forms. `hi` and `ls`
 //! compare without a sign, `gt` and `le` with one, whatever types the operands have in C.
 
+use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand};
+
+use super::access::Regs;
 use super::insn::parse_number;
-use super::state::State;
+use super::state::{State, Value};
 use crate::c_types::{cast, compared as operand};
 
 /// How an instruction has set the flags.
@@ -35,6 +38,62 @@ pub struct Comparison {
     pub how: How,
     /// The width of the operands.
     pub bits: u8,
+    /// The registers that the operands name, and whether they read memory.
+    pub reads: Regs,
+    pub memory: bool,
+    /// The register that the difference, the sum or the bits go to.
+    pub result: Option<usize>,
+}
+
+impl Comparison {
+    pub fn new(left: Value, right: Value, how: How, bits: u8) -> Self {
+        let (reads, memory) = (left.reads | right.reads, left.memory || right.memory);
+        Self { left: left.text, right: right.text, how, bits, reads, memory, result: None }
+    }
+
+    /// The comparison of a variable with 0.
+    pub fn with_zero(name: String, reads: Regs, bits: u8) -> Self {
+        let right = "0".to_owned();
+        Self { left: name, right, how: How::Difference, bits, reads, memory: false, result: None }
+    }
+}
+
+/// The condition codes that `instruction` reads from the flags, a bit for each.
+pub fn codes_read(instruction: &Instruction) -> u16 {
+    let codes = instruction.operands.iter().filter_map(|operand| match *operand {
+        Operand::ConditionCode(code) => Some(code),
+        _ => None,
+    });
+    let branch = if let Opcode::Bcc(code) = instruction.opcode { Some(code) } else { None };
+    codes.chain(branch).fold(0, |mask, code| mask | 1 << (code & 15))
+}
+
+/// Whether `opcode` sets the flags anew.
+pub const fn sets_flags(opcode: Opcode) -> bool {
+    matches!(
+        opcode,
+        Opcode::SUBS
+            | Opcode::ADDS
+            | Opcode::ANDS
+            | Opcode::BICS
+            | Opcode::CCMP
+            | Opcode::CCMN
+            | Opcode::FCMP
+            | Opcode::FCMPE
+            | Opcode::FCCMP
+            | Opcode::FCCMPE
+            | Opcode::ADCS
+            | Opcode::SBCS
+    )
+}
+
+/// What a condition on the flags depends on: registers, and whether it reads memory.
+pub fn depends(state: &State) -> (Regs, bool) {
+    let (reads, memory) = state.flags.as_ref().map_or((0, false), |flags| (flags.reads, flags.memory));
+    if state.guard.is_none() {
+        return (reads, memory);
+    }
+    (reads | state.guard_reads.0, memory || state.guard_reads.1)
 }
 
 /// Whether condition `code` holds for the flags `nzcv` (N 8, Z 4, C 2, V 1).
@@ -186,7 +245,7 @@ fn float(left: &str, right: &str, code: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Comparison, How, condition, opposite};
-    use crate::arm64::lift::state::State;
+    use crate::arm64::lift::state::{State, Value};
     use crate::c_types::Declared;
 
     fn state(left: &str, right: &str, how: How) -> State {
@@ -195,7 +254,7 @@ mod tests {
         state.types = std::rc::Rc::new(
             types.into_iter().map(|(name, ty)| (name.to_owned(), Declared { ty, bits: 64 })).collect(),
         );
-        state.flags = Some(Comparison { left: left.to_owned(), right: right.to_owned(), how, bits: 32 });
+        state.flags = Some(Comparison::new(Value::constant(left), Value::constant(right), how, 32));
         state
     }
 

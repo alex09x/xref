@@ -38,6 +38,8 @@ ld.lld -shared --eh-frame-hdr --build-id=none "$work/ops64.o" -o "$here/ops.aarc
 
 clang -target aarch64-unknown-linux-gnu -fno-ident -O1 -fno-inline -fno-pic -c "$here/signs.c" -o "$work/signs.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/signs.o" -o "$here/signs.aarch64.elf"
+clang -target aarch64-unknown-linux-gnu -c "$here/kept.s" -o "$work/kept.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/kept.o" -o "$here/kept.aarch64.elf"
 
 for arch in x86_64 aarch64; do
   clang -target $arch-unknown-linux-gnu -fno-ident -O2 -fno-inline -fno-pic -c "$here/widths.c" -o "$work/widths.o"

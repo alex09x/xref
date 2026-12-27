@@ -10,8 +10,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! tests/fixtures/native/listings.c, loops.c, frames.s, signs.c, thunks.c, widths.c and pascal/instances.* (#479 to #481, #483,
-//! #485, #487, #490 to #492, #499, #501, #520, #521, #523, #524).
+//! tests/fixtures/native/listings.c, loops.c, frames.s, kept.s, signs.c, thunks.c, widths.c and pascal/instances.* (#479 to #481, #483,
+//! #485, #487, #490 to #492, #499, #501, #520, #521, #523, #524, #527, #530).
 
 use std::{error::Error, path::Path, process::Command};
 
@@ -63,6 +63,42 @@ fn a_comparison_keeps_the_value_from_before_the_change() -> Test {
 fn a_test_of_a_range_keeps_the_width_of_the_sum() -> Test {
     has(LISTINGS, "graphs", &["while ((u8)(((u8 *)arg_0)[v_1] + 224) <= 94) {"])?;
     has(LISTINGS, "digit_test", &["if ((u32)(*(i8 *)(arg_0) - 48) > 9) {"])
+}
+
+/// The variables of a comparison have new values where its branch prints.
+#[test]
+fn an_arm64_condition_keeps_the_values_that_it_compared() -> Test {
+    let kept = "native/kept.aarch64.elf";
+    for (name, line) in [
+        ("countdown", "arg_1 = arg_1 - 1; if (arg_1 == 0) {"),
+        ("steps", "arg_1 = arg_1 - 1; if (arg_1 == 0) {"),
+        ("both", "v_1 = arg_1; arg_1 = arg_1 - 1; if (arg_0 != 0) {"),
+        ("pick", "v_1 = arg_0 < 5 ? arg_1 : 7; arg_0 = arg_1 + 1;"),
+    ] {
+        has(kept, name, &[line])?;
+    }
+    // The result of the difference is gone before the branch, a signed value stays signed, and a slot of
+    // the stack changes like memory.
+    has(kept, "replaced", &["; arg_1 = 5; if (lhs_", " == 1) { return arg_1; }"])?;
+    has(kept, "below", &["; *(u32 *)arg_0 = 0; return (i32)lhs_", " < 0 ?"])?;
+    has(kept, "slots", &[" = slot_4; slot_4 = arg_1; return lhs_"])?;
+    has(kept, "moved", &["v_1 = *(u32 *)arg_0; *(u32 *)arg_0 = arg_1; *(u32 *)(arg_0 + 0x4) = v_1;"])?;
+    let last = c(kept, "last")?;
+    let (_, old) = last.split_once("u32 lhs_").ok_or_else(|| format!("no old value: {last}"))?;
+    let (name, rest) = old.split_once(" = arg_1; arg_1 = arg_1 - 1;").ok_or_else(|| format!("no order: {last}"))?;
+    assert!(rest.contains(&format!("if (lhs_{name} <= 1) {{")), "{last}");
+    let swap = c(kept, "swap")?;
+    let (_, old) = swap.split_once("u32 lhs_").ok_or_else(|| format!("no old value: {swap}"))?;
+    let (name, rest) = old.split_once(" = *(u32 *)arg_0; *(u32 *)arg_0 = arg_1;").ok_or("no order")?;
+    assert!(rest.contains(&format!("return lhs_{name} == 5 ?")), "{swap}");
+    let chain = c(kept, "chain")?;
+    let (guard, rest) = chain.split_once(" = arg_0 == 1; arg_0 = arg_0 + 3; u32 lhs_").ok_or("no guard")?;
+    let guard = guard.rsplit(' ').next().unwrap_or_default();
+    assert!(
+        rest.contains(&format!("if (!(!({guard} != 0) || lhs_")) && rest.contains(" = arg_1; arg_1 = arg_1 + 4;"),
+        "{chain}"
+    );
+    Ok(())
 }
 
 /// `edi` is the low half of a variable that the code stores whole.
