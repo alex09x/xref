@@ -67,7 +67,7 @@ unk64 drain(const void *arg_0) {
 ```
 
 ```stderr
-xref: load 93.2µs, total 910.4µs
+xref: load 74.9µs, total 999.5µs
 ```
 <!-- /xref -->
 
@@ -79,7 +79,8 @@ $ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0
 ```
 
 ```text output
-/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/131 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/130 lines) */
+/* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */
   usize slot_30; /* [rsp+0x30] */
@@ -120,7 +121,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 648.3µs, total 9.3ms
+xref: load 879.8µs, total 12.1ms
 ```
 <!-- /xref -->
 
@@ -132,7 +133,8 @@ $ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0 --fields
 ```
 
 ```text output
-/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/132 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/131 lines) */
+/* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */
   usize slot_30; /* [rsp+0x30] */
@@ -173,7 +175,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 633.4µs, total 9.6ms
+xref: load 813.2µs, total 12.1ms
 ```
 <!-- /xref -->
 
@@ -185,7 +187,8 @@ $ xref -b xref.stripped slice 0xc7d60 --to fn_124d50
 ```
 
 ```text output
-/* slice of 0xc7d60..0xc7fbf -> fn_124d50 (19/131 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_124d50 (19/130 lines) */
+/* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */
   unk64 slot_40; /* [rsp+0x40], addr-taken */
@@ -208,7 +211,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 703.1µs, total 9.3ms
+xref: load 767.5µs, total 10.4ms
 ```
 <!-- /xref -->
 
@@ -246,13 +249,13 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 649.4µs, total 2.8ms
+xref: load 740.9µs, total 3.9ms
 ```
 <!-- /xref -->
 
 ## Reading the output
 
-- The header gives the function, the target and how many of the function's pseudo-C lines the slice keeps (`37/131 lines`).
+- The header gives the function, the target and how many of the function's pseudo-C lines the slice keeps (`37/130 lines`).
 - The slice has the statements and conditions that decide whether the target runs, and those that set a value it reads.
 - A declaration such as `u32 v_5;` can stand for a line that also sets the variable in the full listing. Nothing in the slice reads the value set there.
 - `return /* v_7 */;` ends the run. The target does not depend on the value, so the slice does not say where it comes from.
@@ -269,5 +272,5 @@ xref: load 649.4µs, total 2.8ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.7 (the remapped Linux x86-64 release build of f71ca1f3, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.8 (the remapped Linux x86-64 release build of 48979682, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

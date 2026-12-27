@@ -307,7 +307,8 @@ other pointer args: rdi (3 fields), rdx (1 fields)  (use --reg <REG>)
 
 ```c
 $ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0
-/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/131 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/130 lines) */
+/* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */
   usize slot_30; /* [rsp+0x30] */
@@ -360,8 +361,8 @@ $ xref -b xref.stripped diff-c --other xref-v0.0.2.stripped 0xd57c0
   ...
       }
       @var_11 = (@slot_10 + @var_8);
--     @var_1 = 0xc2bc;
-+     @var_1 = 0xc518;
+-     const void *@var_57 = 0xc2bc;
++     const void *@var_57 = 0xc518;
       @var_32 = @slot_9;
       switch (*(u64 *)(@var_11)) {
   ...

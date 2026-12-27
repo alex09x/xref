@@ -51,21 +51,21 @@ text 0x4b1ccb  "number out of range"
 display 0x2368bf  in 0x236880  variant 14 (0xe)  table 0x4b1b04  tag u64 [rdi+0x0]
   8 stores of u64 0xe
   site 0x183ba2  in 0x1838b0  mov qword ptr [rsp+0x18], 0xe  [payload +0x28]
-    | unk64 v_4 = fn_1703a0(&slot_8, "elapsed", 7, v_3);
-    | if (v_4 == 0)
+    | unk64 v_3 = fn_1703a0(&slot_8, "elapsed", 7, v_2);
+    | if (v_3 == 0)
     > slot_18 = 14;
-      slot_8 = v_2;
+      slot_8 = v_1;
       slot_40 = *(u128 *)(&slot_10);
       slot_38 = 14;
       slot_50 = 2;
   site 0x183bbd  in 0x1838b0  mov qword ptr [rsp+0x38], 0xe  [payload +0x18]
-    | unk64 v_4 = fn_1703a0(&slot_8, "elapsed", 7, v_3);
-    | if (v_4 == 0)
+    | unk64 v_3 = fn_1703a0(&slot_8, "elapsed", 7, v_2);
+    | if (v_3 == 0)
     > slot_38 = 14;
       slot_50 = 2;
       slot_58 = 0;
-      slot_60 = v_25;
-      fn_1776b0(&slot_98, v_9, &slot_38, &slot_50);
+      slot_60 = v_24;
+      fn_1776b0(&slot_98, v_8, &slot_38, &slot_50);
   site 0x2324e3  in 0x232180  mov [rsp-0x78], rax  [payload +0x8]
     | else of if (arg_1 < 10)
     | else of if (arg_1 < 100)
@@ -79,39 +79,39 @@ display 0x2368bf  in 0x236880  variant 14 (0xe)  table 0x4b1b04  tag u64 [rdi+0x
       slot_m70 = 0;
       slot_m68 = 0;
   site 0x3b23e5  in 0x3b2280  mov qword ptr [rsp], 0xe  [payload +0xd]
-    | usize v_5 = (*(u64 *)(ptr_1) - 7);
-    | if (v_5 > 4) { … return arg_0; }
-    | switch (v_5)
+    | usize v_2 = (*(u64 *)(arg_2) - 7);
+    | if (v_2 > 4) { … return arg_0; }
+    | switch (v_2)
     > slot_0 = 14;
       break;
   9 calls pass u64 0xe as an argument stored at the tag offset or into a stack object
   argument site 0x14d514  in 0x14d0e0  call 0x1475c0  [passed as rsi to 0x1475c0, stored by 0x99980 (passed on as r8 to 0x475f90, then as rsi) at 0x9998c `mov [rbp-0x10], rsi` into a stack object never read back there]
-    | v_15 = 0x8000000000000001;
+    | v_14 = 0x8000000000000001;
     | fn_14d9c0(&slot_c0, arg_1, arg_2);
     | if (v_1 == 0)
-    | else of if (slot_c0 != v_15)
-    > u8 v_71 = fn_1475c0("backreferences", 14, v_17, v_16);
+    | else of if (slot_c0 != v_14)
+    > u8 v_71 = fn_1475c0("backreferences", 14, v_16, v_15);
       if (v_71 == 0) {
   argument site 0x1925af  in 0x1918d0  call 0x42de60  [passed as rdx to 0x42de60, stored by 0x46cd10 (passed on as rdx to 0x97fe0, then as rdx) at 0x46cdce `mov [rbp-0x38], r15` into a stack object never read back there]
-    | unk64 v_44 = *(u64 *)(ptr_43);
+    | unk64 v_49 = *(u64 *)(ptr_48);
     | if (v_5 == 0) { … goto L_191c29; }
     | if (v_5 != 1) { … goto L_19228b; }
     | switch (slot_98e)
     | if (slot_940 != 1)
     | if ((i64)(lhs_191f44 + 1) <= 0) { … unreachable(); }
-    | else of if (v_44 != 0)
+    | else of if (v_49 != 0)
     > fn_42de60(&slot_4b0, "RUST_MIN_STACK", 14);
-      if (slot_4b0 == v_42) {
+      if (slot_4b0 == v_47) {
   argument site 0x2b3f45  in 0x2b3cd0  call 0x42de60  [passed as rdx to 0x42de60, stored by 0x46cd10 (passed on as rdx to 0x97fe0, then as rdx) at 0x46cdce `mov [rbp-0x38], r15` into a stack object never read back there]
     > fn_42de60(&slot_70, "RUST_MIN_STACK", 14);
-      void *v_21 = slot_70;
-      if (v_21 == v_1) {
+      void *v_20 = slot_70;
+      if (v_20 == v_1) {
   argument site 0x2dee98  in 0x2dee00  call 0x42de60  [passed as rdx to 0x42de60, stored by 0x46cd10 (passed on as rdx to 0x97fe0, then as rdx) at 0x46cdce `mov [rbp-0x38], r15` into a stack object never read back there]
 ```
 *Output cut here: lines 1–60 of 97 shown.*
 
 ```stderr
-xref: load 2.4ms, total 5.5s
+xref: load 2.5ms, total 1.3s
 ```
 <!-- /xref -->
 
@@ -143,5 +143,5 @@ This example also shows the limits of the method. A small tag value such as 14 i
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.7 (the remapped Linux x86-64 release build of f71ca1f3, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.8 (the remapped Linux x86-64 release build of 48979682, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
