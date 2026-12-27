@@ -56,7 +56,7 @@ $ xref -b xref.stripped args 0xa2270
 ```
 
 ```stderr
-xref: load 771.1µs, total 10.1ms
+xref: load 683.7µs, total 4.1ms
 ```
 <!-- /xref -->
 
@@ -78,7 +78,7 @@ $ xref -b xref.stripped args 0xc7d60
 ```
 
 ```stderr
-xref: load 784.8µs, total 5.9ms
+xref: load 695.8µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -95,7 +95,7 @@ $ xref -b xref.stripped args 0x9a8a0
 ```
 
 ```stderr
-xref: load 866.6µs, total 3.5ms
+xref: load 661.3µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -113,7 +113,7 @@ $ xref -b xref.stripped args 0xfbff0
 ```
 
 ```stderr
-xref: load 764.7µs, total 6.1ms
+xref: load 590.3µs, total 2.1ms
 ```
 <!-- /xref -->
 
@@ -139,7 +139,7 @@ $ xref -b callsite args memcpy --filter 'rdx == 144'
 ```
 
 ```stderr
-xref: load 61.7µs, total 4.6ms
+xref: load 81.3µs, total 516.1µs
 ```
 <!-- /xref -->
 
@@ -156,7 +156,7 @@ import memcpy: PLT 0x10e0; GOT slot 0x3fc8
 ```
 
 ```stderr
-xref: load 84.7µs, total 688.5µs
+xref: load 62.2µs, total 494.4µs
 ```
 <!-- /xref -->
 
@@ -175,5 +175,5 @@ xref: load 84.7µs, total 688.5µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

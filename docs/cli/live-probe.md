@@ -57,20 +57,20 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=20 -->
 ```console
-$ sudo xref -b rg live probe --pid 376519 0x10b0c0 0x430060 --callers --duration-ms 500
+$ sudo xref -b rg live probe --pid 1526475 0x10b0c0 0x430060 --callers --duration-ms 500
 ```
 
 ```text output
-pid 376519  starttime 1931600374  match verified_sha256  pie_slide +0x78f0a4600000  alive true  changed false
-backend perf  pid_isolated_bp true  elapsed 42ms/500ms  stop max_events  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 100615 (lower_bound)
-probe static 0x10b0c0  runtime 0x78f0a470b0c0  file 0x10b0c0  insn push    cfi entry_rsp+8_ra-8    fn 0x10b0c0 (-)  hits 2119
-  caller ra 0x78f0a46fc5ec (static 0xfc5ec)  fn 0xfc020  call_site 0xfc5e7  verified true  hits 2119  [unwind_evidence_only_tail_call_possible]
-probe static 0x430060  runtime 0x78f0a4a30060  file 0x430060  insn push    cfi entry_rsp+8_ra-8    fn 0x430060 (-)  hits 1977
-  caller ra 0x78f0a4738f67 (static 0x138f67)  fn 0x138ef0  call_site 0x138f62  verified true  hits 1977  [unwind_evidence_only_tail_call_possible]
+pid 1526475  starttime 1934124813  match verified_sha256  pie_slide +0x7ed28c600000  alive true  changed false
+backend perf  pid_isolated_bp true  elapsed 32ms/500ms  stop max_events  seeded_tids 1  dyn_tids 0  excluded_tgid 0  lost 112876 (lower_bound)
+probe static 0x10b0c0  runtime 0x7ed28c70b0c0  file 0x10b0c0  insn push    cfi entry_rsp+8_ra-8    fn 0x10b0c0 (-)  hits 2126
+  caller ra 0x7ed28c6fc5ec (static 0xfc5ec)  fn 0xfc020  call_site 0xfc5e7  verified true  hits 2126  [unwind_evidence_only_tail_call_possible]
+probe static 0x430060  runtime 0x7ed28ca30060  file 0x430060  insn push    cfi entry_rsp+8_ra-8    fn 0x430060 (-)  hits 1970
+  caller ra 0x7ed28c738f67 (static 0x138f67)  fn 0x138ef0  call_site 0x138f62  verified true  hits 1970  [unwind_evidence_only_tail_call_possible]
 ```
 
 ```stderr
-xref: probe_ready {"backend":"perf","pid":376519,"attached_tids":[376519],"probes":["0x10b0c0","0x430060"]}
+xref: probe_ready {"backend":"perf","pid":1526475,"attached_tids":[1526475],"probes":["0x10b0c0","0x430060"]}
 ```
 <!-- /xref -->
 
@@ -112,5 +112,5 @@ sudo xref -b app live probe --pid 1234 0x10b0c0 --fetch 'len=+8(%di):u64' --fetc
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

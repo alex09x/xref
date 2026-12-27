@@ -1,5 +1,5 @@
-<!-- translation-source: 56931f9e610ad49bacbcfb129e08f4311e58ea83 -->
-> **참고**: 이 문서는 영어 원본 커밋 [56931f9](https://github.com/alex09x/xref/blob/56931f9e610ad49bacbcfb129e08f4311e58ea83/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
+<!-- translation-source: 0f35780af1006558a98f0aab6ff2c7a0cfdef818 -->
+> **참고**: 이 문서는 영어 원본 커밋 [0f35780](https://github.com/alex09x/xref/blob/0f35780af1006558a98f0aab6ff2c7a0cfdef818/README.md)의 번역본입니다. 최신 공식 문서는 [영어 README](https://github.com/alex09x/xref/blob/main/README.md)를 참조하십시오.
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | [简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md) | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | **[한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md)** | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
@@ -315,7 +315,7 @@ other pointer args: rdi (3 fields), rdx (1 fields)  (use --reg <REG>)
 
 ```c
 $ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0
-/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/130 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/131 lines) */
 /* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */

@@ -1,7 +1,7 @@
-<!-- translation-source: 56931f9e610ad49bacbcfb129e08f4311e58ea83 -->
+<!-- translation-source: 0f35780af1006558a98f0aab6ff2c7a0cfdef818 -->
 
 > [!NOTE]
-> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 56931f9](https://github.com/alex09x/xref/blob/56931f9e610ad49bacbcfb129e08f4311e58ea83/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
+> هذه ترجمة للتوثيق الإنجليزي الأصلي لـ [الإيداع 0f35780](https://github.com/alex09x/xref/blob/0f35780af1006558a98f0aab6ff2c7a0cfdef818/README.md). النسخة القياسية والأحدث متاحة دائمًا بـ [اللغة الإنجليزية](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div dir="rtl">
 
@@ -367,7 +367,7 @@ other pointer args: rdi (3 fields), rdx (1 fields)  (use --reg <REG>)
 
 ```c
 $ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0
-/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/130 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/131 lines) */
 /* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */

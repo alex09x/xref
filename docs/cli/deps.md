@@ -57,7 +57,7 @@ ecosystem rust (.dep-v0)  root uv 0.13.7  total 567
 *Output cut here: lines 1–12 of 571 shown.*
 
 ```stderr
-xref: load 16.6ms, total 51.4ms
+xref: load 13.4ms, total 41.8ms
 ```
 <!-- /xref -->
 
@@ -103,7 +103,7 @@ $ xref -b uv deps --filter tokio --json
 *Output cut here: lines 1–30 of 81 shown.*
 
 ```stderr
-xref: load 16.8ms, total 52.9ms
+xref: load 13.1ms, total 40.8ms
 ```
 <!-- /xref -->
 
@@ -134,7 +134,7 @@ ecosystem go (go1.27.3)  main github.com/cli/cli/v2 v2.103.3  modules 160
 *Output cut here: lines 1–12 of 163 shown.*
 
 ```stderr
-xref: load 12.9ms, total 24.8ms
+xref: load 10.9ms, total 20.6ms
 ```
 <!-- /xref -->
 
@@ -155,7 +155,7 @@ no embedded dependency manifest (.dep-v0 or .go.buildinfo)
 ```
 
 ```stderr
-xref: load 3.1ms, total 9.6ms
+xref: load 2.6ms, total 8.1ms
 ```
 <!-- /xref -->
 
@@ -188,5 +188,5 @@ xref: load 3.1ms, total 9.6ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable); `gh` = GitHub CLI 2.103.3 (official linux_amd64 release, a static Go binary). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `uv` = uv 0.13.7 (official x86_64-unknown-linux-gnu release, built with cargo-auditable); `gh` = GitHub CLI 2.103.3 (official linux_amd64 release, a static Go binary). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -67,7 +67,7 @@ unk64 drain(const void *arg_0) {
 ```
 
 ```stderr
-xref: load 87.5µs, total 1.1ms
+xref: load 72.5µs, total 1.0ms
 ```
 <!-- /xref -->
 
@@ -76,60 +76,6 @@ xref: load 87.5µs, total 1.1ms
 <!-- xref:run max=40 -->
 ```console
 $ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0
-```
-
-```text output
-/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/130 lines) */
-/* objects that its calls get: &slot_28 up to slot_40 */
-void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
-  u8 slot_28; /* [rsp+0x28], addr-taken */
-  usize slot_30; /* [rsp+0x30] */
-  unk64 slot_40; /* [rsp+0x40], addr-taken */
-  if (arg_2 == 0) {
-    return; /* callers ignore rax */
-  }
-  const void *ptr_1 = arg_1;
-  const void *v_2 = arg_1 + arg_2 * 24;
-  void *v_4 = &slot_40;
-  do {
-    const u8 *ptr_6 = *(u64 *)(ptr_1 + 8);
-    usize v_7 = *(u64 *)(ptr_1 + 16);
-    /* fn_160550: source core/src/str/pattern.rs:1398; calls rust_slice_index_fail, rust_panic_bounds_check */
-    fn_160550(v_4, ptr_6, v_7, "goto L_", 7);
-    /* fn_124d50: source core/src/str/pattern.rs:1131; calls fn_160bb0, rust_panic_bounds_check */
-    fn_124d50(&slot_28, v_4);
-    if (slot_28 != 0) {
-      usize v_8 = slot_30;
-      usize v_9 = (v_8 + 7);
-      if (v_9 != 0) {
-        if (v_9 < v_7) {
-          if ((i8)((u8 *)ptr_6)[v_9] < -64) {
-            /* fn_160bb0: noreturn; source core/src/str/mod.rs:486; calls fn_160bc0 */
-            fn_160bb0(ptr_6, v_7, v_9, v_7, "src/loops.rs:45:36");
-          }
-        } else {
-          if (v_9 != v_7) {
-            /* fn_160bb0: noreturn; source core/src/str/mod.rs:486; calls fn_160bc0 */
-            fn_160bb0(ptr_6, v_7, v_9, v_7, "src/loops.rs:45:36");
-          }
-        }
-      }
-    }
-    ptr_1 = (ptr_1 + 24);
-  } while (ptr_1 != v_2);
-}
-```
-
-```stderr
-xref: load 873.2µs, total 10.2ms
-```
-<!-- /xref -->
-
-### To fn_160bb0 --fields
-
-<!-- xref:run max=40 -->
-```console
-$ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0 --fields
 ```
 
 ```text output
@@ -175,7 +121,61 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 676.3µs, total 12.9ms
+xref: load 674.1µs, total 7.7ms
+```
+<!-- /xref -->
+
+### To fn_160bb0 --fields
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b xref.stripped slice 0xc7d60 --to fn_160bb0 --fields
+```
+
+```text output
+/* slice of 0xc7d60..0xc7fbf -> fn_160bb0 (37/132 lines) */
+/* objects that its calls get: &slot_28 up to slot_40 */
+void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
+  u8 slot_28; /* [rsp+0x28], addr-taken */
+  usize slot_30; /* [rsp+0x30] */
+  unk64 slot_40; /* [rsp+0x40], addr-taken */
+  if (arg_2 == 0) {
+    return; /* callers ignore rax */
+  }
+  const void *ptr_1 = arg_1;
+  const void *v_2 = arg_1 + arg_2 * 24;
+  void *v_4 = &slot_40;
+  do {
+    const u8 *ptr_6 = *(u64 *)(ptr_1 + 8);
+    usize v_7 = *(u64 *)(ptr_1 + 16);
+    /* fn_160550: source core/src/str/pattern.rs:1398; calls rust_slice_index_fail, rust_panic_bounds_check */
+    fn_160550(v_4, ptr_6, v_7, "goto L_", 7);
+    /* fn_124d50: source core/src/str/pattern.rs:1131; calls fn_160bb0, rust_panic_bounds_check */
+    fn_124d50(&slot_28, v_4);
+    if (slot_28 != 0) {
+      usize v_8 = slot_30;
+      usize v_9 = (v_8 + 7);
+      if (v_9 != 0) {
+        if (v_9 < v_7) {
+          if ((i8)((u8 *)ptr_6)[v_9] < -64) {
+            /* fn_160bb0: noreturn; source core/src/str/mod.rs:486; calls fn_160bc0 */
+            fn_160bb0(ptr_6, v_7, v_9, v_7, "src/loops.rs:45:36");
+          }
+        } else {
+          if (v_9 != v_7) {
+            /* fn_160bb0: noreturn; source core/src/str/mod.rs:486; calls fn_160bc0 */
+            fn_160bb0(ptr_6, v_7, v_9, v_7, "src/loops.rs:45:36");
+          }
+        }
+      }
+    }
+    ptr_1 = (ptr_1 + 24);
+  } while (ptr_1 != v_2);
+}
+```
+
+```stderr
+xref: load 645.6µs, total 7.9ms
 ```
 <!-- /xref -->
 
@@ -187,7 +187,7 @@ $ xref -b xref.stripped slice 0xc7d60 --to fn_124d50
 ```
 
 ```text output
-/* slice of 0xc7d60..0xc7fbf -> fn_124d50 (19/130 lines) */
+/* slice of 0xc7d60..0xc7fbf -> fn_124d50 (19/131 lines) */
 /* objects that its calls get: &slot_28 up to slot_40 */
 void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
   u8 slot_28; /* [rsp+0x28], addr-taken */
@@ -211,7 +211,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 765.3µs, total 10.5ms
+xref: load 572.9µs, total 7.7ms
 ```
 <!-- /xref -->
 
@@ -249,7 +249,7 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 732.6µs, total 7.3ms
+xref: load 684.7µs, total 3.0ms
 ```
 <!-- /xref -->
 
@@ -272,5 +272,5 @@ xref: load 732.6µs, total 7.3ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.9 (the remapped Linux x86-64 release build of 16f415b9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.10 (the remapped Linux x86-64 release build of b867e118, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
