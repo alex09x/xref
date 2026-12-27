@@ -96,7 +96,7 @@ fn a_double_that_the_callers_read_is_the_result() -> Test {
     let weigh = c(LISTINGS, "weigh")?;
     assert!(weigh.starts_with("f64 weigh(const void *arg_0) {") && weigh.contains("return zmm0;"), "{weigh}");
     let put = c(LISTINGS, "put")?;
-    assert!(put.starts_with("void put(void *arg_0, unk64 arg_1) {") && !put.contains("zmm0"), "{put}");
+    assert!(put.starts_with("void put(void *arg_0, unk64 arg_1) {") && !put.contains("return fp_"), "{put}");
     assert!(put.contains(" = weigh(arg_1); *(f64 *)(arg_0) = fp_"), "{put}");
     Ok(())
 }

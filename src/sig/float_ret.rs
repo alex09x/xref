@@ -135,12 +135,12 @@ impl RetScan<'_> {
         if takes_rax_apart(ins) {
             scratch.extend(&st.rax);
         }
-        // `dec eax; jne` counts.
+        // `dec eax; jne` counts, and `xor eax, 5; jg` tests.
         if ins.flow_control() == FlowControl::ConditionalBranch
-            && let Some(counts) = at.checked_sub(1).filter(|&before| self.insns[before].rflags_modified() != 0)
-            && st.rax.contains(&counts)
+            && let Some(sets) = self.insns[..at].iter().rposition(|before| before.rflags_modified() != 0)
+            && st.rax.contains(&sets)
         {
-            scratch.insert(counts);
+            scratch.insert(sets);
         }
         if reads_rax(factory, ins) {
             st.rax.clear();

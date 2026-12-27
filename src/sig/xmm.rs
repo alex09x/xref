@@ -269,6 +269,12 @@ impl XmmBlock {
             self.copies.read(slot, ty);
         }
         self.copy(ins, slot, w);
+        if ins.stack_pointer_increment() != 0
+            && !matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
+            || ins.op0_kind() == OpKind::Register && ins.op0_register() == iced_x86::Register::RSP
+        {
+            self.copies.move_stack();
+        }
         if !matches!(ins.flow_control(), FlowControl::Next | FlowControl::Return) {
             self.copies.pass(ins.ip());
         }

@@ -336,7 +336,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
         for register in (0..31).filter(|register| short[index] & (1 << register) != 0) {
             state.limit(register, 32);
         }
-        state.with_vectors(vectors[index]);
+        state.with_vectors(vectors[index], facts.shared_simd());
         if index == 0 {
             state.enter(parameters & !arguments, apart);
         }

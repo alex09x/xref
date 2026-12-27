@@ -240,7 +240,10 @@ pub fn keep_old(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, name: &st
             .find(|next| next.rflags_read() | next.rflags_modified() != 0)
             .is_some_and(|next| next.rflags_read() != 0);
     let Some(ty) = ctx.types.declared_type(name).filter(|_| flags || !registers.is_empty()) else { return };
-    let old = format!("old_{:x}", ins.ip());
+    // A move of 16 bytes can change two slots.
+    let first = format!("old_{:x}", ins.ip());
+    let taken = lines.iter().any(|line| line.contains(&format!("{first} = ")));
+    let old = if taken { format!("{first}_8") } else { first };
     lines.push(format!("{ty} {old} = {name};"));
     if ty == "f32" {
         state.singles.insert(old.clone());

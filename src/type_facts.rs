@@ -64,10 +64,12 @@ fn with_float_return(
     only_xmm0_read: bool,
     xmm0_used: impl FnOnce() -> bool,
 ) -> (ReturnKind, String, Option<&'static str>) {
-    // What the function has stored is its result only when a caller reads it.
-    let result = float_ret.filter(|fr| !fr.stored || only_xmm0_read);
-    let Some(fr) = result.filter(|_| xmm0_used()) else { return (kind, note, None) };
+    let Some(fr) = float_ret.filter(|_| xmm0_used()) else { return (kind, note, None) };
     let ty = fr.ty;
+    // `*p = x * 2;` leaves the number in xmm0, too: a result only when a caller reads it.
+    if fr.stored && !only_xmm0_read {
+        return (kind, format!("{note}; xmm0 still holds the {ty} that was stored"), Some(ty));
+    }
     match kind {
         ReturnKind::VoidUnused | ReturnKind::Void => {
             (ReturnKind::Float(ty), format!("{ty} in xmm0 (scalar SSE result on every return path; rax unread)"), None)

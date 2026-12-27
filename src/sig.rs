@@ -239,7 +239,7 @@ pub fn callee_float_abi(image: &Image, target: u64) -> (Vec<FloatParam>, Option<
     }
     if let Some(f) = image.function_at(target).filter(|f| f.start == target) {
         let sig = fn_sig(image, &f);
-        return (sig.float_params, sig.float_ret.filter(|r| !r.rax_written && !r.stored).map(|r| r.ty));
+        return (sig.float_params, sig.float_ret.filter(|r| !r.rax_written).map(|r| r.ty));
     }
     imported
 }

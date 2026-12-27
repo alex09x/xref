@@ -289,7 +289,8 @@ fn decompiles_issue_31_hex_loop_and_carry_alu_variants() {
     let (_, c20) = c_one(&img, &[], &rt, starts[20], None, None).unwrap_or_default();
     assert!(c20.contains("pre_"), "{c20}");
     let (_, c21) = c_one(&img, &[], &rt, starts[21], None, None).unwrap_or_default();
-    assert!(c21.contains("cf_") && c21.contains("(u8)("), "{c21}");
+    // The zero flag is about the byte that `inc` has left, not about one more.
+    assert!(c21.contains("cf_") && !c21.contains(" + 1) == 0") && !c21.contains("+ 1) != 0"), "{c21}");
     let (_, c22) = c_one(&img, &[], &rt, starts[22], None, None).unwrap_or_default();
     assert!(c22.contains("arg_0") && c22.contains("= 0;"), "{c22}");
 

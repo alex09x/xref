@@ -167,6 +167,11 @@ fn fmt_bin_expr(lhs: &str, op: &str, rhs: &str) -> String {
     simplify_linear(&raw)
 }
 
+/// What `add [rdi], al` leaves in memory, for the flags: the sum of what stands there now is another one.
+fn stored(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, assigned: Option<&String>) -> Option<String> {
+    (ins.op0_kind() == OpKind::Memory && assigned.is_none()).then(|| ctx.op(state, ins, 0))
+}
+
 /// `text` for the flags of an instruction of `bits` bits, which say nothing of what stands above.
 fn tested(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
     if ctx.types.is_wide(&text, bits) { crate::c_types::fit(&text, bits) } else { text }
@@ -207,7 +212,8 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
         let carry = (shifted && bin_flag_needs(ctx, ins_idx, false).0)
             .then(|| shifted_out(ins, &lhs, u64::from(bits), &mut block.stmts));
         let emitted = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
-        let mut flags = Flags::arith_width(fop, bits, tested(ctx, bits, emitted.unwrap_or(expr)), lhs, rhs);
+        let left = stored(ctx, state, ins, emitted.as_ref()).or(emitted).unwrap_or(expr);
+        let mut flags = Flags::arith_width(fop, bits, tested(ctx, bits, left), lhs, rhs);
         flags.carry = carry;
         state.flags = Some(flags);
         return true;
@@ -241,7 +247,9 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
     }
     let em = assign(ctx, state, ins, ins_idx, expr, &mut block.stmts);
     let pm = ctx.ssa.metas[ins_idx].partial_merge;
+    let left = stored(ctx, state, ins, em.as_ref());
     let flag_lhs = match em {
+        _ if left.is_some() => left.unwrap_or_default(),
         Some(w) if !is_dirty(&w, &later_mut, mem_mut) => {
             if let Some(b) = pm {
                 format!("(u{b}){w}")
@@ -382,7 +390,9 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
         let expr = computed(ctx, bits, wrap_unary(pre, &val, post));
         let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
         let pm = ctx.ssa.metas[ins_idx].partial_merge;
+        let left = stored(ctx, state, ins, em.as_ref());
         let flag_lhs = match em {
+            _ if left.is_some() => left.unwrap_or_default(),
             Some(w) if !is_dirty(&w, &later_mut, mem_mut) => {
                 if let Some(b) = pm {
                     format!("(u{b}){w}")
@@ -406,6 +416,7 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
     let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
     // The flags of `neg al` are about a byte.
     let val = if bits < 32 && ctx.types.is_wide(&val, bits) { crate::c_types::fit(&val, bits) } else { val };
-    state.flags = Some(Flags::unary_width(m, bits, em.unwrap_or(expr), val));
+    let left = stored(ctx, state, ins, em.as_ref()).or(em).unwrap_or(expr);
+    state.flags = Some(Flags::unary_width(m, bits, left, val));
     true
 }

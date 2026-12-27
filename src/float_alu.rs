@@ -351,6 +351,24 @@ fn from_bits(ctx: &FnCtx<'_>, text: String, ty: &str) -> String {
     if integer && text.starts_with("slot_") { format!("{ty}_from_bits({text})") } else { text }
 }
 
+/// The functions that give a double.
+const DOUBLES: [&str; 14] = [
+    "fabs(",
+    "sqrt(",
+    "copysign(",
+    "f64_from_bits(",
+    "fma(",
+    "floor(",
+    "ceil(",
+    "trunc(",
+    "round(",
+    "roundeven(",
+    "nearbyint(",
+    "rint(",
+    "fmin(",
+    "fmax(",
+];
+
 /// Whether C computes `text` as a `float`: a choice and a number with another sign have the type of their
 /// parts, and `single` says it of a variable.
 pub fn is_single(text: &str, single: &dyn Fn(&str) -> bool) -> bool {
@@ -361,6 +379,11 @@ pub fn is_single(text: &str, single: &dyn Fn(&str) -> bool) -> bool {
     let text = crate::brackets::trim_parens(text.strip_prefix('-').unwrap_or(text));
     if text.starts_with(|first: char| first.is_ascii_digit()) && text.contains('.') {
         return text.ends_with('f');
+    }
+    // `fabs(x)` and `f64_from_bits(v)` are doubles, `fabsf(x)` is not.
+    if DOUBLES.iter().any(|start| text.starts_with(start)) || text.starts_with("(f64)") || text.starts_with("*(f64 *)")
+    {
+        return false;
     }
     let name = text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
     !name || text.starts_with(|first: char| first.is_ascii_digit()) || single(text)
@@ -529,7 +552,8 @@ pub fn merge_declarations(
             continue;
         };
         if name.strip_prefix("zmm").is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit())) {
-            *others.entry(name).or_insert(true) &= is_number(value);
+            let slot = |ty: &str| decls.iter().any(|line| line.trim_start().starts_with(&format!("{ty} {value};")));
+            *others.entry(name).or_insert(true) &= is_number(value) || slot(F64) || slot(F32);
         }
     }
     for (name, _) in others.into_iter().filter(|&(_, number)| number) {

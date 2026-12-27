@@ -48,6 +48,8 @@ pub struct State {
     names: Vec<String>,
     /// The registers that are another variable than the parameter in them.
     apart: Regs,
+    /// The SIMD registers with one variable for vectors and one for numbers.
+    shared: Regs,
     /// Whether the current instruction leaves a vector in the SIMD register that it writes.
     pub vector: bool,
     pub statements: Vec<String>,
@@ -97,6 +99,7 @@ impl State {
             pending: vec![None; 64],
             names: (0..64).map(|register| register_name(register, arguments)).collect(),
             apart: 0,
+            shared: 0,
             vector: false,
             statements: Vec::new(),
             flags: None,
@@ -109,9 +112,10 @@ impl State {
         }
     }
 
-    /// The block starts with vectors in `registers`.
-    pub fn with_vectors(&mut self, registers: Regs) {
-        for register in (32..64).filter(|register| registers & (1 << register) != 0) {
+    /// The block starts with vectors in `registers`. Those of the `shared` ones have a variable of their own.
+    pub fn with_vectors(&mut self, registers: Regs, shared: Regs) {
+        self.shared = shared;
+        for register in (32..64).filter(|register| registers & shared & (1 << register) != 0) {
             self.names[register] = simd_name(register - 32, true);
         }
     }
@@ -330,7 +334,7 @@ impl State {
         }
         self.before_write(1 << register, std::slice::from_mut(&mut value));
         if register >= 32 {
-            self.names[register] = simd_name(register - 32, self.vector);
+            self.names[register] = simd_name(register - 32, self.vector && self.shared & (1 << register) != 0);
         }
         self.pending[register] = Some(value);
         // The register does not have the result of the comparison any more.

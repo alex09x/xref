@@ -365,6 +365,7 @@ impl Facts {
                 if written & (1 << register) == 0 {
                     read[register].pointer |= entry.pointer;
                     read[register].signed |= entry.signed;
+                    read[register].number |= entry.number;
                     params[register].merge(read[register], line.reads & (1 << register) != 0);
                 }
             }
@@ -447,6 +448,12 @@ impl Facts {
     /// Whether the register is used as an address.
     pub const fn pointer(&self, register: usize) -> bool {
         register < 31 && self.regs[register].is_address()
+    }
+
+    /// The SIMD registers that have vectors in one place and numbers in another.
+    pub fn shared_simd(&self) -> Regs {
+        let shared = |&n: &usize| self.regs[n].vector && (self.regs[n].single || self.regs[n].double);
+        (32..64).filter(shared).fold(0, |set, n| set | 1 << n)
     }
 
     /// The C type of a register's variable.

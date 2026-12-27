@@ -134,10 +134,10 @@ fn step((mut x, mut d): Place, (lines, at): (&[Line], usize), callee: &dyn Fn(u6
         d = Number::Gone;
     }
     // `ldr d1, [x0], #8` moves an address on, and `subs x0, x0, #1; b.ne` counts.
-    let target = line
-        .instruction
-        .as_ref()
-        .is_none_or(|i| operand_regs(&i.operands[0]) & gpr(0) != 0 && !super::compare::sets_flags(i.opcode));
+    let tested = lines[at..].iter().take(8).any(|line| matches!(line.kind, Kind::CondJump(_)));
+    let target = line.instruction.as_ref().is_none_or(|i| {
+        operand_regs(&i.operands[0]) & gpr(0) != 0 && !(super::compare::sets_flags(i.opcode) && tested)
+    });
     x |= line.writes & gpr(0) != 0 && target && !stores;
     if line.writes & simd(0) != 0 {
         let first = line.instruction.as_ref().map(|instruction| instruction.operands[0]);

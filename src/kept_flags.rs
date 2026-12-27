@@ -141,7 +141,7 @@ pub fn keep(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
             let short = flags.bits == 32 && ctx.types.is_negative(name) && !ctx.types.is_wide(name, 32);
             let ty = match () {
                 () if float && is_number(name) => "f64",
-                () if short => "u32",
+                () if short => "i32",
                 () => "u64",
             };
             let new = kept(&mut names, &mut lines, ty, name, ip);

@@ -37,6 +37,8 @@ impl Place {
 pub struct Copies {
     /// The places with another value than on entry to the block, and the one whose value that is.
     changed: BTreeMap<Place, Option<Place>>,
+    /// Whether `rsp` has moved: `[rsp+16]` is another place then.
+    moved: bool,
     /// Whether a call has changed all the registers that `changed` does not name.
     called: bool,
     /// The width of the first use of each value as a number.
@@ -47,7 +49,10 @@ pub struct Copies {
 
 impl Copies {
     fn holds(&self, place: Place) -> Option<Place> {
-        let kept = !self.called || matches!(place, Place::Slot(..));
+        let kept = match place {
+            Place::Register(_) => !self.called,
+            Place::Slot(base, _) => !self.moved || base != Register::RSP,
+        };
         self.changed.get(&place).copied().unwrap_or_else(|| kept.then_some(place))
     }
 
@@ -62,6 +67,12 @@ impl Copies {
     pub fn write(&mut self, place: Place, from: Option<Place>) {
         let value = from.and_then(|from| self.holds(from));
         self.changed.insert(place, value);
+    }
+
+    /// An instruction moves `rsp`.
+    pub fn move_stack(&mut self) {
+        self.moved = true;
+        self.changed.retain(|place, _| !matches!(place, Place::Slot(Register::RSP, _)));
     }
 
     /// What the call or jump at `ip` can pass on.

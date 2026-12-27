@@ -73,7 +73,7 @@ fn moved(state: &State, instruction: &Instruction) -> Value {
 
 /// `fcvtzs`, `scvtf` and their forms without a sign between a number and an integer that are both in SIMD
 /// registers.
-pub fn converted_there(state: &State, instruction: &Instruction) -> Value {
+pub fn converted_there(state: &State, instruction: &Instruction, scale: Option<String>) -> Value {
     let source = value(state, &instruction.operands[1]);
     let width = bits(&instruction.operands[0]);
     let sign = if matches!(instruction.opcode, Opcode::SCVTF | Opcode::FCVTZS) { "i" } else { "u" };
@@ -83,9 +83,11 @@ pub fn converted_there(state: &State, instruction: &Instruction) -> Value {
         let cast = format!("({sign}{width})");
         let one = crate::brackets::is_one(&held);
         let held = if held.starts_with(&cast) || !one { held } else { format!("{cast}{held}") };
-        if one { format!("(f{width}){held}") } else { format!("(f{width}){cast}({held})") }
+        let number = if one { format!("(f{width}){held}") } else { format!("(f{width}){cast}({held})") };
+        scale.map_or_else(|| number.clone(), |scale| format!("({number} / {scale})"))
     } else {
-        format!("f{width}_from_bits(({sign}{width}){})", source.text)
+        let number = scale.map_or_else(|| source.text.clone(), |scale| format!("({} * {scale})", source.text));
+        format!("f{width}_from_bits(({sign}{width}){number})")
     };
     Value { text, ..source }
 }
@@ -158,6 +160,10 @@ pub fn computed(state: &State, instruction: &Instruction) -> Option<Value> {
             };
             let text = match ops[0] {
                 Operand::SIMDRegister(..) if rounded_there(opcode) => rounded,
+                Operand::SIMDRegister(..) => {
+                    let width = bits(&ops[0]);
+                    format!("f{width}_from_bits(({sign}{width}){rounded})")
+                }
                 Operand::Register(SizeCode::W, _) => format!("({sign}32){rounded}"),
                 Operand::Register(..) => format!("({sign}64){rounded}"),
                 _ => return None,

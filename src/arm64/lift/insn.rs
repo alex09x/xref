@@ -723,12 +723,12 @@ fn store(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
 
 /// An address `bytes` further on.
 fn offset(address: &Value, bytes: i64) -> Value {
-    if let Some(local) = address.text.strip_prefix("&local_")
-        && let Ok(at) = i64::from_str_radix(local, 16)
-    {
-        let next = at - bytes;
-        let name = if next > 0 { format!("&local_{next:x}") } else { format!("&stack_{:x}", next.unsigned_abs()) };
-        return Value::constant(name);
+    let slot = [("&local_", -1), ("&stack_", 1)]
+        .into_iter()
+        .find_map(|(start, sign)| i64::from_str_radix(address.text.strip_prefix(start)?, 16).ok().map(|at| sign * at));
+    if let Some(next) = slot.map(|at| at + bytes) {
+        let start = if next < 0 { "local" } else { "stack" };
+        return Value::constant(format!("&{start}_{:x}", next.unsigned_abs()));
     }
     Value { text: format!("({} + {})", address.text, hex(bytes)), ..address.clone() }
 }

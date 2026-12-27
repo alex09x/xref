@@ -158,6 +158,15 @@ pub fn accumulated(addend: &Value, minus: bool, product: &Value) -> Value {
     }
 }
 
+/// The factor for a count of bits behind the point.
+fn places(instruction: &Instruction) -> Option<String> {
+    match instruction.operands[2] {
+        Operand::Immediate(places) => Some(format!("{:?}", f64::from(places).exp2())),
+        Operand::Imm16(places) => Some(format!("{:?}", f64::from(places).exp2())),
+        _ => None,
+    }
+}
+
 /// `scvtf`, `fcvtzs` and the others between integers and numbers in floating point. A count of bits behind the
 /// point is a power of two.
 pub fn converted(state: &State, instruction: &Instruction) -> Value {
@@ -166,7 +175,7 @@ pub fn converted(state: &State, instruction: &Instruction) -> Value {
     // `fcvtzs d0, d0; scvtf d0, d0` keeps the integer in a SIMD register.
     let simd = |operand: &Operand| matches!(operand, Operand::SIMDRegister(..));
     if simd(&ops[0]) && simd(&ops[1]) && instruction.opcode != O::FCVT {
-        return super::floats::converted_there(state, instruction);
+        return super::floats::converted_there(state, instruction, places(instruction));
     }
     let ty = match (&ops[0], instruction.opcode) {
         (Operand::SIMDRegister(SIMDSizeCode::S, _), _) => "f32",
@@ -179,12 +188,7 @@ pub fn converted(state: &State, instruction: &Instruction) -> Value {
     let from_integer = matches!(ops[1], Operand::Register(..));
     let source =
         if from_integer { signed_value(state, &ops[1], instruction.opcode == O::SCVTF) } else { value(state, &ops[1]) };
-    let scale = match ops[2] {
-        Operand::Immediate(places) => Some(format!("{:?}", f64::from(places).exp2())),
-        Operand::Imm16(places) => Some(format!("{:?}", f64::from(places).exp2())),
-        _ => None,
-    };
-    let text = match scale {
+    let text = match places(instruction) {
         None => format!("({ty}){}", source.text),
         Some(scale) if from_integer => format!("(({ty}){} / {scale})", source.text),
         Some(scale) => format!("({ty})({} * {scale})", source.text),

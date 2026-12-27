@@ -942,6 +942,8 @@ Other forms that a listing can have:
   or with `vblendvpd`. `fabs(x)`, `-x` and `copysign(x, y)` stand for masks of the sign, also when
   the mask is loaded in front of a loop. `f64_from_bits(-(u64)(a < b))` is such a mask itself
   (v0.14.12).
+- `(f64)(i32)(x)` is a double that `cvttpd2dq` or `cvttsd2si` has cut to a whole number. For a
+  NaN and for what does not fit, the processor gives `i32_min`, and C leaves it open.
 - `(f32)(x)` in front of an operand keeps the operation in single precision: the variable of the
   register is a `f64`, because it has doubles elsewhere (v0.14.12).
 - `((u128)slot_8 << 64 | slot_0)` are two stack slots that the code reads with one move of 16

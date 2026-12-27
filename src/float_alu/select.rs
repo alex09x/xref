@@ -358,11 +358,12 @@ fn converted(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usi
     // Only where the number goes back.
     let Some(index) = crate::sig::xmm::xmm_index(ins.op0_register()) else { return false };
     let mut factory = iced_x86::InstructionInfoFactory::new();
-    let reader = ctx.ssa.insns[ins_idx + 1..]
-        .iter()
-        .find(|next| crate::sig::xmm::xmm_rw(&mut factory, next).0 & (1 << index) != 0);
+    let reader = ctx.ssa.insns[ins_idx + 1..].iter().find_map(|next| {
+        let (reads, writes) = crate::sig::xmm::xmm_rw(&mut factory, next);
+        ((reads | writes) & (1 << index) != 0).then(|| (reads & (1 << index) != 0).then_some(next))
+    });
     let back = [M::Cvtdq2pd, M::Vcvtdq2pd, M::Cvtdq2ps, M::Vcvtdq2ps];
-    if !reader.is_some_and(|next| back.contains(&next.mnemonic())) {
+    if !reader.flatten().is_some_and(|next| back.contains(&next.mnemonic())) {
         return false;
     }
     let source = state.reg(ins.op1_register().full_register());
