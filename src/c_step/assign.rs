@@ -61,7 +61,7 @@ pub fn assign(
         if let Some(bits) = meta.partial_merge {
             let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
             let wname = &web.name;
-            let rp = if rhs.contains(' ') && !rhs.starts_with('(') { format!("({rhs})") } else { rhs.clone() };
+            let rp = crate::simplify::grouped(crate::c_types::stored(&rhs, usize::from(bits)));
             let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
             let merged =
                 if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") };
@@ -75,7 +75,8 @@ pub fn assign(
         {
             // A register keeps the low bits of a sum only, which C computes as an `int`.
             let bits = instruction.op0_register().size() * 8;
-            let small = u8::try_from(bits).ok().filter(|bits| *bits < 32 && crate::c_types::is_sum(&rhs));
+            let cuts = |bits: u8| bits < 32 && crate::c_types::is_sum(&rhs) || ctx.types.is_wide(&rhs, bits);
+            let small = u8::try_from(bits).ok().filter(|&bits| bits < 64 && cuts(bits));
             state.inline_regs.insert(full, small.map_or_else(|| rhs.clone(), |bits| crate::c_types::fit(&rhs, bits)));
             return None;
         }
@@ -83,13 +84,26 @@ pub fn assign(
             return None;
         }
         let wname = web.name.clone();
+        let cuts = ctx.types.declared_bits(&wname).is_some_and(|declared| declared <= 32);
+        if instruction.op0_register().size() == 4 && cuts {
+            // The variable cuts the value itself.
+            crate::c_types::stored(&rhs.clone(), 32).clone_into(&mut rhs);
+        } else if instruction.op0_register().size() == 4 && ctx.types.is_wide(&rhs, 32) {
+            rhs = crate::c_types::fit(&rhs, 32);
+        }
         if wname != rhs {
             lines.push(format!("{wname} = {rhs};"));
         }
         state.regs.insert(full, wname.clone());
         return Some(wname);
     }
-    let rhs = crate::c_types::stored(&rhs, instruction.memory_size().size() * 8).to_owned();
+    let bits = instruction.memory_size().size() * 8;
+    // A slot that is declared longer does not cut the value.
+    let slot = ctx.ssa.stack.norm_by_ip.get(&instruction.ip()).map(|&norm| stack_name(norm));
+    let longer = slot.and_then(|name| ctx.types.declared_bits(&name)).is_some_and(|slot| usize::from(slot) > bits);
+    if !longer {
+        crate::c_types::stored(&rhs.clone(), bits).clone_into(&mut rhs);
+    }
     crate::outgoing::store(ctx, state, instruction, &rhs);
     if let Some(&norm) = ctx.ssa.stack.norm_by_ip.get(&instruction.ip())
         && !instruction.is_ip_rel_memory_operand()

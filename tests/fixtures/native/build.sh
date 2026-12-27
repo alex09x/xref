@@ -32,6 +32,11 @@ ld.lld -shared --eh-frame-hdr --build-id=none "$work/ops64.o" -o "$here/ops.aarc
 clang -target aarch64-unknown-linux-gnu -fno-ident -O1 -fno-inline -fno-pic -c "$here/signs.c" -o "$work/signs.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/signs.o" -o "$here/signs.aarch64.elf"
 
+for arch in x86_64 aarch64; do
+  clang -target $arch-unknown-linux-gnu -fno-ident -O2 -fno-inline -fno-pic -c "$here/widths.c" -o "$work/widths.o"
+  ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/widths.o" -o "$here/widths.$arch.elf"
+done
+
 clang $target -O2 -fno-inline -fno-pic -c "$here/args.c" -o "$work/args.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/args.o" -o "$here/args.x86_64.elf"
 clang $target -O2 -fno-inline -fno-pic -fno-omit-frame-pointer -c "$here/args.c" -o "$work/framed.o"

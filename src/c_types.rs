@@ -51,7 +51,8 @@ pub fn fit(text: &str, bits: u8) -> String {
 
 /// `text` with a cast to the type `kind` (`u` or `i`) of `bits` bits.
 pub fn cast(text: &str, kind: &str, bits: u8) -> String {
-    let inner = trim_parens(text);
+    // One cast to a width is enough.
+    let inner = trim_parens(stored(trim_parens(text), usize::from(bits)));
     let grouped = inner.contains(' ') && !is_primary(inner) || is_sum(inner);
     if grouped { format!("({kind}{bits})({inner})") } else { format!("({kind}{bits}){inner}") }
 }
@@ -70,8 +71,8 @@ pub fn compared(text: &str) -> &str {
 
 /// `value` without the cast that a store of `bits` bits makes itself.
 pub fn stored(value: &str, bits: usize) -> &str {
-    let inner = value.strip_prefix(&format!("(u{bits})")).filter(|inner| trim_parens(inner) != *inner);
-    inner.unwrap_or(value)
+    let inner = value.strip_prefix(&format!("(u{bits})"));
+    inner.filter(|inner| trim_parens(inner) != *inner || is_primary(inner)).unwrap_or(value)
 }
 
 /// What C knows of a value after it has widened a small one to an `int`.
@@ -117,17 +118,99 @@ impl Kind {
     }
 }
 
+/// How a variable is declared.
+#[derive(Clone, Copy, Debug)]
+pub struct Declared {
+    pub ty: &'static str,
+    /// How many low bits its values can set, whatever the type has.
+    pub bits: u8,
+}
+
 /// The types of the variables, by their names.
 #[derive(Clone, Debug, Default)]
-pub struct Types(HashMap<String, &'static str>);
+pub struct Types(HashMap<String, Declared>);
 
-impl FromIterator<(String, &'static str)> for Types {
-    fn from_iter<T: IntoIterator<Item = (String, &'static str)>>(types: T) -> Self {
+impl FromIterator<(String, Declared)> for Types {
+    fn from_iter<T: IntoIterator<Item = (String, Declared)>>(types: T) -> Self {
         Self(types.into_iter().collect())
     }
 }
 
+/// How many bits the type `ty` has; a pointer and an unknown type have those of an address.
+fn bits_of(ty: &str) -> u8 {
+    let digits = ty.strip_prefix(['u', 'i']).and_then(|digits| digits.parse().ok());
+    digits.unwrap_or_else(|| if crate::abi::ptr() == 4 { 32 } else { 64 })
+}
+
 impl Types {
+    /// How many bits the type of the variable `name` has.
+    pub fn declared_bits(&self, name: &str) -> Option<u8> {
+        self.0.get(name).map(|declared| bits_of(declared.ty))
+    }
+
+    /// Whether the value of `text` can have bits above the low `bits` that an instruction reads.
+    pub fn is_wide(&self, text: &str, bits: u8) -> bool {
+        let inner = trim_parens(text);
+        if bits >= 64 || inner.contains('"') || inner.contains(" ? ") || terms(inner, &TESTS).len() > 1 {
+            return false;
+        }
+        // From the operator that binds loosest to the one that binds tightest.
+        let parts = terms(inner, &[" | ", " ^ "]);
+        if parts.len() > 1 {
+            return parts.iter().any(|(_, part)| self.is_wide(part, bits));
+        }
+        let parts = terms(inner, &[" & "]);
+        if parts.len() > 1 {
+            return parts.iter().all(|(_, part)| self.reaches(part, bits));
+        }
+        let parts = terms(inner, &[" << ", " >> "]);
+        if let Some((_, first)) = parts.first().filter(|_| parts.len() > 1) {
+            let up = parts.iter().any(|(operator, _)| *operator == " << ");
+            return if up { self.is_longer(first, bits) } else { self.is_wide(first, bits) };
+        }
+        // A carry leaves the low bits when C computes the sum in a longer type, at least in an `int`.
+        let parts = terms(inner, &[" + ", " - ", " * ", " / ", " % "]);
+        if parts.len() > 1 {
+            return bits < 32 && self.kind(inner).is_some() || parts.iter().any(|(_, part)| self.is_longer(part, bits));
+        }
+        if let Some(rest) = inner.strip_prefix(['-', '~']) {
+            return self.is_longer(rest, bits);
+        }
+        if let Some(declared) = self.0.get(inner) {
+            return bits_of(declared.ty).min(declared.bits) > bits;
+        }
+        self.is_longer(inner, bits)
+    }
+
+    /// Whether C computes `text` in a type of more than `bits` bits, as far as the types are known.
+    pub fn is_longer(&self, text: &str, bits: u8) -> bool {
+        let inner = trim_parens(text);
+        if bits >= 64 || inner.contains('"') || inner.contains(" ? ") || terms(inner, &TESTS).len() > 1 {
+            return false;
+        }
+        let parts = terms(inner, &ARITHMETIC);
+        if parts.len() > 1 {
+            let mut counted = parts.iter().filter(|(operator, _)| !matches!(*operator, " << " | " >> "));
+            return counted.any(|(_, part)| self.is_longer(part, bits));
+        }
+        if let Some(number) = Kind::number(inner) {
+            return bits == 32 && number.long;
+        }
+        if let Some(rest) = inner.strip_prefix(['-', '~']) {
+            return self.is_longer(rest, bits);
+        }
+        if let Some(declared) = self.0.get(inner) {
+            return bits_of(declared.ty) > bits;
+        }
+        Self::accessed(inner).is_some_and(|ty| Kind::of(ty).is_some() && bits_of(ty) > bits)
+    }
+
+    /// Whether the part `text` of an `&` has bits above the low `bits`.
+    fn reaches(&self, text: &str, bits: u8) -> bool {
+        let digits = text.strip_prefix("0x").map_or_else(|| text.parse().ok(), |hex| u64::from_str_radix(hex, 16).ok());
+        digits.map_or_else(|| self.is_wide(text, bits), |mask| mask >> bits != 0)
+    }
+
     /// Which operands of a comparison of `bits` bits without a sign need a cast, since C would compare
     /// them with one.
     pub fn signed(&self, left: &str, right: &str, bits: u8) -> (bool, bool) {
@@ -147,10 +230,14 @@ impl Types {
         }
     }
 
-    /// `text` as a number of `bits` bits with or without a sign, for an operator that depends on it.
+    /// `text` as a number of `bits` bits with or without a sign, for an operator that depends on both.
     pub fn as_number(&self, text: &str, signed: bool, bits: u8) -> String {
-        let fits = self.kind(text).is_none_or(|kind| if signed { kind.signed } else { !kind.negative });
-        if fits { text.to_owned() } else { cast(text, if signed { "i" } else { "u" }, bits) }
+        // An unsigned byte has its sign bit in the middle of an `int`.
+        let fits = |kind: Kind| if signed { kind.signed && (bits >= 32 || kind.negative) } else { !kind.negative };
+        let fits = self.kind(text).is_none_or(fits);
+        // The sign of 32 bits is not the one of a longer variable.
+        let cut = if signed { self.is_longer(text, bits) } else { self.is_wide(text, bits) };
+        if fits && !cut { text.to_owned() } else { cast(text, if signed { "i" } else { "u" }, bits) }
     }
 
     /// The type of `text` in C; none when it is not known.
@@ -193,24 +280,28 @@ impl Types {
         if let Some(rest) = text.strip_prefix(['-', '~']) {
             return self.kind(rest).map(|kind| Kind { negative: kind.signed, ..kind });
         }
-        if let Some(ty) = self.0.get(text) {
-            return Kind::of(ty);
+        if let Some(declared) = self.0.get(text) {
+            return Kind::of(declared.ty);
         }
+        Self::accessed(text).and_then(Kind::of)
+    }
+
+    /// The type that `text` names itself: `(u8)x`, `*(u8 *)p` or `((u8 *)p)[i]`.
+    fn accessed(text: &str) -> Option<&str> {
         let open = ["*(", "((", "("].into_iter().find(|open| text.starts_with(open))?;
         let (ty, rest) = text[open.len()..].split_at(text[open.len()..].find([' ', ')'])?);
-        // `(u8)x`, `*(u8 *)p` or `((u8 *)p)[i]`.
         let fits = if open == "(" { rest.starts_with(')') } else { rest.starts_with(" *)") };
-        Kind::of(ty).filter(|_| fits)
+        fits.then_some(ty)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Types, cast, compared, fit, is_sum, stored};
+    use super::{Declared, Types, cast, compared, fit, is_sum, stored};
 
     fn types() -> Types {
         let types = [("c", "u8"), ("n", "i32"), ("u", "u32"), ("w", "i64"), ("z", "usize"), ("p", "const u8 *")];
-        types.into_iter().map(|(name, ty)| (name.to_owned(), ty)).collect()
+        types.into_iter().map(|(name, ty)| (name.to_owned(), Declared { ty, bits: 64 })).collect()
     }
 
     #[test]
@@ -268,6 +359,54 @@ mod tests {
     }
 
     #[test]
+    fn a_part_of_a_variable_needs_a_cast_when_the_rest_can_be_set() {
+        let declared =
+            [("x", "u64", 64), ("low", "u64", 32), ("byte", "unk64", 8), ("u", "u32", 64), ("p", "const u8 *", 64)];
+        let types: Types =
+            declared.into_iter().map(|(name, ty, bits)| (name.to_owned(), Declared { ty, bits })).collect();
+        for (text, bits) in [
+            ("x", 32),
+            ("x", 8),
+            ("low", 16),
+            ("u", 8),
+            ("(x - 48)", 32),
+            ("*(u32 *)(p)", 8),
+            ("(x & u)", 16),
+            ("~x", 32),
+            ("~low", 32),
+            ("(low + 1)", 32),
+            ("(low << 1)", 32),
+            ("(u + 0x100000000)", 32),
+            ("(u + 1)", 8),
+            ("(x & 255 | x)", 32),
+        ] {
+            assert!(types.is_wide(text, bits), "{text} {bits}");
+        }
+        for (text, bits) in [
+            ("low", 32),
+            ("byte", 8),
+            ("u", 32),
+            ("(low >> 3)", 32),
+            ("(low | byte)", 32),
+            ("(u + 1)", 32),
+            ("(x & 255 | u)", 32),
+            ("*(u8 *)(p)", 8),
+            ("(x & 15)", 8),
+            ("(x == 1)", 8),
+            ("f(x)", 32),
+            ("5", 8),
+            ("x", 64),
+        ] {
+            assert!(!types.is_wide(text, bits), "{text} {bits}");
+        }
+        assert_eq!(types.as_number("x", false, 32), "(u32)x");
+        assert_eq!(types.as_number("low", false, 32), "low");
+        assert_eq!(types.as_number("low", true, 32), "(i32)low");
+        assert_eq!(types.as_number("*(u8 *)(p)", true, 8), "(i8)*(u8 *)(p)");
+        assert_eq!(types.as_number("*(i8 *)(p)", true, 8), "*(i8 *)(p)");
+    }
+
+    #[test]
     fn a_shift_keeps_the_sign_of_the_instruction() {
         let types = types();
         assert_eq!(types.as_number("n", false, 32), "(u32)n");
@@ -294,6 +433,7 @@ mod tests {
         assert_eq!(cast("((u8 *)p)[v_1 + 1]", "i", 8), "(i8)((u8 *)p)[v_1 + 1]");
         assert_eq!(stored("(u8)(v_1 + 224)", 8), "(v_1 + 224)");
         assert_eq!(stored("(u8)(v_1 + 224) >> 1", 8), "(u8)(v_1 + 224) >> 1");
-        assert_eq!(stored("(u8)v_1", 8), "(u8)v_1");
+        assert_eq!(stored("(u8)v_1", 8), "v_1");
+        assert_eq!(cast("(u32)v_1", "i", 32), "(i32)v_1");
     }
 }

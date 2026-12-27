@@ -18,7 +18,7 @@ pub use crate::cond::{FlagOp, Flags, cond_expr, neg_cond_expr};
 use crate::image::{Image, Slot};
 use crate::locations::Location;
 use crate::reduce::trim_parens;
-use crate::simplify::simplify_linear;
+use crate::simplify::{addend, simplify_linear};
 use crate::source::location_at;
 use crate::stack_args::Place;
 
@@ -196,6 +196,8 @@ pub fn stack_name(disp: i64) -> String {
 pub fn wrap_unary(pre: &str, val: &str, post: &str) -> String {
     if matches!(pre, "(-" | "(~") && val.contains(' ') && trim_parens(val) == val {
         format!("{pre}({val}){post}")
+    } else if post.starts_with([' ', '+', '-']) {
+        format!("{pre}{}{post}", addend(val))
     } else {
         format!("{pre}{val}{post}")
     }
@@ -327,10 +329,10 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
     }
     let mut parts = Vec::new();
     if base != Register::None {
-        parts.push(on_stack.unwrap_or_else(|| state.reg(base)));
+        parts.push(on_stack.unwrap_or_else(|| addend(&state.reg(base))));
     }
     if index != Register::None {
-        let i = state.reg(index);
+        let i = addend(&state.reg(index));
         let scale = instruction.memory_index_scale();
         let wrapped = if scale > 1 && i.contains(' ') && trim_parens(&i) == i { format!("({i})") } else { i };
         parts.push(if scale > 1 { format!("{wrapped} * {scale}") } else { wrapped });

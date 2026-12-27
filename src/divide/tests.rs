@@ -7,7 +7,17 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-use super::simplify;
+/// With variables that are as long as the operation.
+fn simplify(text: &str) -> String {
+    super::simplify(text, &|_| false)
+}
+
+#[test]
+fn a_dividend_of_half_a_variable_keeps_its_cast() {
+    let text = "  u32 v_1 = ((arg_0 * 0x24924925) >> 32);\n  return ((((arg_0 - v_1) >> 1) + v_1) >> 2);\n";
+    assert_eq!(super::simplify(text, &|name| name == "arg_0"), "  return ((u32)arg_0 / 7);\n");
+    assert_eq!(simplify(text), "  return (arg_0 / 7);\n");
+}
 
 /// The pseudo-C gcc 11 -O2 code lifts to, by function of `tests/fixtures/magic_division.c`.
 const LIFTED: [(&str, &str); 8] = [

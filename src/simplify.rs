@@ -137,7 +137,8 @@ fn eval_linear(raw: &str, allow_shift: bool) -> Lin {
         return Lin { terms: Vec::new(), constant: c, ops: 0 };
     }
     if has_non_linear_top(s) {
-        return Lin { terms: vec![(s.to_owned(), 1)], constant: 0, ops: 0 };
+        // `(a != 7) + 1`: the comparison keeps its brackets in the sum (#524).
+        return Lin { terms: vec![(grouped(s), 1)], constant: 0, ops: 0 };
     }
     // `a + 5 << 3` is `(a + 5) << 3`: the shift binds looser than the sum.
     if let Some((lhs, rhs)) = find_top_op(s, "<<") {
@@ -223,6 +224,11 @@ pub fn grouped(s: &str) -> String {
     if has_top_space(s) { format!("({s})") } else { s.to_owned() }
 }
 
+/// `s` as a part of a sum: in parentheses when an operator that binds looser joins it (#524).
+pub fn addend(s: &str) -> String {
+    if has_non_linear_top(s) { grouped(s) } else { s.to_owned() }
+}
+
 fn render_linear(lin: &Lin) -> String {
     if lin.terms.is_empty() {
         return format_const(lin.constant);
@@ -262,10 +268,11 @@ pub fn simplify_linear(expr: &str) -> String {
         return expr.to_owned();
     }
     let rendered = render_linear(&lin);
+    let rendered = if lin.terms.len() == 1 { trim_parens(&rendered) } else { &rendered };
     if expr.starts_with('(') && expr.ends_with(')') && trim_parens(expr) != expr && rendered.contains(' ') {
         format!("({rendered})")
     } else {
-        rendered
+        rendered.to_owned()
     }
 }
 
@@ -307,7 +314,7 @@ pub fn resolve_str_slice(image: &Image, place: u64, raw_len: usize, is_fmt_tagge
 
 #[cfg(test)]
 mod tests {
-    use super::{grouped, resolve_str_slice, simplify_cmp_eq_one, simplify_linear, simplify_ternary};
+    use super::{addend, grouped, resolve_str_slice, simplify_cmp_eq_one, simplify_linear, simplify_ternary};
     use crate::image::{Image, Segment};
 
     #[test]
@@ -371,6 +378,11 @@ mod tests {
         assert_eq!(simplify_linear("((rsi * 5) << 4)"), "(rsi * 80)");
         assert_eq!(simplify_linear("8 + (rsi + 5 << 3) + 8"), "rsi * 8 + 56");
         assert_eq!(grouped("rsi - 1"), "(rsi - 1)");
+        assert_eq!(addend("rsi - 1"), "rsi - 1");
+        assert_eq!(addend("rsi != 7"), "(rsi != 7)");
+        assert_eq!(addend("*(u8 *)(rsi + 2) == 46"), "(*(u8 *)(rsi + 2) == 46)");
+        assert_eq!(simplify_linear("(((rsi != 7) + 1) + 1)"), "((rsi != 7) + 2)");
+        assert_eq!(simplify_linear("(((rsi & 7) + 1) - 1)"), "(rsi & 7)");
         assert_eq!(grouped("(u32)v_1 + 4"), "((u32)v_1 + 4)", "a leading cast is no group");
         assert_eq!(grouped("*(u64 *)(rsi + 8)"), "*(u64 *)(rsi + 8)");
         assert_eq!(grouped("\"a b\""), "\"a b\"");

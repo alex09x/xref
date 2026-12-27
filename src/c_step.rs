@@ -75,6 +75,18 @@ impl FnCtx<'_> {
         )
     }
 
+    /// The operand `idx` for an instruction whose result depends on where the operand ends: `edi` is the
+    /// low half of a variable that can have more (#523). A sum does not need the cast, its low bits come
+    /// from low bits.
+    pub fn exact_op(&self, state: &mut State, instruction: &Instruction, idx: u32) -> String {
+        let text = self.op(state, instruction, idx);
+        let register = instruction.op_register(idx);
+        let part =
+            instruction.op_kind(idx) == OpKind::Register && register.is_gpr() && !crate::widths::is_high(register);
+        let bits = u8::try_from(register.size() * 8).unwrap_or(64);
+        if part && self.types.is_wide(&text, bits) { crate::c_types::fit(&text, bits) } else { text }
+    }
+
     pub fn mark_kind(&self, instruction: &Instruction) -> Option<MarkKind> {
         let ip = instruction.ip();
         self.mark_targets.and_then(|targets| targets.get(&ip).copied()).or_else(|| {
@@ -138,6 +150,10 @@ fn step_return(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
         ReturnKind::VoidUnused => "return; /* callers ignore rax */".to_owned(),
         ReturnKind::Void => "return;".to_owned(),
         ReturnKind::Pair => format!("return ({}, {});", state.reg(Register::RAX), state.reg(Register::RDX)),
+        // The type of the function cuts the value itself.
+        ReturnKind::Single("u32" | "i32") => {
+            format!("return {};", crate::c_types::stored(&state.reg(Register::RAX), 32))
+        }
         ReturnKind::Single(_) | ReturnKind::NoReturn => format!("return {};", state.reg(Register::RAX)),
         ReturnKind::Float(_) => format!("return {};", xmm0.clone().unwrap_or_default()),
     };
@@ -266,7 +282,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
 /// The operand `operand` of a test: the constant when the register holds one and the code compares it with
 /// itself or with another constant (#520).
 fn tested(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, operand: u32) -> String {
-    let text = ctx.op(state, ins, operand);
+    let text = ctx.exact_op(state, ins, operand);
     let other = 1 - operand;
     let register = ins.op_register(operand);
     let fixed = ins.op_kind(operand) == OpKind::Register
@@ -303,7 +319,7 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     // Float compares (`ucomisd`, `vucomiss`, ...) set float flags in `float_alu`.
     if mnemonic == Mnemonic::Cmp {
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
-        let (lhs, rhs) = (tested(ctx, state, instruction, 0), ctx.op(state, instruction, 1));
+        let (lhs, rhs) = (tested(ctx, state, instruction, 0), ctx.exact_op(state, instruction, 1));
         let signed = ctx.types.signed(&lhs, &rhs, bits);
         state.flags = Some(Flags { signed, ..Flags::from_cmp_width(mnemonic, lhs, rhs, bits) });
         return;
@@ -311,7 +327,11 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     if mnemonic == Mnemonic::Test {
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
         let (lhs, rhs) = (tested(ctx, state, instruction, 0), tested(ctx, state, instruction, 1));
-        state.flags = Some(Flags::test_width(if lhs == rhs { lhs } else { format!("({lhs} & {rhs})") }, bits));
+        // `test al, 1`: the constant takes the bits it needs.
+        let masked = instruction.op1_kind() != OpKind::Register && !rhs.starts_with('-');
+        let lhs = if masked { crate::c_types::stored(&lhs, usize::from(bits)).to_owned() } else { lhs };
+        let tested = if lhs == rhs { lhs } else { format!("({lhs} & {rhs})") };
+        state.flags = Some(Flags::test_width(tested, bits));
         return;
     }
     if instruction.condition_code() != ConditionCode::None {

@@ -78,7 +78,10 @@ fn ordered(state: &State, (left, right): (&str, &str), op: &str, signed: bool, b
     let types = &state.types;
     let (kind, casts) =
         if signed { ("i", types.unsigned(left, right)) } else { ("u", types.signed(left, right, bits)) };
-    let term = |text: &str, casts: bool| if casts { cast(text, kind, bits) } else { text.to_owned() };
+    let term = |text: &str, casts: bool| {
+        let cut = if signed { types.is_longer(text, bits) } else { types.is_wide(text, bits) };
+        if casts || cut { cast(text, kind, bits) } else { text.to_owned() }
+    };
     format!("{} {op} {}", term(left, casts.0), term(right, casts.1))
 }
 
@@ -122,8 +125,11 @@ fn compared(state: &State, code: u8) -> String {
     }
     let right = if sum { negated(right, signed || code < 2, bits) } else { right.to_owned() };
     let op = match code {
-        0 => return format!("{left} == {right}"),
-        1 => return format!("{left} != {right}"),
+        0 | 1 => {
+            let term =
+                |text: &str| if state.types.is_wide(text, bits) { cast(text, "u", bits) } else { text.to_owned() };
+            return format!("{} {} {}", term(left), if code == 0 { "==" } else { "!=" }, term(&right));
+        }
         2 | 10 => ">=",
         3 | 11 => "<",
         8 | 12 => ">",
@@ -145,9 +151,10 @@ fn compared(state: &State, code: u8) -> String {
 /// After `tst`: the carry and the overflow flag are clear.
 fn bits_in_common(state: &State, (left, right): (&str, &str), code: u8, bits: u8) -> String {
     let value = if left == right { left.to_owned() } else { format!("({left} & {right})") };
+    let whole = || if state.types.is_wide(&value, bits) { cast(&value, "u", bits) } else { value.clone() };
     let op = match code {
-        0 => return format!("{value} == 0"),
-        1 => return format!("{value} != 0"),
+        0 => return format!("{} == 0", whole()),
+        1 => return format!("{} != 0", whole()),
         3 | 7 | 9 => return "1".to_owned(),
         2 | 6 | 8 => return "0".to_owned(),
         4 | 11 => "<",
@@ -180,11 +187,14 @@ fn float(left: &str, right: &str, code: u8) -> String {
 mod tests {
     use super::{Comparison, How, condition, opposite};
     use crate::arm64::lift::state::State;
+    use crate::c_types::Declared;
 
     fn state(left: &str, right: &str, how: How) -> State {
         let types = [("x1", "u32"), ("x2", "i32"), ("x3", "u64")];
         let mut state = State::new(0);
-        state.types = std::rc::Rc::new(types.into_iter().map(|(name, ty)| (name.to_owned(), ty)).collect());
+        state.types = std::rc::Rc::new(
+            types.into_iter().map(|(name, ty)| (name.to_owned(), Declared { ty, bits: 64 })).collect(),
+        );
         state.flags = Some(Comparison { left: left.to_owned(), right: right.to_owned(), how, bits: 32 });
         state
     }

@@ -141,6 +141,7 @@ mod variant;
 mod variant_names;
 mod vtables;
 mod wide_alu;
+mod widths;
 mod xmm_live;
 
 use std::io::{self, BufWriter, ErrorKind, Write};

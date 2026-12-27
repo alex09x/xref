@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! `(i32)v_1` of a variable that is declared as `i32` is `v_1`. Sign-extending loads and moves print
+//! `(i32)v_1` of a variable that is declared as `i32` is `v_1`, and so is `(i32)(u32)v_1`. Sign-extending loads and moves print
 //! such a cast before the types of the variables are known.
 
 use std::collections::HashMap;
@@ -45,7 +45,12 @@ pub fn drop_redundant(text: &str) -> String {
     while let Some(at) = rest.find("(i") {
         let (before, from) = rest.split_at(at);
         out.push_str(before);
-        let cast = SIGNED.iter().find_map(|ty| Some((*ty, from[1..].strip_prefix(*ty)?.strip_prefix(')')?)));
+        let cast = SIGNED.iter().find_map(|ty| {
+            let value = from[1..].strip_prefix(*ty)?.strip_prefix(')')?;
+            // `(i32)(u32)v_1` goes there and back.
+            let back = value.strip_prefix("(u").and_then(|rest| rest.strip_prefix(&ty[1..])?.strip_prefix(')'));
+            Some((*ty, back.unwrap_or(value)))
+        });
         let same = cast.is_some_and(|(ty, value)| {
             let name = &value[..value.bytes().take_while(|&byte| is_word(byte)).count()];
             // `f(i32)x` cannot be: a word in front of the bracket makes it a call.
@@ -70,7 +75,7 @@ mod tests {
     #[test]
     fn a_cast_to_the_declared_type_is_left_out() {
         let text = "i64 pick(i32 arg_0, u32 arg_1) {\n  i32 v_1 = 5;\n  i64 v_2 = (i32)arg_0 + (i32)arg_1;\n  return ((u64 *)t)[(i32)v_1] + (i32)(u32)v_1 + (i8)v_1;\n}\n";
-        let kept = "i64 pick(i32 arg_0, u32 arg_1) {\n  i32 v_1 = 5;\n  i64 v_2 = arg_0 + (i32)arg_1;\n  return ((u64 *)t)[v_1] + (i32)(u32)v_1 + (i8)v_1;\n}\n";
+        let kept = "i64 pick(i32 arg_0, u32 arg_1) {\n  i32 v_1 = 5;\n  i64 v_2 = arg_0 + (i32)arg_1;\n  return ((u64 *)t)[v_1] + v_1 + (i8)v_1;\n}\n";
         assert_eq!(drop_redundant(text), kept);
         let other = "u32 f(u32 arg_0) {\n  return (i32)arg_0;\n}\n";
         assert_eq!(drop_redundant(other), other);

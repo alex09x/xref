@@ -19,6 +19,7 @@ use yaxpeax_arm::armv8::a64::{Opcode, Operand, SIMDSizeCode, SizeCode};
 use super::Function;
 use super::access::is_pair_load;
 use super::insn::{memory_type, width};
+use crate::c_types::Declared;
 
 /// How the instructions use one register.
 #[derive(Clone, Copy, Default)]
@@ -46,6 +47,9 @@ pub struct Facts {
     regs: [Use; 64],
     /// The uses before each register is first written: the parameters'.
     params: [Use; 64],
+    /// The registers that hold more than 32 bits somewhere: a parameter, the result of a call, or what an
+    /// `x` register gets. A write to `w1` clears the upper half of `x1`.
+    whole: u64,
     /// The widths the instructions writing `x0` give it.
     returned: Use,
     pub slots: BTreeMap<i64, Slot>,
@@ -139,6 +143,7 @@ impl Facts {
         let mut regs = [Use::default(); 64];
         let mut params = [Use::default(); 64];
         let mut written: u64 = 0;
+        let mut whole = function.live_in.first().copied().unwrap_or(0);
         let mut returned = Use::default();
         let mut slots: BTreeMap<i64, Slot> = BTreeMap::new();
         let mut last_compare: Vec<usize> = Vec::new();
@@ -229,18 +234,25 @@ impl Facts {
                     params[register].merge(read[register], line.reads & (1 << register) != 0);
                 }
             }
+            let narrow = !super::is_call(line)
+                && ops.iter().all(|operand| !matches!(operand, Operand::Register(SizeCode::X, _)))
+                && matches!(ops[0], Operand::Register(SizeCode::W, _) | Operand::RegisterOrSP(SizeCode::W, _));
+            if !narrow {
+                whole |= line.writes;
+            }
             written |= line.writes;
         }
-        Self { regs, params, returned, slots }
+        Self { regs, params, whole, returned, slots }
     }
 
     /// The types by the names that the lifter gives registers, parameters and slots.
     pub fn declared(&self) -> crate::c_types::Types {
-        let registers = (0..31).map(|n| (format!("x{n}"), self.ty(n)));
-        let parameters = (0..8).map(|n| (super::state::parameter_name(n), self.param_ty(n)));
+        let bits = |n: usize| if self.whole & (1 << n) == 0 { 32 } else { 64 };
+        let registers = (0..31).map(|n| (format!("x{n}"), Declared { ty: self.ty(n), bits: bits(n) }));
+        let parameters = (0..8).map(|n| (super::state::parameter_name(n), Declared { ty: self.param_ty(n), bits: 64 }));
         let slots = self.slots.keys().map(|&at| {
             let name = if at < 0 { format!("local_{:x}", at.unsigned_abs()) } else { format!("stack_{at:x}") };
-            (name, self.slot_type(at))
+            (name, Declared { ty: self.slot_type(at), bits: 64 })
         });
         registers.chain(parameters).chain(slots).collect()
     }
@@ -261,6 +273,7 @@ impl Facts {
         Self {
             regs: [Use::default(); 64],
             params: [Use::default(); 64],
+            whole: u64::MAX,
             returned: Use::default(),
             slots: BTreeMap::new(),
         }

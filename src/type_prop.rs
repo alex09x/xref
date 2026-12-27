@@ -16,7 +16,7 @@ use crate::image::Image;
 use crate::locations::Location;
 use crate::runtime::RuntimeMap;
 use crate::source::location_at;
-use crate::ssa_webs::{InsnMeta, SsaCfg};
+use crate::ssa_webs::{InsnMeta, SsaCfg, WebInfo};
 use iced_x86::{ConditionCode, FlowControl, Instruction, MemorySize, Mnemonic, OpKind, Register};
 use std::collections::HashMap;
 
@@ -261,8 +261,16 @@ fn step_mem_and_calls(
     }
 }
 
-fn initial_web_type(ssa: &SsaCfg, wid: usize, ev: &WebEv) -> &'static str {
-    let w = &ssa.webs[wid];
+/// How many bytes the code reads of the parameter that the variable `web` stands for, in all registers
+/// that hold it.
+fn param_read(ssa: &SsaCfg, web: &WebInfo, ev: &[WebEv]) -> u8 {
+    let same = ssa.webs.iter().zip(ev).filter(|(other, _)| web.is_param.is_some() && other.is_param == web.is_param);
+    same.map(|(_, ev)| ev.max_read_bytes).max().unwrap_or(0)
+}
+
+fn initial_web_type(ssa: &SsaCfg, wid: usize, all: &[WebEv]) -> &'static str {
+    let (w, ev) = (&ssa.webs[wid], &all[wid]);
+    let param_read = param_read(ssa, w, all);
     let is_int_operand = ev.is_int_operand();
     if (ev.has(EV_CODE_PTR) && !is_int_operand) || ev.has(EV_STACK_REF) {
         return if ev.has(EV_CODE_PTR) && !is_int_operand { "code_ptr" } else { "void *" };
@@ -283,20 +291,18 @@ fn initial_web_type(ssa: &SsaCfg, wid: usize, ev: &WebEv) -> &'static str {
     if (w.only_setcc && !w.defs.is_empty())
         || ev.has(EV_MOVZX_1B)
         || (w.max_write_bytes == 1 && w.max_read_bytes <= 1)
-        || ((ev.has(EV_ALL_CALL) || w.is_param.is_some()) && ev.max_read_bytes == 1)
+        || (ev.has(EV_ALL_CALL) && ev.max_read_bytes == 1)
+        || param_read == 1
     {
         return "u8";
     }
-    if ev.has(EV_MOVZX_2B)
-        || (w.max_write_bytes == 2 && w.max_read_bytes <= 2)
-        || (w.is_param.is_some() && ev.max_read_bytes == 2)
-    {
+    if ev.has(EV_MOVZX_2B) || (w.max_write_bytes == 2 && w.max_read_bytes <= 2) || param_read == 2 {
         return "u16";
     }
     if ev.has(EV_IS_INDEX) {
         return "usize";
     }
-    let is_32 = (ev.has(EV_ALL_32B) && ev.max_read_bytes <= 4) || (w.is_param.is_some() && ev.max_read_bytes == 4);
+    let is_32 = (ev.has(EV_ALL_32B) && ev.max_read_bytes <= 4) || param_read == 4;
     if ev.has(EV_SIGNED) && !ev.has(EV_UNSIGNED) {
         return if is_32 { "i32" } else { "i64" };
     }
@@ -326,7 +332,7 @@ fn unify_webs(web_ty: &mut [&'static str], a: usize, b: usize) {
 impl LocalTypes {
     pub fn analyze(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa: &SsaCfg) -> Self {
         let web_ev = collect_evidence(image, locs, runtime, ssa);
-        let mut web_ty: Vec<&'static str> = (0..ssa.webs.len()).map(|w| initial_web_type(ssa, w, &web_ev[w])).collect();
+        let mut web_ty: Vec<&'static str> = (0..ssa.webs.len()).map(|w| initial_web_type(ssa, w, &web_ev)).collect();
         let slot_w = |mw| match mw {
             1 => "u8",
             2 => "u16",
@@ -399,6 +405,27 @@ impl LocalTypes {
                 }
             }
         }
+        for (web, ty) in ssa.webs.iter().zip(&mut web_ty) {
+            *ty = as_read(web, ty);
+        }
         Self { web_ty, web_ev, slot_ty }
+    }
+}
+
+/// The type of a variable of which the code reads the low half or byte only: it is no longer than that
+/// (#523). `ty` is the type that its other uses give.
+fn as_read(web: &WebInfo, ty: &'static str) -> &'static str {
+    let long = ty.ends_with('*') || matches!(ty, "unk64" | "u64" | "i64" | "usize");
+    let own = web.is_param.is_none() && !web.defs.is_empty();
+    match web.max_read_bytes {
+        1 if own && !matches!(ty, "u8" | "i8" | "code_ptr") => "u8",
+        2..=4 if own && long && crate::abi::ptr() == 8 => {
+            if ty == "i64" {
+                "i32"
+            } else {
+                "u32"
+            }
+        }
+        _ => ty,
     }
 }

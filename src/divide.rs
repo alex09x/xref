@@ -28,8 +28,9 @@ enum Domain {
     U64,
 }
 
-/// `text` with every division and remainder by a constant that it can prove written as one.
-pub fn simplify(text: &str) -> String {
+/// `text` with every division and remainder by a constant that it can prove written as one. A dividend of
+/// 32 bits keeps its cast where `wide` says that the variable can have more (#523).
+pub fn simplify(text: &str, wide: &dyn Fn(&str) -> bool) -> String {
     // A magic number has seven hex digits or more (0x51eb851f, 0x57619f1): without one there is
     // nothing to find, and a long function is not parsed group by group.
     let magic =
@@ -41,7 +42,7 @@ pub fn simplify(text: &str) -> String {
     let mut consumed: Vec<String> = Vec::new();
     // A remainder is found once the quotient it multiplies back is.
     for _ in 0..3 {
-        let (next, used) = rewrite(&text, &Defs::new(&text));
+        let (next, used) = rewrite(&text, &Defs::new(&text), wide);
         consumed.extend(used);
         if next == text {
             break;
@@ -53,7 +54,7 @@ pub fn simplify(text: &str) -> String {
 
 /// One pass over every parenthesized group: quotients, then remainders, outermost first. Returns
 /// the text and the temporaries the rewritten groups read.
-fn rewrite(text: &str, defs: &Defs<'_>) -> (String, Vec<String>) {
+fn rewrite(text: &str, defs: &Defs<'_>, wide: &dyn Fn(&str) -> bool) -> (String, Vec<String>) {
     let mut out = String::with_capacity(text.len());
     let mut used = Vec::new();
     let mut copied = 0;
@@ -71,7 +72,7 @@ fn rewrite(text: &str, defs: &Defs<'_>) -> (String, Vec<String>) {
         line += text[counted..at].bytes().filter(|&b| b == b'\n').count();
         counted = at;
         let group = &text[at..at + length];
-        if let Some((replacement, reads)) = recognize(group, line, defs) {
+        if let Some((replacement, reads)) = recognize(group, line, defs, wide) {
             out.push_str(&text[copied..at]);
             out.push_str(&replacement);
             used.extend(reads);
@@ -86,18 +87,23 @@ fn rewrite(text: &str, defs: &Defs<'_>) -> (String, Vec<String>) {
 }
 
 /// `(x / N)` or `(x % N)` for a group that computes it, with the temporaries it read.
-fn recognize(group: &str, line: usize, defs: &Defs<'_>) -> Option<(String, Vec<String>)> {
+fn recognize(group: &str, line: usize, defs: &Defs<'_>, wide: &dyn Fn(&str) -> bool) -> Option<(String, Vec<String>)> {
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
     }
     let (tree, reads) = read_through(group, line, defs)?;
-    if let Some((x, n)) = remainder(&tree) {
-        return Some((format!("({x} % {n})"), reads));
+    if let Some((x, n, half)) = remainder(&tree) {
+        return Some((format!("({half}{x} % {n})"), reads));
     }
     let x = tree.single_variable()?;
     let domain = domain(&tree)?;
     let n = divisor(&tree, &x, domain)?;
-    Some((format!("({x} / {n})"), reads))
+    let half = match domain {
+        Domain::I32 if wide(&x) => "(i32)",
+        Domain::U32 if wide(&x) => "(u32)",
+        _ => "",
+    };
+    Some((format!("({half}{x} / {n})"), reads))
 }
 
 /// `group` with its temporaries followed, and their names. A variable that stays in it holds the same
@@ -173,8 +179,8 @@ fn samples(domain: Domain) -> impl Iterator<Item = i128> {
     small.chain(spread).chain([min, max, max / 3, min / 3, max - 1]).filter(move |v| *v >= min && *v <= max)
 }
 
-/// `x - (x / N) * N` (casts and order aside) as `(x, N)`.
-fn remainder(tree: &Expr) -> Option<(String, u64)> {
+/// `x - (x / N) * N` (casts and order aside) as `(x, N)` and the cast of the dividend.
+fn remainder(tree: &Expr) -> Option<(String, u64, &'static str)> {
     let Expr::Sub(left, right) = tree.uncast() else { return None };
     let Expr::Var(x) = left.uncast() else { return None };
     let Expr::Mul(a, b) = right.uncast() else { return None };
@@ -184,7 +190,12 @@ fn remainder(tree: &Expr) -> Option<(String, u64)> {
     };
     let Expr::Div(dividend, divisor) = quotient else { return None };
     let Expr::Var(name) = dividend.uncast() else { return None };
-    (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor))
+    let half = match **dividend {
+        Expr::Cast(32, true, _) => "(i32)",
+        Expr::Cast(32, false, _) => "(u32)",
+        _ => "",
+    };
+    (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, half))
 }
 
 /// `text` without the lines defining `consumed` temporaries that nothing reads any more.

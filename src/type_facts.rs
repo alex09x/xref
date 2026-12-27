@@ -15,6 +15,7 @@ use std::ops::Range;
 
 use iced_x86::{FlowControl, Register};
 
+use crate::c_types::Declared;
 use crate::call_floats::Left;
 use crate::callee_meta::{import_sig, is_fn_noreturn, sanitize_panic_path};
 use crate::expr::{ABI_ARGS, reg_name};
@@ -285,14 +286,17 @@ fn infer_return(image: &Image, function: &Range<u64>, ssa: &SsaCfg, lt: &LocalTy
 impl TypeFacts {
     /// The types of the locals and parameters, by their names in the listing.
     pub fn declared(&self, ssa: &SsaCfg) -> crate::c_types::Types {
-        let webs = ssa.webs.iter().zip(&self.local_types.web_ty).map(|(web, ty)| (web.name.clone(), *ty));
-        let slots = self.local_types.slot_ty.iter().map(|(&at, ty)| (crate::expr::stack_name(at), *ty));
+        let bits = crate::widths::of_webs(ssa);
+        let webs = ssa.webs.iter().zip(&self.local_types.web_ty).zip(bits);
+        let webs = webs.map(|((web, &ty), bits)| (web.name.clone(), Declared { ty, bits }));
+        let slots = self.local_types.slot_ty.iter();
+        let slots = slots.map(|(&at, &ty)| (crate::expr::stack_name(at), Declared { ty, bits: 64 }));
         let (_, parameters) = self.sig_line.split_once('(').unwrap_or_default();
         let parameters = parameters.split([',', ')']).filter_map(|parameter| {
             let (ty, name) = parameter.trim().rsplit_once(' ')?;
-            let known =
-                ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize"].into_iter().find(|known| *known == ty);
-            Some((name.to_owned(), known.unwrap_or("")))
+            let known = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize"];
+            let ty = known.into_iter().find(|known| *known == ty).unwrap_or("");
+            Some((name.to_owned(), Declared { ty, bits: 64 }))
         });
         webs.chain(slots).chain(parameters).collect()
     }

@@ -10,8 +10,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-//! tests/fixtures/native/listings.c, loops.c, frames.s, signs.c, thunks.c and pascal/instances.* (#479 to #481, #483,
-//! #485, #487, #490 to #492, #499, #501, #520, #521).
+//! tests/fixtures/native/listings.c, loops.c, frames.s, signs.c, thunks.c, widths.c and pascal/instances.* (#479 to #481, #483,
+//! #485, #487, #490 to #492, #499, #501, #520, #521, #523, #524).
 
 use std::{error::Error, path::Path, process::Command};
 
@@ -63,6 +63,23 @@ fn a_comparison_keeps_the_value_from_before_the_change() -> Test {
 fn a_test_of_a_range_keeps_the_width_of_the_sum() -> Test {
     has(LISTINGS, "graphs", &["while ((u8)(((u8 *)arg_0)[v_1] + 224) <= 94) {"])?;
     has(LISTINGS, "digit_test", &["if ((u32)(*(i8 *)(arg_0) - 48) > 9) {"])
+}
+
+/// `edi` is the low half of a variable that the code stores whole.
+#[test]
+fn a_part_of_a_register_has_a_cast_where_the_rest_can_be_set() -> Test {
+    let binary = "native/widths.x86_64.elf";
+    has(binary, "low_half", &["low_half(unk64 arg_0) {", "((u32)arg_0 < 5)"])?;
+    has(binary, "low_byte", &["return (((u8)v_1 != 7) + 1);"])?;
+    has(binary, "halve_low", &["halve_low(u64 arg_0) {", "return ((u32)arg_0 >> 1);"])?;
+    has(binary, "divide_low", &["return ((u32)arg_0 / 7);"])?;
+    has(binary, "byte", &["if (*(u8 *)(arg_0) == 7) {"])?;
+    // Only the low half of the result is read, so that is what the variable has.
+    has(binary, "long_text", &["i32 v_1 = measure(arg_0);"])?;
+    let binary = "native/widths.aarch64.elf";
+    has(binary, "low_half", &["return (u32)arg_0 < 5 ?"])?;
+    has(binary, "halve_low", &["return (u32)arg_0 >> 1;"])?;
+    has(binary, "byte", &["if (*(u8 *)arg_0 == 7) {"])
 }
 
 #[test]

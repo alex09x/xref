@@ -373,7 +373,7 @@ fn c_idents_mem_not_fields_sig_ssa_stack_goto_unrotate_and_types() {
     let first_ssa = SsaCfg::analyze(&first_img, &rt, &(0x1000..0x1010), &fn_sig(&first_img, &(0x1000..0x1010)), &[]);
     assert_eq!(
         LocalTypes::analyze(&first_img, &[], &rt, &first_ssa).web_ty.iter().filter(|&&t| t == "usize").count(),
-        4
+        3
     );
 
     let idx_second: &[u8] = &[0x48, 0x01, 0xd6, 0x0f, 0xb6, 0x04, 0xb7, 0xc3];

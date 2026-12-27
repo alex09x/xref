@@ -91,6 +91,7 @@ fn sign_extended(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, value: Stri
     let value = match (ins.op1_kind(), ins.op1_register().size()) {
         (OpKind::Register, size @ (1 | 2 | 4)) if size < ins.op0_register().size() && value.parse::<u64>().is_err() => {
             let cast = format!("(i{})", size * 8);
+            let value = crate::c_types::stored(&value, size * 8).to_owned();
             // An unsigned byte or word has no sign to extend.
             let small = size == 4 && (value.starts_with("*(u8 *)") || value.starts_with("*(u16 *)"));
             if value.starts_with(&cast) || (small && !value.contains(' ')) {

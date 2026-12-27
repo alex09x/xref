@@ -20,7 +20,7 @@ use crate::expr::{BIN_OPS, FlagOp, Flags, State, UNARY_OPS, cond_expr, wrap_unar
 use crate::idents::{has_ident, replace_ident};
 use crate::inlined_calls::read_later;
 use crate::scan::branch_target;
-use crate::simplify::{grouped, simplify_linear};
+use crate::simplify::{addend, grouped, simplify_linear};
 use crate::wide_alu::{op_byte_width, wrap_atom};
 
 /// Instructions (beyond `MOVES`) that leave `CF` intact.
@@ -158,8 +158,8 @@ fn cast_u(expr: &str, bits: u8) -> String {
 /// `lhs op rhs` as text. An operand may be a bare sum (`lea` yields `arg_1 - 1`), so it is grouped
 /// wherever the operator would otherwise take only its nearest term (#432).
 fn fmt_bin_expr(lhs: &str, op: &str, rhs: &str) -> String {
-    let lhs = if matches!(op, "+" | "-") { lhs.to_owned() } else { grouped(lhs) };
-    let rhs = &if op == "+" { rhs.to_owned() } else { grouped(rhs) };
+    let lhs = if matches!(op, "+" | "-") { addend(lhs) } else { grouped(lhs) };
+    let rhs = &if op == "+" { addend(rhs) } else { grouped(rhs) };
     let raw = rhs
         .strip_prefix('-')
         .filter(|_| op == "+")
@@ -171,9 +171,20 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
     let m = ins.mnemonic();
     let Some((_, op)) = BIN_OPS.iter().find(|(bm, _)| *bm == m) else { return false };
     let base = u32::from(ins.op_count() == 3);
-    let (lhs, rhs) = (ctx.op(state, ins, base), ctx.op(state, ins, base + 1));
-    let expr = fmt_bin_expr(&lhs, op, &rhs);
+    // What a shift to the right brings down depends on the width.
+    let down = matches!(m, Mnemonic::Shr | Mnemonic::Sar);
+    let (mut lhs, mut rhs) = (ctx.op(state, ins, base), ctx.op(state, ins, base + 1));
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
+    if down {
+        lhs = ctx.types.as_number(&lhs, m == Mnemonic::Sar, bits);
+    } else {
+        // The low bits of a sum come from the low bits of its parts.
+        for bits in [8, 16, 32].into_iter().filter(|&bits| bits >= op_byte_width(ins) * 8) {
+            lhs = crate::c_types::stored(&lhs, bits).into();
+            rhs = crate::c_types::stored(&rhs, bits).into();
+        }
+    }
+    let expr = fmt_bin_expr(&lhs, op, &rhs);
     let fop = FlagOp::from_bin_width(m, bits);
     if !matches!(m, Mnemonic::Add | Mnemonic::Sub) {
         let shifted = matches!(m, Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar);
