@@ -271,7 +271,9 @@ impl XmmBlock {
         self.copy(ins, slot, w);
         if ins.stack_pointer_increment() != 0
             && !matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
-            || ins.op0_kind() == OpKind::Register && ins.op0_register() == iced_x86::Register::RSP
+            || ins.op0_kind() == OpKind::Register
+                && ins.op0_register() == iced_x86::Register::RSP
+                && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
         {
             self.copies.move_stack();
         }

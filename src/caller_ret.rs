@@ -62,6 +62,10 @@ impl CallerRetStats {
 
     /// Some call reads `xmm0` behind it and none reads `rax`. That does not wait for a complete set of
     /// callers: code reads a register that a call may change only for its result (#486).
+    pub const fn reads_xmm0(self) -> bool {
+        self.xmm0_readers > 0
+    }
+
     pub const fn reads_xmm0_only(self) -> bool {
         self.xmm0_readers > 0 && self.rax_readers == 0 && self.rdx_readers == 0
     }

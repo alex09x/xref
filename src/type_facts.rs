@@ -67,7 +67,7 @@ fn with_float_return(
     let Some(fr) = float_ret.filter(|_| xmm0_used()) else { return (kind, note, None) };
     let ty = fr.ty;
     // `*p = x * 2;` leaves the number in xmm0, too: a result only when a caller reads it.
-    if fr.stored && !only_xmm0_read {
+    if fr.stored {
         return (kind, format!("{note}; xmm0 still holds the {ty} that was stored"), Some(ty));
     }
     match kind {
@@ -338,8 +338,11 @@ impl TypeFacts {
         local_types.slot_ty.extend(crate::wide_slots::numbers(image, ssa, &sig.float_params));
         let (fn_name, name_origin) = recover_name(image, runtime, function.start);
         let (ret_kind, ret_note) = infer_return(image, function, ssa, &local_types);
+        // A stored number is a result when some caller reads it.
+        let read = ssa.caller_stats.reads_xmm0();
+        let float_ret = sig.float_ret.map(|found| crate::sig::FloatRet { stored: found.stored && !read, ..found });
         let (ret_kind, ret_note, xmm0_note) =
-            with_float_return(ret_kind, ret_note, sig.float_ret, ssa.caller_stats.reads_xmm0_only(), || {
+            with_float_return(ret_kind, ret_note, float_ret, ssa.caller_stats.reads_xmm0_only(), || {
                 runtime.xmm0_result_used(image, function.start)
             });
         let ret_ty_str = match ret_kind {
