@@ -126,7 +126,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.4ms, total 25.5ms
+xref: load 3.6ms, total 27.2ms
 ```
 <!-- /xref -->
 
@@ -181,7 +181,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 *Output cut here: lines 1–14 of 68 shown.*
 
 ```stderr
-xref: load 2.7ms, total 25.1ms
+xref: load 2.5ms, total 25.9ms
 ```
 <!-- /xref -->
 
@@ -237,7 +237,7 @@ void TItems.Add(const void *arg_0, unk64 arg_1) {
 ```
 
 ```stderr
-xref: load 548.8µs, total 5.4ms
+xref: load 511.7µs, total 5.3ms
 ```
 <!-- /xref -->
 
@@ -296,7 +296,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.4ms, total 24.2ms
+xref: load 2.5ms, total 25.1ms
 ```
 <!-- /xref -->
 
@@ -358,7 +358,7 @@ unk64 fn_1835f0(unk64 arg_0, void *arg_1) {
 ```
 
 ```stderr
-xref: load 2.6ms, total 25.3ms
+xref: load 2.4ms, total 26.1ms
 ```
 <!-- /xref -->
 
@@ -376,12 +376,12 @@ $ xref -b rg c 0x1835f0 0x183750 --out out
 ```
 
 ```c output
-out/0x1835f0.c  2210 bytes  19.2ms
-out/0x183750.c  2058 bytes  17.9ms
+out/0x1835f0.c  2210 bytes  17.0ms
+out/0x183750.c  2058 bytes  15.3ms
 ```
 
 ```stderr
-xref: load 2.5ms, total 23.4ms
+xref: load 2.4ms, total 21.2ms
 ```
 <!-- /xref -->
 
@@ -439,7 +439,7 @@ unk64 dispatch(i32 arg_0, u32 arg_1) {
 ```
 
 ```stderr
-xref: load 252.2µs, total 790.0µs
+xref: load 401.6µs, total 968.0µs
 ```
 <!-- /xref -->
 
@@ -487,7 +487,7 @@ static string Describe(int which, double size)
 ```
 
 ```stderr
-xref: load 294.3µs, total 615.1µs
+xref: load 475.1µs, total 806.5µs
 ```
 <!-- /xref -->
 
@@ -524,7 +524,7 @@ virtual bool MoveNext()
 ```
 
 ```stderr
-xref: load 260.7µs, total 544.5µs
+xref: load 551.4µs, total 882.5µs
 ```
 <!-- /xref -->
 
@@ -565,7 +565,7 @@ virtual void MoveNext()
 ```
 
 ```stderr
-xref: load 220.0µs, total 514.0µs
+xref: load 532.5µs, total 799.2µs
 ```
 <!-- /xref -->
 
@@ -603,7 +603,7 @@ static bool Retry(int n)
 ```
 
 ```stderr
-xref: load 247.3µs, total 530.7µs
+xref: load 414.2µs, total 680.4µs
 ```
 <!-- /xref -->
 
@@ -639,7 +639,7 @@ unk64 is_space(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 65.5µs, total 809.2µs
+xref: load 185.3µs, total 926.2µs
 ```
 <!-- /xref -->
 
@@ -670,7 +670,7 @@ u64 same_checked(u32 arg_0) {
 ```
 
 ```stderr
-xref: load 81.8µs, total 289.5µs
+xref: load 175.7µs, total 344.0µs
 ```
 <!-- /xref -->
 
@@ -703,7 +703,7 @@ u32 weigh(unk32 arg_0, unk32 arg_1) {
 ```
 
 ```stderr
-xref: load 63.8µs, total 705.6µs
+xref: load 164.0µs, total 880.2µs
 ```
 <!-- /xref -->
 
@@ -746,7 +746,7 @@ void meter(void *arg_0) {
 ```
 
 ```stderr
-xref: load 53.5µs, total 640.5µs
+xref: load 162.6µs, total 826.7µs
 ```
 <!-- /xref -->
 
@@ -799,7 +799,7 @@ u32 long_text(unk64 arg_0) {
 ```
 
 ```stderr
-xref: load 64.7µs, total 740.6µs
+xref: load 165.7µs, total 733.9µs
 ```
 <!-- /xref -->
 
@@ -850,7 +850,7 @@ u8 before(u8 arg_0, u8 arg_1) {
 ```
 
 ```stderr
-xref: load 64.5µs, total 686.3µs
+xref: load 178.9µs, total 786.3µs
 ```
 <!-- /xref -->
 
@@ -901,7 +901,7 @@ f64 sizes(const u64 *arg_0, i64 arg_1) {
 ```
 
 ```stderr
-xref: load 62.4µs, total 805.5µs
+xref: load 182.4µs, total 925.8µs
 ```
 <!-- /xref -->
 
@@ -913,6 +913,50 @@ number apart: the absolute value, 0.5 and 1.0 stand where the code loads their a
 <!-- xref:run max=45 -->
 ```console
 $ xref -b items.x86_64.elf c 0x4047f0
+```
+
+```c output
+/*
+ * fn_4047f0 — 0x4047f0..0x404891 (161 bytes, 0 direct callers; synthetic FDE entry)
+ *   params:
+ *     arg_0 (rdi): void * — writes +0x0 (8B)
+ *     arg_1 (rsi): void * — writes +0x0 (4B)
+ *     arg_f0 (xmm0): f64 — scalar SSE argument read before written
+ *   return: void * in rax; xmm0 still holds the f64 that was stored
+ */
+void *fn_4047f0(void *arg_0, void *arg_1, f64 arg_f0) {
+  *(u32 *)(arg_1) = 0;
+  f64 fp_404804 = fabs(arg_f0);
+  if (fp_404804 < 0.5) {
+    while (1) {
+      f64 fp_404841 = fabs(arg_f0);
+      if (isnan(fp_404841)) break;
+      if (fp_404841 >= 0.5) {
+        *(f64 *)(arg_0) = arg_f0;
+        return arg_0; /* xmm0 = arg_f0 (f64) */
+      }
+      f64 fp_40482f = (arg_f0 * 2.0);
+      *(u32 *)(arg_1) = (*(u32 *)(arg_1) - 1);
+      arg_f0 = fp_40482f;
+    }
+    *(f64 *)(arg_0) = arg_f0;
+    return arg_0; /* xmm0 = arg_f0 (f64) */
+  }
+  while (1) {
+    f64 fp_404879 = fabs(arg_f0);
+    if (!(fp_404879 > 1.0)) {
+      *(f64 *)(arg_0) = arg_f0;
+      return arg_0; /* xmm0 = arg_f0 (f64) */
+    }
+    f64 fp_404867 = (arg_f0 * 0.5);
+    *(u32 *)(arg_1) = (*(u32 *)(arg_1) + 1);
+    arg_f0 = fp_404867;
+  }
+}
+```
+
+```stderr
+xref: load 502.0µs, total 1.8ms
 ```
 <!-- /xref -->
 
@@ -954,7 +998,7 @@ void append(u8 *arg_0, const u8 *arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 67.3µs, total 1.0ms
+xref: load 181.8µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -1072,5 +1116,5 @@ fields shorter than 8 bytes in a structure on the stack.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.12 (the remapped Linux x86-64 release build of b339f844, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `items.x86_64.elf` = tests/fixtures/pascal/items.x86_64.elf, `items.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB; `Flow.dll` = tests/fixtures/dotnet/Flow.dll, `Flow.cs` built with the csc of Mono 6.12; `code.x86_64.elf` = tests/fixtures/native/code.x86_64.elf, `code.c` built for Linux x86-64 with clang and lld; `ops.x86_64.so` = tests/fixtures/native/ops.x86_64.so, `ops.c` built for Linux x86-64 with clang and lld; `simd.x86_64.elf` = tests/fixtures/native/simd.x86_64.elf, `simd.c` built for Linux x86-64 with clang and lld; `strings.x86_64.elf` = tests/fixtures/native/strings.x86_64.elf, `strings.c` built for Linux x86-64 with clang and lld; `calls.x86_64.elf` = tests/fixtures/native/calls.x86_64.elf, `calls.c` built for Linux x86-64 with clang and lld; `widths.x86_64.elf` = tests/fixtures/native/widths.x86_64.elf, `widths.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.13 (the remapped Linux x86-64 release build of 632445d1, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `items.x86_64.elf` = tests/fixtures/pascal/items.x86_64.elf, `items.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `app.exe` = tests/fixtures/pe/app.exe, `app.c` built for Windows x86-64 with clang 18 and lld-link; `Shapes.dll` = tests/fixtures/dotnet/Shapes.dll, `Shapes.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Shapes.pdb`; `app.i386.elf` = tests/fixtures/i386/app.elf, `app.c` built for i686 Linux with clang 20 and ld.lld; `Plain.dll` = tests/fixtures/dotnet/Plain.dll, `Plain.cs` built with the .NET 7 SDK (7.0.317), read with its portable PDB `Plain.pdb`; `Async.dll` = tests/fixtures/dotnet/Async.dll, `Async.cs` built with the .NET 7 SDK (7.0.317), no PDB; `Flow.dll` = tests/fixtures/dotnet/Flow.dll, `Flow.cs` built with the csc of Mono 6.12; `code.x86_64.elf` = tests/fixtures/native/code.x86_64.elf, `code.c` built for Linux x86-64 with clang and lld; `ops.x86_64.so` = tests/fixtures/native/ops.x86_64.so, `ops.c` built for Linux x86-64 with clang and lld; `simd.x86_64.elf` = tests/fixtures/native/simd.x86_64.elf, `simd.c` built for Linux x86-64 with clang and lld; `strings.x86_64.elf` = tests/fixtures/native/strings.x86_64.elf, `strings.c` built for Linux x86-64 with clang and lld; `calls.x86_64.elf` = tests/fixtures/native/calls.x86_64.elf, `calls.c` built for Linux x86-64 with clang and lld; `widths.x86_64.elf` = tests/fixtures/native/widths.x86_64.elf, `widths.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

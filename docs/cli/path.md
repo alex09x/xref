@@ -59,7 +59,7 @@ $ xref -b xref.stripped path 0xc7fc0 0x160bb0
 ```
 
 ```stderr
-xref: load 678.7µs, total 3.1ms
+xref: load 671.8µs, total 2.9ms
 ```
 <!-- /xref -->
 
@@ -100,7 +100,7 @@ $ xref -b callsite path main memcpy
 ```
 
 ```stderr
-xref: load 118.8µs, total 609.1µs
+xref: load 81.6µs, total 545.3µs
 ```
 <!-- /xref -->
 
@@ -143,7 +143,7 @@ via vtables: 1459 vtable methods at 17 slot offsets, 411 dyn call sites `call [r
 ```
 
 ```stderr
-xref: load 2.5ms, total 13.2ms
+xref: load 2.4ms, total 13.3ms
 ```
 <!-- /xref -->
 
@@ -171,7 +171,7 @@ via vtables: 4 vtable methods at 2 slot offsets, 2 dyn call sites `ldr xN, [xM, 
 ```
 
 ```stderr
-xref: load 93.8µs, total 229.8µs
+xref: load 259.9µs, total 406.6µs
 ```
 <!-- /xref -->
 
@@ -186,5 +186,5 @@ xref: load 93.8µs, total 229.8µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.12 (the remapped Linux x86-64 release build of b339f844, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `dyn.arm64.macho` = tests/fixtures/arm64/dyn.arm64.macho, `dyn.rs` built optimized for arm64 macOS; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.13 (the remapped Linux x86-64 release build of 632445d1, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `dyn.arm64.macho` = tests/fixtures/arm64/dyn.arm64.macho, `dyn.rs` built optimized for arm64 macOS; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
