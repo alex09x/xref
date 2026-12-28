@@ -127,7 +127,7 @@ $ xref -b shapes.x86_64.elf classes Shape --properties
 ```
 
 ```stderr
-xref: load 563.5µs, total 739.4µs
+xref: load 516.0µs, total 672.2µs
 ```
 <!-- /xref -->
 
@@ -159,7 +159,6 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 
   f64 fp_4010a3 = (f64)(i32)(arg_0->Limit);
   if (arg_f0 > fp_4010a3) {
-    f64 fp_4010b0 = -0.0;
     zmm1 = ((-arg_f0) * arg_0->Scale);
     f64 fp_4010da = zmm1;
     return fp_4010da;
@@ -171,7 +170,7 @@ f64 TShape.Signed(const void *arg_0, f64 arg_f0) {
 ```
 
 ```stderr
-xref: load 541.6µs, total 1.7ms
+xref: load 801.0µs, total 2.0ms
 ```
 <!-- /xref -->
 
@@ -196,7 +195,7 @@ $ xref -b records.x86_64.elf classes TConfig --exact --fields
 ```
 
 ```stderr
-xref: load 289.0µs, total 402.5µs
+xref: load 292.9µs, total 412.9µs
 ```
 <!-- /xref -->
 
@@ -224,7 +223,7 @@ void check(void) {
 ```
 
 ```stderr
-xref: load 258.0µs, total 803.7µs
+xref: load 255.1µs, total 761.1µs
 ```
 <!-- /xref -->
 
@@ -258,7 +257,7 @@ $ xref -b shapes.x86_64.elf classes TCircle --methods
 ```
 
 ```stderr
-xref: load 493.3µs, total 648.7µs
+xref: load 476.7µs, total 633.9µs
 ```
 <!-- /xref -->
 
@@ -281,7 +280,7 @@ function 0x401120..0x401198 Total
 ```
 
 ```stderr
-xref: load 477.8µs, total 1.1ms
+xref: load 554.2µs, total 1.2ms
 ```
 <!-- /xref -->
 
@@ -310,5 +309,5 @@ a candidate, the runtime's own included.
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `records.x86_64.elf` = tests/fixtures/pascal/records.x86_64.elf, `records.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.12 (the remapped Linux x86-64 release build of e1cae014, made with the flags of scripts/package-release.sh) on Linux x86-64, on `shapes.x86_64.elf` = tests/fixtures/pascal/shapes.x86_64.elf, `shapes.pas` built with Free Pascal 3.2.2 and copied without `.symtab`; `records.x86_64.elf` = tests/fixtures/pascal/records.x86_64.elf, `records.s` assembled with clang and linked with lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

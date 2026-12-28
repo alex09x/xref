@@ -59,7 +59,7 @@ $ xref -b xref.stripped path 0xc7fc0 0x160bb0
 ```
 
 ```stderr
-xref: load 669.8µs, total 3.3ms
+xref: load 677.8µs, total 3.2ms
 ```
 <!-- /xref -->
 
@@ -79,7 +79,7 @@ $ xref -b rg path 0x1918d0 --to-any 0x1949ee,0x196325 --depth 3
 ```
 
 ```stderr
-xref: load 2.5ms, total 10.3ms
+xref: load 2.8ms, total 9.6ms
 ```
 <!-- /xref -->
 
@@ -100,7 +100,7 @@ $ xref -b callsite path main memcpy
 ```
 
 ```stderr
-xref: load 79.5µs, total 583.7µs
+xref: load 75.4µs, total 540.4µs
 ```
 <!-- /xref -->
 
@@ -143,7 +143,7 @@ via vtables: 1459 vtable methods at 17 slot offsets, 411 dyn call sites `call [r
 ```
 
 ```stderr
-xref: load 2.4ms, total 13.5ms
+xref: load 2.5ms, total 12.7ms
 ```
 <!-- /xref -->
 
@@ -171,7 +171,7 @@ via vtables: 4 vtable methods at 2 slot offsets, 2 dyn call sites `ldr xN, [xM, 
 ```
 
 ```stderr
-xref: load 103.0µs, total 238.8µs
+xref: load 101.2µs, total 263.3µs
 ```
 <!-- /xref -->
 
@@ -186,5 +186,5 @@ xref: load 103.0µs, total 238.8µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `dyn.arm64.macho` = tests/fixtures/arm64/dyn.arm64.macho, `dyn.rs` built optimized for arm64 macOS; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.12 (the remapped Linux x86-64 release build of e1cae014, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `xref.stripped` = a stripped xref build (the binary of the home-page examples); `dyn.arm64.macho` = tests/fixtures/arm64/dyn.arm64.macho, `dyn.rs` built optimized for arm64 macOS; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

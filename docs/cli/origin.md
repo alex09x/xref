@@ -55,9 +55,9 @@ display 0x2368bf  in 0x236880  variant 14 (0xe)  table 0x4b1b04  tag u64 [rdi+0x
     | if (v_3 == 0)
     > slot_18 = 14;
       slot_8 = v_1;
-      slot_40 = *(u128 *)(&slot_10);
+      slot_40 = *(u64 *)(&slot_10);
+      slot_48 = *(u64 *)(&slot_10 + 8);
       slot_38 = 14;
-      slot_50 = 2;
   site 0x183bbd  in 0x1838b0  mov qword ptr [rsp+0x38], 0xe  [payload +0x18]
     | unk64 v_3 = fn_1703a0(&slot_8, "elapsed", 7, v_2);
     | if (v_3 == 0)
@@ -98,7 +98,7 @@ display 0x2368bf  in 0x236880  variant 14 (0xe)  table 0x4b1b04  tag u64 [rdi+0x
     | if (v_5 != 1) { … goto L_19228b; }
     | switch (slot_98e)
     | if (slot_940 != 1)
-    | if ((i64)(lhs_191f44 + 1) <= 0) { … unreachable(); }
+    | if ((i64)*(u64 *)(ptr_42) <= 0) { … unreachable(); }
     | else of if (v_49 != 0)
     > fn_42de60(&slot_4b0, "RUST_MIN_STACK", 14);
       if (slot_4b0 == v_47) {
@@ -111,7 +111,7 @@ display 0x2368bf  in 0x236880  variant 14 (0xe)  table 0x4b1b04  tag u64 [rdi+0x
 *Output cut here: lines 1–60 of 97 shown.*
 
 ```stderr
-xref: load 2.3ms, total 1.0s
+xref: load 2.7ms, total 1.0s
 ```
 <!-- /xref -->
 
@@ -143,5 +143,5 @@ This example also shows the limits of the method. A small tag value such as 14 i
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.12 (the remapped Linux x86-64 release build of e1cae014, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

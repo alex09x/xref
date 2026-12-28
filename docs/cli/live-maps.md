@@ -38,23 +38,23 @@ addresses belong to that run; ASLR changes them on every start.
 
 <!-- xref:run max=20 -->
 ```console
-$ xref -b rg live maps --pid 1793978
+$ xref -b rg live maps --pid 2344918
 ```
 
 ```text output
-pid 1793978  starttime 1934806976  match verified_sha256  pie_slide +0x761a54a00000  alive true  changed false
-0x55557acc7000..0x55557acc8000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
-0x55557acc8000..0x55557acc9000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x761a54600000..0x761a54a00000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x761a54a00000..0x761a54f86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
-0x761a55185000..0x761a5524b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
-0x761a5524b000..0x761a55297000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x761a553ad000..0x761a553ae000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x761a553ae000..0x761a553b0000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x761a553b0000..0x761a553b2000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7fff1c4e5000..0x7fff1c506000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7fff1c576000..0x7fff1c57a000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7fff1c57a000..0x7fff1c57c000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
+pid 2344918  starttime 1936238921  match verified_sha256  pie_slide +0x7b4b26c00000  alive true  changed false
+0x555584359000..0x55558435a000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
+0x55558435a000..0x55558435b000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x7b4b26800000..0x7b4b26c00000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7b4b26c00000..0x7b4b27186000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
+0x7b4b27385000..0x7b4b2744b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
+0x7b4b2744b000..0x7b4b27497000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7b4b275bf000..0x7b4b275c0000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x7b4b275c0000..0x7b4b275c2000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7b4b275c2000..0x7b4b275c4000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ffe2d1bc000..0x7ffe2d1dd000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7ffe2d1ec000..0x7ffe2d1f0000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7ffe2d1f0000..0x7ffe2d1f2000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
 13 regions (7 scannable_rwp)
 ```
@@ -79,5 +79,5 @@ pid 1793978  starttime 1934806976  match verified_sha256  pie_slide +0x761a54a00
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.11 (the remapped Linux x86-64 release build of 989243cd, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.12 (the remapped Linux x86-64 release build of e1cae014, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
