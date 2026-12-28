@@ -321,7 +321,7 @@ fn lift_operand_as(image: &Image, ins: &Instruction, index: u32, operand: String
     } else if ins.memory_base() == Register::None && ins.memory_index() == Register::None {
         Some(ins.memory_displacement64())
     } else {
-        None
+        address::in_text(&operand)
     };
     // A load that is not a constant reads a float from memory: `*(f32 *)`, `*(f64 *)`.
     let typed = |ty: &str| {
@@ -490,6 +490,7 @@ pub fn rip_memory_address(ins: &Instruction) -> Option<u64> {
     }
 }
 
+pub mod address;
 mod bits;
 pub mod fused;
 pub mod guards;

@@ -905,6 +905,17 @@ xref: load 62.4µs, total 805.5µs
 ```
 <!-- /xref -->
 
+### Constants behind a register
+
+Free Pascal reads its constants through a register. This is `Frexp` of its runtime, which takes a
+number apart: the absolute value, 0.5 and 1.0 stand where the code loads their addresses:
+
+<!-- xref:run max=45 -->
+```console
+$ xref -b items.x86_64.elf c 0x4047f0
+```
+<!-- /xref -->
+
 ### A string instruction
 
 `append` in `tests/fixtures/native/strings.c` copies bytes with `rep movsb` and writes a 0
@@ -980,7 +991,8 @@ Other forms that a listing can have:
 - `(a < b ? c : d)` is also what a compiler makes with `cmpltsd`, `andpd`, `andnpd` and `orpd`,
   or with `vblendvpd`. `fabs(x)`, `-x` and `copysign(x, y)` stand for masks of the sign, also when
   the mask is loaded in front of a loop. `f64_from_bits(-(u64)(a < b))` is such a mask itself
-  (v0.14.12).
+  (v0.14.12). The mask and other constants are found through a register too, as Free Pascal reads
+  them: `lea rdx, [mask]; andpd xmm1, [rdx]` (v0.14.13).
 - `(f64)(i32)(x)` is a double that `cvttpd2dq` or `cvttsd2si` has cut to a whole number. For a
   NaN and for what does not fit, the processor gives `i32_min`, and C leaves it open.
 - `(f32)(x)` in front of an operand keeps the operation in single precision: the variable of the

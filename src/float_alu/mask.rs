@@ -179,15 +179,7 @@ fn instruction_at(ctx: &FnCtx<'_>, ip: u64) -> Option<Instruction> {
 /// whose value pseudo-C named after the load that filled it (`fp_<ip>`), when that load read one.
 fn operand_constant(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index: u32, ty: &str) -> Option<u64> {
     match ins.op_kind(index) {
-        OpKind::Memory => {
-            let address = if ins.is_ip_rel_memory_operand() {
-                Some(ins.ip_rel_memory_address())
-            } else {
-                (ins.memory_base() == Register::None && ins.memory_index() == Register::None)
-                    .then(|| ins.memory_displacement64())
-            }?;
-            constant(ctx.image, address, ty)
-        }
+        OpKind::Memory => constant(ctx.image, super::address::known(state, ins)?, ty),
         OpKind::Register => {
             let register = crate::sig::xmm::xmm_index(ins.op_register(index));
             let held = ctx.xmm_live.zip(register).and_then(|(live, register)| live.masks.at(ins.ip(), register));
@@ -236,7 +228,7 @@ fn by_constant(image: &Image, insns: &[Instruction], at: usize) -> Option<&'stat
         return None;
     }
     let address = |index: u32| match ins.op_kind(index) {
-        OpKind::Memory => crate::scan::memory_address(ins),
+        OpKind::Memory => super::address::before(insns, at, &|_| false),
         OpKind::Register => {
             let register = ins.op_register(index).full_register();
             let sets = |ins: &&Instruction| ins.op0_register().full_register() == register;
@@ -266,9 +258,7 @@ pub fn step(
     ins_idx: usize,
     block: &mut crate::cfg::Block,
 ) -> bool {
-    if ctx.xmm_live.is_some_and(|live| live.masks.is_load(ins))
-        && let Some(address) = rip_memory_address(ins)
-    {
+    if let Some(address) = ctx.xmm_live.and_then(|live| live.masks.loaded_by(ins)) {
         // The operations with the mask name what they do.
         let bits = constant(ctx.image, address, F64).filter(|&bits| mask(bits, F64, Operation::And).is_some());
         let single = || format!("f32_from_bits({:#x})", constant(ctx.image, address, F32).unwrap_or_default());

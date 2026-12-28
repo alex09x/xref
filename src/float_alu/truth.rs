@@ -36,7 +36,19 @@ fn opening(text: &str) -> Option<usize> {
     None
 }
 
-/// `(isnan(a) || isnan(a))`, as `ucomisd xmm0, xmm0; jp` prints, is `isnan(a)`.
+/// Whether `test` asks a number that the listing names, `isnan(0.5)`: it is none.
+fn asks_constant(test: &str) -> bool {
+    test.strip_prefix("isnan(").and_then(|text| text.strip_suffix(')')).is_some_and(is_constant)
+}
+
+/// Whether `text` is a number such as `-1.25f`.
+pub fn is_constant(text: &str) -> bool {
+    let number = text.strip_prefix('-').unwrap_or(text);
+    number.starts_with(|first: char| first.is_ascii_digit()) && number.trim_end_matches('f').parse::<f64>().is_ok()
+}
+
+/// `(isnan(a) || isnan(a))`, as `ucomisd xmm0, xmm0; jp` prints, is `isnan(a)`, and so is
+/// `(isnan(a) || isnan(0.5))`.
 fn one_nan(text: &str) -> String {
     const NAN: &str = "isnan(";
     const OR: &str = " || ";
@@ -44,13 +56,20 @@ fn one_nan(text: &str) -> String {
     let mut left = text;
     while let Some(at) = left.find("(isnan(") {
         let from = &left[at + 1..];
-        let end = opening_end(&from[NAN.len()..]).map(|length| NAN.len() + length + 1);
-        let same = end.filter(|&end| {
-            from[end..].starts_with(OR)
-                && from[end + OR.len()..].starts_with(&from[..end])
-                && from[2 * end + OR.len()..].starts_with(')')
+        // One test up to its bracket, and the text behind it.
+        let end = |call: &str| {
+            let length = opening_end(call.strip_prefix(NAN)?)?;
+            Some(NAN.len() + length + 1)
+        };
+        let both = end(from).and_then(|first| {
+            let behind = from[first..].strip_prefix(OR)?;
+            let second = end(behind).filter(|&second| behind[second..].starts_with(')'))?;
+            let (one, other) = (&from[..first], &behind[..second]);
+            let kept = if one == other || asks_constant(other) { Some(one) } else { None };
+            let kept = kept.or_else(|| asks_constant(one).then_some(other))?;
+            Some((kept, first + OR.len() + second + 1))
         });
-        let Some(end) = same else {
+        let Some((kept, length)) = both else {
             out.push_str(&left[..=at]);
             left = from;
             continue;
@@ -59,8 +78,8 @@ fn one_nan(text: &str) -> String {
         // The brackets of an `if` stay.
         let bare = out.ends_with(['!', '(']) || OPERATORS.iter().any(|operator| out.ends_with(operator));
         let (open, close) = if bare { ("", "") } else { ("(", ")") };
-        out.extend([open, &from[..end], close]);
-        left = &from[2 * end + OR.len() + 1..];
+        out.extend([open, kept, close]);
+        left = &from[length..];
     }
     out.push_str(left);
     out
@@ -116,6 +135,8 @@ mod tests {
         assert_eq!(simplify("return (!(isnan(f(a)) || isnan(f(a))) ? a : b);"), "return (!isnan(f(a)) ? a : b);");
         assert_eq!(simplify("if (isnan(a) || isnan(a)) {"), "if (isnan(a)) {");
         assert_eq!(simplify("x = ((isnan(a) || isnan(a)) || c);"), "x = (isnan(a) || c);");
+        assert_eq!(simplify("if (isnan(a) || isnan(0.5)) break;"), "if (isnan(a)) break;");
+        assert_eq!(simplify("x = !(isnan(-2.0f) || isnan(b)) && c;"), "x = !isnan(b) && c;");
         let two = "if (isnan(a) || isnan(b)) {";
         assert_eq!(simplify(two), two);
     }

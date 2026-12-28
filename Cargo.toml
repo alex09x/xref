@@ -1,6 +1,6 @@
 [package]
 name = "xref-code"
-version = "0.14.12"
+version = "0.14.13"
 authors = ["Alexander Panasenko <alex@prod.codes>"]
 edition = "2024"
 rust-version = "1.88"

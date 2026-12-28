@@ -7,7 +7,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-//! tests/fixtures/native/simd.c (#562 to #571). tests/roundtrip.rs compares what such listings compute.
+//! tests/fixtures/native/simd.c (#562 to #571) and masks.s (#573). tests/roundtrip.rs compares what such listings compute.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -109,4 +109,17 @@ fn a_counter_is_no_result_of_a_function_with_a_number() -> Test {
 fn a_float_is_computed_as_a_float() -> Test {
     has(ARM, "ratio", &["(f64)((f32)v_1 / (f32)v_2)"])?;
     has(X86, "ratio", &["((f32)(arg_f0) / (f32)(arg_f1))"])
+}
+
+/// Free Pascal takes the address of a constant into a register first.
+#[test]
+fn a_constant_behind_a_register_is_a_number() -> Test {
+    const MASKS: &str = "masks.x86_64.elf";
+    has(MASKS, "small", &["= fabs(arg_f0);", " >= 0.5"])?;
+    has(MASKS, "sizes", &["f64 sizes(", " + fabs(fp_"])?;
+    has(MASKS, "third", &["return (arg_f0 * 1.25);"])?;
+    // In a loop the register goes on.
+    has(MASKS, "total", &["*(f64 *)(ptr_1)", "ptr_1 = (ptr_1 + 8);"])?;
+    let pascal = "../pascal/items.symtab.x86_64.elf";
+    has(pascal, "FREXP", &["= fabs(arg_f0); if (fp_404804 < 0.5) {", "if (isnan(fp_404841)) break;", "(arg_f0 * 2.0)"])
 }

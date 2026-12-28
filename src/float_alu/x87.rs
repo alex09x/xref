@@ -67,10 +67,7 @@ pub fn extended(bytes: &[u8; 10]) -> f64 {
 fn memory(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index: u32, integer: bool) -> String {
     let size = ins.memory_size().size();
     let text = ctx.op(state, ins, index);
-    let address = super::rip_memory_address(ins).or_else(|| {
-        (ins.memory_base() == Register::None && ins.memory_index() == Register::None)
-            .then(|| ins.memory_displacement64())
-    });
+    let address = super::address::known(state, ins);
     if !integer && let Some(bytes) = address.and_then(|va| read_only_bytes(ctx.image, va, size)) {
         match size {
             4 => return float_literal(u32::from_le_bytes(bytes.try_into().unwrap_or_default())),

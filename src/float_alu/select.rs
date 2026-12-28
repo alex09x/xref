@@ -183,7 +183,7 @@ fn operand(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index: u32, ty
     if ins.op_kind(index) != OpKind::Memory {
         return None;
     }
-    let Some(address) = crate::scan::memory_address(ins) else {
+    let Some(address) = super::address::known(state, ins) else {
         // A number that is on the stack with all of its register.
         let text = ctx.op(state, ins, index);
         return (ctx.types.declared_type(&text) == Some(ty)).then_some(text);

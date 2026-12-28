@@ -277,6 +277,10 @@ fn float(left: &str, right: &str, code: u8) -> String {
         13 => format!("!({left} > {right})"),
         6 if left == right => format!("isnan({left})"),
         _ if left == right => format!("!isnan({left})"),
+        // A constant is no NaN.
+        6 | 7 if crate::float_alu::truth::is_constant(right) => {
+            format!("{}isnan({left})", if code == 6 { "" } else { "!" })
+        }
         6 => format!("(isnan({left}) || isnan({right}))"),
         _ => format!("!(isnan({left}) || isnan({right}))"),
     }

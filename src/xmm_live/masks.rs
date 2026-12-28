@@ -26,13 +26,16 @@ pub struct Masks {
     uses: HashMap<(u64, u8), u64>,
     /// The constants among them.
     loaded: HashSet<u64>,
+    /// By the address of an instruction that loads a mask: the address of the constant.
+    loads: HashMap<u64, u64>,
 }
 
-/// The address of the sign mask that `ins` loads into a register.
-fn load(image: &Image, ins: &Instruction) -> Option<u64> {
+/// The address of the sign mask that `insns[at]` loads into a register.
+fn load(image: &Image, insns: &[Instruction], at: usize, is_target: &dyn Fn(usize) -> bool) -> Option<u64> {
+    let ins = &insns[at];
     let _ = xmm_index(ins.op0_register()).filter(|_| ins.op0_kind() == OpKind::Register)?;
     crate::float_alu::loads(ins)
-        .then(|| crate::float_alu::rip_memory_address(ins))
+        .then(|| crate::float_alu::address::before(insns, at, is_target))
         .flatten()
         .filter(|&address| crate::float_alu::is_mask(image, address))
 }
@@ -40,9 +43,15 @@ fn load(image: &Image, ins: &Instruction) -> Option<u64> {
 impl Masks {
     /// `kill` are the registers that each instruction writes, and `succs` the instructions after it.
     pub fn find(image: &Image, insns: &[Instruction], kill: &[u16], succs: &[Vec<usize>]) -> Self {
+        let mut targets = vec![false; insns.len()];
+        for (at, next) in succs.iter().enumerate().flat_map(|(at, next)| next.iter().map(move |&next| (at, next))) {
+            targets[next] |= next != at + 1;
+        }
+        let is_target = |at: usize| targets.get(at).copied().unwrap_or(false);
         let loads: HashMap<usize, u64> =
-            insns.iter().enumerate().filter_map(|(at, ins)| Some((at, load(image, ins)?))).collect();
-        let mut found = Self::default();
+            (0..insns.len()).filter_map(|at| Some((at, load(image, insns, at, &is_target)?))).collect();
+        let by_ip = loads.iter().map(|(&at, &address)| (insns[at].ip(), address)).collect();
+        let mut found = Self { loads: by_ip, ..Self::default() };
         if loads.is_empty() {
             return found;
         }
@@ -92,9 +101,8 @@ impl Masks {
         self.uses.get(&(ip, register)).copied()
     }
 
-    /// Whether some instruction uses the constant that `ins` loads as a mask of the sign.
-    pub fn is_load(&self, ins: &Instruction) -> bool {
-        crate::float_alu::loads(ins)
-            && crate::float_alu::rip_memory_address(ins).is_some_and(|address| self.loaded.contains(&address))
+    /// The address of the constant that `ins` loads, when some instruction uses it as a mask of the sign.
+    pub fn loaded_by(&self, ins: &Instruction) -> Option<u64> {
+        self.loads.get(&ins.ip()).copied().filter(|address| self.loaded.contains(address))
     }
 }

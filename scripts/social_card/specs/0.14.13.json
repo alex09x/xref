@@ -1,0 +1,11 @@
+{
+  "version": "0.14.13",
+  "new": [
+    "c: Free Pascal"
+  ],
+  "headline": "Constants behind a register",
+  "subline": "Free Pascal takes the address of a constant first. Masks and numbers print as fabs, 0.5 and 1.0.",
+  "page": "c",
+  "example": "Constants behind a register",
+  "keep": "^(\\$|void|f64|  |})"
+}
