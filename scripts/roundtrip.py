@@ -15,7 +15,10 @@ pointer, with `--numbers` they compute in floating point.
 
 Needs clang and ld.lld. A function that differs prints with its first pair of arguments, the result of the
 source and that of the listing, and then as C and as its listing. The exit status says whether one does; a
-listing that does not compile, or has an instruction that is left as a comment, is only counted."""
+listing that does not compile, or has an instruction that is left as a comment, is only counted.
+
+A result of `--numbers` that differs only in the sign of a zero can come from the compiler. The source runs as
+clang compiles it with -O1, and its -O0 code can give the other zero for the same function."""
 
 import collections
 import re
@@ -88,7 +91,11 @@ def compare(xref, folder, kind, count, arch, level):
         listing = wrapper(kind, number, text[text.index("*/") + 2 :].strip(), arch)
         # `((f64 *)0x200300)[flag]` reads a constant, and `ptr_1 = 0x200300;` leads to one.
         in_data = lambda at: placed(at) if int(at[2], 16) in addresses else at[0]
-        listing = re.sub(r"(\*\)\(?|\bptr_\d+ = )(0x[0-9a-f]+)\b", in_data, listing)
+        # So does a variable that an address starts with.
+        pages = set(re.findall(r"\*\)\((\w+) \+", listing))
+        page = lambda at: f"{at[1]} = {placed(at)[len(at[1]) :]}" if at[1] in pages else at[0]
+        listing = re.sub(r"\b(v_\d+) = (0x[0-9a-f]+)(?=;)", page, listing)
+        listing = re.sub(r"(\*\)\((?:\w+ \+ )?|\*\)|\bptr_\d+ = )(0x[0-9a-f]+)\b", in_data, listing)
         (folder / "one.c").write_text(f"{include}extern const u8 image[];\n{listing}")
         errors = run(["clang", "-fsyntax-only", *COMPILE, "one.c"], folder, check=False).stderr
         left = re.search(r"/\* (?!callers|table|truncates|rounds|after)([a-z][a-z0-9.]+) [^*]*(?:,|\[)[^*]*\*/", listing)

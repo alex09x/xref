@@ -376,7 +376,9 @@ pub fn is_single(text: &str, single: &dyn Fn(&str) -> bool) -> bool {
     if let Some((_, one, other)) = crate::brackets::choice(text) {
         return is_single(one, single) && is_single(other, single);
     }
-    let text = crate::brackets::trim_parens(text.strip_prefix('-').unwrap_or(text));
+    if let Some(positive) = text.strip_prefix('-') {
+        return is_single(positive, single);
+    }
     if text.starts_with(|first: char| first.is_ascii_digit()) && text.contains('.') {
         return text.ends_with('f');
     }

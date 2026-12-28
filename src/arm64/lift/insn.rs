@@ -747,6 +747,9 @@ fn load(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
     };
     let loaded = get(&address);
     let second = pair.then(|| get(&offset(&address, width(ty))));
+    // `ldrsh w8` leaves zeros above the 32 bits.
+    let short = matches!(instruction.opcode, Opcode::LDRSB | Opcode::LDRSH | Opcode::LDURSB | Opcode::LDURSH);
+    let loaded = if short { arith::held(state, instruction, loaded) } else { loaded };
     if let Some(register) = register(&ops[0]) {
         state.write(register, loaded);
     }

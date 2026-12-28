@@ -170,7 +170,14 @@ fn step_return(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
         ReturnKind::Single("u32" | "i32") => {
             format!("return {};", crate::c_types::stored(&state.reg(Register::RAX), 32))
         }
-        ReturnKind::Single(_) | ReturnKind::NoReturn => format!("return {};", state.reg(Register::RAX)),
+        ReturnKind::Single(ty) => {
+            let value = state.reg(Register::RAX);
+            // `eax` has zeros above it, and an `i32` below 0 would go on with its sign.
+            let long = matches!(ty, "unk64" | "u64" | "i64" | "usize");
+            let short = long && ctx.types.declared_type(&value) == Some("i32");
+            if short { format!("return (u32){value};") } else { format!("return {value};") }
+        }
+        ReturnKind::NoReturn => format!("return {};", state.reg(Register::RAX)),
         ReturnKind::Float(_) => format!("return {};", xmm0.clone().unwrap_or_default()),
     };
     if let (Some(ty), Some(value), false) = (ctx.xmm0_note, xmm0, float_ret) {

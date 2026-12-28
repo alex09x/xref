@@ -386,12 +386,25 @@ fn sync_slot(slot_ty: &mut HashMap<i64, &'static str>, (norm, width): (i64, u8),
     }
 }
 
-/// Whether `ins` sets all 8 bytes of its register from a load or a sum: for the lower half a compiler takes the
-/// shorter `mov eax, [rdi]` and `add eax, ecx`.
+/// Whether `ins` sets all 8 bytes of its register: for the lower half a compiler takes the shorter
+/// `mov eax, [rdi]` and `add eax, ecx`.
 fn sets_whole(ins: &Instruction) -> bool {
-    let loads = ins.mnemonic() == Mnemonic::Mov && ins.op1_kind() == OpKind::Memory;
-    let sums = matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Lea);
-    (loads || sums) && ins.op0_kind() == OpKind::Register && ins.op0_register().size() == 8
+    let whole = ins.op0_kind() == OpKind::Register && ins.op0_register().is_gpr64();
+    let constant = ins.op_count() == 2 && !matches!(ins.op1_kind(), OpKind::Register | OpKind::Memory);
+    let sets = matches!(
+        ins.mnemonic(),
+        Mnemonic::Mov
+            | Mnemonic::Lea
+            | Mnemonic::Add
+            | Mnemonic::Sub
+            | Mnemonic::Or
+            | Mnemonic::Xor
+            | Mnemonic::And
+            | Mnemonic::Imul
+            | Mnemonic::Neg
+            | Mnemonic::Not
+    );
+    whole && sets && !(constant && ins.mnemonic() == Mnemonic::Mov)
 }
 
 /// Whether a variable of which the code reads `bytes` bytes can have the type `ty` (#540).

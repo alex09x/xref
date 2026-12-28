@@ -122,7 +122,7 @@ fn a_part_of_a_register_has_a_cast_where_the_rest_can_be_set() -> Test {
 fn an_arm64_condition_has_its_sign() -> Test {
     for (name, line) in [
         // `cmn w8, #0xb` compares with -11.
-        ("digit", "if ((u32)(*(i8 *)arg_0 - 0x3a) <= 0xfffffff5) {"),
+        ("digit", "if ((u32)*(i8 *)arg_0 - 0x3a <= 0xfffffff5) {"),
         ("graphs", "if (v_2 - 0x20 >= 0x5f) {"),
         ("low", "return (i32)*(u32 *)arg_0 < 5 ?"),
         ("few", "return *(u32 *)(arg_0 + 0x4) < 5 ?"),
