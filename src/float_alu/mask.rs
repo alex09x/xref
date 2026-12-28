@@ -227,8 +227,13 @@ fn by_constant(image: &Image, insns: &[Instruction], at: usize) -> Option<&'stat
     if integer(ins.mnemonic()) && !registers.any(|index| is_number(insns, at, ins.op_register(index).full_register())) {
         return None;
     }
+    // Only the few masks behind a register ask for the jumps.
+    let is_target = |index: usize| {
+        let to = insns[index].ip();
+        insns.iter().any(|jump| crate::scan::branch_target(jump) == Some(to))
+    };
     let address = |index: u32| match ins.op_kind(index) {
-        OpKind::Memory => super::address::before(insns, at, &|_| false),
+        OpKind::Memory => super::address::before(insns, at, &is_target),
         OpKind::Register => {
             let register = ins.op_register(index).full_register();
             let sets = |ins: &&Instruction| ins.op0_register().full_register() == register;

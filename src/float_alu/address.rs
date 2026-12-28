@@ -10,27 +10,35 @@
 //! Free Pascal takes the address of a constant into a register first: `lea rdx, [mask]; andpd xmm1, [rdx]`
 //! (#573).
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
+use iced_x86::{CodeSize, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
 use crate::expr::State;
 
 /// How far in front of its use the address is looked for.
 const NEAR: usize = 16;
 
-/// The base register of the operand in memory, when the address has nothing else but an offset.
+/// The base register of the operand in memory, when the address has nothing else but an offset. `[edx]` in code of
+/// 64 bits takes a part of the register, and is none.
 fn base(ins: &Instruction) -> Option<Register> {
     let memory = (0..ins.op_count()).any(|index| ins.op_kind(index) == OpKind::Memory);
     let plain = ins.memory_index() == Register::None && !matches!(ins.segment_prefix(), Register::FS | Register::GS);
     let base = ins.memory_base();
-    (memory && plain && base.is_gpr()).then(|| base.full_register())
+    let whole = if ins.code_size() == CodeSize::Code32 { base.is_gpr32() } else { base.is_gpr64() };
+    (memory && plain && whole).then_some(base)
+}
+
+/// `place` and the offset of the operand of `ins` in memory.
+fn sum(place: u64, ins: &Instruction) -> u64 {
+    let address = place.wrapping_add(ins.memory_displacement64());
+    if ins.code_size() == CodeSize::Code32 { address & 0xffff_ffff } else { address }
 }
 
 /// The address that the operand of `ins` in memory has in every run: its own, or one that a register of the
 /// block holds.
 pub fn known(state: &State, ins: &Instruction) -> Option<u64> {
     crate::scan::memory_address(ins).or_else(|| {
-        let place = state.rodata_ptrs.get(&base(ins)?)?;
-        Some(place.wrapping_add(ins.memory_displacement64()))
+        let place = state.rodata_ptrs.get(&base(ins)?.full_register())?;
+        Some(sum(*place, ins))
     })
 }
 
@@ -49,11 +57,14 @@ pub fn before(insns: &[Instruction], at: usize, is_target: &dyn Fn(usize) -> boo
             return None;
         }
         let writes = factory.info(set).used_registers().iter().any(|used| {
-            used.register().full_register() == base && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
+            used.register().full_register() == base.full_register()
+                && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
         });
         if writes {
-            let place = crate::scan::memory_address(set).filter(|_| set.mnemonic() == Mnemonic::Lea)?;
-            return Some(place.wrapping_add(ins.memory_displacement64()));
+            // `lea edx, [..]` cuts the address in code of 64 bits.
+            let brings = set.mnemonic() == Mnemonic::Lea && set.op0_register() == base;
+            let place = crate::scan::memory_address(set).filter(|_| brings)?;
+            return Some(sum(place, ins));
         }
     }
     None
@@ -82,6 +93,11 @@ mod tests {
         assert_eq!(before(&insns, 2, &|_| false), Some(0x1107 + 8));
         // A loop that begins behind the `lea` can come with another address.
         assert_eq!(before(&insns, 2, &|index| index == 1), None);
+        // lea edx, [rip+0x100]; andpd xmm1, [rdx], and lea rdx, [rip+0x100]; andpd xmm1, [edx]
+        let short = [0x8d, 0x15, 0, 1, 0, 0, 0x66, 0x0f, 0x54, 0x0a];
+        assert_eq!(before(&decoded(&short), 1, &|_| false), None);
+        let part = [0x48, 0x8d, 0x15, 0, 1, 0, 0, 0x67, 0x66, 0x0f, 0x54, 0x0a];
+        assert_eq!(before(&decoded(&part), 1, &|_| false), None);
         // lea rdx, [rip+0x100]; add rdx, 8; andpd xmm1, [rdx]
         let moved = [0x48, 0x8d, 0x15, 0, 1, 0, 0, 0x48, 0x83, 0xc2, 0x08, 0x66, 0x0f, 0x54, 0x0a];
         assert_eq!(before(&decoded(&moved), 2, &|_| false), None);
