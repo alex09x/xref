@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use iced_x86::{Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::brackets::trim_parens;
 use crate::c_step::FnCtx;
@@ -65,10 +65,16 @@ fn number_in(
     let sets = |ins: &&Instruction| {
         ins.op0_kind() == OpKind::Register && ins.op0_register().full_register() == register && ins.op_count() > 1
     };
-    let Some(set_at) = insns[..at].iter().rposition(|ins| sets(&ins)) else {
+    let calls = |ins: &Instruction| matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+    let Some(set_at) = insns[..at].iter().rposition(|ins| sets(&ins) || calls(ins)) else {
         return params.iter().find(|param| param.index == index).map(|param| param.ty);
     };
     let set = &insns[set_at];
+    if calls(set) {
+        // The result of the call.
+        let target = crate::graph::call_target(image, set).filter(|_| index == 0)?;
+        return crate::sig::callee_float_abi(image, target).1;
+    }
     if set.is_string_instruction() || is_whole_move(set) {
         return None;
     }

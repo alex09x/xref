@@ -232,7 +232,19 @@ fn classify_rw(
     out.is_zero =
         m == Mnemonic::Mov && ins.op0_kind() == OpKind::Register && crate::scan::immediates(ins).next() == Some(0);
     let has_mem = (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory);
-    let writes_mem = ins.op0_kind() == OpKind::Memory && !matches!(m, Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Lea);
+    // `mul byte ptr [rdi]` and `push [rdi]` only read their one operand.
+    let takes = matches!(
+        m,
+        Mnemonic::Mul
+            | Mnemonic::Imul
+            | Mnemonic::Div
+            | Mnemonic::Idiv
+            | Mnemonic::Push
+            | Mnemonic::Call
+            | Mnemonic::Jmp
+    );
+    let writes_mem =
+        ins.op0_kind() == OpKind::Memory && !takes && !matches!(m, Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Lea);
     let reads_mem =
         has_mem && m != Mnemonic::Lea && (!writes_mem || (ins.op_count() > 1 && ins.op1_kind() == OpKind::Memory));
     out.mem_rw = (reads_mem, writes_mem);

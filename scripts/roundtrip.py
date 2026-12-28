@@ -93,7 +93,7 @@ def compare(xref, folder, kind, count, arch, level):
         in_data = lambda at: placed(at) if int(at[2], 16) in addresses else at[0]
         # So does a variable that an address starts with.
         pages = set(re.findall(r"\*\)\((\w+) \+", listing))
-        page = lambda at: f"{at[1]} = {placed(at)[len(at[1]) :]}" if at[1] in pages else at[0]
+        page = lambda at: f"{at[1]} = {placed(at)[len(at[1]) :]}" if at[1] in pages and int(at[2], 16) in addresses else at[0]
         listing = re.sub(r"\b(v_\d+) = (0x[0-9a-f]+)(?=;)", page, listing)
         listing = re.sub(r"(\*\)\((?:\w+ \+ )?|\*\)|\bptr_\d+ = )(0x[0-9a-f]+)\b", in_data, listing)
         (folder / "one.c").write_text(f"{include}extern const u8 image[];\n{listing}")
