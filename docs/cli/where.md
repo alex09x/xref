@@ -52,7 +52,7 @@ $ xref -b xref.stripped where src/loops.rs
 ```
 
 ```stderr
-xref: load 648.7µs, total 1.9ms
+xref: load 625.1µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -71,7 +71,7 @@ $ xref -b xref.stripped where src/image.rs --line 46
 ```
 
 ```stderr
-xref: load 587.5µs, total 1.8ms
+xref: load 578.0µs, total 1.9ms
 ```
 <!-- /xref -->
 
@@ -87,5 +87,5 @@ xref: load 587.5µs, total 1.8ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.17 (the remapped Linux x86-64 release build of af2a81d3, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.18 (the remapped Linux x86-64 release build of 0504225d, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
