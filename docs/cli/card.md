@@ -73,7 +73,7 @@ exits:
 ```
 
 ```stderr
-xref: load 2.5ms, total 30.2ms
+xref: load 2.6ms, total 76.7ms
 ```
 <!-- /xref -->
 
@@ -132,7 +132,7 @@ $ xref -b rg card 0x1835f0 --json
 *Output cut here: lines 1–30 of 177 shown.*
 
 ```stderr
-xref: load 2.4ms, total 29.6ms
+xref: load 2.4ms, total 74.4ms
 ```
 <!-- /xref -->
 
@@ -147,5 +147,5 @@ xref: load 2.4ms, total 29.6ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.18 (the remapped Linux x86-64 release build of 0504225d, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of 4d7c2486, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
