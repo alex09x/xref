@@ -187,9 +187,6 @@ impl StackFrame {
         out.aside = crate::wide_slots::put_aside(image, &insns, &out.norm_by_ip, &sig.float_params);
         for at in out.aside.keys() {
             env.whole.remove(at);
-            if let Some(slot) = out.slots.get_mut(at) {
-                slot.holds_number();
-            }
         }
         out.passed = crate::i386::passed::Passed::read(image, code, &track, &out.saves, &|callee| {
             crate::i386::passed::taken_by(image, callee, &crate::sig::fn_sig(image, callee))
@@ -198,6 +195,12 @@ impl StackFrame {
             out.slots.entry(slot.offset).or_insert(slot);
         }
         out.finalize_overlaps_and_spills(env.any_indexed, &env.whole);
+        // Behind the search for overlaps: the store changes all 16 bytes.
+        for at in out.aside.keys() {
+            if let Some(slot) = out.slots.get_mut(at) {
+                slot.holds_number();
+            }
+        }
         out
     }
 
