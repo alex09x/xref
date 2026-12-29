@@ -166,9 +166,10 @@ EOF
     elif grep -q 'download failed' "$WORK/err"; then ok "fetch refuses an HTTPS -> HTTP redirect"
     else bad "redirect test did not run as expected"; cat "$WORK/err"; fi
     # Control: an unrestricted curl does follow the redirect to http (it then fails to connect to port 9),
-    # so the refusal above comes from the protocol flags, not from the server.
-    curl --cacert "$WORK/cert.pem" -fsSL "$URL" -o /dev/null 2>"$WORK/err2"
-    if grep -q '127.0.0.1 port 9\|Failed to connect\|Could not connect' "$WORK/err2"; then
+    # so the refusal above comes from the protocol flags, not from the server. The text of that error depends on
+    # the system, the last address does not.
+    LAST=$(curl --cacert "$WORK/cert.pem" -fsSL -w '%{url_effective}' "$URL" -o /dev/null 2>"$WORK/err2")
+    if [ "$LAST" = "http://127.0.0.1:9/payload" ]; then
         ok "control: unrestricted curl follows the redirect to http"
     else bad "control did not follow the redirect"; cat "$WORK/err2"; fi
 else
