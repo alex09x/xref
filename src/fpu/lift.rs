@@ -237,7 +237,9 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         // The stack moves on under an instruction that stays a comment.
         crate::bit_ops::comment(ctx, state, ins, block);
         crate::string_ops::name_results(ctx, state, ins, ins_idx, block);
-        state.fpu_status = None;
+        if !matches!(mnemonic, M::Fnstcw | M::Fstcw | M::Fnstsw | M::Fstsw) {
+            state.fpu_status = None;
+        }
         for at in 0..usize::try_from(-moves).unwrap_or(0) {
             let name = named(ins, if at == 0 { "" } else { "_1" }, &format!("st{at}"), block);
             state.x87.push(name);
@@ -282,7 +284,7 @@ fn compute(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut Bl
         let value = named(ins, "", &text, block);
         set(state, pops, value);
         if matches!(mnemonic, M::Fprem | M::Fprem1) {
-            state.fpu_status = Some(Status::Clear);
+            state.fpu_status = Some(Status::Whole);
         }
     } else {
         return false;
@@ -330,7 +332,7 @@ fn lift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, b
             let value = named(ins, "", &first, block);
             set(state, 0, value);
             state.x87.push(second);
-            state.fpu_status = Some(Status::Clear);
+            state.fpu_status = Some(Status::Whole);
         }
         M::Fxtract => {
             let value = peek(state, 0);
@@ -356,18 +358,20 @@ fn lift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, b
         }
         M::Fnstsw | M::Fstsw => {
             let Some(status) = &state.fpu_status else { return false };
-            if ins.op0_kind() == OpKind::Register && status::is_only_tested(ctx, ins_idx) {
+            if ins.op0_kind() == OpKind::Register && status::is_only_tested(ctx, ins_idx, status) {
                 return true;
             }
-            let text = status::text(status);
+            let Some(text) = status::text(status) else { return false };
             let _ = assign(ctx, state, ins, ins_idx, text, &mut block.stmts);
         }
         // `ffree st(0); fincstp` pops.
         M::Fincstp => {
             state.x87.pop();
         }
+        // A word that only comes back to `fldcw` needs no line.
+        M::Fnstcw | M::Fstcw => return ctx.ssa.fpu.as_ref().is_some_and(|stack| stack.makes_word(ins.ip())),
         // Control words, and stack housekeeping: no value changes.
-        M::Fldcw | M::Fnstcw | M::Fstcw | M::Wait | M::Fnclex | M::Fclex | M::Ffree | M::Ffreep | M::Fnop => {}
+        M::Fldcw | M::Wait | M::Fnclex | M::Fclex | M::Ffree | M::Ffreep | M::Fnop => {}
         M::Fninit | M::Finit => state.x87.clear(),
         _ => return false,
     }

@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use iced_x86::{Instruction, MemorySize, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, MemorySize, Mnemonic, OpKind, Register};
 
 use crate::c_step::FnCtx;
 use crate::expr::{State, access_type, stack_name};
@@ -66,8 +66,16 @@ pub fn copied(insns: &[Instruction], loads: &[(usize, usize)]) -> Vec<(usize, &'
     let store = |&(at, argument): &(usize, usize)| {
         let register = insns[at].op0_register();
         let behind = &insns[at + 1..insns.len().min(at + 1 + NEAR)];
-        let stores = |ins: &&Instruction| ins.op0_kind() == OpKind::Memory && ins.op1_register() == register;
-        let store = behind.iter().filter(|ins| moves(ins)).find(stores).filter(|_| moves(&insns[at]))?;
+        let stores =
+            |ins: &Instruction| moves(ins) && ins.op0_kind() == OpKind::Memory && ins.op1_register() == register;
+        // Another value in the register, or another way to the store, ends the copy.
+        let ends = |ins: &Instruction| {
+            let writes = ins.op0_kind() == OpKind::Register
+                && ins.op0_register().full_register() == register.full_register()
+                && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test);
+            writes || ins.flow_control() != FlowControl::Next || ins.stack_pointer_increment() != 0
+        };
+        let store = behind.iter().take_while(|ins| !ends(ins)).find(|ins| stores(ins)).filter(|_| moves(&insns[at]))?;
         Some((argument, place(store)))
     };
     let stores: HashMap<usize, _> = loads.iter().filter_map(store).collect();
@@ -126,7 +134,11 @@ fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
     let at = *stack.norm_by_ip.get(&ins.ip())?;
     let (&start, ty) = stack.numbers.range(..=at).next_back()?;
     let whole = at == start && (memory_type(ins.memory_size()) == Some(ty) || ins.mnemonic() == Mnemonic::Lea);
-    (at < start + bytes(ty) && !whole).then_some((start, at - start))
+    // What goes on behind the number is another use of the place: the arguments of two calls, for example.
+    let end = at + i64::try_from(ins.memory_size().size()).unwrap_or(0);
+    let room = crate::abi::ptr() * i64::try_from(crate::stack_args::places(ty)).unwrap_or(1);
+    let inside = at < start + bytes(ty) && (end <= start + room.max(8) || ins.mnemonic() == Mnemonic::Lea);
+    (inside && !whole).then_some((start, at - start))
 }
 
 /// The part of a number that `ins` reads or writes.
@@ -151,11 +163,14 @@ pub fn store(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, value: &str) ->
         let moves = ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory;
         moves.then(|| crate::scan::immediates(ins).next()).flatten().map(|bits| bits & 0xffff_ffff)
     };
-    let other = |ins: &&Instruction| place(stack, ins).is_some_and(|(at, other)| at == start && other != inside);
+    let half = |ins: &Instruction, inside: i64| matches!(inside, 0 | 4) && ins.memory_size().size() == 4;
+    let other = |ins: &&Instruction| {
+        place(stack, ins).is_some_and(|(at, other)| at == start && other != inside && half(ins, other))
+    };
     let insns = &ctx.ssa.insns;
     let block = |index: usize| ctx.ssa.metas[index].block;
     let near = |index: &usize| block(*index) == block(ins_idx) && constant(&insns[*index]).is_some();
-    if let Some(bits) = constant(ins).filter(|_| stack.numbers.get(&start) == Some(&F64)) {
+    if let Some(bits) = constant(ins).filter(|_| half(ins, inside) && stack.numbers.get(&start) == Some(&F64)) {
         let behind = (ins_idx + 1..insns.len().min(ins_idx + 1 + NEAR)).take_while(near);
         if behind.map(|index| &insns[index]).any(|ins| other(&ins)) {
             return Some(Vec::new());
@@ -246,6 +261,12 @@ fn joined(ty: &str, places: &[String], numbers: &HashSet<String>) -> Option<Stri
             let load = text.strip_prefix("*(u32 *)");
             Some(load.map_or_else(|| format!("f32_from_bits({text})"), |address| format!("*(f32 *){address}")))
         }
+        // One place of 64-bit code has all of it.
+        (F64, Some(&[bits]), _) => Some(crate::float_alu::double_literal(bits)),
+        (F64, None, [text]) => {
+            let load = text.strip_prefix("*(u64 *)");
+            Some(load.map_or_else(|| format!("f64_from_bits({text})"), |address| format!("*(f64 *){address}")))
+        }
         (F64, Some(&[low, high]), _) => Some(crate::float_alu::double_literal(high << 32 | low)),
         (F64, None, [low, high]) => Some(format!("f64_from_bits((u64){high} << 32 | (u32){low})")),
         (F80, Some(parts), _) => {
@@ -289,7 +310,21 @@ pub fn arguments(
 mod tests {
     use std::collections::{BTreeMap, HashSet};
 
-    use super::{arguments, part_of};
+    use super::{arguments, copied, part_of};
+
+    #[test]
+    fn a_copy_ends_where_the_register_gets_another_value() {
+        let decoded = |bytes: &[u8]| -> Vec<iced_x86::Instruction> {
+            iced_x86::Decoder::with_ip(64, bytes, 0x1000, iced_x86::DecoderOptions::NONE).into_iter().collect()
+        };
+        // mov rax, [rsp+8]; mov rdx, [rsp+16]; mov [rsp-24], rax; mov [rsp-16], rdx; fld tbyte ptr [rsp-24]
+        let first = [0x48, 0x8b, 0x44, 0x24, 0x08, 0x48, 0x8b, 0x54, 0x24, 0x10];
+        let last = [0x48, 0x89, 0x44, 0x24, 0xe8, 0x48, 0x89, 0x54, 0x24, 0xf0, 0xdb, 0x6c, 0x24, 0xe8];
+        let loads = [(0, 0), (1, 1)];
+        assert_eq!(copied(&decoded(&[&first[..], &last].concat()), &loads), [(0, "f80")]);
+        // The same with xor eax, eax in between.
+        assert_eq!(copied(&decoded(&[&first[..], &[0x31, 0xc0], &last].concat()), &loads), []);
+    }
 
     #[test]
     fn two_pushes_pass_one_number() {

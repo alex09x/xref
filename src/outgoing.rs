@@ -119,9 +119,13 @@ pub fn keep_passed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
     for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
         let name = &ctx.ssa.webs[web].name;
         if state.passed().any(|text| crate::idents::has_ident(text, name)) {
-            let old = format!("old_{:x}", ins.ip());
-            let ty = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
-            lines.push(format!("{ty} {old} = {name};"));
+            // `mul` sets two registers.
+            let second = if meta.rdx_def_web == Some(web) { "_1" } else { "" };
+            let old = format!("old_{:x}{second}", ins.ip());
+            let unit = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+            let ty = ctx.types.declared_type(name).unwrap_or(unit);
+            let space = if ty.ends_with('*') { "" } else { " " };
+            lines.push(format!("{ty}{space}{old} = {name};"));
             state.passed().for_each(|text| *text = crate::idents::replace_ident(text, name, &old));
         }
     }

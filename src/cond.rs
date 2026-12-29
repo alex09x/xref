@@ -44,6 +44,8 @@ pub enum FlagOp {
     FloatCmp,
     /// `test ah, mask` of the x87 status word behind a comparison of two numbers.
     Status(u8),
+    /// Only the parity flag is known, and clear.
+    Ordered,
     Adc(u8),
     Sbb(u8),
     /// Only the carry and the zero flag are known: `ovf` and `lhs`, `rhs` hold the conditions that
@@ -244,7 +246,13 @@ fn overflow_expr(negated: bool, flags: &Flags) -> String {
             FlagOp::Mul => return format!("{bang}mul_overflow({}, {})", i_term(a, flags.bits), i_term(b, flags.bits)),
             FlagOp::UMul => return format!("{bang}umul_overflow({a}, {b})"),
             FlagOp::Neg => return format!("{bang}neg_overflow({})", i_term(a, flags.bits)),
-            FlagOp::Other | FlagOp::Adc(_) | FlagOp::Sbb(_) | FlagOp::FloatCmp | FlagOp::Status(_) | FlagOp::Known => {}
+            FlagOp::Other
+            | FlagOp::Adc(_)
+            | FlagOp::Sbb(_)
+            | FlagOp::FloatCmp
+            | FlagOp::Status(_)
+            | FlagOp::Ordered
+            | FlagOp::Known => {}
         }
     }
     if flags.rhs == "0" {
@@ -260,6 +268,13 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     };
     if f.op == FlagOp::FloatCmp {
         return crate::float_alu::condition(cc, f);
+    }
+    if f.op == FlagOp::Ordered {
+        return match cc {
+            ConditionCode::p => "0".to_owned(),
+            ConditionCode::np => "1".to_owned(),
+            _ => cond_expr(cc, None),
+        };
     }
     if let FlagOp::Status(mask) = f.op {
         return crate::fpu::status::condition(cc, mask, f).unwrap_or_else(|| cond_expr(cc, None));

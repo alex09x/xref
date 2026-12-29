@@ -148,9 +148,11 @@ fn is_idle(code: &str, at: usize, names: &HashSet<String>) -> bool {
     });
     let Some(open) = open else { return false };
     let inside = &code[open..term_end(code, open)];
-    let call = before[..open].ends_with(|last: char| last.is_ascii_alphanumeric() || last == '_');
-    if call {
-        return (before.ends_with('(') || before.ends_with(", ")) && after.starts_with([')', ',']);
+    let start = before[..open].rfind(|last: char| !last.is_ascii_alphanumeric() && last != '_').map_or(0, |at| at + 1);
+    let name = &before[start..open];
+    if !name.is_empty() {
+        // Only the functions of `math.h` say here what type they take.
+        return is_function(name) && (before.ends_with('(') || before.ends_with(", ")) && after.starts_with([')', ',']);
     }
     let whole = trim_parens(inside);
     let mut places = operators(whole);

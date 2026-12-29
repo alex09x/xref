@@ -18,11 +18,16 @@ use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 /// Reads `[rax+N]` as `[rsp+N]` behind `mov rax, rsp`, as far as both stay in a straight run of code: clang
 /// stores the stack arguments of a call this way without optimization.
 fn copies(insns: &mut [Instruction]) {
+    let is_copy =
+        |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op1_register().full_register() == Register::RSP;
+    if !insns.iter().any(is_copy) {
+        return;
+    }
+    let targets: std::collections::HashSet<u64> = insns.iter().filter_map(crate::scan::branch_target).collect();
     let mut factory = iced_x86::InstructionInfoFactory::new();
     for set in 0..insns.len() {
         let copy = insns[set].op0_register();
-        let copies = insns[set].mnemonic() == Mnemonic::Mov
-            && insns[set].op1_register().full_register() == Register::RSP
+        let copies = is_copy(&insns[set])
             && insns[set].op0_kind() == OpKind::Register
             && copy.size() == insns[set].op1_register().size()
             && copy.full_register() != Register::RBP;
@@ -31,6 +36,10 @@ fn copies(insns: &mut [Instruction]) {
         }
         let stack = insns[set].op1_register();
         for ins in &mut insns[set + 1..] {
+            // Another way leads here, or `pop [rax]` counts from the pointer that it has moved.
+            if targets.contains(&ins.ip()) || ins.mnemonic() == Mnemonic::Pop {
+                break;
+            }
             if ins.memory_base() == copy && ins.memory_index() != copy {
                 ins.set_memory_base(stack);
             }
@@ -109,6 +118,21 @@ mod tests {
 
     fn decode(bytes: &[u8]) -> Vec<Instruction> {
         crate::scan::decoder(bytes, 0x1000).into_iter().collect()
+    }
+
+    #[test]
+    fn a_copy_of_the_stack_pointer_reads_as_it() {
+        // mov rax, rsp; mov [rax+8], rcx; ret
+        let mut insns = decode(&[0x48, 0x89, 0xe0, 0x48, 0x89, 0x48, 0x08, 0xc3]);
+        canonical(&mut insns);
+        assert_eq!(insns[1].memory_base(), Register::RSP);
+        // je +3 leads behind the copy, and `pop [rax]` counts from the pointer before it moves.
+        let mut around = decode(&[0x74, 0x03, 0x48, 0x89, 0xe0, 0x48, 0x89, 0x48, 0x08, 0xc3]);
+        canonical(&mut around);
+        assert_eq!(around[2].memory_base(), Register::RAX);
+        let mut pops = decode(&[0x48, 0x89, 0xe0, 0x8f, 0x00, 0xc3]);
+        canonical(&mut pops);
+        assert_eq!(pops[1].memory_base(), Register::RAX);
     }
 
     #[test]

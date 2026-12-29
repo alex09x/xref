@@ -138,6 +138,8 @@ pub struct RawRw {
     pub read_bytes: [u8; 15],
     pub write_bytes: u8,
     pub is_zero: bool,
+    /// It writes the second byte of a register, `ah`.
+    pub high: bool,
     pub mem_rw: (bool, bool),
     pub flag_rw: (bool, bool),
     pub is_frame_skip: bool,
@@ -198,7 +200,8 @@ fn classify_rw(
         // `xor al, al` leaves the rest of `rax`.
         let size = u8::try_from(ins.op0_register().size()).unwrap_or(8);
         let (write_bytes, is_zero) = if size < 4 { (size, false) } else { (8, true) };
-        return RawRw { writes: 1 << g, write_bytes, is_zero, flag_rw: (false, true), ..RawRw::default() };
+        let high = crate::widths::is_high(ins.op0_register());
+        return RawRw { writes: 1 << g, write_bytes, is_zero, high, flag_rw: (false, true), ..RawRw::default() };
     }
     let reads_cf = ins.condition_code() != ConditionCode::None || matches!(m, Mnemonic::Sbb | Mnemonic::Adc);
     let keeps_flags = crate::expr::MOVES.contains(&m) || crate::carry_alu::KEEPS_CF.contains(&m);
@@ -225,6 +228,7 @@ fn classify_rw(
         if matches!(acc, OpAccess::Write | OpAccess::CondWrite | OpAccess::ReadWrite | OpAccess::ReadCondWrite) {
             out.writes |= 1 << g;
             out.write_bytes = out.write_bytes.max(sz);
+            out.high |= crate::widths::is_high(r);
         }
     }
     if m == Mnemonic::Cbw

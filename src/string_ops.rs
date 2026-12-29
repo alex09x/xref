@@ -108,6 +108,7 @@ pub fn leave(
 ) {
     let mut named: Vec<(Register, String, String)> = Vec::new();
     for (register, text) in values {
+        state.rodata_ptrs.remove(&register);
         let Some(web) = left(ctx, register, ins_idx) else { continue };
         if stands_in(ctx, web, ins_idx, &text) {
             state.inline_regs.insert(register, text);
@@ -217,6 +218,7 @@ fn name_result(
     what: &str,
     block: &mut Block,
 ) {
+    state.rodata_ptrs.remove(&register);
     let Some(web) = left(ctx, register, ins_idx) else { return };
     let name = ctx.ssa.webs[web].name.clone();
     block.stmts.push(format!("{name} = {}; /* after {what} */", reg_name(register)));

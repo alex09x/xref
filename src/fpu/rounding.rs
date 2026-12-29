@@ -49,17 +49,26 @@ impl Mode {
 /// How far in front of a store the code sets the bits of the word.
 const NEAR: usize = 12;
 
-/// The bits that the code in front of `insns[at]` sets in `register`.
-fn set_bits(insns: &[Instruction], at: usize, register: Register) -> Option<u64> {
-    let near = insns[at.saturating_sub(NEAR)..at].iter().rev();
-    let writes = |ins: &&Instruction| {
-        ins.op0_kind() == OpKind::Register && ins.op0_register().full_register() == register.full_register()
-    };
-    near.filter(writes).find_map(|ins| {
-        let sets = matches!(ins.mnemonic(), Mnemonic::Or | Mnemonic::Mov);
-        let bits = crate::scan::immediates(ins).next().filter(|_| sets)?;
-        Some(if crate::widths::is_high(ins.op0_register()) { bits << 8 } else { bits })
-    })
+/// The rounding bits of the word that the code in front of `insns[at]` makes in `register`: it takes the word that
+/// is on, which rounds to the nearest number, and sets or clears some of them.
+fn made_word(insns: &[Instruction], at: usize, register: Register) -> Option<u64> {
+    let full = register.full_register();
+    let writes = |ins: &&Instruction| ins.op0_kind() == OpKind::Register && ins.op0_register().full_register() == full;
+    let (mut set, mut kept) = (0, u64::MAX);
+    for ins in insns[at.saturating_sub(NEAR)..at].iter().rev().filter(writes) {
+        let shift = if crate::widths::is_high(ins.op0_register()) { 8 } else { 0 };
+        let bits = crate::scan::immediates(ins).next();
+        match (ins.mnemonic(), bits) {
+            (Mnemonic::Or, Some(bits)) => set |= bits << shift & kept,
+            (Mnemonic::And, Some(bits)) if shift > 0 => kept &= bits << shift | !0xff00,
+            (Mnemonic::And, Some(bits)) => kept &= bits,
+            (Mnemonic::Mov, Some(bits)) => return Some(set | bits << shift & kept),
+            (Mnemonic::Mov | Mnemonic::Movzx, None) => return Some(set),
+            (Mnemonic::Cmp | Mnemonic::Test, _) => {}
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// The rounding that `fldcw`, `insns[at]`, turns on.
@@ -75,7 +84,7 @@ fn loaded(image: &Image, insns: &[Instruction], at: usize) -> Option<Mode> {
     // A loop can have the word ready in front of it.
     let store = insns[..at].iter().rposition(stores)?;
     let word = match insns[store].op1_kind() {
-        OpKind::Register => set_bits(insns, store, insns[store].op1_register()),
+        OpKind::Register => made_word(insns, store, insns[store].op1_register()),
         _ => crate::scan::immediates(&insns[store]).next(),
     };
     word.and_then(Mode::of)
@@ -93,41 +102,130 @@ pub fn words(insns: &[Instruction], places: &HashMap<u64, i64>) -> HashSet<u64> 
     named().filter(|(ins, place)| stores(ins) && words.contains(place)).map(|(ins, _)| ins.ip()).collect()
 }
 
-/// The instructions that set a register only for the stores `words`.
-pub fn word_parts(insns: &[Instruction], metas: &[InsnMeta], words: &HashSet<u64>) -> Vec<u64> {
+/// The instructions that set a register only for the stores `words`, one after another:
+/// `movzx eax, [w]; or eax, 0xc00; mov [v], ax`.
+pub fn word_parts(insns: &[Instruction], metas: &[InsnMeta], words: &HashSet<u64>) -> HashSet<u64> {
+    let mut found = words.clone();
     let reads = |at: usize, web: usize| {
         let meta = &metas[at];
         meta.read_webs[..usize::from(meta.read_cnt)].iter().any(|&(_, read)| read == web)
     };
-    let stores = |at: usize| words.contains(&insns[at].ip());
     let changes = |at: usize| {
         let mnemonic = insns[at].mnemonic();
         matches!(mnemonic, Mnemonic::Movzx | Mnemonic::Mov | Mnemonic::Or | Mnemonic::And)
     };
-    let made = |&at: &usize| {
-        let web = metas[at].def_web.filter(|_| changes(at));
-        web.is_some_and(|web| {
-            let own = |at: usize| metas[at].def_web == Some(web);
-            let mut others = (0..insns.len()).filter(|&at| reads(at, web) || own(at));
-            others.all(|at| stores(at) || own(at) && changes(at))
-                && (0..insns.len()).any(|at| stores(at) && reads(at, web))
-        })
-    };
-    (0..insns.len()).filter(made).map(|at| insns[at].ip()).collect()
+    loop {
+        let makes = |at: usize| found.contains(&insns[at].ip());
+        let made = |&at: &usize| {
+            let web = metas[at].def_web.filter(|_| changes(at) && !makes(at));
+            web.is_some_and(|web| {
+                let own = |at: usize| metas[at].def_web == Some(web) && changes(at);
+                let mut others = (0..insns.len()).filter(|&at| reads(at, web) || metas[at].def_web == Some(web));
+                others.all(|at| makes(at) || own(at)) && (0..insns.len()).any(|at| makes(at) && reads(at, web))
+            })
+        };
+        let more: Vec<u64> = (0..insns.len()).filter(made).map(|at| insns[at].ip()).collect();
+        if more.is_empty() {
+            return found;
+        }
+        found.extend(more);
+    }
 }
 
-/// The instructions that round to a whole number in another way than to the nearest one, by their address.
-pub fn modes(image: &Image, insns: &[Instruction]) -> HashMap<u64, Mode> {
-    let (mut found, mut mode) = (HashMap::new(), None);
-    for (at, ins) in insns.iter().enumerate() {
-        match ins.mnemonic() {
-            Mnemonic::Fldcw => mode = loaded(image, insns, at),
-            Mnemonic::Fninit | Mnemonic::Finit => mode = None,
-            Mnemonic::Fist | Mnemonic::Fistp | Mnemonic::Frndint => {
-                found.extend(mode.map(|mode| (ins.ip(), mode)));
+/// The instructions among `insns` that keep the control word on the stack for `fldcw` alone; `parts` make another
+/// word of it.
+pub fn kept_words(insns: &[Instruction], places: &HashMap<u64, i64>, parts: &HashSet<u64>) -> Vec<u64> {
+    let keeps = |ins: &Instruction| matches!(ins.mnemonic(), Mnemonic::Fnstcw | Mnemonic::Fstcw);
+    let named = || insns.iter().filter_map(|ins| Some((ins, places.get(&ins.ip())?)));
+    let others = |place: i64| {
+        let own = |ins: &Instruction| keeps(ins) || ins.mnemonic() == Mnemonic::Fldcw || parts.contains(&ins.ip());
+        named().any(|(ins, &at)| at == place && !own(ins))
+    };
+    named().filter(|(ins, place)| keeps(ins) && !others(**place)).map(|(ins, _)| ins.ip()).collect()
+}
+
+/// The instructions that round to a whole number in another way than to the nearest one, by their address, where
+/// every way to them has turned on the same rounding. `succs` are the instructions after each one.
+pub fn modes(image: &Image, insns: &[Instruction], succs: &[Vec<usize>]) -> HashMap<u64, Mode> {
+    if !insns.iter().any(|ins| ins.mnemonic() == Mnemonic::Fldcw) {
+        return HashMap::new();
+    }
+    let mut before: Vec<Option<Option<Mode>>> = vec![None; insns.len()];
+    before[0] = Some(None);
+    let mut work = vec![0];
+    while let Some(at) = work.pop() {
+        let mode = match insns[at].mnemonic() {
+            Mnemonic::Fldcw => loaded(image, insns, at),
+            Mnemonic::Fninit | Mnemonic::Finit => None,
+            _ => before[at].flatten(),
+        };
+        for &next in &succs[at] {
+            let met = before[next].map_or(mode, |known| known.filter(|_| known == mode));
+            if before[next] != Some(met) {
+                before[next] = Some(met);
+                work.push(next);
             }
-            _ => {}
         }
     }
-    found
+    let rounds = |ins: &Instruction| matches!(ins.mnemonic(), Mnemonic::Fist | Mnemonic::Fistp | Mnemonic::Frndint);
+    let found = insns.iter().zip(before).filter(|(ins, _)| rounds(ins));
+    found.filter_map(|(ins, mode)| Some((ins.ip(), mode.flatten()?))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Mode, modes};
+    use crate::image::Image;
+    use iced_x86::{Decoder, DecoderOptions, Instruction};
+
+    fn decoded(bytes: &[u8]) -> Vec<Instruction> {
+        Decoder::with_ip(32, bytes, 0x1000, DecoderOptions::NONE).into_iter().collect()
+    }
+
+    /// The rounding of the last instruction, the store, with `succs` between the instructions.
+    fn of_store(insns: &[Instruction], succs: &[Vec<usize>]) -> Option<Mode> {
+        let image = Image {
+            data: Vec::new(),
+            segments: Vec::new(),
+            functions: Vec::new(),
+            pointers: Vec::new(),
+            imports: Vec::new(),
+            symbols: Vec::new(),
+            metadata: crate::image_format::Metadata::default(),
+        };
+        modes(&image, insns, succs).get(&insns.last()?.ip()).copied()
+    }
+
+    #[test]
+    fn a_store_rounds_as_the_word_before_it_says() {
+        // movzx eax, word ptr [esp]; or ah, 0xc; mov [esp+2], ax; fldcw [esp+2]; fistp dword ptr [esp+4]
+        let code = [
+            0x0f, 0xb7, 0x04, 0x24, 0x80, 0xcc, 0x0c, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02, 0xdb, 0x5c,
+            0x24, 0x04,
+        ];
+        let insns = decoded(&code);
+        let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
+        assert_eq!(of_store(&insns, &row), Some(Mode::Zero));
+        // A way around the `fldcw` leaves the word that was on.
+        let around = vec![vec![1], vec![2], vec![3, 4], vec![4], vec![]];
+        assert_eq!(of_store(&insns, &around), None);
+    }
+
+    #[test]
+    fn a_word_that_the_code_replaces_is_not_the_one_from_before() {
+        // mov eax, 0xc00; xor eax, eax; mov [esp+2], ax; fldcw [esp+2]; fistp dword ptr [esp+4]
+        let code = [
+            0xb8, 0x00, 0x0c, 0, 0, 0x31, 0xc0, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02, 0xdb, 0x5c, 0x24,
+            0x04,
+        ];
+        let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
+        assert_eq!(of_store(&decoded(&code), &row), None);
+        // movzx eax, word ptr [esp]; and ah, 0xf3; or ah, 4 rounds down.
+        let down = [
+            0x0f, 0xb7, 0x04, 0x24, 0x80, 0xe4, 0xf3, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24,
+            0x02, 0xdb, 0x5c, 0x24, 0x04,
+        ];
+        let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![5], vec![]];
+        assert_eq!(of_store(&decoded(&down), &row), Some(Mode::Down));
+    }
 }

@@ -133,7 +133,7 @@ def compare(xref, folder, kind, count, arch, level):
 
 def main():
     given = sys.argv[1:]
-    name = given.pop(0)[2:] if given and given[0][2:] in KINDS else "integers"
+    name = given.pop(0)[2:] if given and given[0].startswith("--") and given[0][2:] in KINDS else "integers"
     if len(given) < 3:
         sys.exit(__doc__)
     count, seed = int(given[1]), int(given[2])

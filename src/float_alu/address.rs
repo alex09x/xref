@@ -38,7 +38,9 @@ fn sum(place: u64, ins: &Instruction) -> u64 {
 fn brought(ins: &Instruction) -> Option<u64> {
     let register = ins.op0_register();
     match ins.mnemonic() {
-        Mnemonic::Lea => crate::scan::memory_address(ins),
+        // `lea edx, [mask]` cuts the address.
+        Mnemonic::Lea if register.is_gpr32() => crate::scan::memory_address(ins).map(|place| place & 0xffff_ffff),
+        Mnemonic::Lea if register.is_gpr64() => crate::scan::memory_address(ins),
         Mnemonic::Mov if register.is_gpr32() || register.is_gpr64() => {
             let place = crate::scan::immediates(ins).next()?;
             Some(if register.is_gpr32() { place & 0xffff_ffff } else { place })
@@ -84,7 +86,15 @@ fn only(factory: &mut InstructionInfoFactory, insns: &[Instruction], at: usize, 
     let (first, set) = setters.next()?;
     let restores = |ins: &Instruction| ins.mnemonic() == Mnemonic::Pop;
     let alone = setters.all(|(index, ins)| index > at && restores(ins));
-    (alone && first < at).then(|| brought(set)).flatten()
+    // Every way to the use goes through it when no jump leads over it.
+    let over = |ins: &Instruction| match ins.flow_control() {
+        FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch => {
+            crate::scan::branch_target(ins).is_some_and(|target| target > insns[first].ip() && target <= insns[at].ip())
+        }
+        FlowControl::IndirectBranch => true,
+        _ => false,
+    };
+    (alone && first < at && !insns[..first].iter().any(over)).then(|| brought(set)).flatten()
 }
 
 /// The same for `insns[at]` without the state of the listing: `lea` sets the register shortly before, and no
@@ -136,6 +146,9 @@ mod tests {
         // lea rdx, [rip+0x100]; andpd xmm1, [rdx]; add rdx, 8
         let steps = [0x48, 0x8d, 0x15, 0, 1, 0, 0, 0x66, 0x0f, 0x54, 0x0a, 0x48, 0x83, 0xc2, 0x08];
         assert_eq!(before(&decoded(&steps), 1, &|index| index == 1), None);
+        // je +7; lea rdx, [rip+0x100]; andpd xmm1, [rdx]: the register can have the value of the caller.
+        let skipped = [0x74, 0x07, 0x48, 0x8d, 0x15, 0, 1, 0, 0, 0x66, 0x0f, 0x54, 0x0a];
+        assert_eq!(before(&decoded(&skipped), 2, &|index| index == 2), None);
         // mov edx, 0x2000; andpd xmm1, [rdx]
         let moved = [0xba, 0, 0x20, 0, 0, 0x66, 0x0f, 0x54, 0x0a];
         assert_eq!(before(&decoded(&moved), 1, &|_| false), Some(0x2000));

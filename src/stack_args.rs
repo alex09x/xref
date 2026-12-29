@@ -190,14 +190,6 @@ fn overwritten(code: Code<'_>, accesses: &BTreeMap<usize, Access>) -> Vec<Option
     entry
 }
 
-/// The instructions that load a whole place, by their index, with the argument there.
-fn whole_reads(accesses: &BTreeMap<usize, Access>) -> Vec<(usize, usize)> {
-    let whole = |access: &Access| {
-        !access.stores && access.place.inside == 0 && i64::try_from(access.size) == Ok(crate::abi::ptr())
-    };
-    accesses.iter().filter(|(_, access)| whole(access)).map(|(&index, access)| (index, access.place.index)).collect()
-}
-
 impl StackArgs {
     pub fn read(image: &Image, code: Code<'_>, function: &Range<u64>, prologue: &Prologue) -> Self {
         let ptr = crate::abi::ptr();
@@ -232,6 +224,8 @@ impl StackArgs {
         let mut parts: BTreeMap<usize, BTreeSet<Part>> = BTreeMap::new();
         let mut replaced = Vec::with_capacity(entry.len());
         let mut numbers: BTreeMap<usize, &'static str> = BTreeMap::new();
+        // The loads of a whole place, with the argument there.
+        let mut wholes: Vec<(usize, usize)> = Vec::new();
         for (block, entry) in entry.into_iter().enumerate() {
             let mut gone = entry.unwrap_or_default();
             for index in code.block(block) {
@@ -242,6 +236,9 @@ impl StackArgs {
                 if stores {
                     gone.add(access);
                 } else if !gone.has(access) {
+                    if place.inside == 0 && size == ptr {
+                        wholes.push((index, place.index));
+                    }
                     let number = wide(code.insns[index].memory_size()).filter(|_| place.inside == 0);
                     if let Some(ty) = number {
                         numbers.insert(place.index, ty);
@@ -259,7 +256,7 @@ impl StackArgs {
             }
             replaced.push(gone);
         }
-        for (argument, ty) in crate::stack_numbers::copied(code.insns, &whole_reads(&accesses)) {
+        for (argument, ty) in crate::stack_numbers::copied(code.insns, &wholes) {
             numbers.entry(argument).or_insert(ty);
         }
         // Two numbers do not share a place.
@@ -363,7 +360,11 @@ impl StackArgs {
 
 /// The address of `place` in the argument `name`.
 pub fn address(name: &str, place: Place) -> String {
-    if place.inside == 0 { format!("&{name}") } else { format!("&{name} + {}", place.inside) }
+    match place.inside {
+        0 => format!("&{name}"),
+        inside if place.number => format!("(u8 *)&{name} + {inside}"),
+        inside => format!("&{name} + {inside}"),
+    }
 }
 
 /// The argument `name` as the variable that `ins` stores to: the bytes of a part have no name in C.

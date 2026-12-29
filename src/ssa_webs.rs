@@ -126,11 +126,12 @@ const fn bit_test(words: &[u64], idx: usize) -> bool {
     (words[idx / 64] & (1u64 << (idx % 64))) != 0
 }
 
-fn has_prior_nonzero(defs: &[DefNode], cur: &[u64], g: usize, sig: &FnSig) -> bool {
+/// Whether the register `g` has a value that a write of a part of it leaves. Below a write to `ah` a 0 counts, too.
+fn has_prior(defs: &[DefNode], cur: &[u64], g: usize, sig: &FnSig, high: bool) -> bool {
     (0..defs.len()).any(|d| {
         defs[d].gpr == g
             && bit_test(cur, d)
-            && ((defs[d].ins_idx.is_some() && !defs[d].is_zero) || (d < 15 && sig.regs.contains(&GPRS[g])))
+            && ((defs[d].ins_idx.is_some() && (high || !defs[d].is_zero)) || (d < 15 && sig.regs.contains(&GPRS[g])))
     })
 }
 
@@ -174,7 +175,7 @@ fn reach_fixed_point(
             for i in rng.clone() {
                 let is_subword = rws[i].write_bytes > 0 && rws[i].write_bytes < 4 && !rws[i].is_zero;
                 for &(g, did) in &ins_defs[i] {
-                    if !(is_subword && has_prior_nonzero(defs, &cur, g, sig)) {
+                    if !(is_subword && has_prior(defs, &cur, g, sig, rws[i].high)) {
                         for w in 0..words {
                             cur[w] &= !gpr_kill[g][w];
                         }
@@ -261,7 +262,7 @@ impl ReachData {
                 }
                 let is_subword = rws[i].write_bytes > 0 && rws[i].write_bytes < 4 && !rws[i].is_zero;
                 for &(g, did) in &ins_defs[i] {
-                    if !(is_subword && has_prior_nonzero(&defs, &cur, g, sig)) {
+                    if !(is_subword && has_prior(&defs, &cur, g, sig, rws[i].high)) {
                         for w in 0..words {
                             cur[w] &= !gpr_kill[g][w];
                         }
@@ -314,7 +315,7 @@ impl SsaCfg {
         out.solve_webs(&graph.rws, &graph.block_ranges, &graph.succs, &graph.live_out, sig, &mut metas);
         out.metas = metas;
         if let Some(fpu) = &mut out.fpu {
-            fpu.find_word_parts(&out.insns, &out.metas);
+            fpu.find_word_parts(&out.insns, &out.metas, &out.stack.norm_by_ip);
         }
         out
     }
@@ -338,8 +339,8 @@ impl SsaCfg {
                 let is_subword = rws[i].write_bytes > 0 && rws[i].write_bytes < 4 && !rws[i].is_zero;
                 if is_subword {
                     for &(g, did) in &rd.ins_defs[i] {
-                        if has_prior_nonzero(&rd.defs, &cur, g, sig) && rd.defs[did].max_read_bytes > rws[i].write_bytes
-                        {
+                        let kept = rws[i].high || rd.defs[did].max_read_bytes > rws[i].write_bytes;
+                        if kept && has_prior(&rd.defs, &cur, g, sig, rws[i].high) {
                             reads_mask |= 1 << g;
                             if g == 2 && rd.ins_defs[i].len() > 1 {
                                 metas[i].rdx_partial_merge = Some(rws[i].write_bytes * 8);

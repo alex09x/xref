@@ -78,11 +78,17 @@ impl Stack {
     }
 
     /// Adds the instructions that only make a control word in a register: `movzx eax, [w]; or ah, 0xc`.
-    pub fn find_word_parts(&mut self, insns: &[Instruction], metas: &[crate::ssa_webs::InsnMeta]) {
+    pub fn find_word_parts(
+        &mut self,
+        insns: &[Instruction],
+        metas: &[crate::ssa_webs::InsnMeta],
+        places: &HashMap<u64, i64>,
+    ) {
         if !self.words.is_empty() {
-            let parts = rounding::word_parts(insns, metas, &self.words);
-            self.words.extend(parts);
+            self.words = rounding::word_parts(insns, metas, &self.words);
         }
+        let kept = rounding::kept_words(insns, places, &self.words);
+        self.words.extend(kept);
     }
 
     /// Whether the instruction at `ip` only stores or makes a control word.

@@ -132,6 +132,11 @@ struct Function<'a> {
     effects: HashMap<usize, Effect>,
 }
 
+/// The lowest `count` places, as bits.
+fn below(count: usize) -> u8 {
+    u8::MAX.checked_shr(8_u32.saturating_sub(u32::try_from(count).unwrap_or(8))).unwrap_or(0)
+}
+
 /// The places of the stack that `ins` reads and writes, as bits from the bottom, with `depth` values on it.
 fn touched(factory: &mut InstructionInfoFactory, ins: &Instruction, depth: usize) -> (u8, u8) {
     let pushes = ins.fpu_stack_increment_info().increment() < 0;
@@ -305,10 +310,10 @@ impl<'a> Function<'a> {
             if let Some(effect) = self.effects.get(&at) {
                 let rest = depth.saturating_sub(effect.takes);
                 let result = effect.returns == Some(true) || results.contains(&at);
-                return (u8::MAX << rest & !(u8::MAX << depth), if result { 1 << rest.min(7) } else { 0 });
+                return (below(depth) & !below(rest), if result { 1 << rest.min(7) } else { 0 });
             }
             if ins.flow_control() == FlowControl::Return {
-                return (!(u8::MAX << depth), 0);
+                return (below(depth), 0);
             }
             if is_x87(ins) { touched(&mut factory, ins, depth) } else { (0, 0) }
         };
@@ -347,7 +352,7 @@ impl<'a> Function<'a> {
             parameters,
             returns: depths.ends.first().is_some_and(|&(depth, _)| depth == 1),
             known: true,
-            modes: super::rounding::modes(self.image, self.insns),
+            modes: super::rounding::modes(self.image, self.insns, &self.succs),
             ..Stack::default()
         })
     }
@@ -404,8 +409,9 @@ fn returns_number(image: &Image, mut start: u64) -> bool {
 /// The x87 stack of the function with the code `insns`; none when the function has nothing to do with it.
 pub fn stack(image: &Image, range: &Range<u64>, insns: &[Instruction], tables: &[Table]) -> Option<Stack> {
     if insns.iter().any(is_x87) {
-        let unknown = || Stack { modes: super::rounding::modes(image, insns), ..Stack::default() };
-        return Some(Function::new(image, range, insns, tables).stack().unwrap_or_else(unknown));
+        let function = Function::new(image, range, insns, tables);
+        let modes = || super::rounding::modes(image, insns, &function.succs);
+        return Some(function.stack().unwrap_or_else(|| Stack { modes: modes(), ..Stack::default() }));
     }
     let last = &insns[last_call(insns, range)?];
     let of_target = || branch_target(last).is_some_and(|target| returns_number(image, target));

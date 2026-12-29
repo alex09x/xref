@@ -280,6 +280,12 @@ fn whole_constant(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, index: u32)
     } else {
         let register = crate::sig::xmm::xmm_index(ins.op_register(index));
         let held = ctx.xmm_live.zip(register).and_then(|(live, register)| live.masks.at(ins.ip(), register));
+        // `movq` loads 8 bytes and clears the others.
+        let short = |load: &Instruction| loads(load) && load.memory_size().size() != 16;
+        let brings = |load: &Instruction| load.op0_register() == ins.op_register(index);
+        if ctx.ssa.insns.iter().any(|load| brings(load) && short(load)) {
+            return None;
+        }
         held.or_else(|| {
             let load = super::select::last_write(
                 &ctx.ssa.insns,

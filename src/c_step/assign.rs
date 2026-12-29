@@ -113,6 +113,10 @@ pub fn assign(
             state.regs.insert(full, wname.clone());
             return Some(wname.clone());
         }
+        if crate::widths::is_high(instruction.op0_register()) {
+            // The rest of the register has no value.
+            rhs = with_high(instruction, "0", &rhs);
+        }
         if meta.can_inline
             && !ctx.is_marked(instruction)
             && (instruction.mnemonic() == Mnemonic::Lea || rhs.len() <= 56)

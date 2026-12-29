@@ -117,6 +117,8 @@ pub fn inline_float_temps(lines: &mut Vec<String>) {
         let use_code = find_comment_outside_str(use_line).map_or(use_line.as_str(), |idx| &use_line[..idx]);
         if line_idents(&rhs).contains(&name)
             || (rhs_call && !between.is_empty())
+            // C does not always compute what stands behind `&&`, `||` or `?`.
+            || (rhs_call && ["&&", "||", " ? "].iter().any(|operator| use_code.contains(operator)))
             || ((rhs_call || rhs_mem) && has_call(use_code))
             || !between.iter().all(|&l| parse_def(&lines[l]).is_some_and(|d| !has_call(d.rhs)))
         {
