@@ -13,11 +13,12 @@
 
 use std::collections::HashSet;
 
-use iced_x86::{ConditionCode, FlowControl, Instruction};
+use iced_x86::{ConditionCode, FlowControl, Instruction, OpKind};
 
 use crate::bit_ops::STATUS;
+use crate::c_step::FnCtx;
 use crate::cfg::{Block, Term};
-use crate::expr::{Flags, State};
+use crate::expr::{Flags, State, stack_name};
 use crate::ssa_cfg::gpr_idx;
 use crate::ssa_webs::SsaCfg;
 
@@ -229,6 +230,33 @@ fn give_name(state: &mut State, block: &mut Block, at: usize, name: &str, lines:
         .chain(state.pending_calls.iter_mut().map(|other| &mut other.call));
     for text in texts.chain(state.flags.iter_mut().flat_map(flag_texts)) {
         *text = text.replace(&call.call, name);
+    }
+}
+
+/// Before `ins` changes a variable or a place on the stack: a waiting call that reads it ran before that. Where a
+/// condition or another call still has its text, the call gets a line of its own (#610).
+pub fn settle(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) {
+    if state.pending_calls.is_empty() {
+        return;
+    }
+    let meta = &ctx.ssa.metas[ins_idx];
+    let webs = [meta.def_web, meta.rdx_def_web].into_iter().flatten().map(|web| ctx.ssa.webs[web].name.clone());
+    let place = ctx.ssa.stack.norm_by_ip.get(&ins.ip()).filter(|_| ins.op0_kind() == OpKind::Memory);
+    let argument = state.cur_arg.map(|place| state.stack_arg(place));
+    let changed: Vec<String> = webs.chain(place.map(|&at| stack_name(at))).chain(argument).collect();
+    let leaves = !crate::bit_ops::changes_flags(ins) && !conditions(ctx.ssa, ins_idx).is_empty();
+    for at in (0..state.pending_calls.len()).rev() {
+        let call = &state.pending_calls[at];
+        if !changed.iter().any(|name| crate::idents::has_ident(&call.call, name)) {
+            continue;
+        }
+        let has = |text: &str| call.count_in(text, true) > 0;
+        let asked = leaves && state.flags.as_ref().is_some_and(|flags| in_flags(flags, &has));
+        let mut passed = state.outgoing.values().chain(&state.pushed).chain(state.waiting.values());
+        if asked || passed.any(|text| has(text)) || state.switch_idx.as_deref().is_some_and(has) {
+            let name = format!("ret_{:x}", call.ip);
+            give_name(state, block, at, &name, &mut []);
+        }
     }
 }
 

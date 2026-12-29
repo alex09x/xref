@@ -320,6 +320,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     // After the reads are synced: an input of an inlined chrono `timestamp_millis` reads its
     // current value.
     let note = if ctx.chrono.found.is_empty() { None } else { crate::chrono_ms::before(ctx, state, instruction) };
+    crate::inlined_calls::settle(ctx, state, instruction, ins_idx, block);
     let from = block.stmts.len();
     crate::outgoing::overwrite(ctx, state, instruction);
     crate::outgoing::keep_passed(ctx, state, instruction, ins_idx, &mut block.stmts);

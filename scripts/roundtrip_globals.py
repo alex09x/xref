@@ -61,6 +61,11 @@ u64 __udivmoddi4(u64 x, u64 y, u64 *rest) {
 }
 u64 __udivdi3(u64 x, u64 y) { return __udivmoddi4(x, y, 0); }
 u64 __umoddi3(u64 x, u64 y) { u64 left; __udivmoddi4(x, y, &left); return left; }
+i64 __divdi3(i64 x, i64 y) {
+    u64 found = __udivdi3(x < 0 ? -(u64)x : x, y < 0 ? -(u64)y : y);
+    return (x < 0) != (y < 0) ? -found : found;
+}
+i64 __moddi3(i64 x, i64 y) { return x - __divdi3(x, y) * y; }
 #endif
 #define fabsl __builtin_fabsl
 #define M_LN2l 0.693147180559945309417232121458176568L

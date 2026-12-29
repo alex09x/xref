@@ -23,7 +23,10 @@ pub fn rewrite(image: &Image, text: &str, stated: &[Global]) -> String {
     }
     let holding =
         |addr| stated.iter().find(|global| global.contains(addr)).or_else(|| globals::containing(image, addr));
-    let text = name_accesses(text, |addr| holding(addr).map(|global| (global.describe(addr), global.width(addr))));
+    let text = name_accesses(text, |addr| {
+        let typed = |global: &Global| global.type_name.is_some() || !global.members.is_empty();
+        holding(addr).map(|global| (global.describe(addr), global.width(addr), typed(global)))
+    });
     // The address of a structure or of one of its members, passed on or kept.
     name_addresses(&text, |addr| {
         let global = holding(addr).filter(|global| !global.members.is_empty())?;
@@ -89,8 +92,9 @@ fn name_addresses(text: &str, name: impl Fn(u64) -> Option<String>) -> String {
 }
 
 /// Each `*(T *)(0xADDR)` or `*(T *)(0xADDR + N)` in code that `name` knows, as the name it gives
-/// with that name's width in bytes; string and character literals and comments stay as they are.
-fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>)>) -> String {
+/// with that name's width in bytes; string and character literals and comments stay as they are. A variable whose
+/// type nothing states has no sign: a load that has one keeps it, `(i32)total`.
+fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>, bool)>) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
@@ -101,7 +105,7 @@ fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>)>
             (b'/', Some(b'*')) => at = text[at + 2..].find("*/").map_or(bytes.len(), |end| at + 2 + end + 2),
             (b'/', Some(b'/')) => at = text[at..].find('\n').map_or(bytes.len(), |end| at + end),
             (b'*', Some(b'(')) => {
-                let Some(((end, ty, _), (named, width))) =
+                let Some(((end, ty, _), (named, width, typed))) =
                     access(&text[at..]).and_then(|found| Some((found, name(found.2)?)))
                 else {
                     at += 2;
@@ -116,6 +120,14 @@ fn name_accesses(text: &str, name: impl Fn(u64) -> Option<(String, Option<u64>)>
                         out.push_str(part);
                     }
                 } else {
+                    let behind = &text[at + end..];
+                    let line = text[..at].rsplit('\n').next().unwrap_or_default().trim_start();
+                    // `i32 v_1 = total;` has the sign from the variable.
+                    let declared =
+                        line.starts_with(&format!("{ty} ")) && line.ends_with(" = ") && behind.starts_with(';');
+                    if !typed && !declared && ty.starts_with('i') && !behind.starts_with(" = ") {
+                        out.extend(["(", ty, ")"]);
+                    }
                     out.push_str(&named);
                 }
                 at += end;
@@ -220,11 +232,12 @@ mod tests {
         );
     }
 
-    fn name(addr: u64) -> Option<(String, Option<u64>)> {
+    fn name(addr: u64) -> Option<(String, Option<u64>, bool)> {
         match addr {
-            0x0043_02e0 => Some(("Verbose".to_owned(), Some(1))),
-            0x0043_02c8 => Some(("Turnover + 0x8".to_owned(), None)),
-            0x0043_02b0 => Some(("Items".to_owned(), Some(8))),
+            0x0043_02e0 => Some(("Verbose".to_owned(), Some(1), true)),
+            0x0043_02c8 => Some(("Turnover + 0x8".to_owned(), None, true)),
+            0x0043_02b0 => Some(("Items".to_owned(), Some(8), true)),
+            0x0043_02f0 => Some(("total".to_owned(), Some(4), false)),
             _ => None,
         }
     }
@@ -240,6 +253,14 @@ mod tests {
     fn an_access_of_another_width_keeps_its_cast() {
         assert_eq!(name_accesses("v_1 = *(u8 *)(0x4302b0);", name), "v_1 = *(u8 *)(&Items);");
         assert_eq!(name_accesses("v_1 = *(u64 *)(0x4302b0);", name), "v_1 = Items;");
+    }
+
+    /// `movsxd rax, [total]`, where the symbol table gives no type.
+    #[test]
+    fn a_load_with_a_sign_keeps_it() {
+        let text = "  i64 v_1 = ((i64)*(i32 *)(0x4302f0) * 7);\n  i32 v_2 = *(i32 *)(0x4302f0);\n  *(i32 *)(0x4302f0) = 5;\n  v_3 = *(u32 *)(0x4302f0) + *(i8 *)(0x4302e0);";
+        let named = "  i64 v_1 = ((i64)(i32)total * 7);\n  i32 v_2 = total;\n  total = 5;\n  v_3 = total + Verbose;";
+        assert_eq!(name_accesses(text, name), named);
     }
 
     /// Text inside string literals and comments is not code.

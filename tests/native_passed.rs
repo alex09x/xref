@@ -170,7 +170,9 @@ fn a_division_behind_a_label_has_the_value_of_all_ways_to_it() -> Test {
 
 #[test]
 fn a_float_stays_in_xmm0_over_a_call_that_takes_it() -> Test {
-    has(PUSHED, "stays", &["f64 zmm0;", "v_1 = f32_bits(zmm0);", "mean(zmm0)"])
+    has(PUSHED, "stays", &["f64 zmm0;", "v_1 = f32_bits(zmm0);", "mean(zmm0)"])?;
+    // Above that block stands a call with a double as its result.
+    has(PUSHED, "far", &["f64 zmm0;", "v_1 = f32_bits(zmm0);", "mean(zmm0)"])
 }
 
 #[test]
@@ -182,6 +184,23 @@ fn a_jump_with_a_condition_returns_all_that_the_other_function_does() -> Test {
 fn a_place_has_an_int_and_then_all_of_an_xmm_register() -> Test {
     let parts = ["unk64 slot_10;", "slot_10 = arg_0;", "slot_10 = f64_bits((", "> f64_from_bits(slot_10))"];
     has(PUSHED, "apart", &parts)
+}
+
+#[test]
+fn a_call_runs_once_when_its_argument_changes_in_front_of_the_jump() -> Test {
+    let code = code(PUSHED, "again")?;
+    assert_eq!(code.matches("sum(").count(), 1, "{code}");
+    has(PUSHED, "again", &["= sum(arg_0, v_1); v_1 = *(u32 *)(arg_1 + 4); if (var >= ret_"])
+}
+
+#[test]
+fn a_global_without_a_type_keeps_the_sign_of_the_load() -> Test {
+    has(PUSHED, "signed", &["return ((i64)(i32)var * 1000);"])
+}
+
+#[test]
+fn a_shift_of_a_byte_takes_a_byte_of_a_constant() -> Test {
+    has(PUSHED, "shifted", &["return (245 >> 7);"])
 }
 
 #[test]

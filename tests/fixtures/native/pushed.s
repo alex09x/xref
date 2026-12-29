@@ -7,6 +7,8 @@
 .intel_syntax noprefix
 .data
 .globl var
+.type var, @object
+.size var, 4
 var: .long 5
 .section .rodata
 three: .float 3
@@ -285,3 +287,60 @@ function level
 5: lea eax, [rcx+rsi]
  ret
 ends level
+# n < 8 && (n = p[0], var < sum(k, n)) ? p[1] : ..: p[1] comes into the register of the argument in front of the jump.
+function again
+ push rbx
+ .cfi_def_cfa_offset 16
+ .cfi_offset rbx, -16
+ mov rbx, rsi
+ mov r9d, [rsi]
+ cmp edi, 7
+ ja 1f
+ mov esi, r9d
+ call sum
+ cmp [var], eax
+ mov r9d, [rbx+4]
+ jb 1f
+ add r9d, 3
+1: mov eax, r9d
+ pop rbx
+ .cfi_def_cfa_offset 8
+ ret
+ends again
+# (long)var * 1000 with the sign of var
+function signed
+ movsxd rax, dword ptr [var]
+ imul rax, rax, 1000
+ ret
+ends signed
+# 0xf5 >> 7: the shift is one of 8 bits.
+function shifted
+ mov eax, 0xfffffff5
+ shr al, 7
+ movzx eax, al
+ ret
+ends shifted
+# The bits of a float, in a block behind a call that returns a double.
+function far
+ push rbx
+ .cfi_def_cfa_offset 16
+ .cfi_offset rbx, -16
+ mov ebx, 7
+ cvtsi2ss xmm0, edx
+ cmp edx, 3
+ je 2f
+1: cvtss2sd xmm0, xmm0
+ cmp ebx, 5
+ je 3f
+ addsd xmm0, xmm0
+3: call mean
+ cvttsd2si eax, xmm0
+ add eax, ebx
+ pop rbx
+ .cfi_remember_state
+ .cfi_def_cfa_offset 8
+ ret
+2: .cfi_restore_state
+ movd ebx, xmm0
+ jmp 1b
+ends far

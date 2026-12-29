@@ -9,8 +9,8 @@
 
 //! A `u32` sum that turns out to be a quotient of an `int` reads `((i32)x / 7)`. The bits are the same, the
 //! type is not: `((i32)x / 7) - 2 < 0x31` holds for every `x` below 14, and a `u64` that takes the sum gets
-//! its sign. A quotient of 32 bits that stands for 64 makes the product around it shorter. This finds the
-//! places that need a cast.
+//! its sign. A quotient of 32 bits that stands for 64 makes the product around it shorter, and one of 64 bits
+//! that stands for 32 makes the difference around it longer. This finds the places that need a cast.
 
 use std::ops::Range;
 
@@ -52,11 +52,16 @@ fn ends<'a>(text: &str, operators: &[&'a str]) -> Option<&'a str> {
     operators.iter().copied().find(|operator| text.ends_with(operator))
 }
 
+/// The operators whose result can have more bits than their operands, or other ones above them.
+const GROWS: [&str; 6] = [" + ", " - ", " * ", " << ", " ^ ", " | "];
+
 /// A part of a line and what stands in its place.
 struct Place<'a> {
     line: &'a str,
     part: Range<usize>,
     after: String,
+    /// The part has arithmetic around the value itself.
+    computed: bool,
 }
 
 impl<'a> Place<'a> {
@@ -72,6 +77,8 @@ impl<'a> Place<'a> {
     fn widen(&mut self, before: usize, behind: usize) {
         let whole = self.part.start - before..self.part.end + behind;
         let (left, right) = (&self.line[whole.start..self.part.start], &self.line[self.part.end..whole.end]);
+        self.computed |= GROWS.iter().any(|operator| left.contains(operator) || right.contains(operator));
+        self.computed |= left.ends_with(['~', '-']);
         self.after = [left, &self.after, right].concat();
         self.part = whole;
     }
@@ -84,6 +91,8 @@ struct Change {
     sign: bool,
     /// It had 64 bits and now it has 32.
     shorter: bool,
+    /// The arithmetic around it had 32 bits and now it has 64.
+    longer: bool,
     was: Kind,
 }
 
@@ -101,13 +110,14 @@ impl Types {
         let end = text[group.end..].find('\n').map_or(text.len(), |at| group.end + at);
         let bits = if self.kind(&text[group.clone()])?.long { 64 } else { 32 };
         let part = group.start - start..group.end - start;
-        let mut place = Place { line: &text[start..end], part, after: replacement.to_owned() };
+        let mut place = Place { line: &text[start..end], part, after: replacement.to_owned(), computed: false };
         loop {
             let (was, is) = (self.kind(&place.line[place.part.clone()])?, self.kind(&place.after)?);
-            let change = Change { sign: !was.signed && is.signed && is.negative, shorter: was.long && !is.long, was };
-            if !change.sign && !change.shorter {
+            let (sign, shorter) = (!was.signed && is.signed && is.negative, was.long && !is.long);
+            if !sign && !shorter && (was.long || !is.long) {
                 return None;
             }
+            let change = Change { sign, shorter, longer: !was.long && is.long && place.computed, was };
             if let Some(counts) = self.counts(&mut place, change) {
                 return counts.then_some(bits);
             }
@@ -116,7 +126,7 @@ impl Types {
 
     /// Whether `change` counts at `place`; none when that depends on what stands around, which `place` has then.
     fn counts(&self, place: &mut Place<'_>, change: Change) -> Option<bool> {
-        let Change { sign, shorter, was } = change;
+        let Change { sign, shorter, longer, was } = change;
         if shorter && self.is_cut(&place.after) {
             return Some(true);
         }
@@ -124,10 +134,11 @@ impl Types {
         if let Some(places) = right.strip_prefix(" >> ") {
             let digits = places.bytes().take_while(u8::is_ascii_digit).count();
             let small = places[..digits].parse::<u8>().is_ok_and(|places| places < 32);
-            return Some(sign || !small);
+            return Some(sign || longer || (shorter && !small));
         }
         let quotient = [" / ", " % "];
-        if sign && (starts(right, &quotient).is_some() || ends(left, &quotient).is_some()) {
+        let divides = starts(right, &quotient).is_some() || ends(left, &quotient).is_some();
+        if divides && (sign || longer) {
             return Some(true);
         }
         // The arithmetic that it is a part of.
@@ -135,10 +146,11 @@ impl Types {
         if (before, behind) != (0, 0) {
             // A cast in front of it.
             if left.ends_with(')') {
-                return Some(sign && Self::cast_counts(left, was));
+                return Some((sign || longer) && Self::cast_counts(left, was));
             }
             place.widen(before, behind);
             let shifted = super::terms(&right[..behind], &[" >> "]).len() > 1;
+            let shifted = shifted && (sign || shorter || place.computed);
             return (sign && self.is_longer_now(place, was) || shifted).then_some(true);
         }
         // The other side of a comparison without a sign decides for both.
@@ -164,7 +176,7 @@ impl Types {
             return called.then_some(false);
         }
         let target = left.strip_suffix(" = ").or_else(|| (left.trim() == "return").then_some("return"));
-        Some(sign && !was.long && target.is_some_and(|target| self.takes_long(target)))
+        Some((sign || longer) && !was.long && target.is_some_and(|target| self.takes_long(target)))
     }
 
     /// Whether the line has 64 bits at `place` and had 32 there before it was widened.
@@ -173,7 +185,10 @@ impl Types {
     }
 
     /// Whether a comparison by `operator` with `other` changes with the type of the value beside it.
-    fn compares(&self, operator: &str, other: &str, Change { sign, shorter, was }: Change) -> bool {
+    fn compares(&self, operator: &str, other: &str, Change { sign, shorter, longer, was }: Change) -> bool {
+        if longer {
+            return true;
+        }
         let Some(other) = self.kind(other) else { return sign };
         let differs = if other.long { !was.long } else { shorter && !other.signed };
         sign && (differs || ORDERS.contains(&operator) && other.signed)
@@ -229,6 +244,28 @@ mod tests {
             let at = line.find("(u)").unwrap_or_default();
             let cast = types.cast_for(line, at..at + 3, "((i32)u / 7)");
             assert_eq!(cast, counts.then_some(32), "{line}");
+        }
+    }
+
+    /// `eax = x / 3; eax -= n; cmp eax, u` wraps at 32 bits.
+    #[test]
+    fn the_arithmetic_around_a_quotient_keeps_its_32_bits() {
+        let types = [("u", "u32"), ("n", "i32"), ("x", "u64")];
+        let types: Types = types.into_iter().map(|(name, ty)| (name.to_owned(), Declared { ty, bits: 64 })).collect();
+        for (line, counts) in [
+            ("  if (((u) - n) < 5) {", true),
+            ("  if ((u) < 5) {", false),
+            ("  if (((u) >> 3) == u) {", false),
+            ("  u = (((u) + 1) >> 3);", true),
+            ("  x = ((u) * 7);", true),
+            ("  u = ((u) * 7);", false),
+            ("  x = (u);", false),
+            ("  u = (n < 5 ? ((u) - 1) : 7) / 5;", true),
+            ("  n = (u8)((u) - 1);", false),
+            ("  f(((u) - 1), 5);", false),
+        ] {
+            let at = line.find("(u)").unwrap_or_default();
+            assert_eq!(types.cast_for(line, at..at + 3, "(x / 3)"), counts.then_some(32), "{line}");
         }
     }
 

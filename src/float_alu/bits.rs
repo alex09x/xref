@@ -13,6 +13,8 @@
 //! `movq` of a double to and from memory are scalar moves. 8 bytes that only pass through an xmm register
 //! stay a `u64` (#526).
 
+use std::collections::HashSet;
+
 use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
 use super::{F32, F64, float_use, is_xmm_register, write_float};
@@ -109,22 +111,81 @@ const fn takes_number(mnemonic: Mnemonic) -> bool {
         || matches!(mnemonic, M::Blendvps | M::Blendvpd | M::Vblendvps | M::Vblendvpd)
 }
 
+/// What an instruction does to the number in an `xmm` register.
+enum Sets {
+    Type(Option<&'static str>),
+    Copy(Register),
+    Nothing,
+}
+
+/// What the instruction `at` does to `register`. GCC knows which calls leave it alone.
+fn sets(ctx: &FnCtx<'_>, at: usize, register: Register) -> Sets {
+    let ins = &ctx.ssa.insns[at];
+    let result = ctx.ssa.call_floats.get(&ins.ip()).and_then(|floats| floats.result);
+    if result.is_some() && register == Register::ZMM0 {
+        return Sets::Type(result);
+    }
+    if ins.op0_kind() != OpKind::Register || ins.op0_register().full_register() != register {
+        return Sets::Nothing;
+    }
+    if crate::sig::xmm::is_reg_copy(ins) {
+        return Sets::Copy(ins.op1_register().full_register());
+    }
+    Sets::Type(super::masked_type(ctx.image, &ctx.ssa.insns, at).or_else(|| super::lifted_type(ins)))
+}
+
+/// The instructions that can run right before the one at `at`; none when a jump table leads to it.
+fn before(ctx: &FnCtx<'_>, at: usize) -> Vec<usize> {
+    let insns = &ctx.ssa.insns;
+    let falls = |&last: &usize| {
+        let flow = insns[last].flow_control();
+        !matches!(flow, FlowControl::UnconditionalBranch | FlowControl::IndirectBranch | FlowControl::Return)
+    };
+    let last = at.checked_sub(1);
+    if last.is_some_and(|last| ctx.ssa.metas[last].block == ctx.ssa.metas[at].block) {
+        return last.into_iter().collect();
+    }
+    let ip = insns[at].ip();
+    let jumps = (0..insns.len()).filter(|&from| crate::scan::branch_target(&insns[from]) == Some(ip));
+    jumps.chain(last.filter(falls)).collect()
+}
+
 /// The type of the number that the code in front of `ins_idx` has put into `register`: that of the last
-/// instruction or call that sets it, or of the parameter that it is. GCC knows which calls leave it alone.
+/// instruction or call that sets it on every way to it.
 fn last_type(ctx: &FnCtx<'_>, ins_idx: usize, register: Register) -> Option<&'static str> {
-    let mut register = register.full_register();
-    for (at, ins) in ctx.ssa.insns[..ins_idx].iter().enumerate().rev() {
-        let result = ctx.ssa.call_floats.get(&ins.ip()).and_then(|floats| floats.result);
-        if result.is_some() && register == Register::ZMM0 {
-            return result;
-        }
-        if ins.op0_kind() != OpKind::Register || ins.op0_register().full_register() != register {
+    /// How many instructions to look at.
+    const FAR: usize = 4000;
+    let register = register.full_register();
+    let (mut open, mut seen) = (vec![(ins_idx, register)], HashSet::new());
+    let mut found = None;
+    while let Some((at, held)) = open.pop() {
+        if !seen.insert((at, held)) {
             continue;
         }
-        if !crate::sig::xmm::is_reg_copy(ins) {
-            return super::masked_type(ctx.image, &ctx.ssa.insns, at).or_else(|| super::lifted_type(ins));
+        let last = before(ctx, at);
+        if last.is_empty() || seen.len() > FAR {
+            return last_above(ctx, ins_idx, register);
         }
-        register = ins.op1_register().full_register();
+        for at in last {
+            match sets(ctx, at, held) {
+                Sets::Nothing => open.push((at, held)),
+                Sets::Copy(source) => open.push((at, source)),
+                Sets::Type(ty) if ty.is_some() && found.is_none_or(|known| Some(known) == ty) => found = ty,
+                Sets::Type(_) => return None,
+            }
+        }
+    }
+    found
+}
+
+/// The same of the last instruction above, for code that a jump table leads to.
+fn last_above(ctx: &FnCtx<'_>, ins_idx: usize, mut register: Register) -> Option<&'static str> {
+    for at in (0..ins_idx).rev() {
+        match sets(ctx, at, register) {
+            Sets::Nothing => {}
+            Sets::Copy(source) => register = source,
+            Sets::Type(ty) => return ty,
+        }
     }
     None
 }

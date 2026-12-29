@@ -332,6 +332,13 @@ impl Types {
     /// cannot shift 32 bits by 32 places and more.
     pub fn moved_down(&self, text: &str, signed: bool, bits: u8, places: &str) -> String {
         let text = self.as_number(text, signed, bits);
+        // `mov eax, 0xfffffff5; shr al, 7` shifts 0xf5.
+        let above = number(&text).filter(|number| bits < 64 && number >> bits != 0);
+        let text = match above {
+            Some(_) if signed => cast(&text, "i", bits),
+            Some(number) => crate::expr::num(number & ((1 << bits) - 1)),
+            None => text,
+        };
         let far = places.parse::<u32>().map_or(true, |places| places > 31);
         let short = bits == 64 && far && self.kind(&text).is_some_and(|kind| !kind.long);
         if short { cast(&text, if signed { "i" } else { "u" }, 64) } else { text }
