@@ -217,10 +217,11 @@ class Program:
         code += HARNESS.replace("WRITE(text + at, 40 - at);", f"long r, n = 40 - at; char *t = text + at; {system['WRITE']};")
         code += "".join(f"u32 t{number}(u32, u32, u32 *);\n" for number in good) + "".join(good.values())
         calls = "".join(f"    check({number}, t{number}, w_{number});\n" for number in good)
-        # The addresses in tables, also in the global offset table, are those of the copy.
+        # The addresses in tables, also in the global offset table, are those of the copy. One random number in
+        # 100,000 looks like one.
         last = self.first + len(self.image)
         moved = f"if (*p >= {self.first} && *p < {last}) *p += (usize)image - {self.first};"
-        code += f"static void move(void) {{ for (usize *p = (usize *)image; p < (usize *)(image + {len(self.image) // 8 * 8}); p++) {moved} }}\n"
+        code += f"static void move(void) {{ for (usize *p = (usize *)image; p < (usize *)(image + {len(self.image) & -(options.bits // 8)}); p++) {moved} }}\n"
         code += f"void run_all(void) {{\n    move();\n{calls}    put(9999, 0, 0);\n    {system['EXIT']};\n}}\n"
         code += f"__attribute__((naked)) void _start(void) {{ {system['START']}; }}\n"
         code += "".join(f"/* {4 * index}: {symbol} */\n" for index, (symbol, *_) in enumerate(state, 1))
