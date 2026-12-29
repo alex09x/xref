@@ -1,7 +1,7 @@
-<!-- translation-source: 31a1cb0433fb0ec3935be4a9424633762780e140 -->
+<!-- translation-source: 4ceaf1a69bd8c20f2420461364724a6c3f8f2150 -->
 
 > [!NOTE]
-> Это перевод официальной англоязычной документации [коммита 31a1cb0](https://github.com/alex09x/xref/blob/31a1cb0433fb0ec3935be4a9424633762780e140/README.md). Каноническая и самая актуальная версия всегда доступна на [английском языке](https://github.com/alex09x/xref/blob/main/README.md).
+> Это перевод официальной англоязычной документации [коммита 4ceaf1a](https://github.com/alex09x/xref/blob/4ceaf1a69bd8c20f2420461364724a6c3f8f2150/README.md). Каноническая и самая актуальная версия всегда доступна на [английском языке](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 

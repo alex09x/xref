@@ -1,5 +1,5 @@
-<!-- translation-source: 31a1cb0433fb0ec3935be4a9424633762780e140 -->
-> **注意**：本文档翻译自英文源提交 [31a1cb0](https://github.com/alex09x/xref/blob/31a1cb0433fb0ec3935be4a9424633762780e140/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
+<!-- translation-source: 4ceaf1a69bd8c20f2420461364724a6c3f8f2150 -->
+> **注意**：本文档翻译自英文源提交 [4ceaf1a](https://github.com/alex09x/xref/blob/4ceaf1a69bd8c20f2420461364724a6c3f8f2150/README.md)；最新的权威文档请参阅 [英文 README](https://github.com/alex09x/xref/blob/main/README.md)。
 
 [English](https://github.com/alex09x/xref/blob/main/README.md) | [Русский](https://github.com/alex09x/xref/blob/main/readme/README.ru.md) | **[简体中文](https://github.com/alex09x/xref/blob/main/readme/README.zh-CN.md)** | [Español](https://github.com/alex09x/xref/blob/main/readme/README.es.md) | [Português (Brasil)](https://github.com/alex09x/xref/blob/main/readme/README.pt-BR.md) | [日本語](https://github.com/alex09x/xref/blob/main/readme/README.ja.md) | [Deutsch](https://github.com/alex09x/xref/blob/main/readme/README.de.md) | [Français](https://github.com/alex09x/xref/blob/main/readme/README.fr.md) | [한국어](https://github.com/alex09x/xref/blob/main/readme/README.ko.md) | [العربية](https://github.com/alex09x/xref/blob/main/readme/README.ar.md)
 
