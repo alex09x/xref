@@ -37,7 +37,7 @@ const MIXED: Kind = Kind {
     arguments: &[("arg_0", "a"), ("arg_1", "b")],
     compare: "compare",
 };
-const FLOW: Kind = Kind { source: "flow", count: 73, ..MIXED };
+const FLOW: Kind = Kind { source: "flow", count: 77, ..MIXED };
 const MEMORY: Kind = Kind {
     source: "memory",
     count: 80,
@@ -46,6 +46,7 @@ const MEMORY: Kind = Kind {
     arguments: &[("arg_0", "(void *)r"), ("arg_1", "x")],
     compare: "compare_memory",
 };
+const FLOW_MEMORY: Kind = Kind { source: "flowmem", count: 9, ..MEMORY };
 const NUMBERS: Kind = Kind {
     source: "numbers",
     count: 80,
@@ -195,6 +196,7 @@ fn listings_with_nested_control_flow_compute_what_the_functions_compute() -> Res
     for arch in ["x86_64", "aarch64"] {
         for level in ["", "0", "2"] {
             assert_eq!(differences(&FLOW, level, arch)?, "", "flow{level}.{arch}");
+            assert_eq!(differences(&FLOW_MEMORY, level, arch)?, "", "flowmem{level}.{arch}");
         }
     }
     Ok(())

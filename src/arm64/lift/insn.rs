@@ -770,7 +770,10 @@ fn called(state: &mut State, name: &str, (integers, floats): (usize, usize), who
     let mut arguments: Vec<Value> = registers.map(|register| state.read(register)).collect();
     for (register, value) in arguments.iter_mut().enumerate().take(integers) {
         // The variable of `w1` has zeros above it in the register: with a sign there is a cast in the text.
-        if whole & 1 << register != 0 && state.types.declared_type(trim(&value.text)) == Some("i32") {
+        let short = || state.types.declared_bits(&format!("x{register}")).is_some_and(|bits| bits <= 32);
+        let signed =
+            |text: &str| state.types.declared_type(text) == Some("i32") || short() && state.types.is_negative(text);
+        if whole & 1 << register != 0 && signed(trim(&value.text)) {
             value.text = crate::c_types::cast(trim(&value.text), "u", 32);
         }
     }

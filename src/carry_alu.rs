@@ -478,8 +478,8 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
     let bits = u8::try_from(op_byte_width(ins) * 8).unwrap_or(64);
     let expr = computed(ctx, bits, wrap_unary(pre, &val, post));
     let em = assign(ctx, state, ins, ins_idx, expr.clone(), &mut block.stmts);
-    // The flags of `neg al` are about a byte.
-    let val = if bits < 32 && ctx.types.is_wide(&val, bits) { crate::c_types::fit(&val, bits) } else { val };
+    // The flags of `neg al` are about a byte, and those of `neg ebx` about the lower half.
+    let val = if bits < 64 && ctx.types.is_wide(&val, bits) { crate::c_types::fit(&val, bits) } else { val };
     let left = stored(ctx, state, ins, em.as_ref()).or(em).unwrap_or(expr);
     state.flags = Some(Flags::unary_width(m, bits, left, val));
     true

@@ -14,6 +14,7 @@ The functions mix the widths and the signs of integers. KIND is one of
   --numbers     they compute in floating point
   --extended    they compute with the 80 bits of a `long double`: x86-64 code only, which also has to run here
   --flow        they nest `switch`, `goto`, loops and divisions by constants
+  --flow-memory they do that with a structure behind a pointer
 
 Needs clang and ld.lld. A function that differs prints with its first pair of arguments, the result of the
 source and that of the listing, and then as C and as its listing. The exit status says whether one does; a
@@ -31,10 +32,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-from roundtrip_flow import Flow
+from roundtrip_flow import Flow, FlowMemory
 from roundtrip_sources import KINDS, source
 
 KINDS["flow"] = Flow
+KINDS["flow-memory"] = FlowMemory
 
 HEADER = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "native"
 FLAGS = "-ffreestanding -fwrapv -w -fno-vectorize -fno-slp-vectorize -fno-unroll-loops -fno-math-errno".split()

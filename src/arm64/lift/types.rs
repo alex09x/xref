@@ -185,6 +185,8 @@ fn numbers(instruction: &Instruction) -> impl Iterator<Item = usize> + '_ {
                 | O::CLZ
                 | O::RBIT
                 | O::REV
+                | O::LDRSW
+                | O::LDURSW
         );
     ops.iter().filter_map(move |operand| match *operand {
         // An index, or a part of a sum that is shifted first.
@@ -394,6 +396,14 @@ impl Facts {
         params[0].wide |= gives_back && returned.wide;
         split(&mut slots);
         Self { regs, params, whole, returned, slots }
+    }
+
+    /// The same with `registers` that hold numbers, too.
+    pub fn with_numbers(mut self, registers: Regs) -> Self {
+        for register in (0..31).filter(|register| registers & (1 << register) != 0) {
+            self.regs[register].number = true;
+        }
+        self
     }
 
     /// The registers of `parameters` that take longer values than the parameter, `mov x0, x9` behind the last

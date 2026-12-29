@@ -20,6 +20,7 @@ mod crossing;
 mod floats;
 mod frame;
 mod insn;
+mod numbers;
 mod passed;
 mod render;
 mod report;
@@ -247,6 +248,8 @@ struct Lifted {
     apart: Regs,
     returned: Returned,
     calls: Vec<(u64, u64, Vec<String>)>,
+    /// The registers of addresses that the code also computes with as numbers.
+    numbers: Regs,
 }
 
 /// What pseudo-C calls the function or import at `target`, and what it takes and gives back when its code is
@@ -270,8 +273,24 @@ fn constant_at(image: &Image, address: u64) -> String {
     }
 }
 
-#[allow(clippy::too_many_lines)] // One pass over the lines with what it needs to know of each.
+/// Lifts a function, and once more when a register that holds an address also holds a number: its variable has another
+/// type then.
 fn lift_function(image: &Image, function: &Function) -> Lifted {
+    let mut lifted = lift_with(image, function, 0);
+    let facts = types::Facts::of(function);
+    let addresses = (0..31).filter(|&register| facts.pointer(register));
+    let computed = |register: &usize| {
+        // `w1` is a second variable of the register.
+        let names = [format!("x{register}"), format!("w{register}")];
+        let computes = |text: &mut String| names.iter().any(|name| numbers::computes(text, name));
+        lifted.blocks.iter_mut().flat_map(Block::texts).any(computes)
+    };
+    let numbers = addresses.filter(computed).fold(0, |set, register| set | 1 << register);
+    if numbers == 0 { lifted } else { lift_with(image, function, numbers) }
+}
+
+#[allow(clippy::too_many_lines)] // One pass over the lines with what it needs to know of each.
+fn lift_with(image: &Image, function: &Function, numbers: Regs) -> Lifted {
     // `x0` to `x7`, and `x8` when it brings where a returned object goes.
     let parameters = function.live_in.first().copied().unwrap_or(0) & 0x1ff;
     // A parameter register whose new values never leave the block writing them still holds the
@@ -284,7 +303,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
     let returned = function.returned;
     let callee = |target: u64| callee_at(image, target);
     let constant = |address: u64| constant_at(image, address);
-    let facts = types::Facts::of(function);
+    let facts = types::Facts::of(function).with_numbers(numbers);
     let entering = function.live_in.first().copied().unwrap_or(0) & (parameters | 0xff << 32);
     let apart = facts.apart(entering) & handed_on;
     let types = std::rc::Rc::new(results::typed(
@@ -402,7 +421,7 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             *text = crate::idents::replace_ident(text, &parameter, &variable);
         }
     }
-    Lifted { blocks, parameters, apart, returned, calls }
+    Lifted { blocks, parameters, apart, returned, calls, numbers }
 }
 
 /// For each line of a block, the condition codes that it and those behind it read before the flags are set

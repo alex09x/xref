@@ -6,9 +6,9 @@
 # Project: https://github.com/alex09x/xref
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """Functions of two integers with nested `switch`, fallthrough, early returns, `goto`, loops with `break` and
-`continue`, divisions by constants and calls, for roundtrip.py."""
+`continue`, divisions by constants and calls, for roundtrip.py; and the same with a structure behind a pointer."""
 
-from roundtrip_sources import Integers
+from roundtrip_sources import Integers, Memory
 
 DIVISORS = (3, 5, 6, 7, 10, 11, 13, 60, 100, 125, 641, 1000, 3600, 86400, 16, -7)
 STARTS = ("a", "b", "a >> 7", "b * 3", "a / 1000", "a ^ b")
@@ -100,3 +100,46 @@ class Flow(Integers):
         body = "".join(self.statement(2, 1) for _ in range(self.random.randrange(2, 5)))
         end = f"out:\n    {pick(OWN)} = {self.value()};\n" if self.jumps else ""
         return f"u64 t{number}(u64 a, u64 b) {{\n{start}{body}{end}    return {pick(RESULTS)};\n}}\n"
+
+
+FIELD_TYPES = ("u32", "i32", "u32", "i64", "u8", "i16")
+FIELD_STARTS = ("a", "a >> 7", "r->d", "r->c", "r->p.f", "r->b", "r->e")
+
+
+class FlowMemory(Flow):
+    """The same control flow over the fields of a structure and one integer."""
+
+    HEAD = Memory.HEAD + Flow.HEAD
+    SIGNATURE, ARGUMENTS, COMPARE = Memory.SIGNATURE, Memory.ARGUMENTS, Memory.COMPARE
+
+    def place(self):
+        """A field, or an element of the array with an index that the code computes."""
+        if self.random.random() < 0.8:
+            return self.random.choice(Memory.FIELDS)
+        return f"r->h[{self.random.choice(OWN)} & 3]"
+
+    def term(self):
+        if self.random.random() < 0.3:
+            return f"({self.random.choice(FIELD_TYPES)}){self.place()}"
+        # There is no `b`.
+        return super().term().replace("(i32)b", "(i32)a").replace("(i16)b", "(i16)a")
+
+    def statement(self, depth, indent):
+        pick, space = self.random.choice, "    " * indent
+        if self.random.random() >= 0.22:
+            return super().statement(depth, indent)
+        kind = self.random.random()
+        if kind < 0.6:
+            return f"{space}{self.place()} {pick(('=', '=', '+=', '^=', '-='))} {self.value()};\n"
+        if kind < 0.8:
+            return f"{space}{self.place()} /= {pick((3, 7, 10, 11, 100))};\n"
+        return f"{space}{pick(OWN)} += {pick(('total(r)', 'r->p.f', 'r->h[2]'))};\n"
+
+    def function(self, number):
+        pick = self.random.choice
+        self.loops, self.jumps = 0, False
+        types = ("u32", "i32", "u64", "i64", "i32", "u8", "i16")
+        start = "".join(f"    {pick(types)} {name} = {pick(FIELD_STARTS)};\n" for name in OWN)
+        body = "".join(self.statement(2, 1) for _ in range(self.random.randrange(2, 5)))
+        end = f"out:\n    {pick(OWN)} = {self.value()};\n" if self.jumps else ""
+        return f"u64 t{number}(struct record *r, u64 a) {{\n{start}{body}{end}    return {pick(RESULTS)};\n}}\n"

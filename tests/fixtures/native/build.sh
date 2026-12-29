@@ -49,12 +49,13 @@ for arch in x86_64 aarch64; do
 done
 
 for arch in x86_64 aarch64; do
-  # `mixed.c`, `memory.c`, `numbers.c` and `flow.c` without optimisation are `mixed0` and so on.
-  for name in turned:1 casts:2 slots:0 calls:1 mixed:1 mixed:0 memory:1 memory:0 numbers:1 numbers:0 flow:1 flow:0 flow:2; do
+  # `mixed.c`, `memory.c`, `numbers.c`, `flow.c` and `flowmem.c` without optimisation are `mixed0` and so on.
+  for name in turned:1 casts:2 slots:0 calls:1 mixed:1 mixed:0 memory:1 memory:0 numbers:1 numbers:0 flow:1 flow:0 flow:2 \
+    flowmem:1 flowmem:0 flowmem:2; do
     clang -target $arch-unknown-linux-gnu -fno-ident -O${name#*:} -ffreestanding -fwrapv -fno-pic -fno-vectorize \
       -fno-slp-vectorize -fno-unroll-loops -fno-math-errno -ffp-contract=off -fasynchronous-unwind-tables \
       -c "$here/${name%:*}.c" -o "$work/$arch.o"
-    case $name in mixed:0 | memory:0 | numbers:0 | flow:0) name=${name%:0}0:0 ;; flow:2) name=flow2:2 ;; esac
+    case $name in *mem*:0 | mixed:0 | numbers:0 | flow:0) name=${name%:0}0:0 ;; flow*:2) name=${name%:2}2:2 ;; esac
     ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$arch.o" -o "$here/${name%:*}.$arch.elf"
   done
 done

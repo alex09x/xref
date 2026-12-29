@@ -209,6 +209,11 @@ impl Parser<'_, '_, '_> {
         let Some((ty, rhs, line)) = (self.resolve)(name, self.line, deep) else {
             return Some(Expr::Var(name.to_owned()));
         };
+        // `y / 5` of a `u64 y = (i32)x;` divides without a sign.
+        let unsigned = ty.as_deref().and_then(int_type) == Some((64, false));
+        if unsigned && self.peek() == Some(&Token::Op("/")) && rhs.contains("(i") {
+            return Some(Expr::Var(name.to_owned()));
+        }
         let tokens = tokens(&rhs)?;
         let mut inner = Parser { tokens: &tokens, at: 0, line, resolve: &mut *self.resolve, depth: self.depth + 1 };
         let value = inner.shift()?;

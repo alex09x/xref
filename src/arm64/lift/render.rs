@@ -37,7 +37,7 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     let function = decode_function(image, range.clone(), &|target| signature::of(image, target))
         .ok_or("the function's bytes do not read")?;
     let lifted = lift_function(image, &function);
-    let facts = Facts::of(&function);
+    let facts = Facts::of(&function).with_numbers(lifted.numbers);
     let name = crate::names::c_name(image, range.start);
     let registers = parameters(&function, lifted.parameters);
     let params: BTreeMap<usize, String> = (registers.iter().enumerate())

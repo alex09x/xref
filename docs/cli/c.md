@@ -1414,10 +1414,11 @@ python3 scripts/roundtrip.py --memory target/release/xref 200 7
 python3 scripts/roundtrip.py --numbers target/release/xref 200 7
 python3 scripts/roundtrip.py --extended target/release/xref 200 7
 python3 scripts/roundtrip.py --flow target/release/xref 200 7
+python3 scripts/roundtrip.py --flow-memory target/release/xref 200 7
 ```
 
-`200` is the number of functions and `7` the seed. There are five kinds, `--extended` since v0.14.14 and
-`--flow` since v0.14.18:
+`200` is the number of functions and `7` the seed. There are six kinds, `--extended` since v0.14.14,
+`--flow` since v0.14.18 and `--flow-memory` since v0.14.19:
 
 - Without an option the functions mix the widths and the signs of integers, with loops, divisions
   and calls, and run with 1024 pairs of arguments.
@@ -1430,6 +1431,7 @@ python3 scripts/roundtrip.py --flow target/release/xref 200 7
   code: Linux on x86-64, or macOS with Rosetta.
 - With `--flow` they nest `switch`, loops and `if`. The arms fall through, return early or leave with a
   `goto`, and a loop has a `break` or a `continue`.
+- With `--flow-memory` they do the same with the fields and the array of the structure.
 
 `scripts/roundtrip_globals.py` does the same for code with global variables, tables, `switch` and calls,
 starting with v0.14.15. It covers 32-bit code (`--32`) and position-independent code (`--pic`), compares the

@@ -142,19 +142,15 @@ impl<'l> Ways<'l> {
                 known.entry(register).or_insert(address);
             }
             if !ahead {
-                let left =
-                    if flow == FlowControl::IndirectBranch { loaded.in_arm(loads).left } else { loaded.left.clone() };
-                self.left.entry(target).or_default().extend(left);
+                self.left.entry(target).or_default().extend(loaded.in_arm(loads).left);
                 continue;
             }
             let agreed = self.masks.entry(target).or_insert_with(|| checks.masks().clone());
             agreed.retain(|register, mask| checks.masks().get(register) == Some(mask));
-            if jumps {
-                // A loop can jump through the same entry again.
-                let arm = flow == FlowControl::IndirectBranch;
-                let loaded = if arm { loaded.in_arm(loads) } else { loaded.clone() };
-                self.ahead.entry(target).or_default().push((loaded, by_address.leave()));
-            }
+            // Another jump can go through the same entry behind a check, and in the arms of the first one.
+            let whole = flow == FlowControl::UnconditionalBranch;
+            let loaded = if whole { loaded.clone() } else { loaded.in_arm(loads) };
+            self.ahead.entry(target).or_default().push((loaded, by_address.leave()));
         }
     }
 }

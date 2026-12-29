@@ -254,7 +254,7 @@ fn read_through(
     let width = |name: &str| {
         let bits = (variables.bits)(name) + u32::from((variables.negative)(name));
         let Some(bits) = [8, 16, 32].into_iter().find(|&most| (1..=most).contains(&bits)) else {
-            return (bits > 32 && !(variables.negative)(name)).then(|| "u64".to_owned());
+            return (bits > 32).then(|| if (variables.negative)(name) { "i64" } else { "u64" }.to_owned());
         };
         Some(format!("{}{bits}", if (variables.negative)(name) { "i" } else { "u" }))
     };
