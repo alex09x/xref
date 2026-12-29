@@ -298,6 +298,10 @@ impl SsaCfg {
         let pushed: Vec<i64> = stack.passed.named().map(|place| place - stack.frame_sp).collect();
         stack.owners = crate::stack_numbers::owners(&graph.insns, (&graph.block_ranges, &graph.succs), &stack);
         stack.numbers = crate::stack_numbers::find(&graph.insns, &stack, &pushed);
+        let flow = (&graph.block_ranges[..], &graph.succs[..]);
+        for (at, ty) in crate::stack_numbers::changed_in_front(&graph.insns, flow, &stack) {
+            stack.numbers.entry(at).or_insert(ty);
+        }
         let mut fpu = graph.fpu;
         if let Some(fpu) = &mut fpu {
             fpu.find_words(image, &graph.insns, &stack.norm_by_ip);

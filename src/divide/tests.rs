@@ -233,3 +233,13 @@ fn a_dividend_behind_many_copies_has_the_value_from_there() {
     assert!(text.contains(" / 1000)") || text.contains(" % 1000)"), "{text}");
     assert!(!text.contains("5000"), "{text}");
 }
+
+/// #618: `u8 x = a >> 7; return x / 100;` keeps 8 bits in between.
+#[test]
+fn a_dividend_in_a_byte_is_not_what_the_byte_was_cut_from() {
+    let text = "  slot_9 = (arg_0 >> 7);\n  return ((slot_9 * 0x28f5c29) >> 32);\n";
+    let bits = |name: &str| if name == "slot_9" { 8 } else { 32 };
+    let plain = |name: &str, _, _| name.to_owned();
+    let simplified = super::simplify(text, &variables(&plain, &bits));
+    assert_eq!(simplified, "  slot_9 = (arg_0 >> 7);\n  return (slot_9 / 100);\n");
+}

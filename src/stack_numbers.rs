@@ -23,10 +23,12 @@ use crate::sig::xmm::{F32, F64};
 use crate::stack_frame::StackFrame;
 
 mod arguments;
+mod fronts;
 mod owners;
 pub mod parts;
 
 pub use arguments::{arguments, joined};
+pub use fronts::changed_in_front;
 pub use owners::owners;
 
 /// A whole number of 64 bits that `fild` and `fistp` move in 32-bit code.

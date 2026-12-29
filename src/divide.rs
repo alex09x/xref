@@ -166,12 +166,22 @@ fn recognize(
     line: usize,
     defs: &Defs<'_>,
     variables: &Variables<'_>,
-    (ordered, low): (bool, Option<u32>),
+    behind: (bool, Option<u32>),
 ) -> Option<(String, Vec<String>)> {
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
     }
-    let (tree, reads) = read_through(group, line, defs, variables)?;
+    // A dividend can be what is left of a longer value in a byte: `slot = (x >> 7); (slot * 0x28f5c29) >> 32`.
+    let read = |whole| divided(read_through(group, line, (defs, whole), variables)?, variables, behind);
+    read(false).or_else(|| read(true))
+}
+
+/// The same for the expression `tree` that is made of the temporaries `reads`.
+fn divided(
+    (tree, reads): (Expr, Vec<String>),
+    variables: &Variables<'_>,
+    (ordered, low): (bool, Option<u32>),
+) -> Option<(String, Vec<String>)> {
     if let Some((x, n, half)) = remainder(&tree, variables) {
         return Some((format!("({half}{x} % {n})"), reads));
     }
@@ -188,8 +198,14 @@ fn recognize(
 }
 
 /// `group` with its temporaries followed, and their names. A variable that stays in it holds the same
-/// value here as where it was read: a temporary that leads to another one is not followed.
-fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables<'_>) -> Option<(Expr, Vec<String>)> {
+/// value here as where it was read: a temporary that leads to another one is not followed, and with `short` neither is
+/// one that has fewer bits than its value.
+fn read_through(
+    group: &str,
+    line: usize,
+    (defs, short): (&Defs<'_>, bool),
+    variables: &Variables<'_>,
+) -> Option<(Expr, Vec<String>)> {
     // `u64 v = w;` of an `i64` divides another number than `w`.
     let drops_sign = |name: &str, value: &str| {
         let bits = (variables.bits)(name);
@@ -200,12 +216,17 @@ fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables
     let cuts = |name: &str, value: &str| {
         let number = value.starts_with(|first: char| first.is_ascii_digit());
         let copy = value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-        !number && copy && (variables.bits)(value) > (variables.bits)(name)
+        !number && (copy || short) && (variables.bits)(value) > (variables.bits)(name)
     };
     // `slot = (i32)fp_1;` is another number than `fp_1`.
     let converts = |value: &str| {
         let names = value.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
         names.filter(|name| name.contains('_')).any(|name| (variables.bits)(name) == 0)
+    };
+    let width = |name: &str| {
+        let bits = (variables.bits)(name) + u32::from((variables.negative)(name));
+        let bits = [8, 16, 32].into_iter().find(|&most| (1..=most).contains(&bits))?;
+        Some(format!("{}{bits}", if (variables.negative)(name) { "i" } else { "u" }))
     };
     let mut whole: Vec<String> = Vec::new();
     loop {
@@ -215,6 +236,8 @@ fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables
             let found = defs.reaching(at, name).filter(|_| !deep && !whole.iter().any(|known| known == name));
             let found =
                 found.filter(|(_, value, _)| !drops_sign(name, value) && !cuts(name, value) && !converts(value));
+            // `slot = (x >> 7);` of a byte keeps 8 bits.
+            let found = found.map(|(ty, value, from)| (ty.or_else(|| width(name)), value, from));
             match &found {
                 Some((_, _, from)) => reads.push((name.to_owned(), *from)),
                 None if at != line && !defs.is_kept(name, at, line) => moved = Some(at),
