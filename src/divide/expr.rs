@@ -303,6 +303,11 @@ impl Expr {
         self.any(&|node| matches!(node, Self::Div(..)))
     }
 
+    /// Whether one of those quotients is without a sign.
+    pub fn divides_unsigned(&self, negative: &dyn Fn(&str) -> bool) -> bool {
+        self.any(&|node| matches!(node, Self::Div(inner, _) if inner.is_unsigned(negative)))
+    }
+
     /// Whether every reader of the variable takes it as a number without a sign: `(u64)x`.
     pub fn drops_sign(&self) -> bool {
         match self {

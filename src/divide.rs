@@ -171,10 +171,14 @@ fn recognize(
     if !group.contains(" >> ") && !group.contains(" - ") {
         return None;
     }
+    let read = |stops: Stops<'_>| divided(read_through(group, line, (defs, stops), variables)?, variables, behind);
     // A dividend can be what is left of a longer value in a byte: `slot = (x >> 7); (slot * 0x28f5c29) >> 32`.
-    let read = |whole| divided(read_through(group, line, (defs, whole), variables)?, variables, behind);
-    read(false).or_else(|| read(true))
+    let short = |name: &str, value: &str| (variables.bits)(value) > (variables.bits)(name);
+    read(&|_, _| false).or_else(|| read(&short)).or_else(|| read(&|_, value| value.contains(" / ")))
 }
+
+/// Whether a temporary with a value is a dividend itself.
+type Stops<'a> = &'a dyn Fn(&str, &str) -> bool;
 
 /// The same for the expression `tree` that is made of the temporaries `reads`.
 fn divided(
@@ -190,6 +194,10 @@ fn divided(
     // One more has the sign.
     let bits = (variables.bits)(&x) + u32::from(negative);
     let domain = domain(&tree, bits, negative)?;
+    if domain.signed && bits >= u32::from(domain.bits) && tree.divides_unsigned(variables.negative) {
+        // `x / 1000` of a `u64`, and then a division with a sign: a large `x` is no number below 0 in the first one.
+        return None;
+    }
     let n = divisor(&tree, &x, domain, bits).or_else(|| masked_divisor(&tree, &x, domain, low?))?;
     let bits = if domain.bits > 32 { 64 } else { 32 };
     let quotient = format!("({} / {n})", (variables.number)(&x, domain.signed, bits));
@@ -198,12 +206,12 @@ fn divided(
 }
 
 /// `group` with its temporaries followed, and their names. A variable that stays in it holds the same
-/// value here as where it was read: a temporary that leads to another one is not followed, and with `short` neither is
-/// one that has fewer bits than its value.
+/// value here as where it was read: a temporary that leads to another one is not followed, and neither is one that
+/// `stops` names.
 fn read_through(
     group: &str,
     line: usize,
-    (defs, short): (&Defs<'_>, bool),
+    (defs, stops): (&Defs<'_>, Stops<'_>),
     variables: &Variables<'_>,
 ) -> Option<(Expr, Vec<String>)> {
     // `u64 v = w;` of an `i64` divides another number than `w`.
@@ -216,7 +224,7 @@ fn read_through(
     let cuts = |name: &str, value: &str| {
         let number = value.starts_with(|first: char| first.is_ascii_digit());
         let copy = value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-        !number && (copy || short) && (variables.bits)(value) > (variables.bits)(name)
+        !number && (copy && (variables.bits)(value) > (variables.bits)(name) || stops(name, value))
     };
     // `slot = (i32)fp_1;` is another number than `fp_1`.
     let converts = |value: &str| {

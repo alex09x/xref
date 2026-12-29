@@ -478,6 +478,23 @@ fn holds(ty: &str, bytes: u8) -> bool {
     bits.is_none_or(|bits| bits >= bytes.saturating_mul(8))
 }
 
+/// Counts the 8 bytes that a `ret` reads of each result with a sign in its upper half: `movsxd rax, ebx; ret` (#618).
+fn read_signs(ssa: &SsaCfg, read: &mut [u8]) {
+    let extends = |&at: &usize| {
+        let ins = &ssa.insns[at];
+        let long = ins.op0_register().size() == 8;
+        ins.mnemonic() == Mnemonic::Cdqe || matches!(ins.mnemonic(), Mnemonic::Movsxd | Mnemonic::Movsx) && long
+    };
+    for (ins, meta) in ssa.insns.iter().zip(&ssa.metas) {
+        if ins.flow_control() == FlowControl::Return
+            && let Some(web) = meta.web_of_read(Register::RAX)
+            && ssa.webs[web].defs.iter().any(extends)
+        {
+            read[web] = 8;
+        }
+    }
+}
+
 /// `ev` says which of the variables the code multiplies or shifts: those take no address.
 fn unify_webs(web_ty: &mut [&'static str], (read, ev): (&[u8], &[WebEv]), a: usize, b: usize) {
     let refuses = |web: usize, other: usize| ev[web].has(EV_NUMBER) && web_ty[other].ends_with('*');
@@ -495,7 +512,8 @@ impl LocalTypes {
     pub fn analyze(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa: &SsaCfg) -> Self {
         let web_ev = collect_evidence(image, locs, runtime, ssa);
         let mut web_ty: Vec<&'static str> = (0..ssa.webs.len()).map(|w| initial_web_type(ssa, w, &web_ev)).collect();
-        let read: Vec<u8> = web_ev.iter().map(|ev| ev.max_read_bytes).collect();
+        let mut read: Vec<u8> = web_ev.iter().map(|ev| ev.max_read_bytes).collect();
+        read_signs(ssa, &mut read);
         let slot_w = |mw| match mw {
             1 => "u8",
             2 => "u16",
