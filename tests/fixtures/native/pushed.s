@@ -13,6 +13,7 @@ var: .long 5
 .section .rodata
 three: .float 3
 bytes: .byte 9, 8, 7, 6, 5, 4, 3, 0
+numbers: .ascii "abcd\0ef\0gh\0\0ijk\0lmn\0"
 .text
 .macro function name
 .globl \name
@@ -370,6 +371,21 @@ function joined
  add eax, edi
  ret
 ends joined
+# n < 5 ? (byte of numbers[n]) + *(bytes + n) : *q, with n in the register of q. The numbers look like a text.
+function picked
+ lea rcx, [rip+numbers]
+ lea rdx, [rip+bytes]
+ lea rax, [rsi+8]
+ cmp edi, 5
+ jae 1f
+ mov eax, edi
+ movzx esi, byte ptr [rcx+rax*4]
+ movzx eax, byte ptr [rdx+rax]
+ add eax, esi
+ ret
+1: mov eax, [rax]
+ ret
+ends picked
 # The bits of a float, in a block behind a call that returns a double.
 function far
  push rbx

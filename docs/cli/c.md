@@ -1150,7 +1150,7 @@ Compilers multiply by a magic number when the divisor is a constant. `level` in
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b pushed.x86_64.elf c 0x201739
+$ xref -b pushed.x86_64.elf c 0x201769
 ```
 
 ```c output

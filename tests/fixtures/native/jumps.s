@@ -110,3 +110,37 @@ function again
 1: mov eax, [edx+var@GOTOFF]
  ret
 ends again
+# The entry goes to the address itself, which another way through the code has replaced by then.
+.section .rodata
+last: .long 5f@GOTOFF, 6f@GOTOFF, 7f@GOTOFF
+.text
+function added
+ push ebx
+ .cfi_def_cfa_offset 8
+ .cfi_offset ebx, -8
+ call thunk.bx
+ add ebx, offset _GLOBAL_OFFSET_TABLE_
+ mov ecx, [esp+8]
+ cmp ecx, [ebx+var@GOTOFF]
+ jne 4f
+ mov eax, ecx
+ pop ebx
+ .cfi_remember_state
+ .cfi_def_cfa_offset 4
+ ret
+4: .cfi_restore_state
+ cmp ecx, 2
+ ja 8f
+ add ebx, [ebx+ecx*4+last@GOTOFF]
+ jmp ebx
+5: mov eax, 11
+ jmp 9f
+6: mov eax, 22
+ jmp 9f
+7: mov eax, 33
+ jmp 9f
+8: xor eax, eax
+9: pop ebx
+ .cfi_def_cfa_offset 4
+ ret
+ends added

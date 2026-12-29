@@ -12,7 +12,7 @@
 //! is known, and so is every address that it makes from it. The analyses read the code with these addresses in
 //! place, which is what the compiler writes without `-fpic` (#587).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
@@ -553,12 +553,13 @@ fn reads_flags(insns: &[Instruction], succs: &[Vec<usize>], from: usize) -> bool
 }
 
 /// Puts the addresses that position-independent code computes in their place. `insns` are those of one function,
-/// from its start.
-pub fn canonical(image: &Image, insns: &mut [Instruction], tables: &[Table]) {
+/// from its start. The answer has the address in the register of each `add ebx, [ecx*4+T]`, by the place of the
+/// instruction: the load from a table and the sum in one.
+pub fn canonical(image: &Image, insns: &mut [Instruction], tables: &[Table]) -> HashMap<u64, u64> {
     if !asks(image, insns) {
-        return;
+        return HashMap::new();
     }
-    let Some(first) = answer(image, insns) else { return };
+    let Some(first) = answer(image, insns) else { return HashMap::new() };
     let succs = successors(insns, tables);
     let base = table_of(image, insns, first);
     let before = flow(image, insns, &succs, base);
@@ -571,6 +572,16 @@ pub fn canonical(image: &Image, insns: &mut [Instruction], tables: &[Table]) {
             insns[at] = made;
         }
     }
+    let sum = |(ins, known): (&Instruction, &Option<Known>)| {
+        let adds = ins.mnemonic() == Mnemonic::Add
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Memory
+            && ins.memory_index() != Register::None;
+        let held = known.as_ref()?.of(ins.op0_register()).filter(|_| adds)?;
+        Some((ins.ip(), u64::from(held)))
+    };
+    let sums = insns.iter().zip(&before).filter_map(sum).collect();
     drop_stores(base, insns, &before);
     drop_unread(base, insns, &succs, &before);
+    sums
 }

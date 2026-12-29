@@ -12,7 +12,7 @@
 //! at a fixed address names the table itself: `movsxd rX,[rI*4+T]; lea rX,[rX+T]; jmp rX`, or
 //! `jmp [rI*8+T]` over whole addresses.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
@@ -92,14 +92,14 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
     let mut listing: Vec<Instruction> = Vec::new();
     decode(bytes, function.start, |instruction| listing.push(*instruction));
     if !crate::i386::pic::asks(image, &listing) {
-        return read_listing(image, function, exits, crate::data_access::is_fixed(image), &listing);
+        return read_listing(image, function, exits, (crate::data_access::is_fixed(image), &HashMap::new()), &listing);
     }
     // The addresses in the arms of a table are known when the table is.
     let mut found: Vec<Table> = Vec::new();
     loop {
         let mut placed = listing.clone();
-        crate::i386::pic::canonical(image, &mut placed, &found);
-        let more = read_listing(image, function, exits, true, &placed);
+        let sums = crate::i386::pic::canonical(image, &mut placed, &found);
+        let more = read_listing(image, function, exits, (true, &sums), &placed);
         if more.len() <= found.len() {
             return found;
         }
@@ -107,12 +107,19 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
     }
 }
 
-/// The jump tables in `listing`, the code of `function`; it can name them by a displacement when it is `fixed`.
-fn read_listing(image: &Image, function: &Range<u64>, exits: bool, fixed: bool, listing: &[Instruction]) -> Vec<Table> {
+/// The jump tables in `listing`, the code of `function`; it can name them by a displacement when it is `fixed`. `sums`
+/// has the addresses that single instructions add an entry to.
+fn read_listing(
+    image: &Image,
+    function: &Range<u64>,
+    exits: bool,
+    (fixed, sums): (bool, &HashMap<u64, u64>),
+    listing: &[Instruction],
+) -> Vec<Table> {
     let mut named: Vec<u64> = Vec::new();
     let mut carriers: Vec<(usize, u64)> = Vec::new();
     let mut dispatches: Vec<Dispatch> = Vec::new();
-    let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 });
+    let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 }, sums);
     let (mut by_distance, mut checks, mut loaded) = (ByDistance::default(), Checks::default(), Loaded::default());
     for instruction in listing {
         let known = dispatches.len();

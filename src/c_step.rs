@@ -78,6 +78,7 @@ impl FnCtx<'_> {
             return part;
         }
         let text = op_expr(self.image, self.locations, state, instruction, idx);
+        let text = crate::carry_alu::subscript(self, text);
         if instruction.op_kind(idx) == OpKind::Register && crate::widths::is_high(instruction.op_register(idx)) {
             // `ah` is the second byte of `rax`.
             let whole = self.types.as_number(&text, false, 32);

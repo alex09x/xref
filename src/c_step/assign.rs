@@ -223,7 +223,7 @@ fn store(
             let ty = crate::expr::mem_type(instruction.memory_size());
             crate::stack_args::stored(instruction, &state.stack_arg(place), place, ty)
         }
-        None => mem_expr(ctx.image, ctx.locations, state, instruction),
+        None => crate::carry_alu::subscript(ctx, mem_expr(ctx.image, ctx.locations, state, instruction)),
     };
     let lhs = moves::sse_store_lhs(instruction, lhs);
     if let Some(both) = crate::wide_slots::store_pair(&lhs, &rhs, &crate::expr::num) {

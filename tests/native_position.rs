@@ -69,6 +69,11 @@ fn a_table_whose_index_is_multiplied_in_front_of_its_check_has_arms() -> Test {
 }
 
 #[test]
+fn an_entry_can_go_to_the_address_of_the_global_offset_table_itself() -> Test {
+    has(JUMPS, "added", &["switch (v_2)", "case 0 (0x0): v_3 = 11;", "case 2 (0x2): v_3 = 33;"])
+}
+
+#[test]
 fn a_table_that_two_ways_with_a_mask_lead_to_has_arms() -> Test {
     // The register with the address of the global offset table also stays over the call.
     let parts = ["v_2 = (half(v_1) & 3);", "& 3); } switch (v_2)", "case 3 (0x3): return 44;"];

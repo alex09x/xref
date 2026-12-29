@@ -203,6 +203,15 @@ pub fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
     inner.get(start..).and_then(|last| ctx.types.declared_type(last)).is_some_and(|ty| ty.ends_with('*'))
 }
 
+/// `((u8 *)ptr_1)[ptr_2]` with the index as a number: the variable can also be a pointer elsewhere.
+pub fn subscript(ctx: &FnCtx<'_>, text: String) -> String {
+    let parts = text.strip_suffix(']').and_then(|text| text.rsplit_once(")["));
+    match parts.filter(|(_, index)| is_pointer(ctx, index)) {
+        Some((array, index)) => format!("{array})[{}]", as_address(index)),
+        None => text,
+    }
+}
+
 /// `text`, a pointer, as a number.
 pub fn as_address(text: &str) -> String {
     let whole = crate::brackets::operators(text).next().is_none();

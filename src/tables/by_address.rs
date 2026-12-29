@@ -18,8 +18,10 @@ use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 use super::checks::{Checks, Reach};
 use super::{Dispatch, Entry, immediate, multiplies};
 
-pub struct ByAddress {
+pub struct ByAddress<'a> {
     fixed: bool,
+    /// The addresses that `add ebx, [ecx*4+T]` finds in its register, where the control flow says them.
+    sums: &'a HashMap<u64, u64>,
     /// The size of an address.
     width: u64,
     /// The register holding an entry of a table, until the table's address is added to it.
@@ -57,11 +59,12 @@ fn is_indexed(ins: &Instruction) -> bool {
         && ins.memory_index() != Register::None
 }
 
-impl ByAddress {
+impl<'a> ByAddress<'a> {
     /// `width` is the size of an address, and the code names tables by a displacement when it is `fixed`.
-    pub fn new(fixed: bool, width: u64) -> Self {
+    pub fn new(fixed: bool, width: u64, sums: &'a HashMap<u64, u64>) -> Self {
         Self {
             fixed,
+            sums,
             width,
             loaded: HashMap::new(),
             scaled: HashMap::new(),
@@ -177,7 +180,7 @@ impl ByAddress {
             Mnemonic::Mov if size == self.width => self.found(ins, checks, Entry::Address(size)),
             // `add eax, [edx*4+T]` with the global offset table in `eax`.
             Mnemonic::Add if size == 4 => {
-                let to = *self.places.get(&written(ins)?)?;
+                let to = *self.sums.get(&ins.ip()).or_else(|| self.places.get(&written(ins)?))?;
                 self.found(ins, checks, Entry::From(to))
             }
             _ => None,

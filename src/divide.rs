@@ -211,8 +211,8 @@ fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables
     loop {
         let mut reads: Vec<(String, usize)> = Vec::new();
         let mut moved = None;
-        let tree = parse(group, line, &mut |name, at| {
-            let found = defs.reaching(at, name).filter(|_| !whole.iter().any(|known| known == name));
+        let tree = parse(group, line, &mut |name, at, deep| {
+            let found = defs.reaching(at, name).filter(|_| !deep && !whole.iter().any(|known| known == name));
             let found =
                 found.filter(|(_, value, _)| !drops_sign(name, value) && !cuts(name, value) && !converts(value));
             match &found {
@@ -372,7 +372,7 @@ fn remove_dead(text: &str, consumed: &[String]) -> String {
             line.trim()
                 .split_once(" = ")
                 .and_then(|(_, rhs)| rhs.strip_suffix(';'))
-                .is_some_and(|rhs| parse(rhs, 0, &mut |_, _| None).is_some())
+                .is_some_and(|rhs| parse(rhs, 0, &mut |_, _, _| None).is_some())
         };
         let reads = lines.iter().filter(|line| !defining(line) && !declaring(line) && expr::mentions(line, var));
         let reads = reads.count();

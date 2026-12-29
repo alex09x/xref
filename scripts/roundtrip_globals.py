@@ -151,7 +151,7 @@ class Program:
         self.first, self.image = loaded((folder / name).read_bytes(), options.bits)
 
     def at(self, address):
-        return f"((usize)image + {address - self.first})"
+        return f"{address:#x}"
 
     def listing(self, symbol):
         """The listing of a function, which works with a copy of the memory of the program."""
@@ -165,13 +165,6 @@ class Program:
         body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
         body = re.sub(r"(case \w+) \(0x[0-9a-f]+\):", r"\1:", body)
 
-        def moved(match):
-            address = int(match[0], 16)
-            # `tab0[n + 5]` with an `n` below 0 names a place behind the image.
-            inside = self.first <= address < self.first + len(self.image) + 0x10000
-            return self.at(address) if inside else match[0]
-
-        body = re.sub(r"(?<!return )\b0x[0-9a-f]{6}\b", moved, body)
         for name, address in self.variables.items():
             body = re.sub(rf"&{name}\b", self.at(address), body)
             body = re.sub(rf"(?<![.\w]){name}\b", f"(*({KINDS.get(name, 'u32')} *){self.at(address)})", body)
@@ -208,7 +201,8 @@ class Program:
         sizes = {"arr": 32, "half0": 2, "byte0": 1}
         state = [(symbol, at - self.first, sizes.get(symbol, 4)) for symbol, at in self.variables.items()]
         state = [part for part in state if part[0].startswith(("glob", "priv", "arr", "half", "byte"))]
-        code = head.replace("extern u8 image[];", f"_Alignas(4096) u8 image[] = {{{','.join(map(str, self.image))}}};")
+        place = '__attribute__((section(".image"))) u8 image[]'
+        code = head.replace("extern u8 image[];", f"{place} = {{{','.join(map(str, self.image))}}};")
         code += "".join(f"extern u8 st_{symbol}[];\n" for symbol, _, _ in state)
         each = "".join(
             f"for (int i = 0; i < {size}; i++) if (st_{symbol}[i] != image[{at} + i]) return {index};\n"
@@ -221,19 +215,16 @@ class Program:
         code += HARNESS.replace("WRITE(text + at, 40 - at);", f"long r, n = 40 - at; char *t = text + at; {system['WRITE']};")
         code += "".join(f"u32 t{number}(u32, u32, u32 *);\n" for number in good) + "".join(good.values())
         calls = "".join(f"    check({number}, t{number}, w_{number});\n" for number in good)
-        # The addresses in tables, also in the global offset table, are those of the copy. One random number in
-        # 100,000 looks like one.
-        last = self.first + len(self.image)
-        moved = f"if (*p >= {self.first} && *p < {last}) *p += (usize)image - {self.first};"
-        code += f"static void move(void) {{ for (usize *p = (usize *)image; p < (usize *)(image + {len(self.image) & -(options.bits // 8)}); p++) {moved} }}\n"
-        code += f"void run_all(void) {{\n    move();\n{calls}    put(9999, 0, 0);\n    {system['EXIT']};\n}}\n"
+        code += f"void run_all(void) {{\n{calls}    put(9999, 0, 0);\n    {system['EXIT']};\n}}\n"
         code += f"__attribute__((naked)) void _start(void) {{ {system['START']}; }}\n"
         code += "".join(f"/* {4 * index}: {symbol} */\n" for index, (symbol, *_) in enumerate(state, 1))
         (folder / "all.c").write_text(code)
         run([*options.clang, *COMPILE, "-c", "all.c", "-o", "all.o"], folder)
         renamed = [part for symbol, _, _ in state for part in ("--globalize-symbol", symbol, "--redefine-sym", f"{symbol}=st_{symbol}")]
         run(["llvm-objcopy", *renamed, f"{name}.o", "source.o"], folder)
-        command = ["ld.lld", "-static", "-e", "_start", "--build-id=none", "all.o", "source.o", "-o", f"run{name[1:]}"]
+        # The copy of the memory stands where the memory of the listed program does, so all addresses are right.
+        place = [f"--section-start=.image={self.first:#x}", "-e", "_start", "--build-id=none"]
+        command = ["ld.lld", "-static", *place, "all.o", "source.o", "-o", f"run{name[1:]}"]
         run(command, folder)
 
 

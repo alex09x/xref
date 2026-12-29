@@ -12,7 +12,7 @@
 
 use std::fmt::Write;
 
-use iced_x86::{Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use super::{FnCtx, assign};
 use crate::cfg::Block;
@@ -143,21 +143,54 @@ fn sign_extended(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, value: Stri
     value
 }
 
-/// Whether the code loads numbers of 2 bytes and more with an index from the address that the instruction `ins_idx`
-/// makes: a table, whatever its first bytes look like.
+/// Whether the code loads numbers of 2 bytes and more, or a byte of each, with an index from the address that the
+/// instruction `ins_idx` makes: a table, whatever its first bytes look like.
 fn has_numbers(ctx: &FnCtx<'_>, ins_idx: usize) -> bool {
     let Some(web) = ctx.ssa.metas[ins_idx].def_web else { return false };
-    // Another value of the variable can be the address of the table.
-    if ctx.ssa.webs[web].defs.iter().any(|&at| crate::scan::lea_address(&ctx.ssa.insns[at]).is_none()) {
-        return false;
-    }
-    ctx.ssa.insns.iter().zip(&ctx.ssa.metas).any(|(ins, meta)| {
+    let reads = |at: usize| {
+        let ins = &ctx.ssa.insns[at];
         let (base, index) = (ins.memory_base(), ins.memory_index());
         index != Register::None
             && ins.mnemonic() != Mnemonic::Lea
-            && ins.memory_size().size() > 1
-            && [base, index].into_iter().any(|register| meta.web_of_read(register) == Some(web))
-    })
+            // A byte of each number.
+            && (ins.memory_size().size() > 1 || ins.memory_index_scale() > 1)
+            && [base, index].into_iter().any(|register| ctx.ssa.metas[at].web_of_read(register) == Some(web))
+    };
+    // Another value of the variable can be the address of the table: then only the ways from here count.
+    if ctx.ssa.webs[web].defs.iter().all(|&at| crate::scan::lea_address(&ctx.ssa.insns[at]).is_some()) {
+        return (0..ctx.ssa.insns.len()).any(reads);
+    }
+    // Not over a call: `error(1, 0, "setgid")` does not come back, and nothing here says so.
+    let calls = |at: usize| matches!(ctx.ssa.insns[at].flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+    let (mut open, mut seen) = (vec![ins_idx], std::collections::HashSet::new());
+    while let Some(at) = open.pop() {
+        for next in behind(ctx, at) {
+            if reads(next) {
+                return true;
+            }
+            if ctx.ssa.metas[next].def_web != Some(web) && !calls(next) && seen.insert(next) {
+                open.push(next);
+            }
+        }
+    }
+    false
+}
+
+/// The instructions that can run right behind the one at `at`.
+fn behind(ctx: &FnCtx<'_>, at: usize) -> Vec<usize> {
+    let ins = &ctx.ssa.insns[at];
+    let place = |ip: u64| ctx.ssa.ip_to_idx.get(&ip).copied();
+    let target = crate::scan::branch_target(ins).and_then(place);
+    match ins.flow_control() {
+        FlowControl::Return | FlowControl::Exception | FlowControl::Interrupt => Vec::new(),
+        FlowControl::UnconditionalBranch => target.into_iter().collect(),
+        FlowControl::IndirectBranch => {
+            let table = ctx.tables.iter().find(|table| table.jumps_at(ins.ip()));
+            table.into_iter().flat_map(|table| &table.arms).filter_map(|&arm| place(arm)).collect()
+        }
+        FlowControl::ConditionalBranch => target.into_iter().chain(place(ins.next_ip())).collect(),
+        _ => place(ins.next_ip()).into_iter().collect(),
+    }
 }
 
 pub(super) fn step_move(

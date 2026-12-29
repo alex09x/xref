@@ -29,8 +29,9 @@ pub enum Expr {
 }
 
 /// A temporary's declared type, right-hand side and line, by its name and the line that reads it. The
-/// name of a variable that has none is read where it stands: the answer is `None`.
-pub type Resolve<'a> = dyn FnMut(&str, usize) -> Option<(Option<String>, String, usize)> + 'a;
+/// name of a variable that has none is read where it stands: the answer is `None`. The last argument says that the
+/// search ends here, so that the name stays whatever it has.
+pub type Resolve<'a> = dyn FnMut(&str, usize, bool) -> Option<(Option<String>, String, usize)> + 'a;
 
 /// The width and signedness of an integer type name.
 pub fn int_type(name: &str) -> Option<(u32, bool)> {
@@ -204,10 +205,10 @@ impl Parser<'_, '_, '_> {
 
     /// A name: a temporary assigned once reads as its value, cast to its declared type.
     fn variable(&mut self, name: &str) -> Option<Expr> {
-        if self.depth >= MAX_DEPTH {
+        let deep = self.depth >= MAX_DEPTH;
+        let Some((ty, rhs, line)) = (self.resolve)(name, self.line, deep) else {
             return Some(Expr::Var(name.to_owned()));
-        }
-        let Some((ty, rhs, line)) = (self.resolve)(name, self.line) else { return Some(Expr::Var(name.to_owned())) };
+        };
         let tokens = tokens(&rhs)?;
         let mut inner = Parser { tokens: &tokens, at: 0, line, resolve: &mut *self.resolve, depth: self.depth + 1 };
         let value = inner.shift()?;

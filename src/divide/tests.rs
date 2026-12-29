@@ -215,3 +215,21 @@ fn a_sum_without_brackets_is_a_quotient_as_a_whole() {
     let found = super::simplify(word, &variables(&|name, _, _| name.to_owned(), &|_| 16));
     assert!(found.contains("  x = (arg_0 % 5) == 3;\n"), "{found}");
 }
+
+/// #615: `x /= 5; return x % 1000;` through copies of `x`. The one that is not followed has another value by then.
+#[test]
+fn a_dividend_behind_many_copies_has_the_value_from_there() {
+    let text = "\
+  slot_c = f();
+  slot_c = (slot_c / 5);
+  v_1 = slot_c;
+  v_2 = v_1;
+  v_3 = v_2;
+  v_4 = (u32)(((u64)(u32)v_3 * (u64)(u32)0x10624dd3) >> 32);
+  v_5 = ((v_4 >> 6) * 1000);
+  return (v_3 - v_5);
+";
+    let text = simplify(text);
+    assert!(text.contains(" / 1000)") || text.contains(" % 1000)"), "{text}");
+    assert!(!text.contains("5000"), "{text}");
+}
