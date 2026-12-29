@@ -68,9 +68,10 @@ impl ByDistance {
             }
             // `mov rbx, rdx` in front of a call keeps the address of the table.
             Mnemonic::Mov if instruction.op1_kind() == OpKind::Register && instruction.op0_register().is_gpr64() => {
-                if let Some(&address) = self.leas.get(&instruction.op1_register()) {
-                    self.leas.insert(written, address);
-                }
+                match self.leas.get(&instruction.op1_register()).copied() {
+                    Some(address) => self.leas.insert(written, address),
+                    None => self.leas.remove(&written),
+                };
                 None
             }
             Mnemonic::Mov => {
@@ -154,6 +155,7 @@ impl Loaded {
 
     /// Follows `instruction`, which loads the entry of the dispatch `loads` when it is one.
     pub fn step(&mut self, instruction: &Instruction, loads: Option<usize>) {
+        self.slots.retain(|&(base, _), _| !super::moves(instruction, base));
         // Behind a conditional jump the code runs on with what was loaded, and behind a call with what that gives back.
         if matches!(instruction.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             self.registers.retain(|&register, _| super::is_kept_by_calls(register));
@@ -165,13 +167,17 @@ impl Loaded {
         }
         let held = |register: Register| self.registers.get(&register.full_register()).copied();
         if instruction.op0_kind() == OpKind::Memory && !reads_only(instruction) {
+            let width = crate::abi::ptr_u64();
+            let bytes = u64::try_from(instruction.memory_size().size()).unwrap_or(width);
             let whole = instruction.mnemonic() == Mnemonic::Mov && instruction.op1_kind() == OpKind::Register;
-            let stored = held(instruction.op1_register()).filter(|_| whole);
-            if let Some(place) = slot(instruction) {
-                match stored {
-                    Some(dispatch) => self.slots.insert(place, dispatch),
-                    None => self.slots.remove(&place),
-                };
+            let stored = held(instruction.op1_register()).filter(|_| whole && bytes == width);
+            if let Some((base, at)) = slot(instruction) {
+                let (at, end) = (at.cast_signed(), at.cast_signed().saturating_add_unsigned(bytes));
+                let apart = |from: i64| from >= end || from.saturating_add_unsigned(width) <= at;
+                self.slots.retain(|&(other, from), _| other != base || apart(from.cast_signed()));
+                if let Some(dispatch) = stored {
+                    self.slots.insert((base, at.cast_unsigned()), dispatch);
+                }
             }
             return;
         }

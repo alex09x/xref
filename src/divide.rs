@@ -144,9 +144,12 @@ fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, V
         let low = low_bits(behind);
         if let Some((mut replacement, reads)) = recognize(group, line, defs, variables, (ordered, low)) {
             // The line with what stands in it by now: two quotients of 32 bits have a difference of 32 bits.
-            let before = [&out, &text[copied..at]].concat();
-            let before = before.rsplit('\n').next().unwrap_or_default();
-            let now = [before, text[at..].split('\n').next().unwrap_or_default()].concat();
+            let since = &text[copied..at];
+            let before = since.rsplit_once('\n').map_or_else(
+                || [out.rsplit('\n').next().unwrap_or_default(), since].concat(),
+                |(_, line)| line.to_owned(),
+            );
+            let now = [&before, text[at..].split('\n').next().unwrap_or_default()].concat();
             if let Some(bits) = (variables.cast)(&now, before.len()..before.len() + length, &replacement) {
                 replacement.insert_str(0, &format!("(u{bits})"));
             }

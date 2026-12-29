@@ -145,6 +145,11 @@ impl Types {
         if divides && (sign || longer) {
             return Some(true);
         }
+        let names = |text: &str| text.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | ']'));
+        if names(left) && !left.ends_with("return") {
+            // The brackets of a call: a parameter of 64 bits takes the sign of a number that had none.
+            return Some(sign && !was.long);
+        }
         // The arithmetic that it is a part of.
         let (before, behind) = (back(left, &[&TESTS, &LIMITS]), ahead(right, &[&TESTS, &LIMITS]));
         if (before, behind) != (0, 0) {
@@ -176,8 +181,7 @@ impl Types {
         }
         if let (Some(outside), true) = (left.strip_suffix('('), right.starts_with(')')) {
             place.widen(1, 1);
-            let called = outside.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | ']'));
-            return called.then_some(false);
+            return names(outside).then_some(sign && !was.long);
         }
         let target = left.strip_suffix(" = ").or_else(|| (left.trim() == "return").then_some("return"));
         Some((sign || longer) && !was.long && target.is_some_and(|target| self.takes_long(target)))
@@ -243,7 +247,8 @@ mod tests {
             ("  return (u);", true),
             ("  u = n < 5 ? x : (u);", true),
             ("  u = n < 5 ? 7 : (u);", false),
-            ("  f((u), 5);", false),
+            ("  f((u));", true),
+            ("  f(u);", true),
             ("  n = (u64)(u);", true),
             ("  n = (u8)((u) + 1);", false),
             ("  x = w + ((u) + 1);", true),

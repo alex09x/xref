@@ -47,9 +47,10 @@ pub struct Checks {
 
 impl Checks {
     /// Forgets the registers that `changes` says: the code comes here again with other values in them.
-    pub fn enter_loop(&mut self, changes: &dyn Fn(Register) -> bool) {
+    pub fn enter_loop(&mut self, changes: &mut dyn FnMut(Register) -> bool) {
         self.masks.retain(|&register, _| !changes(register));
         self.bounds.retain(|&register, _| !changes(register));
+        self.compared = self.compared.filter(|&(register, _)| !changes(register));
     }
 
     /// How many indices of `register` pass a check in front of this instruction.

@@ -267,8 +267,10 @@ fn mark_inlinable(
             let block = metas[i].block;
             let own = (block_ranges[block].start..i).rev().find(|&k| rws[k].flag_rw.1);
             for &sets in own.as_ref().map_or(&flags[block][..], std::slice::from_ref) {
-                dep_reads[i] |= dep_reads[sets] | rws[sets].writes;
-                dep_mem[i] |= dep_mem[sets];
+                // What stands in a comparison further down is not known yet.
+                let known = sets < i;
+                dep_reads[i] |= if known { dep_reads[sets] | rws[sets].writes } else { u16::MAX };
+                dep_mem[i] |= !known || dep_mem[sets];
             }
         }
         if metas[i].elide_def || metas[i].partial_merge.is_some() || (ins_defs[i].len() > 1 && !has_call[i]) {

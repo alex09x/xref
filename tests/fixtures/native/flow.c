@@ -1,4 +1,4 @@
-/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 199; each of
+/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 214; each of
    these functions showed a fault of a listing (#617 to #622, #624)
    Copyright (c) 2026 Alexander Panasenko
    Contact: alex@prod.codes
@@ -5564,4 +5564,92 @@ u64 t59(u64 a, u64 b) {
 out:
     z = sign(y);
     return (u64)x * y + z;
+}
+u64 t60(u64 a, u64 b) {
+    u64 x = a;
+    u32 y = b * 3;
+    u32 z = a / 1000;
+    for (u32 i1 = 0; i1 < (y & 3); i1++) {
+        z = (z == z) ? x : z;
+        if (3 > y) {
+            x = 65535 << 5;
+            x = y >> 6;
+        } else {
+            x = sign(z);
+        }
+        if (low(z, x) == (u32)a) continue;
+        z += x * z;
+        z = (2 >> 4) / 125;
+    }
+    z += y / 3;
+    z ^= x - y;
+    return x;
+}
+u64 t61(u64 a, u64 b) {
+    i32 x = a ^ b;
+    u32 y = a >> 7;
+    i32 z = a;
+    y += z - x;
+    if (100 >= 65535) {
+        y /= 10;
+    }
+    y = mix((u8)a, (i32)b);
+    switch (y & 7) {
+    case 4:
+        y = y | (u8)a;
+        if (7 <= y) {
+            y ^= z - 255;
+            y += (7 >= 65535) ? x : z;
+        } else {
+            y ^= (y >> 5) % 86400;
+            x += (4096 == y) ? z : x;
+        }
+        break;
+    case 1:
+        for (u32 i1 = 0; i1 < (z & 3); i1++) {
+            x += z | (i16)b;
+            if (y < y) continue;
+            z = (x >> 4) / 100;
+            y -= (x >= (u8)a) ? z : y;
+        }
+        break;
+    case 3:
+        y -= x >> 3;
+        break;
+    default:
+        y += x & 4096;
+        switch (y & 7) {
+        case 4:
+            y = sign(y);
+            break;
+        case 7:
+            z ^= (i16)b ^ y;
+            x += x * z;
+            break;
+        case 6:
+            x += (y < z) ? (i32)b : y;
+            break;
+        case 8:
+            y = (z < y) ? 100 : z;
+            z = 100 / 3600;
+            break;
+        case 0:
+            y ^= (u32)a << 1;
+            y ^= y * y;
+            return y + z;
+        case 2:
+            x = low(y, x);
+            break;
+        case 5:
+            y = z / 3600;
+            y = sign(y);
+        case 1:
+            x = (y >> 1) / 60;
+            break;
+        default:
+            z -= (65535 + x) % 3600;
+            x += y | z;
+        }
+    }
+    return x;
 }

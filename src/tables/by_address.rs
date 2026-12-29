@@ -142,9 +142,7 @@ impl<'a> ByAddress<'a> {
             }
         }
         // The places are other ones when the stack pointer moves.
-        if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop) || written(ins) == Some(Register::RSP) {
-            self.aside.retain(|(base, _), _| base.full_register() != Register::RSP);
-        }
+        self.aside.retain(|(base, _), _| !super::moves(ins, base.full_register()));
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             for register in [Register::RAX, Register::RCX, Register::RDX] {
                 self.places.remove(&register);

@@ -15,7 +15,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register, UsedRegister};
 
 use crate::image::Image;
 use crate::scan::decode;
@@ -152,6 +152,7 @@ fn read_listing(
     let mut goes_on = true;
     // The loops: the place where each starts and the last jump back to it.
     let mut loops: HashMap<u64, usize> = HashMap::new();
+    let mut factory = InstructionInfoFactory::new();
     for (at, instruction) in listing.iter().enumerate() {
         if let Some(target) = crate::scan::branch_target(instruction).filter(|&target| target <= instruction.ip()) {
             loops.insert(target, at);
@@ -159,12 +160,15 @@ fn read_listing(
     }
     for (at, instruction) in listing.iter().enumerate() {
         if let Some(&last) = loops.get(&instruction.ip()) {
-            let writes = |ins: &Instruction, register: Register| {
-                ins.op0_kind() == OpKind::Register
-                    && ins.op0_register().full_register() == register
-                    && !by_distance::reads_only(ins)
+            let mut writes = |ins: &Instruction, register: Register| {
+                let calls = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+                let writes = |used: &UsedRegister| {
+                    used.register().full_register() == register
+                        && !matches!(used.access(), OpAccess::None | OpAccess::Read | OpAccess::CondRead)
+                };
+                calls && !is_kept_by_calls(register) || factory.info(ins).used_registers().iter().any(writes)
             };
-            checks.enter_loop(&|register| listing[at..=last].iter().any(|ins| writes(ins, register)));
+            checks.enter_loop(&mut |register| listing[at..=last].iter().any(|ins| writes(ins, register)));
         }
         if let Some(addresses) = addresses.remove(&instruction.ip()) {
             by_distance.enter(addresses, goes_on);
@@ -234,6 +238,14 @@ fn read_listing(
 
 /// The arm of an index that the code never has: a compiler lets such an entry point behind the function.
 pub const NOWHERE: u64 = u64::MAX;
+
+/// Whether `ins` moves the stack pointer or the frame pointer `base`.
+fn moves(ins: &Instruction, base: Register) -> bool {
+    let named = ins.op0_kind() == OpKind::Register
+        && ins.op0_register().full_register() == base
+        && !by_distance::reads_only(ins);
+    named || base == Register::RSP && matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop)
+}
 
 /// Whether a function gives `register` back as it was, in every convention.
 fn is_kept_by_calls(register: Register) -> bool {
