@@ -79,8 +79,22 @@ clang -target i386-unknown-linux-gnu -fno-ident -O2 -w -mno-sse -ffreestanding -
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/x87.o" -o "$here/x87.i386.elf"
 clang -target i386-unknown-linux-gnu -c "$here/status.s" -o "$work/status.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/status.o" -o "$here/status.i386.elf"
-clang $target -c "$here/swaps.s" -o "$work/swaps.o"
-ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/swaps.o" -o "$here/swaps.x86_64.elf"
+# Position-independent code of 32 bits: clang asks for its address in each function, GCC calls a function for it.
+short="-target i386-unknown-linux-gnu -fno-ident -O2 -mno-sse -ffreestanding -fasynchronous-unwind-tables"
+clang $short -fno-pic -DALONE -c "$here/position.c" -o "$work/position.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/position.o" -o "$here/position.i386.elf"
+clang $short -fpic -DALONE -c "$here/position.c" -o "$work/position.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/position.o" -o "$here/position.pic.i386.elf"
+clang $short -fpic -c "$here/position.c" -o "$work/position.o"
+ld.lld -shared --eh-frame-hdr --build-id=none "$work/position.o" -o "$here/position.i386.so"
+for name in locals pushes; do
+  clang -target i386-unknown-linux-gnu -c "$here/$name.s" -o "$work/$name.o"
+  ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$name.o" -o "$here/$name.i386.elf"
+done
+for name in swaps switches; do
+  clang $target -c "$here/$name.s" -o "$work/$name.o"
+  ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$name.o" -o "$here/$name.x86_64.elf"
+done
 clang $target -O2 -ffreestanding -fno-pic -fasynchronous-unwind-tables -c "$here/lanes.c" -o "$work/lanes.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/lanes.o" -o "$here/lanes.x86_64.elf"
 

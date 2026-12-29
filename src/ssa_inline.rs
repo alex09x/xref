@@ -67,6 +67,9 @@ pub fn finalize_webs_and_inlining(
     metas: &mut [InsnMeta],
 ) {
     let mut root_to_web: HashMap<usize, usize> = HashMap::new();
+    for (meta, rw) in metas.iter_mut().zip(rws) {
+        meta.offset_base = rw.offset_base;
+    }
     for (did, dn) in defs.iter().enumerate() {
         let wid = *root_to_web.entry(uf.find(did)).or_insert_with(|| {
             let id = ssa.webs.len();
@@ -99,11 +102,16 @@ pub fn finalize_webs_and_inlining(
     for &(ins_i, g, first_d) in read_sites {
         let wid = root_to_web[&uf.find(first_d)];
         metas[ins_i].add_read_web(GPRS[g], wid);
+    }
+    swap_addresses(ssa, metas);
+    for &(ins_i, g, first_d) in read_sites {
+        let wid = root_to_web[&uf.find(first_d)];
         let ins = &ssa.insns[ins_i];
         if !ins.is_ip_rel_memory_operand()
             && ins.mnemonic() != Mnemonic::Lea
             && (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory)
             && ins.memory_base().full_register() == GPRS[g]
+            && !metas[ins_i].offset_base
         {
             ssa.webs[wid].deref_base = true;
             ssa.webs[wid].deref_store |=
@@ -127,6 +135,26 @@ pub fn finalize_webs_and_inlining(
     assign_param_webs(ssa, uf, &root_to_web, sig, metas);
     mark_inlinable(ssa, defs, ins_defs, rws, block_ranges, live_out, metas);
     assign_local_names(ssa, metas);
+}
+
+/// `[rcx+rdx]` has no order: where only the second register gets an address, by `lea rdx, [rip+T]`, the first one is the
+/// offset.
+fn swap_addresses(ssa: &mut SsaCfg, metas: &mut [InsnMeta]) {
+    for (ins, meta) in ssa.insns.iter().zip(metas) {
+        let (base, index) = (ins.memory_base(), ins.memory_index());
+        if index == Register::None || base == index || ins.memory_index_scale() != 1 || meta.offset_base {
+            continue;
+        }
+        let Some((base, index)) = meta.web_of_read(base).zip(meta.web_of_read(index)) else { continue };
+        let is_address = |web: usize| {
+            let defs = &ssa.webs[web].defs;
+            !defs.is_empty() && defs.iter().all(|&at| crate::scan::lea_address(&ssa.insns[at]).is_some())
+        };
+        if is_address(index) && !is_address(base) {
+            meta.offset_base = true;
+            ssa.webs[index].deref_base |= ins.mnemonic() != Mnemonic::Lea;
+        }
+    }
 }
 
 fn assign_param_webs(

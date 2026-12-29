@@ -19,7 +19,7 @@ use crate::c::{find_comment_outside_str, line_idents};
 const CAST: &str = "(f80)";
 
 /// The functions of `math.h` that the lifter writes: each only computes a `long double`.
-const FUNCTIONS: [&str; 20] = [
+const FUNCTIONS: [&str; 21] = [
     "fabsl",
     "sqrtl",
     "sinl",
@@ -27,6 +27,7 @@ const FUNCTIONS: [&str; 20] = [
     "tanl",
     "expm1l",
     "ldexpl",
+    "scalbl",
     "fmodl",
     "remainderl",
     "atan2l",

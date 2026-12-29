@@ -57,6 +57,8 @@ pub struct Metadata {
     pub arm64: bool,
     /// 32-bit x86 code (a PE32 or ELF32 i386 image): decoded in 32-bit mode, 4-byte pointers (#349).
     pub i386: bool,
+    /// Where a 32-bit ELF file has its global offset table.
+    pub got: Option<crate::i386::got::Got>,
     /// Set when the function names came from DWARF, the binary having no `.symtab` names.
     pub debug_info: Option<crate::debug_info::Summary>,
     /// The compressed debug sections reading the names expanded, for later line table reads.

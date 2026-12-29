@@ -128,6 +128,31 @@ function power
     ret
 ends power
 
+# The exponent has 64 bits, or is a number of its own.
+function scaled
+    fild qword ptr [esp+12]
+    fld qword ptr [esp+4]
+    fscale
+    fstp st(1)
+    ret
+ends scaled
+
+function shifted
+    fild dword ptr [esp+12]
+    fld qword ptr [esp+4]
+    fscale
+    fstp st(1)
+    ret
+ends shifted
+
+function raised
+    fld qword ptr [esp+12]
+    fld qword ptr [esp+4]
+    fscale
+    fstp st(1)
+    ret
+ends raised
+
 function angle
     fld qword ptr [esp+4]
     fsincos

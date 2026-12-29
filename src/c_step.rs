@@ -197,6 +197,7 @@ fn step_return(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
     block.term = Term::Return(ret);
 }
 
+#[allow(clippy::too_many_lines)] // One arm for each way that the code goes on.
 fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
     match instruction.flow_control() {
         FlowControl::Return => step_return(ctx, state, block),
@@ -216,6 +217,7 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
                 let values = stack.arguments(instruction.ip(), state);
                 state.stack_args.extend(values);
             }
+            state.call = ctx.ssa.stack.passed.call(instruction.ip());
             let (target, call, float_ret) =
                 call_expr_abi(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
             push_callee_note(ctx, state, target, &mut block.stmts);
@@ -241,7 +243,11 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
                 state.set_reg(Register::ZMM0, name);
                 let _ = state.reg(Register::ZMM0);
             } else if meta.can_inline && !ctx.is_marked(instruction) && call.len() <= 56 {
-                state.pending_calls.push(crate::inlined_calls::Pending::new(&call, block.stmts.len()));
+                // A call in an expression has the type of the function, and so has a name for it.
+                let short = crate::abi::ptr() == 4 || ctx.types.is_short_call(&call);
+                let ty = if short { "u32" } else { "unk64" };
+                let pending = crate::inlined_calls::Pending::new(&call, block.stmts.len(), instruction.ip(), ty);
+                state.pending_calls.push(pending);
                 state.inline_regs.insert(Register::RAX, call);
             } else if meta.call_ret_used.1 {
                 let wa = meta.def_web.map_or("rax", |w| ctx.ssa.webs[w].name.as_str());
@@ -320,6 +326,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     if !crate::bit_ops::changes_flags(instruction) && instruction.flow_control() == FlowControl::Next {
         crate::kept_flags::keep(ctx, state, instruction, ins_idx, from, block);
     }
+    crate::inlined_calls::order(state, block, from);
     crate::inlined_calls::keep(ctx.ssa, ins_idx, state, block);
     block.stmts.extend(note);
 }
@@ -339,18 +346,45 @@ fn tested(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, operand: u32) -
     known.filter(|value| value == "0").unwrap_or(text)
 }
 
+/// The way of an entry from a jump table to the jump: the index is kept for the `switch`, and nothing is left to do.
+fn step_table(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction) -> bool {
+    if ctx.tables.iter().any(|table| table.carriers.contains(&instruction.ip())) {
+        return true;
+    }
+    let Some(table) = ctx.tables.iter().find(|t| t.loads_at(instruction.ip())) else { return false };
+    state.switch_idx = Some(if let Some((register, by)) = table.multiplied {
+        let scaled = state.reg(register);
+        let plain = crate::brackets::trim_parens(&scaled);
+        let index =
+            plain.strip_suffix(&format!(" << {}", by.ilog2())).or_else(|| plain.strip_suffix(&format!(" * {by}")));
+        index.map_or_else(|| format!("({scaled} / {by})"), str::to_owned)
+    } else {
+        let _ = state.reg(instruction.memory_base());
+        state.reg(instruction.memory_index())
+    });
+    // `jmp [rax*8+T]` dispatches and jumps in one instruction.
+    instruction.flow_control() != FlowControl::IndirectBranch
+}
+
+/// `or edx, -1` sets all bits.
+fn sets_all_bits(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
+    if ins.mnemonic() != Mnemonic::Or || crate::sig::sets_anew(ins).is_none() {
+        return false;
+    }
+    let bits = u8::try_from(ins.op0_register().size() * 8).unwrap_or(64);
+    let ones = crate::expr::num(u64::MAX >> (64 - bits));
+    let _ = assign(ctx, state, ins, ins_idx, ones.clone(), &mut block.stmts);
+    state.flags = Some(Flags::test_width(ones, bits));
+    true
+}
+
 fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_idx: usize, block: &mut Block) {
-    if step_stack(ctx, state, instruction) {
+    if step_stack(ctx, state, instruction, &mut block.stmts) {
         return;
     }
     let mnemonic = instruction.mnemonic();
-    if ctx.tables.iter().any(|t| t.dispatch == instruction.ip()) {
-        let _ = state.reg(instruction.memory_base());
-        state.switch_idx = Some(state.reg(instruction.memory_index()));
-        // `jmp [rax*8+T]` dispatches and jumps in one instruction.
-        if instruction.flow_control() != FlowControl::IndirectBranch {
-            return;
-        }
+    if step_table(ctx, state, instruction) {
+        return;
     }
     if step_flow(ctx, state, instruction, ins_idx, block) {
         return;
@@ -409,6 +443,9 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
             simplify_ternary((&cond, &opposite), &src, &prev)
         };
         let _ = assign(ctx, state, instruction, ins_idx, expr, &mut block.stmts);
+        return;
+    }
+    if sets_all_bits(ctx, state, instruction, ins_idx, block) {
         return;
     }
     let dst_reg = (instruction.op0_kind() == OpKind::Register).then(|| instruction.op0_register().full_register());

@@ -163,7 +163,7 @@ pub fn declare_once(lines: &mut [String]) {
                 scope.push(name);
             }
         }
-        if line.trim_end().ends_with('{') {
+        if crate::text_lines::opens_block(line) {
             scopes.push(Vec::new());
         }
     }

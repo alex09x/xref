@@ -230,7 +230,17 @@ pub fn addend(s: &str) -> String {
     if has_non_linear_top(s) { grouped(s) } else { s.to_owned() }
 }
 
+/// The constant of a sum in 32-bit code: nothing is above the 32 bits, and a small number below 0 has its sign.
+fn short_constant(constant: u64) -> u64 {
+    if crate::abi::ptr() == 8 {
+        return constant;
+    }
+    let short = constant & 0xffff_ffff;
+    if short >= 0xffff_0000 { short | !0xffff_ffff } else { short }
+}
+
 fn render_linear(lin: &Lin) -> String {
+    let lin = &Lin { terms: lin.terms.clone(), constant: short_constant(lin.constant), ops: lin.ops };
     if lin.terms.is_empty() {
         return format_const(lin.constant);
     }

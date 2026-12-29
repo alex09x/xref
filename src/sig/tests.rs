@@ -58,7 +58,7 @@ fn recovers_branched_params_stack_args_thunks_imports_and_rdx_returns() {
     assert_eq!(import_arity("memcpy@GLIBC_2.14"), Some(3));
     assert_eq!((import_arity("free"), import_arity("calloc")), (Some(1), Some(2)));
     assert_eq!((import_arity("abort"), import_arity("custom_sym")), (Some(0), None));
-    assert!(call_reads_rdx(&image, &r3, 0x1208) && call_reads_rdx(&image, &r3, 0x1200));
-    assert!(!call_reads_rdx(&image, &r3, 0x1204) && !call_reads_rdx(&image, &(0x1240..0x1243), 0x1240));
-    assert!(!call_reads_rdx(&image, &(0x1240..0x1243), 0x1243));
+    assert!(call_reads_rdx(&image, &r3, None, 0x1208) && call_reads_rdx(&image, &r3, None, 0x1200));
+    assert!(!call_reads_rdx(&image, &r3, None, 0x1204) && !call_reads_rdx(&image, &(0x1240..0x1243), None, 0x1240));
+    assert!(!call_reads_rdx(&image, &(0x1240..0x1243), None, 0x1243));
 }

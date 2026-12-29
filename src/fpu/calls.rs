@@ -53,7 +53,7 @@ pub fn imported(name: &str) -> Effect {
     let others = matches!(name, "strtod" | "strtof" | "atof" | "ldexp" | "frexp" | "modf" | "difftime" | "scalbn");
     let short = crate::abi::ptr() == 4 && (number(name) || others);
     let long = name.strip_suffix('l').is_some_and(number)
-        || matches!(name, "strtold" | "ldexpl" | "frexpl" | "modfl" | "scalbnl" | "logbl");
+        || matches!(name, "strtold" | "ldexpl" | "frexpl" | "modfl" | "scalbnl" | "scalbl" | "logbl");
     let ends = crate::callee_meta::import_sig(name).is_some_and(|sig| sig.noreturn);
     Effect { takes: 0, returns: (short || long).then_some(true), ends }
 }

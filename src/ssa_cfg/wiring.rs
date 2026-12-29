@@ -34,6 +34,8 @@ fn resolve_call_regs(
     (active_abi, killed_abi): (u8, u8),
     at_call: AtCall,
 ) -> Vec<Register> {
+    // Only a function that one file has for itself takes `eax` in 32-bit code, and it shows that.
+    let by_rule = |reg: Register| crate::abi::ptr() == 8 || reg != Register::RAX;
     let ct = call_target(image, ins);
     let rt_arity = ct.and_then(|t| runtime.get(t)).and_then(RuntimeFn::arity);
     let imp_name = ct.and_then(|t| runtime.label(image, t)).or_else(|| imports.name(ins));
@@ -52,7 +54,7 @@ fn resolve_call_regs(
             .enumerate()
             // A register that the code has set and used itself is no argument the callee shows. Nor is one
             // that the callee neither reads nor changes: the code can have set it for what comes behind.
-            .filter(|&(i, r)| csig.regs.contains(&r) || ((at_call.set & (1 << i)) != 0 && changes(r)))
+            .filter(|&(i, r)| csig.regs.contains(&r) || (by_rule(r) && (at_call.set & (1 << i)) != 0 && changes(r)))
             .map(|(_, r)| r)
             .collect();
     }
@@ -70,6 +72,7 @@ fn resolve_call_regs(
                 return true;
             }
             Some(r) != callee_reg
+                && by_rule(r)
                 && at_call.table & (1 << i) == 0
                 && ((active_abi & (1 << i)) != 0
                     || (sig.regs.contains(&r)
@@ -196,7 +199,7 @@ impl SsaGraph {
         let call_floats = crate::call_floats::read((image, runtime), blocks, &sig.float_params, &leaves);
         let fpu = crate::fpu::stack(image, function, &self.insns, jt);
         let no_rax = self.leave_no_rax(blocks, &call_floats, fpu.as_ref());
-        self.returns_byte = crate::byte_result::is_left_in_al(blocks, &no_rax);
+        self.returns_byte = crate::byte_result::is_left_in_al(image, blocks, &no_rax);
         self.left = crate::call_floats::left(blocks, &call_floats, fpu.as_ref());
         let rax_unused = rax_unused || fpu.as_ref().is_some_and(|stack| stack.returns);
         self.fpu = fpu;
@@ -245,10 +248,12 @@ impl SsaGraph {
                         if !is_tail {
                             let is_nr = call_target(image, ins)
                                 .is_some_and(|ct| crate::callee_meta::is_target_noreturn(image, runtime, ct));
-                            let clobbers = call_changes(image, call_target(image, ins));
+                            let callee = call_target(image, ins);
+                            let clobbers = call_changes(image, callee);
                             // A callee that leaves `rdx` alone returns nothing in it.
-                            let rdx_used =
-                                !is_nr && clobbers & (1 << 2) != 0 && call_reads_rdx(image, function, ins.next_ip());
+                            let rdx_used = !is_nr
+                                && clobbers & (1 << 2) != 0
+                                && call_reads_rdx(image, function, callee, ins.next_ip());
                             let rax = u16::from(!no_rax[i]);
                             let ret_writes = if is_nr { 0 } else { rax | if rdx_used { 1u16 << 2 } else { 0 } };
                             (self.rws[i].writes, self.rws[i].clobbers, self.rws[i].write_bytes) =

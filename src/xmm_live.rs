@@ -117,6 +117,7 @@ impl XmmLive {
         let call_reads = |ins: &Instruction| call_floats.get(&ins.ip()).map_or(0, |call| u16::from(call.args));
         let mut insns: Vec<Instruction> = Vec::new();
         decode(code, function.start, |ins| insns.push(*ins));
+        crate::i386::pic::canonical(image, &mut insns, tables);
         let idx: HashMap<u64, usize> = insns.iter().enumerate().map(|(i, ins)| (ins.ip(), i)).collect();
         let n = insns.len();
         let (mut gen_read, mut kill) = (vec![0u16; n], vec![0u16; n]);

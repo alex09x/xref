@@ -12,7 +12,7 @@
 //! at a fixed address names the table itself: `movsxd rX,[rI*4+T]; lea rX,[rX+T]; jmp rX`, or
 //! `jmp [rI*8+T]` over whole addresses.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
@@ -20,11 +20,20 @@ use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 use crate::image::Image;
 use crate::scan::decode;
 
+mod by_address;
+mod by_distance;
+mod checks;
+use by_address::ByAddress;
+use by_distance::{ByDistance, Loaded};
+use checks::Checks;
+
 /// What the entries of a table hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Entry {
     /// The distance of the arm from the table, 4 bytes.
     Distance,
+    /// The distance of the arm from this address, 4 bytes: from the global offset table of a 32-bit ELF file.
+    From(u64),
     /// The arm's address, in this many bytes.
     Address(u64),
 }
@@ -32,6 +41,10 @@ enum Entry {
 pub struct Table {
     /// The load from the table.
     pub dispatch: u64,
+    /// The register that has the index multiplied already, and by how much, when the load names one.
+    pub multiplied: Option<(Register, u64)>,
+    /// The instructions that only bring the entry from the load to the jump.
+    pub carriers: Vec<u64>,
     /// The jump that takes the loaded entry: the first indirect one after the load.
     pub jump: Option<u64>,
     pub base: u64,
@@ -46,6 +59,12 @@ impl Table {
     /// the end of an arm or a tail call (#470).
     pub fn jumps_at(&self, ip: u64) -> bool {
         self.jump == Some(ip)
+    }
+
+    /// Whether the instruction at `ip` loads the entry that a jump takes. A load that no jump takes reads a table of
+    /// numbers.
+    pub const fn loads_at(&self, ip: u64) -> bool {
+        self.dispatch == ip && self.jump.is_some()
     }
 }
 
@@ -70,25 +89,38 @@ pub fn arms_within(tables: &[Table], function: &Range<u64>) -> BTreeSet<u64> {
 
 fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> {
     let Some(bytes) = image.code(function) else { return Vec::new() };
-    let mut leas: HashMap<Register, u64> = HashMap::new();
-    // Registers checked by `cmp r, imm` + an unsigned jump: how many indices pass, and the
-    // instruction count at the check. A check counts only for a dispatch close after it in the
-    // same straight-line run, so one from another block cannot cut a later table.
-    let mut bounds: HashMap<Register, (u64, usize)> = HashMap::new();
-    let mut compared: Option<(Register, u64)> = None;
+    let mut listing: Vec<Instruction> = Vec::new();
+    decode(bytes, function.start, |instruction| listing.push(*instruction));
+    if !crate::i386::pic::asks(image, &listing) {
+        return read_listing(image, function, exits, crate::data_access::is_fixed(image), &listing);
+    }
+    // The addresses in the arms of a table are known when the table is.
+    let mut found: Vec<Table> = Vec::new();
+    loop {
+        let mut placed = listing.clone();
+        crate::i386::pic::canonical(image, &mut placed, &found);
+        let more = read_listing(image, function, exits, true, &placed);
+        if more.len() <= found.len() {
+            return found;
+        }
+        found = more;
+    }
+}
+
+/// The jump tables in `listing`, the code of `function`; it can name them by a displacement when it is `fixed`.
+fn read_listing(image: &Image, function: &Range<u64>, exits: bool, fixed: bool, listing: &[Instruction]) -> Vec<Table> {
     let mut named: Vec<u64> = Vec::new();
+    let mut carriers: Vec<(usize, u64)> = Vec::new();
     let mut dispatches: Vec<Dispatch> = Vec::new();
-    let mut by_address = ByAddress { fixed: crate::data_access::is_fixed(image), loaded: HashMap::new() };
-    let mut loaded = Loaded::default();
-    let mut count = 0usize;
-    decode(bytes, function.start, |instruction| {
-        count += 1;
+    let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 });
+    let (mut by_distance, mut checks, mut loaded) = (ByDistance::default(), Checks::default(), Loaded::default());
+    for instruction in listing {
         let known = dispatches.len();
         named.extend(crate::scan::memory_address(instruction));
         named.extend(by_address.names(instruction));
-        dispatches.extend(by_address.step(instruction, |index| {
-            bounds.get(&index).filter(|(_, at)| count - at <= CHECK_WINDOW).map(|(bound, _)| *bound)
-        }));
+        let direct = by_address.direct(instruction, &checks);
+        dispatches.extend(by_address.step(instruction, &checks).or(direct));
+        carriers.extend(by_address.taken.drain(..).map(|ip| (known, ip)));
         if instruction.flow_control() == FlowControl::IndirectBranch {
             // `jmp [rI*8+T]` loads and jumps at once.
             let last = dispatches.len().checked_sub(1).filter(|&last| dispatches[last].ip == instruction.ip());
@@ -96,119 +128,29 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
                 dispatches[dispatch].jump = Some(instruction.ip());
             }
         }
-        if matches!(
-            instruction.flow_control(),
-            FlowControl::Call
-                | FlowControl::IndirectCall
-                | FlowControl::Return
-                | FlowControl::UnconditionalBranch
-                | FlowControl::IndirectBranch
-                | FlowControl::Interrupt
-        ) {
-            // A call clobbers the checked register; after a jump or return the next instruction
-            // starts a block reached some other way.
-            bounds.clear();
-        }
-        let checked = compared.take();
-        match instruction.mnemonic() {
-            Mnemonic::Cmp if instruction.op0_kind() == OpKind::Register => {
-                compared = immediate(instruction, 1).map(|v| (instruction.op0_register().full_register(), v));
-            }
-            Mnemonic::Ja | Mnemonic::Jbe | Mnemonic::Jae | Mnemonic::Jb => {
-                if let Some((register, limit)) = checked {
-                    let inclusive = matches!(instruction.mnemonic(), Mnemonic::Ja | Mnemonic::Jbe);
-                    bounds.insert(register, (if inclusive { limit.saturating_add(1) } else { limit }, count));
-                }
-            }
-            Mnemonic::Lea if instruction.is_ip_rel_memory_operand() => {
-                let register = instruction.op0_register().full_register();
-                leas.insert(register, instruction.ip_rel_memory_address());
-                bounds.remove(&register);
-            }
-            Mnemonic::Movsxd
-                if instruction.memory_index_scale() == 4
-                    && leas.contains_key(&instruction.memory_base().full_register()) =>
-            {
-                let base = leas[&instruction.memory_base().full_register()];
-                let bound = bounds
-                    .get(&instruction.memory_index().full_register())
-                    .filter(|(_, at)| count - at <= CHECK_WINDOW)
-                    .map(|(bound, _)| *bound);
-                let ip = instruction.ip();
-                dispatches.push(Dispatch { ip, jump: None, table: base, bound, entry: Entry::Distance });
-            }
-            Mnemonic::Mov | Mnemonic::Movzx
-                if instruction.op0_kind() == OpKind::Register && instruction.op1_kind() == OpKind::Register =>
-            {
-                // `mov ecx, eax` or `movzx eax, al` after the check carries it.
-                let bound = bounds.get(&instruction.op1_register().full_register()).copied();
-                let register = instruction.op0_register().full_register();
-                match bound {
-                    Some(bound) => bounds.insert(register, bound),
-                    None => bounds.remove(&register),
-                };
-            }
-            Mnemonic::Test | Mnemonic::Push => {}
-            _ if instruction.op0_kind() == OpKind::Register => {
-                bounds.remove(&instruction.op0_register().full_register());
-            }
-            _ => {}
-        }
+        dispatches.extend(by_distance.step(instruction, &checks));
+        checks.step(instruction);
         loaded.step(instruction, (dispatches.len() > known).then_some(known));
-    });
+        if dispatches.len() == known {
+            carriers.extend(loaded.written_by(instruction).map(|dispatch| (dispatch, instruction.ip())));
+        }
+    }
     if dispatches.is_empty() {
         return Vec::new();
     }
     // An entry past the end of a table often leads into the middle of an instruction.
-    let mut starts: Vec<u64> = Vec::with_capacity(count);
-    decode(bytes, function.start, |instruction| starts.push(instruction.ip()));
-    dispatches
-        .into_iter()
-        .map(|dispatch| {
-            let next = named.iter().copied().filter(|&at| at > dispatch.table).min();
-            dispatch.read(image, (function, &starts), next, exits)
-        })
-        .collect()
-}
-
-/// The registers that hold an entry loaded from a table, or a sum with it, up to the end of the
-/// straight-line code, each with the number of its dispatch: only a jump to one goes through a table.
-#[derive(Default)]
-struct Loaded(HashMap<Register, usize>);
-
-impl Loaded {
-    fn taken_by(&self, jump: &Instruction) -> Option<usize> {
-        let register = (jump.op0_kind() == OpKind::Register).then(|| jump.op0_register().full_register())?;
-        self.0.get(&register).copied()
-    }
-
-    /// Follows `instruction`, which loads the entry of the dispatch `loads` when it is one.
-    fn step(&mut self, instruction: &Instruction, loads: Option<usize>) {
-        // Behind a conditional jump the code runs on with what was loaded.
-        if !matches!(instruction.flow_control(), FlowControl::Next | FlowControl::ConditionalBranch) {
-            self.0.clear();
-            return;
-        }
-        let reads_only = [Mnemonic::Cmp, Mnemonic::Test, Mnemonic::Push, Mnemonic::Bt];
-        if instruction.op0_kind() != OpKind::Register || reads_only.contains(&instruction.mnemonic()) {
-            return;
-        }
-        let written = instruction.op0_register().full_register();
-        let held = |register: Register| self.0.get(&register.full_register()).copied();
-        let kept = match instruction.mnemonic() {
-            Mnemonic::Add if instruction.op1_kind() == OpKind::Register => {
-                held(written).or_else(|| held(instruction.op1_register()))
-            }
-            Mnemonic::Add => held(written),
-            Mnemonic::Mov if instruction.op1_kind() == OpKind::Register => held(instruction.op1_register()),
-            Mnemonic::Lea => held(instruction.memory_base()).or_else(|| held(instruction.memory_index())),
-            _ => None,
-        };
-        match loads.or(kept) {
-            Some(dispatch) => self.0.insert(written, dispatch),
-            None => self.0.remove(&written),
-        };
-    }
+    let starts: Vec<u64> = listing.iter().map(Instruction::ip).collect();
+    let read = |(number, dispatch): (usize, Dispatch)| {
+        let next = named.iter().copied().filter(|&at| at > dispatch.table).min();
+        let mut table = dispatch.read(image, (function, &starts), next, exits);
+        // An entry that no jump takes is a value like any other.
+        let own = carriers.iter().filter(|(of, _)| *of == number && dispatch.jump.is_some());
+        table.carriers = own.map(|&(_, ip)| ip).collect();
+        // `mov rax, [rcx*8+T]; jmp rax` calls through a table of functions too.
+        let apart = dispatch.entry != Entry::Distance && table.jump != Some(dispatch.ip);
+        (!apart || table.arms.iter().any(|arm| function.contains(arm))).then_some(table)
+    };
+    dispatches.into_iter().enumerate().filter_map(read).collect()
 }
 
 /// The jump through a table: where, its address, how many entries its range check allows.
@@ -217,25 +159,31 @@ struct Dispatch {
     ip: u64,
     jump: Option<u64>,
     table: u64,
+    /// How many bytes stand from one entry to the next.
+    stride: u64,
     bound: Option<u64>,
+    /// The bits that the number of an entry can have.
+    mask: u64,
     entry: Entry,
+    multiplied: Option<(Register, u64)>,
 }
 
 impl Dispatch {
     /// The table with its arms, each one of the instructions of the function, which start at `starts`,
     /// or with `exits` other code too, up to `next`, the next address the function names.
     fn read(self, image: &Image, (function, starts): (&Range<u64>, &[u64]), next: Option<u64>, exits: bool) -> Table {
-        let Self { ip, jump, table, bound, entry } = self;
-        let width = if let Entry::Address(width) = entry { width } else { 4 };
-        let room = next.map_or(MAX_ENTRIES, |next| (next - table) / width);
+        let Self { ip, jump, table, stride, bound, mask, entry, multiplied } = self;
+        let room = next.map_or(MAX_ENTRIES, |next| (next - table).div_ceil(stride));
         let count = bound.unwrap_or(MAX_ENTRIES).min(room).min(MAX_ENTRIES);
         let arms = (0..count)
             .map_while(|index| {
-                let at = table + index * width;
+                // What stands where the index cannot point is no entry: it goes with one that the mask leaves.
+                let at = table + (index & mask) * stride;
                 let arm = match entry {
                     Entry::Address(8) => image.read_u64(at)?,
                     Entry::Address(_) => u64::from(image.read_u32(at)?),
                     Entry::Distance => table.checked_add_signed(i64::from(image.read_u32(at)?.cast_signed()))?,
+                    Entry::From(base) => base.checked_add_signed(i64::from(image.read_u32(at)?.cast_signed()))?,
                 };
                 let leaves = exits
                     && bound.is_some()
@@ -245,74 +193,20 @@ impl Dispatch {
             })
             .collect::<Vec<u64>>();
         let bounded = bound.is_some_and(|bound| u64::try_from(arms.len()).is_ok_and(|n| n == bound));
-        Table { dispatch: ip, jump, base: table, arms, bounded }
+        Table { dispatch: ip, multiplied, carriers: Vec::new(), jump, base: table, arms, bounded }
     }
 }
 
-/// Follows the tables that code linked at a fixed address names by a displacement.
-struct ByAddress {
-    fixed: bool,
-    /// The register holding an entry of a table, until the table's address is added to it.
-    loaded: HashMap<Register, Dispatch>,
-}
-
-impl ByAddress {
-    /// The array or table `instruction` names by its address with an index: another one ends there.
-    fn names(&self, instruction: &Instruction) -> Option<u64> {
-        (self.fixed && instruction.memory_index() != Register::None && crate::data_access::names_global(instruction))
-            .then(|| u64::from(instruction.memory_displacement32()))
-    }
-
-    /// The dispatch `instruction` completes; `bound` gives how many indices of a register pass
-    /// its range check.
-    fn step(&mut self, instruction: &Instruction, bound: impl Fn(Register) -> Option<u64>) -> Option<Dispatch> {
-        if !self.fixed {
-            return None;
-        }
-        let displacement = u64::from(instruction.memory_displacement32());
-        let indexed = (0..instruction.op_count()).any(|index| instruction.op_kind(index) == OpKind::Memory)
-            && instruction.memory_base() == Register::None
-            && instruction.memory_index() != Register::None;
-        let scale = u64::from(instruction.memory_index_scale());
-        let found = |entry| {
-            let bound = bound(instruction.memory_index().full_register());
-            Dispatch { ip: instruction.ip(), jump: None, table: displacement, bound, entry }
-        };
-        let written = (instruction.op0_kind() == OpKind::Register).then(|| instruction.op0_register().full_register());
-        // `lea rX, [rX+T]` or `add rX, T` after `movsxd rX, [rI*4+T]`.
-        let added = match instruction.mnemonic() {
-            Mnemonic::Lea if instruction.memory_index() == Register::None => {
-                Some((instruction.memory_base().full_register(), displacement))
-            }
-            Mnemonic::Add => written.zip(immediate(instruction, 1)),
-            _ => None,
-        };
-        let complete = added
-            .and_then(|(register, table)| self.loaded.get(&register).filter(|entry| entry.table == table))
-            .copied();
-        if let Some(register) = written {
-            self.loaded.remove(&register);
-            if indexed && scale == 4 && instruction.mnemonic() == Mnemonic::Movsxd {
-                self.loaded.insert(register, found(Entry::Distance));
-            }
-        }
-        // The next instruction belongs to another block, or a call changed the registers.
-        if instruction.flow_control() != FlowControl::Next {
-            self.loaded.clear();
-        }
-        // `jmp [rI*8+T]`.
-        if indexed && instruction.flow_control() == FlowControl::IndirectBranch && [4, 8].contains(&scale) {
-            return Some(found(Entry::Address(scale)));
-        }
-        complete
-    }
+/// The register that `ins`, a `lea eax, [edx*4]`, multiplies by the size of an entry.
+fn multiplies(ins: &Instruction, width: u64) -> Option<Register> {
+    let only = ins.mnemonic() == Mnemonic::Lea
+        && ins.memory_base() == Register::None
+        && ins.memory_displacement64() == 0
+        && u64::from(ins.memory_index_scale()) == width;
+    (only && ins.memory_index() != Register::None).then(|| ins.memory_index().full_register())
 }
 
 const MAX_ENTRIES: u64 = 8192;
-
-/// Instructions between a range check and its dispatch: `cmp; ja; [mov; cdqe;] lea; movsxd` is
-/// a handful, so a check further back belongs to other code.
-const CHECK_WINDOW: usize = 12;
 
 /// Operand `index` as an immediate, if it is one.
 fn immediate(instruction: &Instruction, index: u32) -> Option<u64> {

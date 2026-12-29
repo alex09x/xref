@@ -94,7 +94,7 @@ pub fn build_block_spans(lines: &[&str], sig_idx: usize) -> Vec<BlockSpan> {
             if let Some((_, elses)) = stack.last_mut() {
                 elses.push(idx);
             }
-        } else if t.ends_with('{') {
+        } else if crate::text_lines::opens_block(t) {
             stack.push((idx, Vec::new()));
         } else if (t == "}" || t.starts_with("} while"))
             && let Some((open, elses)) = stack.pop()

@@ -22,7 +22,7 @@ use crate::graph::call_target;
 use crate::image::Image;
 use crate::listing::is_call;
 use crate::scan::decode;
-use crate::sig::{call_reads_rdx, zero_idiom_reg};
+use crate::sig::{call_reads_rdx, sets_anew};
 
 mod trace;
 mod xmm0;
@@ -121,7 +121,7 @@ enum RegFate {
 /// `low` says that `al` holds a byte that the caller has written itself: a read of `al` is no read of the
 /// result any more, one of `ah`, `ax`, `eax` or `rax` is (#488).
 fn insn_rax_step(factory: &mut InstructionInfoFactory, ins: &Instruction, low: &mut bool) -> Option<RegFate> {
-    if zero_idiom_reg(ins) == Some(Register::RAX) {
+    if sets_anew(ins) == Some(Register::RAX) {
         return Some(RegFate::Killed);
     }
     let (mut read_sz, mut wrote, mut byte) = (0u8, false, false);
@@ -184,7 +184,7 @@ fn scan_caller_fn(image: &Image, func: &Range<u64>) -> LocalEdges {
                     out.calls.push((
                         ct,
                         trace_rax_after(&mut factory, bytes, func, ins.next_ip()),
-                        call_reads_rdx(image, func, ins.next_ip()),
+                        call_reads_rdx(image, func, Some(ct), ins.next_ip()),
                         trace_xmm0_after(image, &mut factory, bytes, func, ins.next_ip()),
                     ));
                 }
@@ -311,7 +311,7 @@ impl CallerIndex {
                                 RegFate::Unknown => local.rax_may_escape = true,
                                 RegFate::Killed => {}
                             }
-                            local.rdx_readers += usize::from(call_reads_rdx(image, f, ins.next_ip()));
+                            local.rdx_readers += usize::from(call_reads_rdx(image, f, Some(target), ins.next_ip()));
                             let (fate, calls) = trace_xmm0_after(image, fac, bytes, f, ins.next_ip());
                             local.count_xmm0(fate);
                             next.extend(calls);

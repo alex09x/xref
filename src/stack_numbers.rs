@@ -27,7 +27,17 @@ const I64: &str = "i64";
 
 /// How many bytes a number of the type `ty` has.
 fn bytes(ty: &str) -> i64 {
-    if ty == F80 { 10 } else { 8 }
+    match ty {
+        F80 => 10,
+        "u16" => 2,
+        "u32" => 4,
+        _ => 8,
+    }
+}
+
+/// Whether `ty` is the type of a whole number that general registers move, with a part of its own somewhere.
+fn is_whole(ty: &str) -> bool {
+    matches!(ty, "u16" | "u32" | "u64")
 }
 
 /// The slots that hold a number and that the code also reads or writes in parts, with the type of the number.
@@ -54,7 +64,43 @@ pub fn find(insns: &[Instruction], places: &HashMap<u64, i64>) -> BTreeMap<i64, 
         let ty = if own.iter().any(double) { F64 } else { I64 };
         (parted && own.iter().any(eight)).then_some((at, ty))
     };
-    sizes.iter().filter_map(number).collect()
+    let mut found: BTreeMap<i64, &'static str> = sizes.iter().filter_map(number).collect();
+    // `movzx eax, word ptr [rbp-6]` reads the upper half of the 4 bytes at `rbp-8`.
+    let mut end = i64::MIN;
+    for (&at, own) in &sizes {
+        let most = own.iter().map(|size| size.size()).max().unwrap_or(0);
+        let last = at + i64::try_from(most).unwrap_or(0);
+        let inside = |(&part, sizes): (&i64, &Vec<MemorySize>)| {
+            sizes.iter().all(|size| size.size() > 0 && part + i64::try_from(size.size()).unwrap_or(0) <= last)
+        };
+        let mut parts = sizes.range(at + 1..last.max(at + 1)).peekable();
+        let ty = match most {
+            2 => "u16",
+            4 => "u32",
+            8 if crate::abi::ptr() == 8 => "u64",
+            _ => continue,
+        };
+        let known = found.range(..last).next_back().is_some_and(|(&start, ty)| at < start + bytes(ty));
+        let whole = own.iter().any(|size| size.size() == most && access_is_whole(*size));
+        if at >= end && !known && whole && parts.peek().is_some() && parts.all(inside) {
+            found.insert(at, ty);
+            end = last;
+        }
+    }
+    found
+}
+
+/// Whether a general register moves an operand of `size` bytes: no number in floating point, and no lanes.
+fn access_is_whole(size: MemorySize) -> bool {
+    let general = [
+        MemorySize::UInt16,
+        MemorySize::UInt32,
+        MemorySize::UInt64,
+        MemorySize::Int16,
+        MemorySize::Int32,
+        MemorySize::Int64,
+    ];
+    general.contains(&size)
 }
 
 /// The arguments that the code copies in parts to a place where it reads a number: `loads` are the instructions
@@ -133,9 +179,19 @@ pub fn part_of(name: &str, inside: i64, ty: &str) -> String {
 fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
     let at = *stack.norm_by_ip.get(&ins.ip())?;
     let (&start, ty) = stack.numbers.range(..=at).next_back()?;
-    let whole = at == start && (memory_type(ins.memory_size()) == Some(ty) || ins.mnemonic() == Mnemonic::Lea);
     // What goes on behind the number is another use of the place: the arguments of two calls, for example.
-    let end = at + i64::try_from(ins.memory_size().size()).unwrap_or(0);
+    let size = i64::try_from(ins.memory_size().size()).unwrap_or(0);
+    let end = at + size;
+    if is_whole(ty) && ins.mnemonic() == Mnemonic::Lea {
+        return (at > start && at < start + bytes(ty)).then_some((start, at - start));
+    }
+    if is_whole(ty) {
+        let loads = ins.op0_kind() != OpKind::Memory || matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test);
+        let whole = at == start && (loads || size >= bytes(ty));
+        return (!whole && size > 0 && at < start + bytes(ty) && end <= start + bytes(ty))
+            .then_some((start, at - start));
+    }
+    let whole = at == start && (memory_type(ins.memory_size()) == Some(ty) || ins.mnemonic() == Mnemonic::Lea);
     let room = crate::abi::ptr() * i64::try_from(crate::stack_args::places(ty)).unwrap_or(1);
     let inside = at < start + bytes(ty) && (end <= start + room.max(8) || ins.mnemonic() == Mnemonic::Lea);
     (inside && !whole).then_some((start, at - start))

@@ -15,7 +15,10 @@
 use crate::cli::Command;
 
 pub mod conv;
+pub mod got;
 pub mod outgoing;
+pub mod passed;
+pub mod pic;
 
 /// The commands that answer on a 32-bit x86 image, as the error names them.
 pub const COMMANDS: &str = "func, sym, refs, callers, calls, asm, stats, deps, data, c and args";

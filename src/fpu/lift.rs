@@ -167,7 +167,6 @@ fn function(mnemonic: M, x: &str, y: &str) -> Option<(String, usize)> {
         M::Fsin => (format!("sinl({x})"), 0),
         M::Fcos => (format!("cosl({x})"), 0),
         M::F2xm1 => (format!("expm1l(({x} * M_LN2l))"), 0),
-        M::Fscale => (format!("ldexpl({x}, (i32){y})"), 0),
         M::Fprem => (format!("fmodl({x}, {y})"), 0),
         M::Fprem1 => (format!("remainderl({x}, {y})"), 0),
         M::Fpatan => (format!("atan2l({y}, {x})"), 1),
@@ -175,6 +174,24 @@ fn function(mnemonic: M, x: &str, y: &str) -> Option<(String, usize)> {
         M::Fyl2xp1 => (format!("({y} * (log1pl({x}) / M_LN2l))"), 1),
         _ => return None,
     })
+}
+
+/// `x` times two to the power of `y` without its fraction. An exponent past 32 bits still gives an infinity or a
+/// zero, which `ldexpl` cannot say (#588).
+fn scaled(ctx: &FnCtx<'_>, x: &str, y: &str) -> String {
+    let from = y.strip_prefix("fp_").and_then(|ip| u64::from_str_radix(ip, 16).ok());
+    let bits = if ctx.image.metadata.i386 { 32 } else { 64 };
+    let made = from.and_then(|ip| {
+        let code = ctx.image.read(ip, 15).or_else(|| ctx.image.read(ip, 2))?;
+        Some(iced_x86::Decoder::with_ip(bits, code, ip, iced_x86::DecoderOptions::NONE).decode())
+    });
+    match made {
+        Some(ins) if ins.mnemonic() == M::Fild && ins.memory_size() != MemorySize::Int64 => {
+            format!("ldexpl({x}, (i32){y})")
+        }
+        Some(ins) if matches!(ins.mnemonic(), M::Fild | M::Frndint) => format!("scalbl({x}, {y})"),
+        _ => format!("scalbl({x}, truncl({y}))"),
+    }
 }
 
 /// The value `text` under a name of its own, `part` telling two results apart.
@@ -288,6 +305,10 @@ fn compute(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut Bl
         let other = peek(state, st_index(ins.op1_register()).unwrap_or(1));
         let choice = crate::simplify::simplify_ternary((&conditions.0, &conditions.1), &other, &peek(state, 0));
         let value = named(ins, "", &choice, block);
+        set(state, 0, value);
+    } else if mnemonic == M::Fscale {
+        let text = scaled(ctx, &peek(state, 0), &peek(state, 1));
+        let value = named(ins, "", &text, block);
         set(state, 0, value);
     } else if let Some((text, pops)) = function(mnemonic, &peek(state, 0), &peek(state, 1)) {
         let value = named(ins, "", &text, block);

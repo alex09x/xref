@@ -120,6 +120,10 @@ pub struct State {
     /// On 32-bit x86, the values stored at `[esp+N]` since `esp` last moved: the outgoing stack
     /// arguments of the next call, by `N`.
     pub outgoing: std::collections::BTreeMap<i64, String>,
+    /// On 32-bit x86, the values on the stack for a call behind the next one, by their places from `esp` at the entry.
+    pub waiting: std::collections::BTreeMap<i64, String>,
+    /// What the 32-bit call that the current instruction makes finds on the stack.
+    pub call: Option<crate::i386::passed::Call>,
     /// The code has moved `esp` down for them behind the prologue, so what it stores there are arguments.
     pub allocated: bool,
     /// What x86-64 code has stored in the frame since the start of the block.
@@ -147,7 +151,7 @@ impl State {
 
     /// The arguments that the code has put on the stack for the next call.
     pub fn passed(&mut self) -> impl Iterator<Item = &mut String> {
-        self.pushed.iter_mut().chain(self.outgoing.values_mut())
+        self.pushed.iter_mut().chain(self.outgoing.values_mut()).chain(self.waiting.values_mut())
     }
 
     pub fn reg(&mut self, reg: Register) -> String {
@@ -293,6 +297,18 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
         let access = (instruction.memory_size(), access_type(instruction));
         return describe_rip(image, locations, instruction.ip_rel_memory_address(), is_lea, access);
     }
+    // Only code that asks for its own address has an address without a register here (`i386::pic`).
+    if let Some(place) = crate::scan::lea_address(instruction) {
+        return describe_rip(image, locations, place, true, (MemorySize::UInt32, "u32"));
+    }
+    // 32-bit code reads the slot of an import by its address.
+    if !is_lea
+        && image.metadata.i386
+        && instruction.memory_size().size() == 4
+        && let Some(Slot::Import(name)) = crate::scan::memory_address(instruction).and_then(|place| image.slot(place))
+    {
+        return name.to_owned();
+    }
     let seg = match instruction.segment_prefix() {
         Register::FS => Some("fs:"),
         Register::GS => Some("gs:"),
@@ -301,6 +317,11 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
     let base = instruction.memory_base();
     let index = instruction.memory_index();
     let disp = instruction.memory_displacement64().cast_signed();
+    // `[edx-0x4d]` in 32-bit code, where the decoder gives the 32 bits.
+    let below = (0x8000_0000..=0xffff_ffff).contains(&disp);
+    let place = || crate::imm_refs::mapped(image, disp.cast_unsigned());
+    let short = crate::abi::ptr() == 4 && base != Register::None && below && (disp >= 0xffff_0000 || !place());
+    let disp = if short { disp - 0x1_0000_0000 } else { disp };
     // The name of a place on the stack stands for the base register of an indexed access (#491).
     let on_stack = match state.cur_arg {
         Some(place) => Some(crate::stack_args::address(&state.stack_arg(place), place)),
@@ -343,12 +364,17 @@ pub fn mem_expr(image: &Image, locations: &[Location], state: &mut State, instru
         return format!("(({ty} *){})[{idx}]", crate::simplify::grouped(&b));
     }
     let mut parts = Vec::new();
-    if base != Register::None {
-        parts.push(on_stack.unwrap_or_else(|| addend(&state.reg(base))));
+    let doubled = base != Register::None && base == index && on_stack.is_none() && scale > 0;
+    if base != Register::None && !doubled {
+        let text = on_stack.unwrap_or_else(|| addend(&state.reg(base)));
+        // A table of longer numbers that starts like a text is no text.
+        let table =
+            state.rodata_ptrs.get(&base.full_register()).filter(|_| text.starts_with('"') && msz > 1 && !is_lea);
+        parts.push(table.map_or(text, |place| format!("{place:#x}")));
     }
     if index != Register::None {
         let i = addend(&state.reg(index));
-        let scale = instruction.memory_index_scale();
+        let scale = instruction.memory_index_scale() + u32::from(doubled);
         let wrapped = if scale > 1 && i.contains(' ') && trim_parens(&i) == i { format!("({i})") } else { i };
         parts.push(if scale > 1 { format!("{wrapped} * {scale}") } else { wrapped });
     }

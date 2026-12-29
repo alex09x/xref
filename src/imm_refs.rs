@@ -38,7 +38,7 @@ pub fn text_targets(image: &Image, at: u64, units: usize) -> Vec<u64> {
 
 /// Whether `value` lies inside a mapped segment of the image (small constants do not), `.bss` with no
 /// bytes in the file included (#463).
-fn mapped(image: &Image, value: u64) -> bool {
+pub fn mapped(image: &Image, value: u64) -> bool {
     image.segments.iter().any(|s| value >= s.va && value - s.va < s.size as u64)
         || image.metadata.load_segments.iter().any(|s| value >= s.va && value - s.va < s.mem_size)
 }

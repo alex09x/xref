@@ -133,6 +133,23 @@ pub fn branch_target(instruction: &Instruction) -> Option<u64> {
     .map(|_| instruction.near_branch_target())
 }
 
+/// The address that a `lea` puts in a register: by its distance from the code, or in 32-bit code that asked for its
+/// own address (`i386::pic`).
+pub fn lea_address(ins: &Instruction) -> Option<u64> {
+    if ins.mnemonic() != Mnemonic::Lea {
+        return None;
+    }
+    let short = ins.code_size() == iced_x86::CodeSize::Code32;
+    if short { memory_address(ins) } else { ins.is_ip_rel_memory_operand().then(|| ins.ip_rel_memory_address()) }
+}
+
+/// The place in `function` to which `ins` goes, where another block starts. `call next; next: pop eax` only asks for
+/// the address and runs on.
+pub fn target_within(ins: &Instruction, function: &std::ops::Range<u64>) -> Option<u64> {
+    let runs_on = |target: u64| ins.flow_control() == FlowControl::Call && target == ins.next_ip();
+    branch_target(ins).filter(|target| function.contains(target) && !runs_on(*target))
+}
+
 /// Whether `ins` changes nothing though it names a register: compilers fill the space in front of a loop in 32-bit
 /// code with `lea esi, [esi]`.
 pub fn is_filler(ins: &Instruction) -> bool {

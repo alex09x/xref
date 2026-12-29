@@ -320,6 +320,7 @@ fn leaves(image: &Image, start: u64) -> Leaves {
         decode(image.code(&function)?, start, |ins| insns.push(*ins));
         if insns.iter().any(is_x87) {
             let tables = crate::tables::tables_with_exits(image, &function);
+            crate::i386::pic::canonical(image, &mut insns, &tables);
             return Some(Function::new(image, &function, &insns, &tables).leaves());
         }
         let last = &insns[last_call(&insns, &function)?];

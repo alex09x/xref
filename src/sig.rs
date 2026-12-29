@@ -38,6 +38,7 @@ mod xmm_copies;
 pub use callees::{least_args, most_args};
 pub use reads::call_reads_rdx;
 #[cfg(test)]
+#[cfg(test)]
 pub use reads::call_reads_reg;
 pub use xmm::{FloatParam, FloatRet};
 
@@ -77,6 +78,22 @@ pub fn zero_idiom_reg(ins: &Instruction) -> Option<Register> {
         && ins.op1_kind() == OpKind::Register
         && ins.op0_register() == ins.op1_register())
     .then(|| ins.op0_register().full_register())
+}
+
+/// The register that `ins` sets whatever it had: `xor eax, eax`, `sbb ecx, ecx` (the carry flag in each bit) and `or
+/// edx, -1`.
+pub fn sets_anew(ins: &Instruction) -> Option<Register> {
+    let register = (ins.op0_kind() == OpKind::Register).then(|| ins.op0_register())?;
+    let same = ins.mnemonic() == Mnemonic::Sbb
+        && register.size() >= 4
+        && ins.op1_kind() == OpKind::Register
+        && ins.op1_register() == register;
+    let ones = ins.mnemonic() == Mnemonic::Or
+        && register.size() >= 4
+        && crate::scan::immediates(ins)
+            .next()
+            .is_some_and(|value| value.trailing_ones() as usize >= register.size() * 8);
+    zero_idiom_reg(ins).or_else(|| (same || ones).then(|| register.full_register()))
 }
 
 /// Per reachable block, the registers of `gen_read` not written on every path from the entry.
@@ -156,7 +173,7 @@ fn step_abi_rw(factory: &mut InstructionInfoFactory, ins: &Instruction, moves: &
         *w |= written;
         return;
     }
-    if let Some(bit) = zero_idiom_reg(ins).and_then(abi_bit) {
+    if let Some(bit) = sets_anew(ins).and_then(abi_bit) {
         *w |= bit;
         return;
     }
@@ -267,6 +284,46 @@ fn known_sig(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     sig
 }
 
+/// The pushes of 32-bit code that no call takes: `push ecx` makes room for a variable or aligns the stack, and says
+/// nothing of the register.
+fn alignment(
+    image: &Image,
+    function: &Range<u64>,
+    (code, prologue): (crate::stack_pointer::Code<'_>, &Prologue),
+    depth: usize,
+) -> std::collections::HashSet<u64> {
+    let argument = |ins: &&Instruction| {
+        ins.mnemonic() == Mnemonic::Push
+            && ins.op0_kind() == OpKind::Register
+            && abi_bit(ins.op0_register().full_register()).is_some()
+            && !prologue.saves.contains(&ins.ip())
+    };
+    if !image.metadata.i386 || !code.insns.iter().any(|ins| argument(&ins)) {
+        return std::collections::HashSet::new();
+    }
+    let track = Track::new(image, code, prologue);
+    let known = |callee: &Range<u64>| {
+        if depth >= 2 || *callee == *function {
+            return None;
+        }
+        crate::i386::passed::taken_by(image, callee, &known_sig(image, callee, depth + 1))
+    };
+    let passed = crate::i386::passed::Passed::read(image, code, &track, &prologue.saves, &known);
+    // `push ecx` can also give a local variable its value: the code loads it, and nothing else is stored there.
+    let mut stores: std::collections::HashMap<i64, (bool, bool)> = std::collections::HashMap::new();
+    for (at, ins) in code.insns.iter().enumerate() {
+        let in_memory = (0..ins.op_count()).any(|operand| ins.op_kind(operand) == OpKind::Memory);
+        if let Some(place) = track.place(at, ins).filter(|_| in_memory) {
+            let writes = ins.op0_kind() == OpKind::Memory && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test);
+            let known = stores.entry(place).or_default();
+            *known = (known.0 || writes, known.1 || !writes);
+        }
+    }
+    let local = |at: usize| track.at(at).is_some_and(|sp| stores.get(&(sp - 4)) == Some(&(false, true)));
+    let pushes = code.insns.iter().enumerate().filter(|(_, ins)| argument(ins));
+    pushes.filter(|(at, ins)| !passed.passes(ins.ip()) && !local(*at)).map(|(_, ins)| ins.ip()).collect()
+}
+
 #[allow(clippy::too_many_lines)] // One CFG walk feeds both the integer and the SSE liveness.
 fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     let Some(bytes) = image.code(function) else {
@@ -285,7 +342,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     leaders.insert(function.start);
     let mut insns = Vec::new();
     decode(bytes, function.start, |ins| {
-        if let Some(t) = branch_target(ins).filter(|t| function.contains(t)) {
+        if let Some(t) = crate::scan::target_within(ins, function) {
             leaders.insert(t);
         }
         if !matches!(ins.flow_control(), FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall) {
@@ -296,6 +353,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         }
         insns.push(*ins);
     });
+    crate::i386::pic::canonical(image, &mut insns, &jt);
     let prologue = Prologue::read(&insns);
     // A frame pointer set from rsp after the allocation reads as rsp (#338).
     crate::frame_alias::canonical(&mut insns);
@@ -319,13 +377,14 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     // (block, target, written ABI GPRs, written xmm0..7, the call)
     let mut calls: Vec<(usize, Option<u64>, u8, u8, usize)> = Vec::new();
     let (mut exact, mut has_tail) = (true, false);
+    let aligns = alignment(image, function, (code, &prologue), depth);
 
     for b in 0..n {
         let (mut w, mut r, mut moves) = (0u8, 0u8, Moves::default());
         let xb = &mut xblocks[b];
         for at in code.block(b) {
             let ins = &insns[at];
-            if !prologue.saves.contains(&ins.ip()) {
+            if !prologue.saves.contains(&ins.ip()) && !aligns.contains(&ins.ip()) {
                 step_abi_rw(&mut factory, ins, &mut moves, &mut w, &mut r);
             }
             let comes_back = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);

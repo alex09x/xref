@@ -16,7 +16,7 @@
 
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind};
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::image::{Image, Slot};
 
@@ -25,10 +25,23 @@ pub fn import_jump<'a>(image: &'a Image, instruction: &Instruction) -> Option<&'
     if instruction.flow_control() != FlowControl::IndirectBranch || instruction.op0_kind() != OpKind::Memory {
         return None;
     }
-    match image.slot(crate::scan::memory_address(instruction)?) {
+    import_at(image, crate::scan::memory_address(instruction)?)
+}
+
+fn import_at(image: &Image, place: u64) -> Option<&str> {
+    match image.slot(place) {
         Some(Slot::Import(name)) => Some(name),
         _ => None,
     }
+}
+
+/// The import of a function that starts with `jmp dword ptr [ebx+0xc]`: the stubs of an ELF file find the global offset
+/// table in `ebx`.
+fn import_from_table<'a>(image: &'a Image, instruction: &Instruction) -> Option<&'a str> {
+    let jumps = instruction.flow_control() == FlowControl::IndirectBranch && instruction.op0_kind() == OpKind::Memory;
+    let from_table = instruction.memory_base() == Register::EBX && instruction.memory_index() == Register::None;
+    let base = image.metadata.got.as_ref().filter(|_| jumps && from_table)?.base?;
+    import_at(image, (base + u64::from(instruction.memory_displacement32())) & 0xffff_ffff)
 }
 
 /// The import the 32-bit code at `start` is a thunk of: its first instruction jumps through an IAT slot.
@@ -36,9 +49,11 @@ pub fn thunk_import(image: &Image, start: u64) -> Option<&str> {
     if !image.metadata.i386 {
         return None;
     }
-    let bytes = image.read(start, 6)?;
+    let bytes = image.read(start, 10).or_else(|| image.read(start, 6))?;
     let mut decoder = iced_x86::Decoder::with_ip(32, bytes, start, iced_x86::DecoderOptions::NONE);
-    import_jump(image, &decoder.decode())
+    let first = decoder.decode();
+    let jump = if first.mnemonic() == Mnemonic::Endbr32 { decoder.decode() } else { first };
+    import_jump(image, &jump).or_else(|| import_from_table(image, &jump))
 }
 
 /// Whether `instruction` is alignment padding: `int3` or a `nop` of any length.

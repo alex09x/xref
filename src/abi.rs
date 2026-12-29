@@ -88,7 +88,7 @@ pub fn stack_arg_first(regs: &[Register]) -> usize {
     if abi != Abi::I386 {
         return abi.register_args();
     }
-    regs.iter().filter_map(|r| abi.args()[..2].iter().position(|a| a == r)).max().map_or(0, |k| k + 1)
+    regs.iter().filter_map(|r| abi.args()[..3].iter().position(|a| a == r)).max().map_or(0, |k| k + 1)
 }
 
 impl Abi {
@@ -105,8 +105,9 @@ impl Abi {
         match self {
             Self::SystemV => 6,
             Self::Win64 => 4,
-            // A fastcall or thiscall function's `ecx` and `edx` come first; see `stack_arg_first`.
-            Self::I386 => 2,
+            // A fastcall or thiscall function's `ecx` and `edx` come first, and `eax` where a compiler chose the
+            // registers; see `stack_arg_first`.
+            Self::I386 => 3,
         }
     }
 
@@ -125,8 +126,9 @@ impl Abi {
         match self {
             Self::SystemV => &[Register::RDI, Register::RSI, Register::RDX, Register::RCX, Register::R8, Register::R9],
             Self::Win64 => &[Register::RCX, Register::RDX, Register::R8, Register::R9, Register::DR6, Register::DR7],
-            // Read before written, `ecx` and `edx` are a fastcall or thiscall function's first two.
-            Self::I386 => &[Register::RCX, Register::RDX, Register::DR2, Register::DR3, Register::DR6, Register::DR7],
+            // Read before written, `ecx` and `edx` are a fastcall or thiscall function's first two. GCC gives the
+            // functions that only one file calls `eax` too, and so does Delphi.
+            Self::I386 => &[Register::RCX, Register::RDX, Register::RAX, Register::DR3, Register::DR6, Register::DR7],
         }
     }
 
@@ -249,7 +251,7 @@ mod tests {
         assert_eq!((sysv.volatile().len(), sysv.shadow()), (9, 0));
         let i386 = Abi::I386;
         assert_eq!((i386.ptr(), sysv.ptr(), i386.shadow()), (4, 8, 0));
-        assert_eq!(i386.args()[..2], [Register::RCX, Register::RDX]);
+        assert_eq!(i386.args()[..3], [Register::RCX, Register::RDX, Register::RAX]);
         assert!(i386.callee_saved().contains(&Register::RSI) && !i386.volatile().contains(&Register::RSI));
     }
 }

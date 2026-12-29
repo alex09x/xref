@@ -9,7 +9,7 @@
  */
 
 //! Condition-code and signed arithmetic overflow lifting (`add_overflow`, `sub_overflow`,
-//! `mul_overflow`, `neg_overflow`) from x86-64 flag-producing instructions.
+//! `mul_overflow`) from x86-64 flag-producing instructions.
 
 use iced_x86::{ConditionCode, Mnemonic};
 
@@ -44,6 +44,8 @@ pub enum FlagOp {
     FloatCmp,
     /// `test ah, mask` of the x87 status word behind a comparison of two numbers.
     Status(u8),
+    /// The flags that the block at this address finds, which its predecessors do not agree on (`crate::joined_flags`).
+    Joined(u64),
     /// Only the parity flag is known, and clear.
     Ordered,
     Adc(u8),
@@ -245,13 +247,24 @@ fn overflow_expr(negated: bool, flags: &Flags) -> String {
             FlagOp::Sub(bits) => return format!("{bang}sub_overflow({}, {})", i_term(a, bits), i_term(b, bits)),
             FlagOp::Mul => return format!("{bang}mul_overflow({}, {})", i_term(a, flags.bits), i_term(b, flags.bits)),
             FlagOp::UMul => return format!("{bang}umul_overflow({a}, {b})"),
-            FlagOp::Neg => return format!("{bang}neg_overflow({})", i_term(a, flags.bits)),
+            // Only the lowest number has no opposite.
+            FlagOp::Neg => {
+                let lowest = match flags.bits {
+                    8 => "-128",
+                    16 => "-32768",
+                    32 => "0x80000000",
+                    _ => "0x8000000000000000",
+                };
+                let is = if negated { "!=" } else { "==" };
+                return format!("{} {is} {lowest}", i_term(a, flags.bits));
+            }
             FlagOp::Other
             | FlagOp::Adc(_)
             | FlagOp::Sbb(_)
             | FlagOp::FloatCmp
             | FlagOp::Status(_)
             | FlagOp::Ordered
+            | FlagOp::Joined(_)
             | FlagOp::Known => {}
         }
     }
@@ -268,6 +281,9 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     };
     if f.op == FlagOp::FloatCmp {
         return crate::float_alu::condition(cc, f);
+    }
+    if let FlagOp::Joined(start) = f.op {
+        return crate::joined_flags::condition(cc, start).unwrap_or_else(|| cond_expr(cc, None));
     }
     if f.op == FlagOp::Ordered {
         return match cc {
@@ -414,7 +430,7 @@ mod tests {
         assert_eq!(cond_expr(ConditionCode::o, Some(&mul_f)), "mul_overflow((i64)rdi, 5)");
 
         let neg_f = Flags::unary_width(Mnemonic::Neg, 64, "(-x)".to_owned(), "x".to_owned());
-        assert_eq!(cond_expr(ConditionCode::o, Some(&neg_f)), "neg_overflow((i64)x)");
+        assert_eq!(cond_expr(ConditionCode::o, Some(&neg_f)), "(i64)x == 0x8000000000000000");
 
         let inc_f = Flags::unary_width(Mnemonic::Inc, 64, "(x + 1)".to_owned(), "x".to_owned());
         assert_eq!(cond_expr(ConditionCode::o, Some(&inc_f)), "add_overflow((i64)x, 1)");

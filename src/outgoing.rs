@@ -39,7 +39,7 @@ pub struct Stored {
 pub type Stores = BTreeMap<i64, Stored>;
 
 /// Whether `text` is a constant, a name or the address of one.
-fn is_simple(text: &str) -> bool {
+pub fn is_simple(text: &str) -> bool {
     let name = text.strip_prefix('&').unwrap_or(text);
     let quoted =
         text.len() > 1 && text.starts_with('"') && text.ends_with('"') && !text[1..text.len() - 1].contains('"');
@@ -112,7 +112,7 @@ pub fn overwrite(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
 
 /// Before `ins` changes a variable that stands in an argument on the stack: the argument gets the old value.
 pub fn keep_passed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, lines: &mut Vec<String>) {
-    if state.pushed.is_empty() && state.outgoing.is_empty() || ins.flow_control() != FlowControl::Next {
+    if state.passed().next().is_none() || ins.flow_control() != FlowControl::Next {
         return;
     }
     let meta = &ctx.ssa.metas[ins_idx];
@@ -179,7 +179,12 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
     let slot = |place: i64| stack.slots.get(&(place - stack.frame_sp));
     let named = |place: i64| {
         let kept = state.stores.get(&place).and_then(|stored| stored.value.clone());
-        kept.unwrap_or_else(|| stack_name(place - stack.frame_sp))
+        // At a jump the arguments of the function itself stand there.
+        let own = || {
+            let index = usize::try_from((place - first) / ptr).ok().filter(|_| !calls && slot(place).is_none())?;
+            Some(format!("arg_{}", state.stack_arg_first + index))
+        };
+        kept.or_else(own).unwrap_or_else(|| stack_name(place - stack.frame_sp))
     };
     // The code stores them for the call and never reads them.
     let stored = |place: &i64| {

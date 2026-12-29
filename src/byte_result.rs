@@ -10,9 +10,10 @@
 //! `call hit; setl al; and al, bl; ret` returns a `bool`: the rest of `rax` is what the call left there,
 //! and the calling convention gives it no meaning. `xor eax, eax; setl al; ret` returns an `int`.
 
-use iced_x86::{FlowControl, InstructionInfoFactory, OpAccess, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, Register};
 
 use crate::call_floats::Blocks;
+use crate::image::Image;
 
 /// `rax` holds nothing of the function's own: the value at the entry or the result of a call.
 const FOREIGN: u8 = 1;
@@ -20,11 +21,19 @@ const FOREIGN: u8 = 1;
 const BYTE: u8 = 2;
 /// A value of the function.
 const OWN: u8 = 4;
+/// The result of a call that has more than a byte: `xor al, 0xff` changes a part of it and returns all.
+const WIDE: u8 = 8;
+
+/// Whether the function that `call` calls returns more than a byte.
+fn is_wide(image: &Image, call: &Instruction) -> bool {
+    let target = crate::graph::call_target(image, call);
+    target.and_then(|target| crate::result_bits::of(image, target)).is_some_and(|bits| bits > 8)
+}
 
 /// Whether some return path leaves a byte of the function in `al` over a value that is not its own. The
 /// caller cannot use more than the byte then, whatever the other paths put into the rest.
 /// `no_rax` marks the calls that return nothing in `rax`.
-pub fn is_left_in_al(blocks: Blocks<'_>, no_rax: &[bool]) -> bool {
+pub fn is_left_in_al(image: &Image, blocks: Blocks<'_>, no_rax: &[bool]) -> bool {
     let returns = |index: usize| blocks.insns[index].flow_control() == FlowControl::Return;
     if !blocks.ranges.iter().flat_map(Clone::clone).any(returns) {
         return false;
@@ -40,8 +49,8 @@ pub fn is_left_in_al(blocks: Blocks<'_>, no_rax: &[bool]) -> bool {
             let ins = &blocks.insns[index];
             match ins.flow_control() {
                 FlowControl::Return => byte |= state & BYTE != 0,
-                FlowControl::Call | FlowControl::IndirectCall => {
-                    state = if no_rax[index] { state } else { FOREIGN };
+                FlowControl::Call | FlowControl::IndirectCall if !no_rax[index] => {
+                    state = if is_wide(image, ins) { WIDE } else { FOREIGN };
                 }
                 _ => {}
             }
@@ -59,9 +68,20 @@ pub fn is_left_in_al(blocks: Blocks<'_>, no_rax: &[bool]) -> bool {
                     state = OWN;
                 } else if register == Register::AX {
                     // A result of 16 bits, or a value on the way to a `setcc`.
-                    state = if state == OWN { OWN } else { FOREIGN };
-                } else if state & FOREIGN != 0 {
-                    state = state & !FOREIGN | BYTE;
+                    let short = if state & (FOREIGN | BYTE) != 0 { FOREIGN } else { 0 };
+                    state = state & (OWN | WIDE) | short;
+                } else if state & (FOREIGN | WIDE) != 0 {
+                    // `and al, 1` makes a `bool` of any number.
+                    let changes = matches!(used.access(), OpAccess::ReadWrite) && ins.mnemonic() != Mnemonic::And;
+                    let foreign = if state & FOREIGN != 0 { BYTE } else { 0 };
+                    let wide = if state & WIDE == 0 {
+                        0
+                    } else if changes {
+                        OWN
+                    } else {
+                        BYTE
+                    };
+                    state = state & !(FOREIGN | WIDE) | foreign | wide;
                 }
             }
         }

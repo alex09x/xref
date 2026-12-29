@@ -30,10 +30,17 @@ fn changed(statement: &str, stores: bool) -> Option<Changed<'_>> {
         return stores.then_some(Changed::Memory(""));
     }
     let (left, _) = statement.split_once(" = ")?;
+    // `*(u8 *)((u8 *)&slot_90 + 4)`, a part of a number on the stack.
+    if let Some((_, slot)) = left.split_once("&slot_").filter(|_| left.starts_with("*(")) {
+        let end = slot.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(slot.len());
+        let start = left.len() - slot.len() - "slot_".len();
+        return Some(Changed::Variable(&left[start..start + "slot_".len() + end]));
+    }
     if left.starts_with(['*', '(']) || left.contains(['[']) || left.contains("->") {
         return Some(Changed::Memory(left));
     }
-    left.rsplit([' ', '*']).next().map(Changed::Variable)
+    // What `old_403e1d` keeps for an earlier line is never changed.
+    left.rsplit([' ', '*']).next().filter(|name| !name.starts_with("old_")).map(Changed::Variable)
 }
 
 /// The number at the end of `base + 8` or `base - 8`, or the whole of `0x201000`.
@@ -210,6 +217,7 @@ mod tests {
         }
         assert_eq!(changed("const void *ptr_1 = v_2;", false), Some(Changed::Variable("ptr_1")));
         assert_eq!(changed("*(u8 *)(v_1) = 0;", true), Some(Changed::Memory("*(u8 *)(v_1)")));
+        assert_eq!(changed("*(u8 *)((u8 *)&slot_90 + 4) = 1;", true), Some(Changed::Variable("slot_90")));
         assert_eq!(changed("/* rep movsb */", true), Some(Changed::Memory("")));
         assert_eq!(changed("/* pause */", false), None);
     }

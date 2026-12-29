@@ -18,7 +18,7 @@ use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAcc
 
 use super::xmm::{F32, F64, FloatParam, FloatRet, is_reg_copy, reg_operand, result_width, xmm_rw, xmm_zero_idiom};
 use crate::scan::branch_target;
-use crate::sig::zero_idiom_reg;
+use crate::sig::sets_anew;
 
 /// Not written since the entry.
 const ENTRY: u8 = 1;
@@ -76,7 +76,7 @@ fn writes_rax(factory: &mut InstructionInfoFactory, ins: &Instruction) -> bool {
     if ins.mnemonic() == Mnemonic::Pop {
         return false;
     }
-    zero_idiom_reg(ins) == Some(Register::RAX)
+    sets_anew(ins) == Some(Register::RAX)
         || factory.info(ins).used_registers().iter().any(|u| {
             u.register().full_register() == Register::RAX
                 && matches!(
@@ -88,7 +88,7 @@ fn writes_rax(factory: &mut InstructionInfoFactory, ins: &Instruction) -> bool {
 
 /// A read of `rax`, as an operand or in an address; a zero idiom (`xor eax, eax`) reads nothing.
 fn reads_rax(factory: &mut InstructionInfoFactory, ins: &Instruction) -> bool {
-    zero_idiom_reg(ins) != Some(Register::RAX)
+    sets_anew(ins) != Some(Register::RAX)
         && factory.info(ins).used_registers().iter().any(|u| {
             u.register().full_register() == Register::RAX
                 && matches!(

@@ -20,7 +20,7 @@ use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAcc
 use crate::expr::ABI_ARGS;
 use crate::image::Image;
 use crate::prologue::Prologue;
-use crate::scan::{branch_target, decode};
+use crate::scan::decode;
 use crate::sig::FnSig;
 use crate::stack_args::Place;
 use crate::stack_pointer::{Code, Track};
@@ -67,6 +67,8 @@ pub struct StackFrame {
     pub sp_exact: bool,
     /// The instructions that save registers for the caller or restore them ([`crate::saves`]).
     pub saves: HashSet<u64>,
+    /// Which pushes the calls of 32-bit code take.
+    pub passed: crate::i386::passed::Passed,
 }
 
 const fn width_bit(bytes: usize) -> u8 {
@@ -107,7 +109,7 @@ impl StackFrame {
         leaders.insert(function.start);
         let mut insns = Vec::new();
         decode(bytes, function.start, |ins| {
-            if let Some(t) = branch_target(ins).filter(|t| function.contains(t)) {
+            if let Some(t) = crate::scan::target_within(ins, function) {
                 leaders.insert(t);
             }
             if !matches!(ins.flow_control(), FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall) {
@@ -120,13 +122,15 @@ impl StackFrame {
         });
         // A frame pointer set from rsp after the allocation reads as rsp (#338).
         crate::frame_alias::canonical(&mut insns);
+        crate::i386::pic::canonical(image, &mut insns, jt);
         if insns.is_empty() {
             return Self::default();
         }
         let mut prologue = Prologue::read(&insns);
         prologue.rbp_sp = prologue.rbp_sp.filter(|_| sig.uses_fp);
         let starts: Vec<u64> = leaders.into_iter().collect();
-        let track = Track::new(image, Code { insns: &insns, starts: &starts, tables: jt }, &prologue);
+        let code = Code { insns: &insns, starts: &starts, tables: jt };
+        let track = Track::new(image, code, &prologue);
         let Prologue { frame_sp, rbp_sp, saves } = prologue;
         let arg_by_ip = sig.stack.places.clone();
         let mut out = Self { sp_exact: track.exact, saves, frame_sp, arg_by_ip, ..Self::default() };
@@ -153,6 +157,12 @@ impl StackFrame {
         }
         for at in crate::wide_slots::put_aside(image, &insns, &out.norm_by_ip, &sig.float_params) {
             env.whole.remove(&at);
+        }
+        out.passed = crate::i386::passed::Passed::read(image, code, &track, &out.saves, &|callee| {
+            crate::i386::passed::taken_by(image, callee, &crate::sig::fn_sig(image, callee))
+        });
+        for slot in out.passed.slots(frame_sp) {
+            out.slots.entry(slot.offset).or_insert(slot);
         }
         out.finalize_overlaps_and_spills(env.any_indexed, &env.whole);
         out

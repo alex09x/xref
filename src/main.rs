@@ -79,6 +79,7 @@ mod import_arity;
 mod inline;
 mod inline_frames;
 mod inlined_calls;
+mod joined_flags;
 mod kept_flags;
 mod layout;
 mod layout_fmt;

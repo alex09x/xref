@@ -308,6 +308,7 @@ impl Image {
         let mut metadata = crate::image_format::metadata(&file, &data, &segments, &functions)?;
         metadata.arm64 = file.architecture() == object::Architecture::Aarch64;
         metadata.i386 = file.architecture() == object::Architecture::I386;
+        metadata.got = crate::i386::got::Got::of(&file, &data, &metadata);
         metadata.debug_frame = !functions.is_empty() && file.section_by_name(".eh_frame").is_none();
         if file.section_by_name(".fpcdata").is_some() || file.section_by_name("fpc.resources").is_some() {
             metadata.pascal = crate::image_format::Pascal::Fpc;

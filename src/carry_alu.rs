@@ -169,7 +169,9 @@ fn fmt_bin_expr(lhs: &str, op: &str, rhs: &str) -> String {
 
 /// What `add [rdi], al` leaves in memory, for the flags: the sum of what stands there now is another one.
 fn stored(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, assigned: Option<&String>) -> Option<String> {
-    (ins.op0_kind() == OpKind::Memory && assigned.is_none()).then(|| ctx.op(state, ins, 0))
+    // `or dh, dl` leaves the flags of the second byte of the variable.
+    let high = ins.op0_kind() == OpKind::Register && crate::widths::is_high(ins.op0_register());
+    (ins.op0_kind() == OpKind::Memory && assigned.is_none() || high).then(|| ctx.op(state, ins, 0))
 }
 
 /// `text` for the flags of an instruction of `bits` bits, which say nothing of what stands above.
@@ -180,6 +182,28 @@ fn tested(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
 /// `text`, which an instruction computes in `bits` bits.
 fn computed(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
     if bits == 64 { ctx.types.computed(&text) } else { text }
+}
+
+/// Whether `text` is a variable with the type of a pointer, or a sum with one.
+fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
+    let inner = crate::brackets::trim_parens(text);
+    let mut start = 0;
+    for (at, operator) in crate::brackets::operators(inner) {
+        if !matches!(operator, "+" | "-") {
+            return false;
+        }
+        if ctx.types.declared_type(&inner[start..at]).is_some_and(|ty| ty.ends_with('*')) {
+            return true;
+        }
+        start = at + operator.len() + 2;
+    }
+    inner.get(start..).and_then(|last| ctx.types.declared_type(last)).is_some_and(|ty| ty.ends_with('*'))
+}
+
+/// `text`, a pointer, as a number.
+fn as_address(text: &str) -> String {
+    let whole = crate::brackets::operators(text).next().is_none();
+    if whole { format!("(usize){text}") } else { format!("(usize)({text})") }
 }
 
 pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
@@ -198,6 +222,19 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
             lhs = crate::c_types::stored(&lhs, bits).into();
             rhs = crate::c_types::stored(&rhs, bits).into();
         }
+    }
+    // C has no bit operations for a pointer, `(usize)ptr_1 & 7`, and adds no two.
+    if matches!(m, Mnemonic::And | Mnemonic::Or | Mnemonic::Xor) && is_pointer(ctx, &lhs) {
+        lhs = as_address(&lhs);
+    }
+    let number = match m {
+        Mnemonic::And | Mnemonic::Or | Mnemonic::Xor => true,
+        Mnemonic::Add => is_pointer(ctx, &lhs),
+        Mnemonic::Sub => !is_pointer(ctx, &lhs),
+        _ => false,
+    };
+    if number && is_pointer(ctx, &rhs) {
+        rhs = as_address(&rhs);
     }
     let expr = fmt_bin_expr(&lhs, op, &rhs);
     let expr = if down { expr } else { computed(ctx, bits, expr) };
@@ -284,6 +321,10 @@ pub fn step_carry(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
         && ins.op1_kind() == OpKind::Register
         && ins.op0_register() == ins.op1_register();
     let (mut raw_l, mut raw_r) = (ctx.op(state, ins, 0), ctx.op(state, ins, 1));
+    if same_sub {
+        // Whatever the register had, only the carry flag counts.
+        (raw_l, raw_r) = ("0".to_owned(), "0".to_owned());
+    }
     let (read, all_mut, later_mut, mem_mut) = flag_lifetime_mutations(ctx, ins_idx);
     if read != 0 {
         if is_dirty(&cf, &all_mut, mem_mut) {
@@ -340,6 +381,9 @@ pub fn step_unary(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx
     let source = u32::from(ins.op_count() > 1);
     let counts = matches!(m, Mnemonic::Bswap | Mnemonic::Popcnt);
     let mut val = if counts { ctx.exact_op(state, ins, source) } else { ctx.op(state, ins, source) };
+    if matches!(m, Mnemonic::Neg | Mnemonic::Not) && is_pointer(ctx, &val) {
+        val = as_address(&val);
+    }
     let pre = if m == Mnemonic::Bswap && op_byte_width(ins) == 4 { "__builtin_bswap32(" } else { pre };
     if matches!(m, Mnemonic::Not | Mnemonic::Bswap) {
         if let Some(wid) = ctx.ssa.metas[ins_idx].def_web {

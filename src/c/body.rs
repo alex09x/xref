@@ -36,7 +36,7 @@ fn inline_scoped_decls(ssa: &SsaCfg, tf: &TypeFacts, body_lines: &mut [String]) 
         let ids = line_idents(line);
         all_used.extend(ids.iter().cloned());
         idents_per_line.push(ids);
-        if trim.ends_with('{') {
+        if crate::text_lines::opens_block(trim) {
             scope_stack.push(next_scope);
             next_scope += 1;
         }
@@ -95,7 +95,8 @@ fn format_local_decls(ssa: &SsaCfg, tf: &TypeFacts, body_lines: &mut [String]) -
         if !used.contains(&sname) {
             continue;
         }
-        let ty = tf.local_types.slot_ty.get(&sl.offset).copied().unwrap_or("unk64");
+        let whole = if crate::abi::ptr() == 4 { "u32" } else { "unk64" };
+        let ty = tf.local_types.slot_ty.get(&sl.offset).copied().unwrap_or(whole);
         let sep = if ty.ends_with('*') { "" } else { " " };
         let note = if sl.addr_taken { ", addr-taken" } else { "" };
         // `esp` in 32-bit x86 code.
@@ -150,6 +151,11 @@ pub(super) fn finish_c_body(
     super::arg_objects::annotate_passed_objects(&ssa.stack, &mut lines);
     note_missing_labels(&mut lines);
     let mut decls = format_local_decls(ssa, tf, &mut lines);
+    decls.extend(crate::joined_flags::declarations(&lines));
+    // The index of a `switch` that stands in the code more than once (`crate::reduce`).
+    if lines.iter().any(|line| line.trim_start().starts_with("sw_idx = ")) {
+        decls.push("  usize sw_idx;".to_owned());
+    }
     crate::float_alu::merge_declarations(ssa, homes, (&tf.sig_line, &lines), &mut decls);
     let declared = |name: &str| {
         let is = |ty: &&str| {

@@ -31,6 +31,8 @@ const EV_IS_INDEX: u16 = 1 << 5;
 const EV_SIGNED: u16 = 1 << 6;
 const EV_UNSIGNED: u16 = 1 << 7;
 const EV_BIT_OPS: u16 = 1 << 8;
+/// An operand of a multiplication or a shift: C takes no pointer there.
+const EV_NUMBER: u16 = 1 << 15;
 const EV_MOVZX_1B: u16 = 1 << 9;
 const EV_MOVZX_2B: u16 = 1 << 10;
 const EV_ALL_32B: u16 = 1 << 11;
@@ -212,6 +214,23 @@ fn step_alu_and_cc(ins: &Instruction, meta: &InsnMeta, cmp_webs: &[usize], test_
     } else {
         0
     };
+    let number = matches!(
+        m,
+        Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar | Mnemonic::Imul | Mnemonic::Mul | Mnemonic::Div | Mnemonic::Idiv
+    );
+    if number {
+        for web in reg_op_webs(ins, meta).chain(meta.def_web) {
+            ev[web].flags |= EV_NUMBER;
+        }
+    }
+    // `lea rcx, [rax+rax*4]` is a product too.
+    let product = m == Mnemonic::Lea
+        && ins.memory_index() != Register::None
+        && (ins.memory_base() == ins.memory_index() || ins.memory_base() == Register::None)
+        && ins.memory_displacement64() < 0x1_0000;
+    if let Some(web) = meta.def_web.filter(|_| product) {
+        ev[web].flags |= EV_NUMBER;
+    }
     if alu_flag != 0 {
         let implicit_rax = is_wide_rax.then(|| meta.web_of_read(Register::RAX)).flatten();
         for rw in reg_op_webs(ins, meta).chain(implicit_rax).chain(meta.def_web).chain(meta.rdx_def_web) {
@@ -226,6 +245,28 @@ fn step_alu_and_cc(ins: &Instruction, meta: &InsnMeta, cmp_webs: &[usize], test_
     {
         ev[dw].flags |= EV_BIT_OPS;
     }
+}
+
+/// Notes what `ins` does with the memory at the address in a register.
+fn dereferenced(ins: &Instruction, address: &mut WebEv) {
+    if ins.mnemonic() == Mnemonic::Lea {
+        address.flags |= EV_NON_8B_MEM;
+        return;
+    }
+    let msz = ins.memory_size().size();
+    if ins.op0_kind() == OpKind::Memory && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test) {
+        address.stores += 1;
+    } else {
+        address.loads += 1;
+    }
+    if msz != 1 {
+        address.flags |= EV_NON_1B_MEM;
+    }
+    let is_u64_idx = msz == 8
+        && ins.memory_index() != Register::None
+        && ins.memory_index_scale() == 8
+        && ins.memory_displacement64().cast_signed() % 8 == 0;
+    address.flags |= if is_u64_idx { EV_SCALE8_MEM } else { EV_NON_8B_MEM };
 }
 
 fn step_mem_and_calls(
@@ -266,31 +307,20 @@ fn step_mem_and_calls(
             if let Some(dw) = meta.def_web {
                 ev[dw].flags |= EV_STACK_REF;
             }
+        } else if meta.offset_base
+            && let Some(iw) = meta.web_of_read(breg)
+        {
+            ev[iw].flags |= EV_IS_INDEX;
         } else if let Some(bw) = meta.web_of_read(breg) {
-            if m == Mnemonic::Lea {
-                ev[bw].flags |= EV_NON_8B_MEM;
-            } else {
-                let msz = ins.memory_size().size();
-                if ins.op0_kind() == OpKind::Memory && !matches!(m, Mnemonic::Cmp | Mnemonic::Test) {
-                    ev[bw].stores += 1;
-                } else {
-                    ev[bw].loads += 1;
-                }
-                if msz != 1 {
-                    ev[bw].flags |= EV_NON_1B_MEM;
-                }
-                let is_u64_idx = msz == 8
-                    && ins.memory_index() != Register::None
-                    && ins.memory_index_scale() == 8
-                    && ins.memory_displacement64().cast_signed() % 8 == 0;
-                ev[bw].flags |= if is_u64_idx { EV_SCALE8_MEM } else { EV_NON_8B_MEM };
-            }
+            dereferenced(ins, &mut ev[bw]);
         }
         let ireg = ins.memory_index().full_register();
         if ireg != Register::None
             && let Some(iw) = meta.web_of_read(ireg)
         {
-            if m != Mnemonic::Lea || ins.memory_index_scale() > 1 {
+            if meta.offset_base && breg != ireg && breg != Register::None && ins.memory_index_scale() == 1 {
+                dereferenced(ins, &mut ev[iw]);
+            } else if m != Mnemonic::Lea || ins.memory_index_scale() > 1 {
                 ev[iw].flags |= EV_IS_INDEX;
             }
             if ins.memory_index_scale() > 1 {
@@ -304,6 +334,7 @@ fn step_mem_and_calls(
         && ins.op0_kind() == OpKind::Register
         && let Some(cw) = meta.web_of_read(ins.op0_register())
         && !ev[cw].is_int_operand()
+        && !meta.offset_base
     {
         ev[cw].flags |= EV_CODE_PTR;
     }
@@ -334,6 +365,19 @@ fn step_mem_and_calls(
     }
 }
 
+/// Whether the base register of `ins` is an offset: a table at a fixed address has a place of its own in the
+/// displacement, and an address does not count twice.
+pub fn is_offset(image: &Image, ins: &Instruction, base: Register) -> bool {
+    let in_memory = (0..ins.op_count()).any(|operand| ins.op_kind(operand) == OpKind::Memory);
+    if base == Register::None || !in_memory || ins.is_ip_rel_memory_operand() {
+        return false;
+    }
+    let place = u64::from(ins.memory_displacement32());
+    let fixed = || image.metadata.i386 || crate::data_access::is_fixed(image);
+    ins.memory_index().full_register() == base && ins.memory_index_scale() == 1
+        || place >= 0x1_0000 && ins.memory_index() == Register::None && fixed() && crate::imm_refs::mapped(image, place)
+}
+
 /// How many bytes the code reads of the parameter that the variable `web` stands for, in all registers
 /// that hold it.
 fn param_read(ssa: &SsaCfg, web: &WebInfo, ev: &[WebEv]) -> u8 {
@@ -348,7 +392,11 @@ fn initial_web_type(ssa: &SsaCfg, wid: usize, all: &[WebEv]) -> &'static str {
     if (ev.has(EV_CODE_PTR) && !is_int_operand) || ev.has(EV_STACK_REF) {
         return if ev.has(EV_CODE_PTR) && !is_int_operand { "code_ptr" } else { "void *" };
     }
+    // C multiplies no pointer. The code can keep an index and an address in one variable.
     if ev.loads > 0 || ev.stores > 0 || w.deref_base || w.deref_store {
+        if ev.scale_factor.is_some() || ev.has(EV_NUMBER | EV_MOVZX_1B | EV_MOVZX_2B) {
+            return "usize";
+        }
         let mut_p = ev.stores > 0 || w.deref_store;
         if !ev.has(EV_NON_1B_MEM) && (ev.loads + ev.stores) > 0 {
             return if mut_p { "u8 *" } else { "const u8 *" };
@@ -360,6 +408,11 @@ fn initial_web_type(ssa: &SsaCfg, wid: usize, all: &[WebEv]) -> &'static str {
     }
     if let Some((pty, _)) = ev.plt_ty {
         return pty;
+    }
+    // `setae bh` sets the second byte.
+    let second = |&at: &usize| crate::widths::is_high(ssa.insns[at].op0_register());
+    if w.defs.iter().any(second) {
+        return if w.max_read_bytes.max(w.max_write_bytes) > 4 { "u64" } else { "u32" };
     }
     if (w.only_setcc && !w.defs.is_empty())
         || ev.has(EV_MOVZX_1B)
@@ -519,6 +572,17 @@ impl LocalTypes {
         for web in ssa.metas.iter().filter(|meta| meta.partial_merge.is_some()).filter_map(|meta| meta.def_web) {
             if web_ty[web].ends_with('*') {
                 web_ty[web] = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+            }
+        }
+        // A register of 32-bit code holds no more.
+        if crate::abi::ptr() == 4 {
+            for ty in &mut web_ty {
+                *ty = match *ty {
+                    "unk64" => "unk32",
+                    "u64" => "u32",
+                    "i64" => "i32",
+                    ty => ty,
+                };
             }
         }
         Self { web_ty, web_ev, slot_ty }

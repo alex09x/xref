@@ -14,6 +14,7 @@ use std::ops::Range;
 
 use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
+use crate::c_step::FnCtx;
 use crate::expr::State;
 use crate::image::Image;
 
@@ -67,22 +68,74 @@ pub fn allocate(state: &mut State, ins: &Instruction) -> bool {
     true
 }
 
-/// The stack arguments of the next call: as many as the callee reads when it is known, else what the code has
-/// pushed and the places that it has stored to without a gap.
+/// The name of the place where the `mov` `ins` stores the argument `text`, when the call would read `text` too late.
+pub fn named(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, text: &str) -> Option<String> {
+    let norm = passed_late(ctx, state, ins, text).and_then(|_| ctx.ssa.stack.norm_by_ip.get(&ins.ip()))?;
+    Some(crate::expr::stack_name(*norm))
+}
+
+/// The place on the stack, from `esp` at the entry, where `ins` passes `text` when the call would read it too late.
+pub fn passed_late(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, text: &str) -> Option<i64> {
+    let stack = &ctx.ssa.stack;
+    let local = |name: &str| {
+        if let Some(slot) = name.strip_prefix("slot_") {
+            let (digits, sign) = slot.strip_prefix('m').map_or((slot, 1), |below| (below, -1));
+            return Some(sign * i64::from_str_radix(digits, 16).ok()? + stack.frame_sp);
+        }
+        let index = name.strip_prefix("arg_")?.parse::<usize>().ok()?.checked_sub(state.stack_arg_first)?;
+        Some(crate::stack_args::Place { index, ..crate::stack_args::Place::default() }.offset())
+    };
+    stack.passed.named(ins.ip(), text, &local)
+}
+
+/// The stack arguments of the next call: as many as it takes when that is known, else what the code has pushed and the
+/// places that it has stored to without a gap. What it leaves on the stack waits for another call.
 pub fn arguments(image: &Image, state: &mut State, callee: Option<&Range<u64>>) -> Vec<String> {
     let allocated = std::mem::take(&mut state.allocated);
-    let stored = std::mem::take(&mut state.outgoing);
+    let mut stored = std::mem::take(&mut state.outgoing);
+    let call = state.call.take();
     if !state.stack_args.is_empty() {
         return Vec::new();
     }
     let sig = callee.map(|function| (function, crate::sig::fn_sig(image, function)));
-    let wanted = sig.as_ref().map(|(function, sig)| super::conv::stack_arg_count(image, function, sig));
+    let wanted = sig.as_ref().filter(|(_, sig)| sig.stack.taken.is_empty());
+    let wanted = wanted.map(|(function, sig)| super::conv::stack_arg_count(image, function, sig));
+    let wanted = wanted.or_else(|| call.and_then(|call| call.count));
     let mut places: Vec<String> = state.pushed.drain(..).rev().collect();
     let pushed = places.len();
+    let place = |index: usize| call.map(|call| call.sp + 4 * i64::try_from(index).unwrap_or(0));
+    if let Some(call) = call {
+        // What the code has pushed or stored anew stands there no more, nor what it has taken away.
+        state.waiting.retain(|&at, _| at >= call.sp + 4 * i64::try_from(pushed).unwrap_or(0));
+    }
+    if let Some(wanted) = wanted {
+        for (index, text) in places.drain(pushed.min(wanted)..).enumerate() {
+            state.waiting.extend(place(wanted + index).map(|at| (at, text)));
+        }
+    }
     // A known callee says how many of the places in front of the pushes are its own.
     if pushed == 0 || allocated || wanted.is_some() {
-        let above = (0i64..).map_while(|place| stored.get(&(place * 4)).cloned());
-        places.extend(above.take(wanted.map_or(usize::MAX, |wanted| wanted.saturating_sub(pushed))));
+        let most = wanted.unwrap_or(usize::MAX);
+        while places.len() < most {
+            let index = places.len();
+            let near = stored.remove(&(4 * i64::try_from(index - pushed.min(index)).unwrap_or(0)));
+            let known = call.is_some_and(|call| index < call.filled);
+            let far = || place(index).filter(|_| known).and_then(|at| state.waiting.remove(&at));
+            let Some(text) = near.or_else(far) else { break };
+            places.push(text);
+        }
+    }
+    // A value that is stored for the next call but one stays there.
+    for (at, text) in stored.into_iter().filter(|_| wanted.is_some()) {
+        let index = usize::try_from(at / 4).ok().map(|above| above + pushed);
+        state.waiting.extend(index.and_then(place).map(|at| (at, text)));
+    }
+    // A register without a value only aligns the stack.
+    let nothing = |text: &String| {
+        crate::expr::CALLEE_SAVED.iter().chain(&crate::abi::VOLATILE).any(|reg| crate::expr::reg_name(*reg) == *text)
+    };
+    while wanted.is_none() && places.last().is_some_and(nothing) {
+        places.pop();
     }
     crate::stack_numbers::arguments(&places, sig.as_ref().map(|(_, sig)| &sig.stack.types), &state.numbers)
 }

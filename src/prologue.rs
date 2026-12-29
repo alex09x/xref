@@ -104,8 +104,47 @@ impl Prologue {
             }
         }
         found.frame_sp = sp;
+        found.rbp_sp = found.rbp_sp.or_else(|| late_frame(insns));
         found
     }
+}
+
+/// `rsp` at the only `mov rbp, rsp`, when the function saves `rbp` behind a branch: `cmp ...; jbe L; push rbp; mov
+/// rbp, rsp`. GCC leaves the frame to the way that needs it.
+fn late_frame(insns: &[Instruction]) -> Option<i64> {
+    let is = |ins: &Instruction, reg: Register| ins.op0_register().full_register() == reg;
+    let sets = |ins: &Instruction| {
+        let copies = ins.mnemonic() == Mnemonic::Mov && ins.op1_register().full_register() == Register::RSP;
+        copies && ins.op0_kind() == OpKind::Register && is(ins, Register::RBP)
+    };
+    let mut frames = insns.iter().enumerate().filter(|(_, ins)| sets(ins)).map(|(index, _)| index);
+    let set = frames.next().filter(|_| frames.next().is_none())?;
+    let pushes = |ins: &Instruction| ins.mnemonic() == Mnemonic::Push && ins.op0_kind() == OpKind::Register;
+    // Others can stand between the push and the `mov`.
+    let runs = |ins: &&Instruction| {
+        pushes(ins)
+            || ins.flow_control() == FlowControl::Next && ins.stack_pointer_increment() == 0 && !is(ins, Register::RSP)
+    };
+    let run = insns[..set].iter().rev().take_while(runs).count();
+    let count = insns[set - run..set].iter().filter(|ins| pushes(ins)).count();
+    let first = insns[set - run..set].iter().position(pushes).map_or(set, |at| set - run + at);
+    let last = insns[first..set].iter().rfind(|ins| pushes(ins));
+    let saves = last.is_some_and(|ins| is(ins, Register::RBP));
+    let untouched = insns[..first].iter().all(|ins| {
+        ins.stack_pointer_increment() == 0 && !(ins.op0_kind() == OpKind::Register && is(ins, Register::RSP))
+            || matches!(ins.flow_control(), FlowControl::Return | FlowControl::Call | FlowControl::IndirectCall)
+    });
+    let mut factory = iced_x86::InstructionInfoFactory::new();
+    let mut keeps = |ins: &Instruction| {
+        let writes = factory.info(ins).used_registers().iter().any(|used| {
+            used.register().full_register() == Register::RBP
+                && !matches!(used.access(), iced_x86::OpAccess::Read | iced_x86::OpAccess::CondRead)
+        });
+        !writes || matches!(ins.mnemonic(), Mnemonic::Pop | Mnemonic::Leave)
+    };
+    let others = insns.iter().enumerate().filter(|(index, _)| *index != set);
+    let kept = saves && untouched && others.map(|(_, ins)| ins).all(&mut keeps);
+    kept.then(|| -ptr() * i64::try_from(count).unwrap_or(0))
 }
 
 #[cfg(test)]

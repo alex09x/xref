@@ -11,7 +11,7 @@
 //! shows. A `ret N` with N above zero means the callee pops its stack arguments: stdcall, or
 //! fastcall and thiscall when the function also reads `ecx` or `edx` before writing them. Reading
 //! `ecx` or `edx` before writing them means fastcall (thiscall when only `ecx` is read and the
-//! callee pops, as MSVC member functions do). Otherwise the function is cdecl: every argument on
+//! callee pops, as MSVC member functions do), and reading `eax` the registers of GCC's local functions. Otherwise the function is cdecl: every argument on
 //! the stack from `[esp+4]` at entry, and the caller pops them.
 
 use std::ops::Range;
@@ -29,6 +29,8 @@ pub enum Convention {
     Stdcall,
     Fastcall,
     Thiscall,
+    /// The registers of GCC's `regparm`, which it takes for functions that one file calls alone, and of Delphi.
+    Registers,
 }
 
 impl Convention {
@@ -39,6 +41,7 @@ impl Convention {
             Self::Stdcall => "stdcall",
             Self::Fastcall => "fastcall",
             Self::Thiscall => "thiscall",
+            Self::Registers => "arguments in eax, edx and ecx",
         }
     }
 }
@@ -60,6 +63,9 @@ pub fn callee_pops(image: &Image, function: &Range<u64>) -> u64 {
 /// The convention of a function that pops `pops` bytes and reads `regs` before writing them.
 pub fn classify(regs: &[Register], pops: u64) -> Convention {
     let (ecx, edx) = (regs.contains(&Register::RCX), regs.contains(&Register::RDX));
+    if regs.contains(&Register::RAX) {
+        return Convention::Registers;
+    }
     match (ecx || edx, pops > 0) {
         (false, false) => Convention::Cdecl,
         (false, true) => Convention::Stdcall,
@@ -97,5 +103,6 @@ mod tests {
         assert_eq!(classify(&[Register::RCX], 4), Convention::Thiscall);
         assert_eq!(classify(&[Register::RCX, Register::RDX], 4), Convention::Fastcall);
         assert_eq!(classify(&[Register::RCX], 0), Convention::Fastcall);
+        assert_eq!(classify(&[Register::RDX, Register::RAX], 0), Convention::Registers);
     }
 }

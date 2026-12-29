@@ -11,6 +11,8 @@
 //! (`v = (x >> 31)` three times over). The value a line reads is the nearest assignment above it
 //! in its own block or one around it; one inside a block closed in between makes it unknown.
 
+use crate::text_lines::opens_block;
+
 /// The lines of one function's pseudo-C.
 pub struct Defs<'a> {
     lines: Vec<&'a str>,
@@ -66,7 +68,7 @@ impl<'a> Defs<'a> {
             .iter()
             .map(|line| line.trim())
             .take_while(|line| {
-                depth += i32::from(line.ends_with('{')) - i32::from(line.starts_with('}'));
+                depth += i32::from(opens_block(line)) - i32::from(line.starts_with('}'));
                 depth > 0
             })
             .any(|line| assigns(line, var))
@@ -80,7 +82,7 @@ impl<'a> Defs<'a> {
         let again = between.iter().enumerate().rev().any(|(index, line)| {
             let line = line.trim();
             depth += i32::from(line.starts_with('}'));
-            if !line.ends_with('{') {
+            if !opens_block(line) {
                 return false;
             }
             depth -= 1;
@@ -101,7 +103,7 @@ impl<'a> Defs<'a> {
         let mut closed = 0_usize;
         for (index, line) in self.lines.get(..at)?.iter().enumerate().rev() {
             let line = line.trim();
-            let (ends_block, starts_block) = (line.starts_with('}'), line.ends_with('{'));
+            let (ends_block, starts_block) = (line.starts_with('}'), opens_block(line));
             if ends_block && starts_block {
                 // `} else {`: above it is the other branch, which does not run before this one.
                 closed = closed.max(1);

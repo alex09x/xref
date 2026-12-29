@@ -19,6 +19,7 @@ mod expr;
 use std::ops::Range;
 
 use defs::Defs;
+pub use expr::group_len;
 use expr::{Expr, parse};
 
 /// The numbers that a dividend can be, and the width and the sign it is divided with.

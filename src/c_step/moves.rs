@@ -16,10 +16,15 @@ use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
 use super::{FnCtx, assign};
 use crate::cfg::Block;
-use crate::expr::{CALLEE_SAVED, IGNORED, State};
+use crate::expr::{CALLEE_SAVED, IGNORED, State, stack_name};
 use crate::source::location_at;
 
-pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction) -> bool {
+pub(super) fn step_stack(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    instruction: &Instruction,
+    lines: &mut Vec<String>,
+) -> bool {
     let mnemonic = instruction.mnemonic();
     let dst = instruction.op0_register().full_register();
     if ctx.ssa.stack.saves.contains(&instruction.ip()) {
@@ -53,7 +58,13 @@ pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instr
             && (CALLEE_SAVED.contains(&dst) || dst == Register::RAX))
         {
             state.in_prologue = false;
-            let val = ctx.op(state, instruction, 0);
+            let mut val = ctx.op(state, instruction, 0);
+            let stack = &ctx.ssa.stack;
+            if let Some(place) = crate::i386::outgoing::passed_late(ctx, state, instruction, &val) {
+                let name = stack_name(place - stack.frame_sp);
+                lines.push(format!("{name} = {val};"));
+                val = name;
+            }
             state.pushed.push(val);
         }
         return true;
@@ -124,6 +135,23 @@ fn sign_extended(ctx: &FnCtx<'_>, ins: &Instruction, ins_idx: usize, value: Stri
     value
 }
 
+/// Whether the code loads numbers of 2 bytes and more with an index from the address that the instruction `ins_idx`
+/// makes: a table, whatever its first bytes look like.
+fn has_numbers(ctx: &FnCtx<'_>, ins_idx: usize) -> bool {
+    let Some(web) = ctx.ssa.metas[ins_idx].def_web else { return false };
+    // Another value of the variable can be the address of the table.
+    if ctx.ssa.webs[web].defs.iter().any(|&at| crate::scan::lea_address(&ctx.ssa.insns[at]).is_none()) {
+        return false;
+    }
+    ctx.ssa.insns.iter().zip(&ctx.ssa.metas).any(|(ins, meta)| {
+        let (base, index) = (ins.memory_base(), ins.memory_index());
+        index != Register::None
+            && ins.mnemonic() != Mnemonic::Lea
+            && ins.memory_size().size() > 1
+            && [base, index].into_iter().any(|register| meta.web_of_read(register) == Some(web))
+    })
+}
+
 pub(super) fn step_move(
     ctx: &FnCtx<'_>,
     state: &mut State,
@@ -140,36 +168,50 @@ pub(super) fn step_move(
         let text = ctx.exact_op(state, ins, 1);
         let bits = u8::try_from(ins.op1_register().size() * 8).unwrap_or(64);
         let negative = ins.op1_kind() == OpKind::Register && ctx.types.is_negative(&text);
-        if negative { crate::c_types::fit(&text, bits) } else { text }
+        // `mov eax, -18; movzx eax, al`: GCC writes the constant with its sign.
+        let constant = (ins.op1_kind() == OpKind::Register && bits < 64)
+            .then(|| crate::carry_cond::parse_const_u64(&text, 64))
+            .flatten();
+        match constant {
+            Some(value) => crate::expr::num(value & ((1 << bits) - 1)),
+            None if negative => crate::c_types::fit(&text, bits),
+            None => text,
+        }
     } else {
         ctx.op(state, ins, 1)
     };
     let (rhs, prev_len) = (sign_extended(ctx, ins, ins_idx, from), block.stmts.len());
     let sums = ins.mnemonic() == Mnemonic::Lea && ins.op0_register().size() == 8;
     let rhs = if sums { ctx.types.computed(&rhs) } else { rhs };
-    crate::i386::outgoing::put(state, ins, &rhs);
+    let numbers = rhs.starts_with('"') && has_numbers(ctx, ins_idx);
+    let table = crate::scan::lea_address(ins).filter(|_| numbers);
+    let rhs = table.map_or(rhs, |place| format!("{place:#x}"));
+    let named = crate::i386::outgoing::named(ctx, state, ins, &rhs);
+    if named.is_none() {
+        crate::i386::outgoing::put(state, ins, &rhs);
+    }
     if crate::stack_numbers::patch_pushed(state, ins, &rhs) {
         return;
     }
     let _ = assign(ctx, state, ins, ins_idx, rhs, &mut block.stmts);
+    if let Some(name) = named {
+        crate::i386::outgoing::put(state, ins, &name);
+    }
     if let (Some(r), Some(place)) = (dst_reg, src_ro) {
         state.rodata_ptrs.insert(r, place);
-    } else if ins.mnemonic() == Mnemonic::Lea && ins.is_ip_rel_memory_operand() {
-        let place = ins.ip_rel_memory_address();
-        if location_at(ctx.locations, place).is_none()
-            && ctx.image.function_at(place).is_none()
-            && ctx.image.slot(place).is_none()
+    } else if let Some(place) = crate::scan::lea_address(ins).filter(|&place| {
+        let named = ctx.image.function_at(place).is_some() || ctx.image.slot(place).is_some();
+        !named && location_at(ctx.locations, place).is_none()
+    }) {
+        if let Some(r) = dst_reg {
+            state.rodata_ptrs.insert(r, place);
+        }
+        if block.stmts.len() > prev_len
+            && let Some((preview, false)) = ctx.image.rodata_preview(place)
+            && let Some(last) = block.stmts.last_mut()
         {
-            if let Some(r) = dst_reg {
-                state.rodata_ptrs.insert(r, place);
-            }
-            if block.stmts.len() > prev_len
-                && let Some((preview, false)) = ctx.image.rodata_preview(place)
-                && let Some(last) = block.stmts.last_mut()
-            {
-                let short = if preview.len() > 32 { format!("{}...", &preview[..32]) } else { preview };
-                let _ = write!(last, " /* rodata preview: {short:?} */");
-            }
+            let short = if preview.len() > 32 { format!("{}...", &preview[..32]) } else { preview };
+            let _ = write!(last, " /* rodata preview: {short:?} */");
         }
     }
 }

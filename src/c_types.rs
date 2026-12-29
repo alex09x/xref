@@ -151,6 +151,12 @@ impl Types {
         self.1.insert(name, Declared { ty, bits });
     }
 
+    /// Whether `text` is a call of a function that sets no more than 32 bits of its result.
+    pub fn is_short_call(&self, text: &str) -> bool {
+        let result = Self::callee(bare(text)).and_then(|name| self.1.get(name));
+        result.is_some_and(|result| matches!(result.ty, "u8" | "u16" | "u32" | "i32"))
+    }
+
     /// Whether `text` is one call of a function whose result has no known type: it can have a sign.
     pub fn is_call(&self, text: &str) -> bool {
         Self::callee(bare(text)).is_some() && self.kind(text).is_none()
@@ -197,7 +203,7 @@ impl Types {
         }
         if let Some((_, one, other)) = choice(inner) {
             let extends = self.extends(inner, bits);
-            return [one, other].iter().any(|arm| self.is_wide(arm, bits) || extends && self.is_negative(arm));
+            return [one, other].iter().any(|arm| self.reaches(arm, bits) || extends && self.is_negative(arm));
         }
         if terms(inner, &TESTS).len() > 1 {
             return false;
@@ -206,7 +212,8 @@ impl Types {
         let parts = terms(inner, &[" | ", " ^ "]);
         if parts.len() > 1 {
             let extends = self.extends(inner, bits);
-            return parts.iter().any(|(_, part)| self.is_wide(part, bits) || extends && self.is_negative(part));
+            // `v | 0xffffffef` has bits above a byte.
+            return parts.iter().any(|(_, part)| self.reaches(part, bits) || extends && self.is_negative(part));
         }
         let parts = terms(inner, &[" & "]);
         if parts.len() > 1 {

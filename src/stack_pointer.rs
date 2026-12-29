@@ -75,7 +75,7 @@ pub fn displacement(ins: &Instruction) -> i64 {
 }
 
 /// `rsp` after `ins`, and whether the move is by a known amount.
-fn step(image: &Image, ins: &Instruction, sp: Option<i64>, rbp_sp: Option<i64>) -> (Option<i64>, bool) {
+pub fn step(image: &Image, ins: &Instruction, sp: Option<i64>, rbp_sp: Option<i64>) -> (Option<i64>, bool) {
     let ptr = crate::abi::ptr();
     let dst = (ins.op0_kind() == OpKind::Register).then(|| ins.op0_register().full_register());
     match ins.mnemonic() {
@@ -88,6 +88,14 @@ fn step(image: &Image, ins: &Instruction, sp: Option<i64>, rbp_sp: Option<i64>) 
                 && ins.op1_register().full_register() == Register::RBP =>
         {
             (rbp_sp, true)
+        }
+        Mnemonic::Lea
+            if dst == Some(Register::RSP)
+                && ins.memory_base().full_register() == Register::RBP
+                && ins.memory_index() == Register::None
+                && rbp_sp.is_some() =>
+        {
+            (rbp_sp.map(|sp| sp + displacement(ins)), true)
         }
         Mnemonic::Leave => (rbp_sp.map(|sp| sp + ptr), rbp_sp.is_some()),
         // A 32-bit callee can take its stack arguments away with `ret N`.
@@ -135,6 +143,11 @@ impl Track {
     /// `rsp` before the instruction `index`, from its value at the entry.
     pub fn at(&self, index: usize) -> Option<i64> {
         self.at.get(index).copied().flatten()
+    }
+
+    /// `rsp` at `mov rbp, rsp`.
+    pub const fn frame(&self) -> Option<i64> {
+        self.rbp_sp
     }
 
     /// [`Track::at`], and where it is not known, in code that only an exception reaches, `rsp` as the

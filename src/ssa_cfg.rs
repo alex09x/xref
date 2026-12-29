@@ -21,7 +21,7 @@ use crate::expr::{CALLEE_SAVED, IGNORED};
 use crate::graph::call_target;
 use crate::image::Image;
 use crate::runtime::RuntimeMap;
-use crate::scan::{branch_target, decode};
+use crate::scan::decode;
 use crate::sig::{FnSig, zero_idiom_reg};
 use crate::tables::{Table, arms_within};
 
@@ -131,6 +131,7 @@ pub fn gpr_idx(reg: Register) -> Option<usize> {
 }
 
 #[derive(Clone, Copy, Default)]
+#[allow(clippy::struct_excessive_bools)] // What one instruction does, each fact on its own.
 pub struct RawRw {
     pub reads: u16,
     pub writes: u16,
@@ -143,6 +144,8 @@ pub struct RawRw {
     pub mem_rw: (bool, bool),
     pub flag_rw: (bool, bool),
     pub is_frame_skip: bool,
+    /// The base register of its memory operand is an offset (`type_prop::is_offset`).
+    pub offset_base: bool,
 }
 
 pub struct SsaGraph {
@@ -232,6 +235,9 @@ fn classify_rw(
             out.high |= crate::widths::is_high(r);
         }
     }
+    if let Some(g) = crate::sig::sets_anew(ins).filter(|_| ins.op0_register().size() >= 4).and_then(gpr_idx) {
+        out.reads &= !(1 << g);
+    }
     if m == Mnemonic::Cbw
         || (matches!(m, Mnemonic::Div | Mnemonic::Idiv) && ins.op_count() == 1 && out.write_bytes == 1)
     {
@@ -275,7 +281,7 @@ impl SsaGraph {
         leaders.insert(function.start);
         let mut insns = Vec::new();
         decode(bytes, function.start, |ins| {
-            if let Some(t) = branch_target(ins).filter(|t| function.contains(t)) {
+            if let Some(t) = crate::scan::target_within(ins, function) {
                 leaders.insert(t);
             }
             let nr_call = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
@@ -292,6 +298,7 @@ impl SsaGraph {
         });
         // A frame pointer set from rsp after the allocation reads as rsp (#338).
         crate::frame_alias::canonical(&mut insns);
+        crate::i386::pic::canonical(image, &mut insns, jt);
         let starts: Vec<u64> = leaders.into_iter().collect();
         let b_cnt = starts.len();
         let mut block_of = vec![0usize; insns.len()];
@@ -307,10 +314,14 @@ impl SsaGraph {
             } else {
                 block_ranges[b].end = i + 1;
             }
-            rws.push(classify_rw(&mut factory, ins, &mut in_pro, sig.uses_fp, &saves));
+            let table = jt.iter().any(|table| table.loads_at(ins.ip()) || table.jumps_at(ins.ip()));
+            let offset_base = table || crate::type_prop::is_offset(image, ins, ins.memory_base().full_register());
+            let rw = classify_rw(&mut factory, ins, &mut in_pro, sig.uses_fp, &saves);
+            rws.push(RawRw { offset_base, ..rw });
         }
         let rdx_returned = if caller_st.direct_callers > 0 && !caller_st.unknown_callers {
-            caller_st.rdx_readers > 0
+            // GCC keeps a value there over the call of a function that leaves the register alone.
+            caller_st.rdx_readers > 0 && call_changes(image, Some(function.start)) & (1 << 2) != 0
         } else {
             block_ranges.iter().any(|rng| {
                 insns.get(rng.end.saturating_sub(1)).is_some_and(|l| l.flow_control() == FlowControl::Return)

@@ -45,6 +45,8 @@ pub struct InsnMeta {
     pub read_cnt: u8,
     pub def_web: Option<usize>,
     pub rdx_def_web: Option<usize>,
+    /// The base register of the memory operand is an offset (`type_prop::is_offset`).
+    pub offset_base: bool,
     pub elide_def: bool,
     pub partial_merge: Option<u8>,
     pub rdx_partial_merge: Option<u8>,

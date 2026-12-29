@@ -249,7 +249,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     }
     let tf = TypeFacts::build(img, locs, rt, &f, &sig, &ssa);
     let (leaders, targets, _) = leaders_and_stack(code, &f, &found_tables);
-    let pred_counts = count_cfg_preds(code, &f, (&leaders, &targets), &found_tables);
+    let mut pred_counts = count_cfg_preds(code, &f, (&leaders, &targets), &found_tables);
     let mut in_flags: HashMap<u64, (usize, Option<Flags>)> = HashMap::new();
     let partial_slice = from.is_some() || to.is_some();
     let float_abi = !sig.float_params.is_empty() || matches!(tf.ret_kind, crate::type_facts::ReturnKind::Float(_));
@@ -317,22 +317,33 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         ..State::default()
     };
     let mut blocks: Vec<Block> = Vec::new();
+    let mut exits = crate::joined_flags::Exits::default();
     let mut cur = Block { start: shown.start, stmts: Vec::new(), term: Term::Fall };
-    let mut prev_ip = None;
+    let (mut prev_ip, mut after_call) = (None, false);
     let mut decoded = Vec::new();
     decode(code, f.start, |instruction| decoded.push(*instruction));
     // A frame pointer set from rsp after the allocation reads as rsp (#338).
     crate::frame_alias::canonical(&mut decoded);
+    crate::i386::pic::canonical(img, &mut decoded, &found_tables);
     for instruction in &decoded {
         let ip = instruction.ip();
         if leaders.contains(&ip) {
             let keep_fall = !targets.contains(&ip) && matches!(cur.term, Term::Cond { .. });
+            // A call that does not return leads nowhere.
+            if after_call && matches!(cur.term, Term::Return(_)) {
+                pred_counts.entry(ip).and_modify(|ways| *ways = ways.saturating_sub(1));
+            }
             if shown.contains(&ip) {
                 // Before the flags flow on: carrying xmm values may rename what they read.
                 flush_block_end(&ctx, &mut state, prev_ip, &mut cur.stmts);
             }
             if (!cur.stmts.is_empty() || cur.term != Term::Fall) && matches!(cur.term, Term::Fall | Term::Cond { .. }) {
                 push_in_flags(&mut in_flags, ip, state.flags.clone());
+            }
+            // Nothing leads to what fills the space between two blocks.
+            let runs = cur.start == f.start || pred_counts.contains_key(&cur.start);
+            if runs && cur.start != ip && matches!(cur.term, Term::Fall | Term::Cond { .. }) {
+                exits.add(cur.start, ip, state.flags.as_ref());
             }
             if shown.contains(&ip) {
                 let prev = std::mem::replace(&mut cur, Block { start: ip, stmts: Vec::new(), term: Term::Fall });
@@ -344,7 +355,8 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
             let merged_flags = in_flags
                 .get(&ip)
                 .filter(|(seen, _)| pred_counts.get(&ip).is_some_and(|&tot| *seen == tot))
-                .and_then(|(_, fl)| fl.clone());
+                .and_then(|(_, fl)| fl.clone())
+                .or_else(|| Some(Flags { op: crate::cond::FlagOp::Joined(ip), ..Flags::default() }));
             let base = State {
                 numbers: std::rc::Rc::clone(&numbers),
                 const_saved: std::mem::take(&mut old.const_saved),
@@ -353,6 +365,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
                 uses_fp: sig.uses_fp,
                 stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
                 flags: merged_flags,
+                waiting: ssa.stack.passed.at_entry(ip, ssa.stack.frame_sp),
                 x87: ssa.fpu.as_ref().map(|stack| stack.at_entry(ip)).unwrap_or_default(),
                 homes: homes.clone(),
                 ..State::default()
@@ -393,12 +406,20 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
             }
             if let Term::Cond { target, .. } | Term::Jump(target) = cur.term {
                 push_in_flags(&mut in_flags, target, state.flags.clone());
+                exits.add(cur.start, target, state.flags.as_ref());
+            }
+            if let Term::Switch { arms, .. } = &cur.term {
+                for &arm in arms {
+                    exits.add(cur.start, arm, state.flags.as_ref());
+                }
             }
         }
         prev_ip = Some(ip);
+        after_call = matches!(instruction.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
     }
     flush_block_end(&ctx, &mut state, prev_ip, &mut cur.stmts);
     blocks.push(cur);
+    exits.name(&mut blocks, &pred_counts);
     add_exits(img, &mut blocks, &f, tf.ret_kind.is_void());
     let blocks = if let Some(target) = only_paths_to {
         crate::only_paths::prune_to_only_paths(blocks, &f, target)?

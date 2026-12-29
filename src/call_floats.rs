@@ -80,7 +80,7 @@ impl Blocks<'_> {
         let mut factory = InstructionInfoFactory::new();
         let step = |index: usize| {
             let ins = &self.insns[index];
-            if crate::sig::zero_idiom_reg(ins) == Some(Register::RAX) {
+            if crate::sig::sets_anew(ins) == Some(Register::RAX) {
                 return Some(None);
             }
             let info = factory.info(ins);

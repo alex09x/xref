@@ -36,9 +36,7 @@ pub fn leaders_and_stack(
         if instruction.mnemonic() == Mnemonic::Lea && instruction.memory_base().full_register() == Register::RSP {
             stack_lea = true;
         }
-        if let Some(target) = branch_target(instruction)
-            && function.contains(&target)
-        {
+        if let Some(target) = crate::scan::target_within(instruction, function) {
             targets.insert(target);
             leaders.insert(target);
         }

@@ -73,7 +73,7 @@ fn numbers_pass_to_a_call_on_the_stack() -> Test {
     has(X87, "calls", &["most(arg_1, fp_", ", 1.0) + "])?;
     has(X87, "uses", &["u32 uses(unk32 arg_0, f64 arg_1) {"])?;
     // `push ecx; push ecx` makes the room, and a helper finds its argument on the x87 stack.
-    has(STATUS, "pushes", &["return twice(arg_1);"])?;
+    has(STATUS, "pushes", &["return twice(arg_0);"])?;
     has(STATUS, "ftol", &["u32 ftol(f80 x87_0) {", "(i64)x87_0;"])?;
     has(STATUS, "toint", &["return (ftol(((f80)arg_0 * 0.5)) + 3);"])
 }
@@ -87,8 +87,15 @@ fn a_comparison_goes_through_the_status_word() -> Test {
 }
 
 #[test]
+fn an_exponent_of_any_size_scales_a_number() -> Test {
+    has(STATUS, "scaled", &["return scalbl(arg_0, *(i64 *)&arg_2);"])?;
+    has(STATUS, "shifted", &["return ldexpl(arg_0, (i32)"])?;
+    has(STATUS, "raised", &["return scalbl(arg_0, truncl(arg_2));"])
+}
+
+#[test]
 fn the_functions_of_the_unit_have_names_in_c() -> Test {
-    has(STATUS, "power", &["(arg_2 * log2l(arg_0));", "expm1l(", " * M_LN2l", "return ldexpl("])?;
+    has(STATUS, "power", &["(arg_2 * log2l(arg_0));", "expm1l(", " * M_LN2l", "return scalbl(", ", fp_401394);"])?;
     has(STATUS, "angle", &["return tanl(atan2l(sinl(arg_0), cosl(arg_0)));"])?;
     has(STATUS, "rest", &["x87_1 = fmodl(x87_1, x87_0); return x87_1;"])?;
     has(STATUS, "cut", &["slot_4 = (i32)arg_0;"])
