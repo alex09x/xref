@@ -80,7 +80,7 @@ Explore **114 ejecuciones CLI grabadas textualmente** contra el propio `xref` si
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-El script elige el método por sí mismo: el binario publicado para tu plataforma, verificado con su SHA-256 publicado, o `cargo install xref-code --locked` cuando no hay binario precompilado adecuado. `XREF_VERSION=v0.14.17` fija una versión; `XREF_INSTALL_DIR` elige el directorio (por defecto `/usr/local/bin` si se puede escribir, si no `~/.local/bin`). Si lo prefieres, [lee el script](https://xrefcode.com/install.sh) antes.
+El script elige el método por sí mismo: el binario publicado para tu plataforma, verificado con su SHA-256 publicado, o `cargo install xref-code --locked` cuando no hay binario precompilado adecuado. `XREF_VERSION=v0.14.18` fija una versión; `XREF_INSTALL_DIR` elige el directorio (por defecto `/usr/local/bin` si se puede escribir, si no `~/.local/bin`). Si lo prefieres, [lee el script](https://xrefcode.com/install.sh) antes.
 
 ### Windows (x86-64 & ARM64)
 
@@ -106,10 +106,10 @@ xref --version
 Los archivos para `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` contienen `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` en paquetes Unix `.tar.gz` y Windows `.zip`; ambos destinos GNU requieren `glibc >= 2.34`, musl admite Linux anteriores y los archivos de macOS Intel, Linux ARM64, musl y Windows están disponibles desde v0.14.0.
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.17/xref-v0.14.17-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.17/xref-v0.14.17-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.17-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.17-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.18/xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.18/xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -122,7 +122,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.17 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.18 --locked
 ```
 
 ---

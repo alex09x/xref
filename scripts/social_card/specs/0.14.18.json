@@ -1,0 +1,11 @@
+{
+  "version": "0.14.18",
+  "new": [
+    "c: switch in loops"
+  ],
+  "headline": "A switch in a loop",
+  "subline": "The table is read in front of the loop, and the index keeps its value.",
+  "page": "c",
+  "example": "A `switch` in a loop",
+  "keep": "^(\\$|usize|  i64 v_6|  usize v_4|  while|    switch|      case|        v_2|})"
+}

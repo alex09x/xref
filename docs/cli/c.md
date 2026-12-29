@@ -1150,7 +1150,7 @@ Compilers multiply by a magic number when the divisor is a constant. `level` in
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b pushed.x86_64.elf c 0x201769
+$ xref -b pushed.x86_64.elf c 0x201791
 ```
 
 ```c output
@@ -1191,6 +1191,19 @@ xref: load 57.7µs, total 826.6µs
 
 The multiplication by `0xba2e8ba3` and the shift by 35 in `case 1` are `v_1 / 11`. Up to v0.14.16 the listing
 had `arg_0 / 1408` there: `arg_0 >> 7`, the value from `case 0`, divided by 11.
+
+### A `switch` in a loop
+
+When the value of a `switch` does not change in a loop, a compiler reads the jump table in front of the loop
+and keeps the address of the arm in a register. `turns` in `tests/fixtures/native/pushed.s` does that:
+
+<!-- xref:run max=50 -->
+```console
+$ xref -b pushed.x86_64.elf c 0x2018d0
+```
+<!-- /xref -->
+
+The index is `arg_0 & 3`, and `v_4` has it in the loop. v0.14.15 to v0.14.17 declared `v_4` and never set it.
 
 ### A string instruction
 
@@ -1296,6 +1309,10 @@ Other forms that a listing can have:
   `llrintl(x)`, `floorl(x)` or `ceill(x)` (v0.14.14).
 - `slot_6 = fnstcw();` is the control word itself, where the code does more with it than change the rounding.
   A compiler can leave its upper bits in the register of a byte (v0.14.17).
+- `*(u8 *)&slot_8 = (slot_8 ^ 20);` changes one byte of a longer number on the stack, and a later line reads
+  all of it (v0.14.18).
+- `f64_from_bits(0xfffffffd00000000)` is a constant whose bits are those of a NaN. `NAN` stands for
+  `0x7ff8000000000000` alone (v0.14.18).
 - `(a > b ? 0 : a < b ? 0x100 : a == b ? 0x4000 : 0x4500)` is the x87 status word after a
   comparison. It prints only where the code does more with it than `sahf` or `test ah, 0x41` in
   front of a jump, which read as `a > b` (v0.14.14).
@@ -1352,10 +1369,11 @@ python3 scripts/roundtrip.py target/release/xref 200 7
 python3 scripts/roundtrip.py --memory target/release/xref 200 7
 python3 scripts/roundtrip.py --numbers target/release/xref 200 7
 python3 scripts/roundtrip.py --extended target/release/xref 200 7
+python3 scripts/roundtrip.py --flow target/release/xref 200 7
 ```
 
-`200` is the number of functions and `7` the seed. There are four kinds, the last one starting with
-v0.14.14:
+`200` is the number of functions and `7` the seed. There are five kinds, `--extended` since v0.14.14 and
+`--flow` since v0.14.18:
 
 - Without an option the functions mix the widths and the signs of integers, with loops, divisions
   and calls, and run with 1024 pairs of arguments.
@@ -1366,6 +1384,8 @@ v0.14.14:
 - With `--extended` they compute with a `long double` and with fields of every numeric type, and all
   80 bits of the result count. Only x86-64 has this type, so the check needs a host that runs such
   code: Linux on x86-64, or macOS with Rosetta.
+- With `--flow` they nest `switch`, loops and `if`. The arms fall through, return early or leave with a
+  `goto`, and a loop has a `break` or a `continue`.
 
 `scripts/roundtrip_globals.py` does the same for code with global variables, tables, `switch` and calls,
 starting with v0.14.15. It covers 32-bit code (`--32`) and position-independent code (`--pic`), compares the
