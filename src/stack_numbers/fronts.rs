@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 
-use iced_x86::{Instruction, MemorySize, Mnemonic, OpKind};
+use iced_x86::{Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind};
 
 use super::access_is_whole;
 use crate::stack_frame::StackFrame;
@@ -26,13 +26,19 @@ pub fn changed_in_front(
     (blocks, succs): (&[Range<usize>], &[Vec<usize>]),
     stack: &StackFrame,
 ) -> BTreeMap<i64, &'static str> {
-    let access = |at: usize| {
-        let ins = &insns[at];
+    let mut factory = InstructionInfoFactory::new();
+    // The place, the size and whether nothing reads it, of each instruction that names one.
+    let mut named = |ins: &Instruction| {
         let place = *stack.norm_by_ip.get(&ins.ip()).filter(|_| ins.mnemonic() != Mnemonic::Lea)?;
+        if !(0..ins.op_count()).any(|index| ins.op_kind(index) == OpKind::Memory) {
+            return None;
+        }
+        let used = factory.info(ins).used_memory();
         // `add dword ptr [rbp-8], 1` reads what stands there.
-        let stores = ins.op0_kind() == OpKind::Memory && ins.mnemonic() == Mnemonic::Mov;
-        Some((place, ins.memory_size(), stores))
+        Some((place, ins.memory_size(), used.iter().all(|memory| memory.access() == OpAccess::Write)))
     };
+    let named: Vec<_> = insns.iter().map(&mut named).collect();
+    let access = |at: usize| named[at];
     let bytes = |size: MemorySize| i64::try_from(size.size()).unwrap_or(0);
     let block_of = |at: usize| blocks.partition_point(|block| block.end <= at);
     let mut preds = vec![Vec::new(); blocks.len()];
@@ -41,14 +47,14 @@ pub fn changed_in_front(
             preds[next].push(block);
         }
     }
-    // Whether a store of more bytes than `size` at `place` is on each way to the instruction `first`. Another variable
+    // Whether a store of the `size` bytes at `place` is on each way to the instruction `first`. Another variable
     // that had the place before is on some of them.
-    let is_longer_before = |place: i64, size: MemorySize, first: usize| {
+    let is_whole_before = |place: i64, size: i64, first: usize| {
         let own = block_of(first);
         let (mut open, mut seen) = (Vec::from([(own, first)]), HashSet::new());
         while let Some((block, to)) = open.pop() {
             let mut stores = (blocks[block].start..to).filter_map(access).filter(|&(.., stores)| stores);
-            if stores.any(|(at, other, _)| at <= place && at + bytes(other) > place + bytes(size)) {
+            if stores.any(|(at, other, _)| at <= place && at + bytes(other) >= place + size) {
                 continue;
             }
             // The caller has stored a parameter.
@@ -87,15 +93,18 @@ pub fn changed_in_front(
                 open.extend(next.map(|&next| (next, blocks[next].start)));
             }
         }
-        let ty = match most {
-            2 => "u16",
-            4 => "u32",
-            8 => "u64",
-            _ => continue,
-        };
-        if is_longer_before(place, size, first) {
-            found.insert(place, ty);
+        if most == 0 || !is_whole_before(place, i64::try_from(most).unwrap_or(0), first) {
+            continue;
         }
+        // Another number has the same place somewhere else, and the slot is long enough for both.
+        let all = named.iter().flatten().filter(|&&(at, ..)| at == place).map(|&(_, other, _)| other);
+        let ty = match all.max_by_key(|other| other.size()).filter(|&other| access_is_whole(other)) {
+            Some(other) if other.size() == 2 => "u16",
+            Some(other) if other.size() == 4 => "u32",
+            Some(_) => "u64",
+            None => continue,
+        };
+        found.insert(place, ty);
     }
     found
 }

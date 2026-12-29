@@ -56,6 +56,23 @@ fn a_table_ends_at_its_range_check_or_at_the_next_named_address() {
     assert_eq!((found[1].base, found[1].arms.len()), (0x1214, 4), "stops at the next named table");
 }
 
+/// clang lets the entries of indices that the code never has point behind the function.
+#[test]
+fn an_entry_that_points_behind_the_function_is_no_end_of_the_table() {
+    // lea rcx, [rip+0x1f9]; movsxd rax, [rcx+rax*4]; add rax, rcx; jmp rax; ret
+    let code = [0x48, 0x8d, 0x0d, 0xf9, 0x01, 0, 0, 0x48, 0x63, 0x04, 0x81, 0x48, 0x01, 0xc8, 0xff, 0xe0, 0xc3];
+    let mut data = vec![0xcc_u8; 0x300];
+    data[..code.len()].copy_from_slice(&code);
+    for (at, arm) in [(0x200, 0x10_i32), (0x204, 0x11), (0x208, 0x10), (0x20c, 0x11), (0x210, 0x11)] {
+        data[at..at + 4].copy_from_slice(&(arm - 0x200).to_le_bytes());
+    }
+    let segments = vec![Segment { va: 0x1000, offset: 0, size: 0x300 }];
+    let function = 0x1000..0x1011;
+    let image = Image { data, segments, functions: std::iter::once(function.clone()).collect(), ..Image::default() };
+    let found = tables(&image, &function);
+    assert_eq!(found.iter().map(|table| table.arms.clone()).collect::<Vec<_>>(), [[0x1010, super::NOWHERE, 0x1010]]);
+}
+
 /// A check followed by a call says nothing about the register the call returns, so the table
 /// after it keeps all four entries (review of #206).
 #[test]

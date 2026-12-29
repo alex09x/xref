@@ -30,8 +30,11 @@ fn is_integer(text: &str, numbers: &HashMap<String, &str>) -> bool {
     let mut operators = crate::brackets::operators(inner);
     if let (Some((at, operator)), None) = (operators.next(), operators.next()) {
         let sides = [&inner[..at], &inner[at + operator.len() + 2..]];
-        return matches!(operator, "^" | "&" | "|")
-            || matches!(operator, "+" | "-") && sides.iter().all(|side| is_integer(side, numbers));
+        return match operator {
+            "^" | "&" | "|" | "<<" | ">>" | "%" => true,
+            "+" | "-" | "*" | "/" => sides.iter().all(|side| is_integer(side, numbers)),
+            _ => false,
+        };
     }
     let variable =
         text.starts_with("slot_") || text.starts_with("old_") || text.starts_with("arg_") && !text.starts_with("arg_f");

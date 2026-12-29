@@ -283,13 +283,7 @@ impl State {
             *flags = super::compare::Comparison::with_zero(name, 1 << result, flags.bits);
             return;
         }
-        let float = flags.how == super::compare::How::Float;
-        let ty = match (float, flags.bits) {
-            (true, 32) => "f32",
-            (true, _) => "f64",
-            (false, 32) => "u32",
-            _ => "u64",
-        };
+        let ty = flags.kept_type();
         for (text, side) in [(&mut flags.left, "lhs"), (&mut flags.right, "rhs")] {
             if text.parse::<f64>().is_ok() || text.starts_with("0x") {
                 continue;
@@ -300,6 +294,17 @@ impl State {
             *text = name;
         }
         (flags.reads, flags.memory, flags.once) = (0, false, false);
+    }
+
+    /// Takes `flags` from another block: the names that [`Self::keep_flags`] gives have their types here, too.
+    pub fn take_flags(&mut self, flags: Option<super::compare::Comparison>) {
+        for name in flags.iter().flat_map(|flags| [&flags.left, &flags.right]) {
+            if name.starts_with("lhs_") || name.starts_with("rhs_") {
+                let ty = flags.as_ref().map_or("u64", super::compare::Comparison::kept_type);
+                std::rc::Rc::make_mut(&mut self.types).declare(name.clone(), ty);
+            }
+        }
+        self.flags = flags;
     }
 
     /// Names what the comparison has read when the code behind this block, where only the registers `live` have a value,

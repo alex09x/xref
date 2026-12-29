@@ -466,7 +466,9 @@ fn sets_whole(ins: &Instruction) -> bool {
             | Mnemonic::Neg
             | Mnemonic::Not
     );
-    whole && sets && !(constant && ins.mnemonic() == Mnemonic::Mov)
+    // `cmovne rax, rcx` chooses one of two longer values.
+    let chooses = ins.condition_code() != iced_x86::ConditionCode::None;
+    whole && (chooses || sets && !(constant && ins.mnemonic() == Mnemonic::Mov))
 }
 
 /// Whether a variable of which the code reads `bytes` bytes can have the type `ty` (#540).

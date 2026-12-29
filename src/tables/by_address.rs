@@ -11,7 +11,7 @@
 //! the jump apart. 32-bit code that asked for its own address, with the addresses in place (`crate::i386::pic`):
 //! `mov ecx, [eax*4+T]; add ecx, B; jmp ecx`, where the entries count from the global offset table `B`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
@@ -84,9 +84,10 @@ impl<'a> ByAddress<'a> {
         self.loaded.iter().map(|(register, &load)| (*register, (load, carriers(register)))).collect()
     }
 
-    /// Adds the entries that the code in front of a jump to here has in its registers.
-    pub fn enter(&mut self, entries: Entries) {
-        for (register, (load, carriers)) in entries {
+    /// Adds the entries that the code in front of a jump to here has in its registers, but for those that are `changed`
+    /// on the way from the code above.
+    pub fn enter(&mut self, entries: Entries, changed: &HashSet<Register>) {
+        for (register, (load, carriers)) in entries.into_iter().filter(|(register, _)| !changed.contains(register)) {
             if let std::collections::hash_map::Entry::Vacant(free) = self.loaded.entry(register) {
                 free.insert(load);
                 self.carriers.insert(register, carriers);

@@ -396,6 +396,35 @@ impl Expr {
             Self::Shr(a, k) => a.eval(name, value)? >> (*k).min(127),
         })
     }
+
+    /// The value for `name = value` where nothing has a sign and a sum of 64 bits wraps, none where something has one.
+    pub fn eval_unsigned(&self, name: &str, value: u128) -> Option<u128> {
+        let of = |part: &Self| part.eval_unsigned(name, value);
+        let sum = |a: &Self, b: &Self, sum: fn(u128, u128) -> u128| {
+            let whole = sum(of(a)?, of(b)?);
+            Some(if a.is_wide() || b.is_wide() { whole } else { whole & u128::from(u64::MAX) })
+        };
+        match self {
+            Self::Var(var) => (var == name).then_some(value),
+            Self::Const(number) => Some(*number),
+            Self::Cast(_, true, _) => None,
+            Self::Cast(bits, false, inner) => of(inner).map(|of| of & u128::MAX >> (128 - (*bits).clamp(1, 128))),
+            Self::Mul(a, b) => sum(a, b, u128::wrapping_mul),
+            Self::Add(a, b) => sum(a, b, u128::wrapping_add),
+            Self::Sub(a, b) => sum(a, b, u128::wrapping_sub),
+            Self::Div(a, n) => of(a)?.checked_div(u128::from(*n)),
+            Self::Shr(a, by) => Some(of(a)? >> (*by).min(127)),
+        }
+    }
+
+    /// Whether C computes this in 128 bits.
+    fn is_wide(&self) -> bool {
+        match self {
+            Self::Var(_) | Self::Const(_) => false,
+            Self::Cast(bits, ..) => *bits > 64,
+            _ => self.children().into_iter().any(Self::is_wide),
+        }
+    }
 }
 
 /// `value` cut to `bits`, read as signed or not.

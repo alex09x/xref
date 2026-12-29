@@ -91,10 +91,13 @@ pub fn takes_result_place(lines: &[Line], blocks: &[Range<usize>], next: &dyn Fn
         let Some(instruction) = &line.instruction else { return true };
         let ops = &instruction.operands;
         let plain = |operand: &Operand| {
-            use Operand::{ConditionCode, Immediate, Nothing, RegShift, Register};
-            matches!(operand, Register(..) | RegShift(..) | ConditionCode(_) | Immediate(_) | Nothing)
+            use Operand::{ConditionCode, Nothing, RegShift, Register};
+            matches!(operand, Register(..) | RegShift(..) | ConditionCode(_) | Nothing)
         };
-        if matches!(ops[0], Operand::Register(_, 0)) && ops.iter().all(plain) {
+        // `mov x0, x8` is `orr x0, xzr, x8`. A sum has more than the register had.
+        let copies = matches!(ops[1], Operand::Register(_, 31)) && instruction.opcode == Opcode::ORR
+            || instruction.opcode == Opcode::CSEL;
+        if copies && matches!(ops[0], Operand::Register(_, 0)) && ops.iter().all(plain) {
             return code.reads(at, 0, &|_, line| line.kind != Kind::Return);
         }
         let whole = |operand: &Operand| {

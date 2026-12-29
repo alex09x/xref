@@ -36,7 +36,8 @@ impl Domain {
         match (bits, signed) {
             (32, true) => Self { bits, signed, min: i128::from(i32::MIN), max: i128::from(i32::MAX) },
             (_, true) => Self { bits, signed, min: i128::from(i64::MIN), max: i128::from(i64::MAX) },
-            // An unsigned 64-bit dividend is sampled below 2^63: products of larger ones pass 128 bits.
+            // An unsigned 64-bit dividend is sampled below 2^63: products of larger ones pass 128 bits. `divisor` asks
+            // for a few of those apart.
             (64, false) => Self { bits, signed, min: 0, max: i128::from(i64::MAX) },
             (_, false) => Self { bits, signed, min: 0, max: (1 << bits) - 1 },
         }
@@ -186,8 +187,8 @@ fn divided(
     variables: &Variables<'_>,
     (ordered, low): (bool, Option<u32>),
 ) -> Option<(String, Vec<String>)> {
-    if let Some((x, n, half)) = remainder(&tree, variables) {
-        return Some((format!("({half}{x} % {n})"), reads));
+    if let Some((cut, x, n, half)) = remainder(&tree, variables) {
+        return Some((format!("{cut}({half}{x} % {n})"), reads));
     }
     let x = tree.single_variable()?;
     let negative = (variables.negative)(&x);
@@ -304,6 +305,16 @@ fn divisor(tree: &Expr, x: &str, domain: Domain, bits: u32) -> Option<u64> {
             !longer || [1, 2, 7].into_iter().all(with)
         })
         .and_then(|n| u64::try_from(n).ok())
+        .filter(|&n| domain.bits != 64 || domain.signed || bits < 64 || divides_largest(tree, x, n))
+}
+
+/// Whether `tree` is `x / n` for the numbers with the highest of 64 bits: `(x + x) >> 3` has lost it.
+fn divides_largest(tree: &Expr, x: &str, n: u64) -> bool {
+    let largest = [1 << 63, (1 << 63) + 12_345, u64::MAX / 3 * 2, u64::MAX / n * n, u64::MAX - 1, u64::MAX];
+    largest.into_iter().all(|value| {
+        let found = tree.eval_unsigned(x, u128::from(value));
+        found.is_none_or(|found| found == u128::from(value / n))
+    })
 }
 
 /// The values a candidate is checked on: small ones, the ends of the range, and spread values.
@@ -359,8 +370,13 @@ fn steps(domain: Domain, n: i128) -> impl Iterator<Item = i128> {
     around.filter(move |value| *value >= domain.min && *value <= domain.max)
 }
 
-/// `x - (x / N) * N` (casts and order aside) as `(x, N)` and the casts of the dividend.
-fn remainder(tree: &Expr, variables: &Variables<'_>) -> Option<(String, u64, String)> {
+/// `x - (x / N) * N` (casts and order aside) as `(x, N)` between the cast that leaves a part of it and the casts of the
+/// dividend.
+fn remainder(tree: &Expr, variables: &Variables<'_>) -> Option<(String, String, u64, String)> {
+    let (mut whole, mut least) = (tree, (32, false));
+    while let Expr::Cast(bits, signed, inner) = whole {
+        (whole, least) = (&**inner, least.min((*bits, *signed)));
+    }
     let Expr::Sub(left, right) = tree.uncast() else { return None };
     let Expr::Var(x) = left.uncast() else { return None };
     let Expr::Mul(a, b) = right.uncast() else { return None };
@@ -379,7 +395,11 @@ fn remainder(tree: &Expr, variables: &Variables<'_>) -> Option<(String, u64, Str
     if same.into_iter().filter(fits).any(|of| low(left, x, of) != low(dividend, x, of)) {
         return None;
     }
-    (name == x && u128::from(*divisor) == factor).then(|| (x.clone(), *divisor, casts(dividend)))
+    // `(u8)(x % 1000)` is a part of the remainder.
+    let (bits, signed) = least;
+    let all = bits == 32 || !(variables.negative)(x) && factor < 1 << (bits - 1);
+    let cut = if all { String::new() } else { format!("({}{bits})", if signed { "i" } else { "u" }) };
+    (name == x && u128::from(*divisor) == factor).then(|| (cut, x.clone(), *divisor, casts(dividend)))
 }
 
 /// `text` without the lines defining `consumed` temporaries that nothing reads any more.

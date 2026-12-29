@@ -135,7 +135,8 @@ impl Crossing {
         let Some(left) = left.collect::<Option<Vec<_>>>().filter(|left| codes != 0 && !left.is_empty()) else { return };
         let first = left[0].1;
         if left.iter().all(|(_, other)| other.is_like(first)) {
-            (state.flags, state.joined) = (first.flags.clone(), first.joined);
+            state.take_flags(first.flags.clone());
+            state.joined = first.joined;
             (state.guard, state.guard_reads) = (first.guard.clone(), first.guard_reads);
             return;
         }

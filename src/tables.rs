@@ -12,7 +12,7 @@
 //! at a fixed address names the table itself: `movsxd rX,[rI*4+T]; lea rX,[rX+T]; jmp rX`, or
 //! `jmp [rI*8+T]` over whole addresses.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
@@ -92,14 +92,32 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
     let mut listing: Vec<Instruction> = Vec::new();
     decode(bytes, function.start, |instruction| listing.push(*instruction));
     if !crate::i386::pic::asks(image, &listing) {
-        return read_listing(image, function, exits, (crate::data_access::is_fixed(image), &HashMap::new()), &listing);
+        let read = |known: &[Table]| {
+            let how = (crate::data_access::is_fixed(image), &HashMap::new());
+            read_listing(image, function, (exits, known), how, &listing)
+        };
+        let mut found = read(&[]);
+        // The arms of one table go on with the address of it, and the next `switch` in a loop can take that.
+        for _ in 0..ROUNDS {
+            if found.iter().all(|table| table.base == found[0].base) {
+                break;
+            }
+            let more = read(&found);
+            let same = |(one, other): (&Table, &Table)| (one.dispatch, one.base) == (other.dispatch, other.base);
+            let done = more.len() == found.len() && more.iter().zip(&found).all(same);
+            found = more;
+            if done {
+                break;
+            }
+        }
+        return found;
     }
     // The addresses in the arms of a table are known when the table is.
     let mut found: Vec<Table> = Vec::new();
     loop {
         let mut placed = listing.clone();
         let sums = crate::i386::pic::canonical(image, &mut placed, &found);
-        let more = read_listing(image, function, exits, (true, &sums), &placed);
+        let more = read_listing(image, function, (exits, &[]), (true, &sums), &placed);
         if more.len() <= found.len() {
             return found;
         }
@@ -107,12 +125,15 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
     }
 }
 
+/// How often the tables of a function are read again with the arms that are known.
+const ROUNDS: usize = 3;
+
 /// The jump tables in `listing`, the code of `function`; it can name them by a displacement when it is `fixed`. `sums`
-/// has the addresses that single instructions add an entry to.
+/// has the addresses that single instructions add an entry to, and `known` the tables that were found before.
 fn read_listing(
     image: &Image,
     function: &Range<u64>,
-    exits: bool,
+    (exits, known): (bool, &[Table]),
     (fixed, sums): (bool, &HashMap<u64, u64>),
     listing: &[Instruction],
 ) -> Vec<Table> {
@@ -122,23 +143,47 @@ fn read_listing(
     let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 }, sums);
     let (mut by_distance, mut checks, mut loaded) = (ByDistance::default(), Checks::default(), Loaded::default());
     // What is loaded in front of a jump forward, for the code there: a loop can start in its middle.
-    let mut ahead: HashMap<u64, (Loaded, by_address::Entries)> = HashMap::new();
+    let mut ahead: HashMap<u64, Vec<(Loaded, by_address::Entries)>> = HashMap::new();
+    // The registers that the code since the last such jump has changed: it goes on to the same place.
+    let mut changed: HashSet<Register> = HashSet::new();
+    // The addresses in the registers at the jumps forward to a place, and whether the code goes on to the next one.
+    let mut addresses: HashMap<u64, HashMap<Register, u64>> = HashMap::new();
+    let mut goes_on = true;
     for instruction in listing {
-        if let Some((entries, addresses)) = ahead.remove(&instruction.ip()) {
-            loaded.enter(&entries);
-            by_address.enter(addresses);
+        if let Some(addresses) = addresses.remove(&instruction.ip()).filter(|_| !goes_on) {
+            by_distance.enter(addresses);
+        }
+        goes_on = matches!(
+            instruction.flow_control(),
+            FlowControl::Next | FlowControl::ConditionalBranch | FlowControl::Call | FlowControl::IndirectCall
+        );
+        let arms = known.iter().filter(|table| table.jump == Some(instruction.ip())).flat_map(|table| &table.arms);
+        for &target in arms.chain(&crate::scan::branch_target(instruction)).filter(|&&to| to > instruction.ip()) {
+            let known = addresses.entry(target).or_default();
+            for (register, address) in by_distance.addresses() {
+                known.entry(register).or_insert(address);
+            }
+        }
+        for (entries, addresses) in ahead.remove(&instruction.ip()).into_iter().flatten() {
+            loaded.enter(&entries, &changed);
+            by_address.enter(addresses, &changed);
+        }
+        if matches!(instruction.flow_control(), FlowControl::UnconditionalBranch | FlowControl::Return) {
+            changed.clear();
+        } else if instruction.op0_kind() == OpKind::Register {
+            changed.insert(instruction.op0_register().full_register());
         }
         if instruction.flow_control() == FlowControl::UnconditionalBranch
             && let Some(target) = crate::scan::branch_target(instruction).filter(|&target| target > instruction.ip())
         {
-            ahead.entry(target).or_insert_with(|| (loaded.clone(), by_address.leave()));
+            ahead.entry(target).or_default().push((loaded.clone(), by_address.leave()));
         }
-        let known = dispatches.len();
+        let before = dispatches.len();
         named.extend(crate::scan::memory_address(instruction));
         named.extend(by_address.names(instruction));
         let direct = by_address.direct(instruction, &checks);
         dispatches.extend(by_address.step(instruction, &checks).or(direct));
-        carriers.extend(by_address.taken.drain(..).map(|ip| (known, ip)));
+        carriers.extend(by_address.taken.drain(..).map(|ip| (before, ip)));
         if instruction.flow_control() == FlowControl::IndirectBranch {
             // `jmp [rI*8+T]` loads and jumps at once.
             let last = dispatches.len().checked_sub(1).filter(|&last| dispatches[last].ip == instruction.ip());
@@ -148,8 +193,8 @@ fn read_listing(
         }
         dispatches.extend(by_distance.step(instruction, &checks));
         checks.step(instruction);
-        loaded.step(instruction, (dispatches.len() > known).then_some(known));
-        if dispatches.len() == known {
+        loaded.step(instruction, (dispatches.len() > before).then_some(before));
+        if dispatches.len() == before {
             carriers.extend(loaded.written_by(instruction).map(|dispatch| (dispatch, instruction.ip())));
         }
     }
@@ -170,6 +215,9 @@ fn read_listing(
     };
     dispatches.into_iter().enumerate().filter_map(read).collect()
 }
+
+/// The arm of an index that the code never has: a compiler lets such an entry point behind the function.
+pub const NOWHERE: u64 = u64::MAX;
 
 /// Whether a function gives `register` back as it was, in every convention.
 fn is_kept_by_calls(register: Register) -> bool {
@@ -199,7 +247,8 @@ impl Dispatch {
         let Self { ip, jump, table, stride, bound, mask, entry, multiplied } = self;
         let room = next.map_or(MAX_ENTRIES, |next| (next - table).div_ceil(stride));
         let count = bound.unwrap_or(MAX_ENTRIES).min(room).min(MAX_ENTRIES);
-        let arms = (0..count)
+        let begins = |arm: u64| image.function_at(arm).is_some_and(|other| other.start == arm);
+        let mut arms = (0..count)
             .map_while(|index| {
                 // What stands where the index cannot point is no entry: it goes with one that the mask leaves.
                 let at = table + (index & mask) * stride;
@@ -209,13 +258,17 @@ impl Dispatch {
                     Entry::Distance => table.checked_add_signed(i64::from(image.read_u32(at)?.cast_signed()))?,
                     Entry::From(base) => base.checked_add_signed(i64::from(image.read_u32(at)?.cast_signed()))?,
                 };
-                let leaves = exits
-                    && bound.is_some()
-                    && !function.contains(&arm)
-                    && image.function_at(arm).is_some_and(|other| other.start == arm);
+                if arm == function.end && (bound.is_none() || !begins(arm)) {
+                    return Some(NOWHERE);
+                }
+                let leaves = exits && bound.is_some() && !function.contains(&arm) && begins(arm);
                 (leaves || starts.binary_search(&arm).is_ok()).then_some(arm)
             })
             .collect::<Vec<u64>>();
+        // Nothing says that the last of those are entries.
+        while bound.is_none() && arms.last() == Some(&NOWHERE) {
+            arms.pop();
+        }
         let bounded = bound.is_some_and(|bound| u64::try_from(arms.len()).is_ok_and(|n| n == bound));
         Table { dispatch: ip, multiplied, carriers: Vec::new(), jump, base: table, arms, bounded }
     }

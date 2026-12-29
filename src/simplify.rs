@@ -200,6 +200,12 @@ fn eval_linear(raw: &str, allow_shift: bool) -> Lin {
             return Lin { terms, constant: a.constant.wrapping_mul(b.constant), ops: a.ops + b.ops + 1 };
         }
     }
+    // `-v_1 * 7` counts `v_1`: two signs that meet would be another operator.
+    if let Some(rest) = s.strip_prefix('-').filter(|rest| !rest.starts_with('-')) {
+        let Lin { terms, constant, ops } = eval_linear(rest, false);
+        let terms = terms.into_iter().map(|(name, count)| (name, -count)).collect();
+        return Lin { terms, constant: constant.wrapping_neg(), ops };
+    }
     Lin { terms: vec![(grouped(s), 1)], constant: 0, ops: 0 }
 }
 
@@ -351,6 +357,8 @@ mod tests {
         assert_eq!(simplify_linear("(r9 + r9 * 2) * 8"), "r9 * 24");
         assert_eq!(simplify_linear("2 * (r9 + r9 * 2)"), "r9 * 6");
         assert_eq!(simplify_linear("(rdi - rdi * 3) + 8"), "-rdi * 2 + 8");
+        assert_eq!(simplify_linear("rax - (-v_27 * 7 + rax)"), "v_27 * 7");
+        assert_eq!(simplify_linear("(-v_1 - (v_1 * 6))"), "(-v_1 * 7)");
         assert_eq!(simplify_linear("rdi + rsi - rsi - 0x200"), "rdi - 512");
         assert_eq!(simplify_linear("0xffffffffffffef58 + 840"), "-0xd60");
         assert_eq!(simplify_linear("-0x100 + 16"), "-0xf0");

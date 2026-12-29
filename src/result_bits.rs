@@ -80,7 +80,8 @@ impl Results {
                     // Another arm could set more.
                     let table = tables.iter().find(|table| table.jumps_at(ins.ip()) && table.bounded);
                     let arms = table.and_then(|table| {
-                        table.arms.iter().map(|arm| index.get(arm).copied()).collect::<Option<Vec<usize>>>()
+                        let arms = table.arms.iter().filter(|&&arm| arm != crate::tables::NOWHERE);
+                        arms.map(|arm| index.get(arm).copied()).collect::<Option<Vec<usize>>>()
                     });
                     let Some(arms) = arms.filter(|arms| !arms.is_empty()) else { return 64 };
                     next = arms;

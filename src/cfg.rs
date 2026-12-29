@@ -92,7 +92,7 @@ pub const fn can_fall(blocks: &[Block], idx: usize) -> bool {
 fn lower_switch(blocks: &mut Vec<Block>, i: usize, p: &[usize]) {
     let Term::Switch { idx, base, arms } = blocks[i].term.clone() else { return };
     let mut groups: Vec<(u64, Vec<usize>)> = Vec::new();
-    for (case_idx, &arm) in arms.iter().enumerate() {
+    for (case_idx, &arm) in arms.iter().enumerate().filter(|&(_, &arm)| arm != crate::tables::NOWHERE) {
         if let Some((_, list)) = groups.iter_mut().find(|(a, _)| *a == arm) {
             list.push(case_idx);
         } else {

@@ -150,7 +150,8 @@ fn add_exits(image: &Image, blocks: &mut Vec<Block>, function: &Range<u64>, void
         Term::Switch { arms, .. } => Some(arms),
         _ => None,
     });
-    let exits: BTreeSet<u64> = arms.flatten().copied().filter(|arm| !function.contains(arm)).collect();
+    let leaves = |arm: &u64| !function.contains(arm) && *arm != crate::tables::NOWHERE;
+    let exits: BTreeSet<u64> = arms.flatten().copied().filter(leaves).collect();
     if exits.is_empty() {
         return;
     }

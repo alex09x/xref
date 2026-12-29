@@ -49,6 +49,16 @@ pub struct Comparison {
 }
 
 impl Comparison {
+    /// The type of a variable that keeps an operand.
+    pub fn kept_type(&self) -> &'static str {
+        match (self.how == How::Float, self.bits) {
+            (true, 32) => "f32",
+            (true, _) => "f64",
+            (false, 32) => "u32",
+            _ => "u64",
+        }
+    }
+
     pub fn new(left: Value, right: Value, how: How, bits: u8) -> Self {
         let (reads, memory) = (left.reads | right.reads, left.memory || right.memory);
         let once = left.once || right.once;

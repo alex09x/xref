@@ -155,7 +155,7 @@ impl Types {
             place.widen(before, behind);
             let shifted = super::terms(&right[..behind], &[" >> "]).len() > 1;
             let shifted = shifted && (sign || shorter || place.computed);
-            return (sign && self.is_longer_now(place, was) || shifted).then_some(true);
+            return ((sign || longer) && self.is_longer_now(place, was) || shifted).then_some(true);
         }
         // The other side of a comparison without a sign decides for both.
         let tests = [&ORDERS[..], &EQUAL[..]].concat();
@@ -275,6 +275,8 @@ mod tests {
             ("  u = (n < 5 ? ((u) - 1) : 7) / 5;", true),
             ("  n = (u8)((u) - 1);", false),
             ("  f(((u) - 1), 5);", false),
+            ("  x = x * (2 - ((u) & 7));", true),
+            ("  x = x + ((u) & 7);", false),
         ] {
             let at = line.find("(u)").unwrap_or_default();
             assert_eq!(types.cast_for(line, at..at + 3, "(x / 3)"), counts.then_some(32), "{line}");

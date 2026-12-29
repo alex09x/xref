@@ -34,6 +34,24 @@ fn a_dividend_of_half_a_variable_keeps_its_cast() {
     assert_eq!(simplify(whole), "  return (arg_0 / 7);\n");
 }
 
+#[test]
+fn a_remainder_that_is_cut_to_a_byte_keeps_its_cast() {
+    let text = "  u32 v_1 = (((u64)(u32)arg_0 * 0x10624dd3) >> 38) * 1000;\n  return (u8)((u32)arg_0 - v_1);\n";
+    assert_eq!(simplify(text), "  return (u8)(arg_0 % 1000);\n");
+}
+
+#[test]
+fn a_sum_that_wraps_is_a_dividend_itself() {
+    let of =
+        |dividend: &str| format!("  return (((u128)(u64)({dividend} >> 3) * (u128)(u64)0x20c49ba5e353f7cf) >> 68);\n");
+    let plain = |name: &str, _, _| name.to_owned();
+    // A `u64` of 2^63 is 0 when it is added to itself, and a longer sum of a `u32` keeps all of it.
+    let sum = of("(slot_8 + slot_8)");
+    assert_eq!(super::simplify(&sum, &variables(&plain, &|_| 64)), sum);
+    assert_eq!(super::simplify(&sum, &variables(&plain, &|_| 32)), "  return (slot_8 / 500);\n");
+    assert_eq!(super::simplify(&of("slot_8"), &variables(&plain, &|_| 64)), "  return (slot_8 / 1000);\n");
+}
+
 /// The pseudo-C gcc 11 -O2 code lifts to, by function of `tests/fixtures/magic_division.c`.
 const LIFTED: [(&str, &str); 8] = [
     (

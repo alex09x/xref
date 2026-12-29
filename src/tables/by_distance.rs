@@ -10,7 +10,7 @@
 //! `lea rcx, [rip+T]; movsxd rax, dword ptr [rcx+rdi*4]; add rax, rcx; jmp rax`, and what GCC writes for it without
 //! optimization: `lea rdx, [rax*4]; lea rax, [rip+T]; mov eax, [rdx+rax]; cdqe; ...`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
@@ -26,6 +26,17 @@ pub struct ByDistance {
 }
 
 impl ByDistance {
+    /// The addresses in the registers.
+    pub fn addresses(&self) -> HashMap<Register, u64> {
+        self.leas.clone()
+    }
+
+    /// Goes on with the `addresses` that the code in front of a jump to here has. What that does not know stays: it can
+    /// come from another jump.
+    pub fn enter(&mut self, addresses: HashMap<Register, u64>) {
+        self.leas.extend(addresses);
+    }
+
     /// The load from a table that `instruction` is.
     pub fn step(&mut self, instruction: &Instruction, checks: &Checks) -> Option<Dispatch> {
         let written = instruction.op0_register().full_register();
@@ -89,9 +100,10 @@ impl ByDistance {
 pub struct Loaded(HashMap<Register, usize>);
 
 impl Loaded {
-    /// Adds what the code in front of a jump to here has loaded.
-    pub fn enter(&mut self, other: &Self) {
-        for (&register, &dispatch) in &other.0 {
+    /// Adds what the code in front of a jump to here has loaded, but for the registers that are `changed` on the way
+    /// from the code above.
+    pub fn enter(&mut self, other: &Self, changed: &HashSet<Register>) {
+        for (&register, &dispatch) in other.0.iter().filter(|(register, _)| !changed.contains(register)) {
             self.0.entry(register).or_insert(dispatch);
         }
     }
