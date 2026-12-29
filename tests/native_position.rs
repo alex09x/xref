@@ -1,6 +1,6 @@
 /*
  * XRef — 32-bit code that asks for its own address, passes arguments early or in registers, and jumps through
- * tables, in the listing (#587 to #595)
+ * tables, in the listing (#587 to #595, #613)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -9,7 +9,7 @@
  */
 
 //! tests/fixtures/native/position.c with and without -fpic and as a shared library; locals.s, shapes that GCC gives
-//! 32-bit code; pushes.s, arguments that wait on the stack; switches.s, x86-64 code.
+//! 32-bit code; pushes.s, arguments that wait on the stack; jumps.s, tables that GCC reaches in another way; switches.s, x86-64 code.
 
 use std::{error::Error, path::Path, process::Command};
 
@@ -21,6 +21,7 @@ const SHARED: &str = "position.i386.so";
 const LOCALS: &str = "locals.i386.elf";
 const PUSHES: &str = "pushes.i386.elf";
 const SWITCHES: &str = "switches.x86_64.elf";
+const JUMPS: &str = "jumps.i386.elf";
 
 fn run(binary: &str, args: &[&str]) -> Result<String, Box<dyn Error>> {
     let binary = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/native").join(binary);
@@ -60,6 +61,18 @@ fn code_that_asks_for_its_address_reads_like_code_that_knows_it() -> Test {
     ["scale", "look", "count", "far"].into_iter().try_for_each(same)?;
     has(POSITION, "scale", &["f80 scale(f64 arg_0, unk32 arg_2)", "* 1.5f)"])?;
     has(POSITION, "look", &["return *(u32 *)((arg_1 & 3) * 4 + 0x400150);"])
+}
+
+#[test]
+fn a_table_whose_index_is_multiplied_in_front_of_its_check_has_arms() -> Test {
+    has(JUMPS, "times", &["switch (v_2 / 4)", "case 1 (0x1): v_3 = (v_3 * 7);", "case 2 (0x2): v_3 = (v_3 ^ 5);"])
+}
+
+#[test]
+fn a_table_that_two_ways_with_a_mask_lead_to_has_arms() -> Test {
+    // The register with the address of the global offset table also stays over the call.
+    let parts = ["v_2 = (half(v_1) & 3);", "& 3); } switch (v_2)", "case 3 (0x3): return 44;"];
+    has(JUMPS, "masked", &parts)
 }
 
 #[test]

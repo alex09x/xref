@@ -87,7 +87,7 @@ clang $short -fpic -DALONE -c "$here/position.c" -o "$work/position.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/position.o" -o "$here/position.pic.i386.elf"
 clang $short -fpic -c "$here/position.c" -o "$work/position.o"
 ld.lld -shared --eh-frame-hdr --build-id=none "$work/position.o" -o "$here/position.i386.so"
-for name in locals pushes reuse; do
+for name in jumps locals pushes reuse; do
   clang -target i386-unknown-linux-gnu -c "$here/$name.s" -o "$work/$name.o"
   ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/$name.o" -o "$here/$name.i386.elf"
 done

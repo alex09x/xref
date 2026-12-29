@@ -292,8 +292,14 @@ fn to_other(ins: &Instruction) -> bool {
 fn behind(image: &Image, factory: &mut InstructionInfoFactory, ins: &Instruction, before: &Known) -> Known {
     let mut after = before.clone();
     if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall | FlowControl::Interrupt) {
-        // `eax`, `ecx` and `edx`
-        after.registers[..3].fill(None);
+        // `eax`, `ecx` and `edx`, but GCC knows which of them a function of the program leaves alone.
+        let changes = crate::ssa_cfg::call_changes(image, branch_target(ins));
+        for register in [Register::EAX, Register::ECX, Register::EDX] {
+            let bit = crate::ssa_cfg::gpr_idx(register);
+            if let Some(at) = index(register).filter(|_| bit.is_none_or(|bit| changes & (1 << bit) != 0)) {
+                after.registers[at] = None;
+            }
+        }
     }
     let used = factory.info(ins).used_registers();
     let written = used.iter().filter(|used| !matches!(used.access(), OpAccess::Read | OpAccess::CondRead));

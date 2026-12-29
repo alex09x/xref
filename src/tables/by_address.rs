@@ -24,8 +24,8 @@ pub struct ByAddress {
     width: u64,
     /// The register holding an entry of a table, until the table's address is added to it.
     loaded: HashMap<Register, Dispatch>,
-    /// The registers that hold an index multiplied by the size of an entry, with the indices that pass the check.
-    scaled: HashMap<Register, u64>,
+    /// The registers that hold an index multiplied by the size of an entry.
+    scaled: HashMap<Register, Scaled>,
     /// The registers with an address that 32-bit code has made from its own.
     places: HashMap<Register, u64>,
     /// The places on the stack where the code has put an entry, with the instructions that brought it there.
@@ -34,6 +34,15 @@ pub struct ByAddress {
     carriers: HashMap<Register, Vec<u64>>,
     /// Those of the entry that the last jump took.
     pub taken: Vec<u64>,
+}
+
+/// An index that the code has multiplied.
+#[derive(Clone, Copy)]
+struct Scaled {
+    /// How many indices pass a check in front of that.
+    most: Option<u64>,
+    /// The register that still has the index: GCC also checks it later.
+    index: Option<Register>,
 }
 
 /// The register that `ins` writes, if its first operand is one.
@@ -102,8 +111,11 @@ impl ByAddress {
         // The next instruction belongs to another block, or a call changed the registers.
         if ins.flow_control() != FlowControl::Next {
             self.loaded.clear();
-            self.scaled.clear();
             self.aside.clear();
+            // The code behind a check goes on with the index.
+            if ins.flow_control() != FlowControl::ConditionalBranch {
+                self.scaled.clear();
+            }
         }
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             for register in [Register::RAX, Register::RCX, Register::RDX] {
@@ -125,7 +137,8 @@ impl ByAddress {
             let base = ins.memory_base().full_register();
             let alone = ins.memory_index() == Register::None && base != Register::None && place;
             // Without optimization the index is multiplied first: `shl edx, 2; mov edx, [edx+T]`.
-            let scaled = self.scaled.get(&base).map(|&most| Reach {
+            let most = |scaled: &Scaled| scaled.most.or_else(|| checks.most(scaled.index?));
+            let scaled = self.scaled.get(&base).and_then(most).map(|most| Reach {
                 by: width,
                 stride: width,
                 bound: Some(most),
@@ -221,8 +234,18 @@ impl ByAddress {
         };
         let shifts = ins.mnemonic() == Mnemonic::Shl && immediate(ins, 1) == Some(self.width.ilog2().into());
         let index = multiplies(ins, self.width).or_else(|| shifts.then_some(register));
-        match index.and_then(|index| checks.most(index)) {
-            Some(most) => self.scaled.insert(register, most),
+        let reads = matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Push | Mnemonic::Bt);
+        if reads {
+            return;
+        }
+        for scaled in self.scaled.values_mut() {
+            scaled.index = scaled.index.filter(|&index| index != register);
+        }
+        match index {
+            Some(index) => {
+                let kept = Some(index).filter(|&index| index != register);
+                self.scaled.insert(register, Scaled { most: checks.most(index), index: kept })
+            }
             None => self.scaled.remove(&register),
         };
     }
