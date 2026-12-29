@@ -579,8 +579,11 @@ pub fn merge_declarations(
     // What gets nothing but numbers is one: `zmm2 = (-arg_f0);`.
     let mut others: HashMap<&str, bool> = HashMap::new();
     // 0 is a number when a call takes it: `xorps xmm1, xmm1` in front of `mix(x, zmm1)`.
-    let calls = lines.iter().filter(|line| crate::float_inline::has_call(line) && !line.contains("low"));
-    let passed: HashSet<String> = calls.flat_map(|line| crate::c::line_idents(line)).collect();
+    let mut passed: HashSet<String> = HashSet::new();
+    for line in lines.iter().filter(|line| crate::float_inline::has_call(line)) {
+        let part = |name: &str| ["low32", "low64"].iter().any(|low| line.contains(&format!("{low}({name})")));
+        passed.extend(crate::c::line_idents(line).into_iter().filter(|name| !part(name)));
+    }
     for line in lines {
         let Some((name, value)) = line.trim().strip_suffix(';').and_then(|line| line.split_once(" = ")) else {
             continue;

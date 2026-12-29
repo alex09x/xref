@@ -183,8 +183,12 @@ mod tests {
         Decoder::with_ip(32, bytes, 0x1000, DecoderOptions::NONE).into_iter().collect()
     }
 
-    /// The rounding of the last instruction, the store, with `succs` between the instructions.
-    fn of_store(insns: &[Instruction], succs: &[Vec<usize>]) -> Option<Mode> {
+    /// The rounding of the last instruction of `code`, the store, with `succs` between the instructions. In front of
+    /// them stands `fnstcw [esp]`.
+    fn of_store(code: &[u8], succs: &[Vec<usize>]) -> Option<Mode> {
+        let insns = &decoded(&[&[0xd9, 0x3c, 0x24], code].concat());
+        let after = succs.iter().map(|row| row.iter().map(|at| at + 1).collect());
+        let succs = &[vec![1]].into_iter().chain(after).collect::<Vec<_>>();
         let image = Image {
             data: Vec::new(),
             segments: Vec::new(),
@@ -204,15 +208,14 @@ mod tests {
             0x0f, 0xb7, 0x04, 0x24, 0x80, 0xcc, 0x0c, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02, 0xdb, 0x5c,
             0x24, 0x04,
         ];
-        let insns = decoded(&code);
         let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
-        assert_eq!(of_store(&insns, &row), Some(Mode::Zero));
+        assert_eq!(of_store(&code, &row), Some(Mode::Zero));
         // fstp qword ptr [esp+4] in place of the last one rounds like that, too.
         let double = [&code[..16], &[0xdd, 0x5c, 0x24, 0x04]].concat();
-        assert_eq!(of_store(&decoded(&double), &row), Some(Mode::Zero));
+        assert_eq!(of_store(&double, &row), Some(Mode::Zero));
         // A way around the `fldcw` leaves the word that was on.
         let around = vec![vec![1], vec![2], vec![3, 4], vec![4], vec![]];
-        assert_eq!(of_store(&insns, &around), None);
+        assert_eq!(of_store(&code, &around), None);
     }
 
     #[test]
@@ -223,25 +226,54 @@ mod tests {
             0x04,
         ];
         let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
-        assert_eq!(of_store(&decoded(&code), &row), None);
+        assert_eq!(of_store(&code, &row), None);
         // mov eax, 0xc00; and al, 0xff; or ah, 4 still cuts.
         let low = [
             0xb8, 0x00, 0x0c, 0, 0, 0x24, 0xff, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02,
             0xdb, 0x5c, 0x24, 0x04,
         ];
         let long: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![5], vec![]];
-        assert_eq!(of_store(&decoded(&low), &long), Some(Mode::Zero));
+        assert_eq!(of_store(&low, &long), Some(Mode::Zero));
         // mov eax, 0xc00; xchg al, ah has the bits in the lower byte.
         let turned = [
             0xb8, 0x00, 0x0c, 0, 0, 0x86, 0xc4, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02, 0xdb, 0x5c, 0x24,
             0x04,
         ];
-        assert_eq!(of_store(&decoded(&turned), &row), None);
+        assert_eq!(of_store(&turned, &row), None);
         // movzx eax, word ptr [esp]; and ah, 0xf3; or ah, 4 rounds down.
         let down = [
             0x0f, 0xb7, 0x04, 0x24, 0x80, 0xe4, 0xf3, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24,
             0x02, 0xdb, 0x5c, 0x24, 0x04,
         ];
-        assert_eq!(of_store(&decoded(&down), &long), Some(Mode::Down));
+        assert_eq!(of_store(&down, &long), Some(Mode::Down));
+    }
+
+    #[test]
+    fn a_word_from_elsewhere_is_not_known() {
+        let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
+        // mov [esp], cx; movzx eax, word ptr [esp]; or ah, 4; mov [esp], ax; fldcw [esp]; fistp dword ptr [esp+4]
+        let unknown = [
+            0x66, 0x89, 0x0c, 0x24, 0x0f, 0xb7, 0x04, 0x24, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x04, 0x24, 0xd9, 0x2c, 0x24,
+            0xdb, 0x5c, 0x24, 0x04,
+        ];
+        let long: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![5], vec![]];
+        assert_eq!(of_store(&unknown, &long), None);
+        // mov word ptr [esp], 0xc7f; push eax; fldcw [esp]; nop; fistp dword ptr [esp+4]
+        let moved = [0x66, 0xc7, 0x04, 0x24, 0x7f, 0x0c, 0x50, 0xd9, 0x2c, 0x24, 0x90, 0xdb, 0x5c, 0x24, 0x04];
+        assert_eq!(of_store(&moved, &row), None);
+        // nop in place of push eax
+        let same = [&moved[..6], &[0x90], &moved[7..]].concat();
+        assert_eq!(of_store(&same, &row), Some(Mode::Zero));
+    }
+
+    #[test]
+    fn two_words_that_round_alike_round_as_both_say() {
+        // jne 1f; mov word ptr [esp], 0x77f; jmp 2f; 1: mov word ptr [esp], 0x47f; 2: fldcw [esp]; fistp [esp+4]
+        let code = [
+            0x75, 0x08, 0x66, 0xc7, 0x04, 0x24, 0x7f, 0x07, 0xeb, 0x06, 0x66, 0xc7, 0x04, 0x24, 0x7f, 0x04, 0xd9, 0x2c,
+            0x24, 0xdb, 0x5c, 0x24, 0x04,
+        ];
+        let succs = vec![vec![1, 3], vec![2], vec![4], vec![4], vec![5], vec![]];
+        assert_eq!(of_store(&code, &succs), Some(Mode::Down));
     }
 }

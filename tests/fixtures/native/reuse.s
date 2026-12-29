@@ -11,6 +11,7 @@ var: .long 5
 hook: .long 0
 .section .rodata
 arms: .long 1f, 2f, 3f
+others: .long 4f, 5f, 6f, 5f
 .text
 .macro function name
 .globl \name
@@ -135,3 +136,84 @@ function less
  .cfi_def_cfa_offset 4
  ret
 ends less
+# (int)real(x, y) * two(9, 2): the control word stays in ecx over two, which leaves it alone.
+function held
+ sub esp, 28
+ .cfi_def_cfa_offset 32
+ fnstcw [esp+14]
+ movzx ecx, word ptr [esp+14]
+ or ch, 12
+ push 2
+ push 9
+ call two
+ add esp, 8
+ mov edx, eax
+ push dword ptr [esp+40]
+ push dword ptr [esp+40]
+ push dword ptr [esp+40]
+ call real
+ add esp, 12
+ mov [esp+12], cx
+ fldcw [esp+12]
+ fistp dword ptr [esp+8]
+ fldcw [esp+14]
+ mov eax, [esp+8]
+ imul eax, edx
+ add esp, 28
+ .cfi_def_cfa_offset 4
+ ret
+ends held
+# The code copies the halves of x, and reads the number after a push.
+function halves
+ sub esp, 12
+ .cfi_def_cfa_offset 16
+ mov eax, [esp+16]
+ mov edx, [esp+20]
+ mov [esp], eax
+ mov [esp+4], edx
+ push 7
+ .cfi_def_cfa_offset 20
+ fld qword ptr [esp+4]
+ pop eax
+ add esp, 12
+ .cfi_def_cfa_offset 4
+ ret
+ends halves
+# y - x + 7: the place of x gets the 7 while its value is in a register.
+function placed
+ mov eax, [esp+4]
+ mov edx, [esp+8]
+ xchg eax, edx
+ mov dword ptr [esp+4], 7
+ sub eax, edx
+ add eax, [esp+4]
+ ret
+ends placed
+# switch ((int)x & 3): the place of (int)x gets 5 in front of the jump.
+function index
+ push ecx
+ .cfi_def_cfa_offset 8
+ fld dword ptr [esp+8]
+ fistp dword ptr [esp]
+ mov eax, [esp]
+ and eax, 3
+ mov eax, [eax*4+others]
+ mov dword ptr [esp], 5
+ jmp eax
+4: mov eax, [var]
+ pop ecx
+ .cfi_remember_state
+ .cfi_def_cfa_offset 4
+ ret
+5: .cfi_restore_state
+ mov eax, [esp+8]
+ pop ecx
+ .cfi_remember_state
+ .cfi_def_cfa_offset 4
+ ret
+6: .cfi_restore_state
+ mov eax, [esp]
+ pop ecx
+ .cfi_def_cfa_offset 4
+ ret
+ends index

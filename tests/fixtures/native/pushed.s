@@ -119,3 +119,19 @@ function caller
  .cfi_def_cfa_offset 8
  ret
 ends caller
+# least(n == 3 ? 3 : (float)*p, x, 0): xorps makes the 0 on both ways to the call.
+function none
+ cmp edi, 3
+ jne 1f
+ movss xmm0, [three]
+ xorps xmm1, xmm1
+ jmp 2f
+1: cvtsi2ss xmm0, dword ptr [rsi]
+ xorps xmm1, xmm1
+2: push qword ptr [rsp+16]
+ push qword ptr [rsp+16]
+ call least
+ pop rdx
+ pop rcx
+ ret
+ends none

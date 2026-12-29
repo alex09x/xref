@@ -1,5 +1,5 @@
 /*
- * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606)
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606, #607)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -78,7 +78,7 @@ fn a_choice_of_two_addresses_types_the_parameters() -> Test {
 
 #[test]
 fn a_call_that_is_stored_for_another_one_runs_once() -> Test {
-    has(REUSE, "once", &["u32 ret_401259 = next(); slot_0 = ret_401259;", "return two(ret_401259, 7);"])
+    has(REUSE, "once", &["u32 ret_4012f5 = next(); slot_0 = ret_4012f5;", "return two(ret_4012f5, 7);"])
 }
 
 #[test]
@@ -86,12 +86,30 @@ fn a_second_use_of_a_register_keeps_the_first_value() -> Test {
     // `xchg` in front of a call that leaves both registers alone.
     has(REUSE, "turned", &["((two(1, 5) - v_2) * v_1)", "v_2 = arg_1;", "v_1 = arg_0;"])?;
     // Another value in the register of the index.
-    has(REUSE, "jump", &["usize old_4012a2 = v_1;", "switch (old_4012a2)", "return (v_1 + 9);"])
+    has(REUSE, "jump", &["usize old_40133e = v_1;", "switch (old_40133e)", "return (v_1 + 9);"])
+}
+
+#[test]
+fn a_second_use_of_a_place_keeps_the_first_value() -> Test {
+    has(REUSE, "placed", &["v_2 = arg_0;", "v_1 = arg_1; arg_0 = 7; return ((v_1 - v_2) + arg_0);"])?;
+    // The code jumps behind the store, with an address that it has from the table before.
+    let parts = ["u32 old_401474 = slot_m4; slot_m4 = 5; switch (old_401474 & 3)", "return slot_m4;"];
+    has(REUSE, "index", &parts)
 }
 
 #[test]
 fn esp_can_move_between_a_control_word_and_its_use() -> Test {
     has(REUSE, "cut", &["slot_8 = (i32)real(arg_0, f32_from_bits(arg_2));"])
+}
+
+#[test]
+fn a_control_word_can_wait_in_a_register_over_a_call() -> Test {
+    has(REUSE, "held", &["v_2 = two(9, 2);", "slot_8 = (i32)real(arg_0, f32_from_bits(arg_2));"])
+}
+
+#[test]
+fn esp_can_move_between_the_copy_of_a_double_and_its_use() -> Test {
+    has(REUSE, "halves", &["f80 halves(f64 arg_0)", "f64 slot_0;", "return slot_0;"])
 }
 
 #[test]
@@ -125,4 +143,9 @@ fn a_complement_is_cut_to_the_width_that_the_code_reads() -> Test {
 fn a_result_stays_in_eax_over_a_call_that_does_not_use_it() -> Test {
     has(PUSHED, "count", &["u32 count(", "return v_1;"])?;
     has(PUSHED, "caller", &["+ 2"])
+}
+
+#[test]
+fn a_register_that_only_gets_0_is_a_float_where_a_call_takes_it() -> Test {
+    has(PUSHED, "none", &["f32 zmm1;", "zmm1 = 0;", "return least(arg_6, zmm0, zmm1);"])
 }

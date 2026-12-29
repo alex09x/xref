@@ -142,7 +142,8 @@ pub fn copied(
     let place = |at: usize| {
         let ins = &insns[at];
         let named = || (ins.memory_base(), ins.memory_index(), crate::stack_pointer::displacement(ins));
-        on_stack(at).map_or_else(named, |place| (Register::RSP, Register::None, place))
+        let fixed = on_stack(at).filter(|_| ins.memory_index() == Register::None);
+        fixed.map_or_else(named, |place| (Register::RSP, Register::None, place))
     };
     let moves = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2;
     let store = |&(at, argument): &(usize, usize)| {
