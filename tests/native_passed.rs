@@ -1,5 +1,5 @@
 /*
- * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #611, #616, #617)
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #611, #616, #617, #624)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -203,6 +203,11 @@ fn a_table_of_numbers_that_starts_like_a_text_is_an_address() -> Test {
 #[test]
 fn the_index_of_a_switch_in_a_loop_is_known_when_its_table_is_read_in_front_of_it() -> Test {
     has(PUSHED, "turns", &["i64 v_6 = (arg_0 & 3); usize v_4 = v_6;", "switch (v_4) {"])
+}
+
+#[test]
+fn a_conditional_move_reads_the_comparison_of_the_block_before() -> Test {
+    has(PUSHED, "limit", &["u32 v_3 = (v_1 < v_2 ? v_1 : 11); v_2 = ((i16)arg_1 + 255); v_1 = v_3;"])
 }
 
 #[test]

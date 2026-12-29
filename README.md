@@ -71,7 +71,7 @@ Explore **114 verbatim recorded CLI runs** against stripped `xref` itself in the
 curl -fsSL https://xrefcode.com/install.sh | sh
 ```
 
-The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.14.18` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
+The script picks the method itself: the release binary for your platform, checked against its published SHA-256, or `cargo install xref-code --locked` when no prebuilt binary fits. `XREF_VERSION=v0.14.19` pins a release; `XREF_INSTALL_DIR` sets the directory (default `/usr/local/bin` when writable, otherwise `~/.local/bin`). [Read the script](https://xrefcode.com/install.sh) first if you prefer.
 
 ### Windows (x86-64 & ARM64)
 
@@ -97,10 +97,10 @@ xref --version
 Prebuilt archives for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc` contain `xref`/`xref.exe`, `README.md`, `LICENSE-MIT`, `LICENSE-APACHE`, `CITATION.cff` in Unix `.tar.gz` and Windows `.zip` files; both GNU targets require `glibc >= 2.34`, musl supports older Linux, and macOS Intel, Linux ARM64, musl and Windows archives begin with v0.14.0.
 
 ```bash
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.18/xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz
-curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.18/xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz.sha256
-sha256sum -c xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz.sha256
-tar -xzf xref-v0.14.18-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.19/xref-v0.14.19-x86_64-unknown-linux-gnu.tar.gz
+curl -fsSLO https://github.com/alex09x/xref/releases/download/v0.14.19/xref-v0.14.19-x86_64-unknown-linux-gnu.tar.gz.sha256
+sha256sum -c xref-v0.14.19-x86_64-unknown-linux-gnu.tar.gz.sha256
+tar -xzf xref-v0.14.19-x86_64-unknown-linux-gnu.tar.gz
 ./xref --version
 ```
 
@@ -113,7 +113,7 @@ cargo install xref-code --locked
 # or prebuilt via cargo-binstall:
 cargo binstall xref-code -y
 # or directly from the pinned release tag:
-cargo install --git https://github.com/alex09x/xref --tag v0.14.18 --locked
+cargo install --git https://github.com/alex09x/xref --tag v0.14.19 --locked
 ```
 
 ---

@@ -1,0 +1,11 @@
+{
+  "version": "0.14.19",
+  "new": [
+    "c: old values"
+  ],
+  "headline": "What the comparison has seen",
+  "subline": "A conditional move keeps its choice when the code changes an operand of the test.",
+  "page": "c",
+  "example": "A conditional move behind a comparison",
+  "keep": "^(\\$|u32|  u32|  if|    u32|    v_|  return|  }|})"
+}

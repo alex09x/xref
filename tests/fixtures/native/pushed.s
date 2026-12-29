@@ -433,3 +433,18 @@ function turns
  jne 1b
 6: ret
 ends turns
+# if (a != b) { a = a < b ? a : 11; b = c + 255; }: b changes between the comparison and the end of the assignment (#624).
+function limit
+ mov r8d, edi
+ mov r9d, edx
+ cmp r8d, r9d
+ je 1f
+ mov eax, 11
+ cmovb eax, r8d
+ movsx r9d, si
+ add r9d, 255
+ mov r8d, eax
+1: mov eax, r8d
+ imul eax, r9d
+ ret
+ends limit

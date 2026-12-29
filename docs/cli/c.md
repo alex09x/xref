@@ -1150,7 +1150,7 @@ Compilers multiply by a magic number when the divisor is a constant. `level` in
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b pushed.x86_64.elf c 0x201791
+$ xref -b pushed.x86_64.elf c 0x2017b1
 ```
 
 ```c output
@@ -1199,7 +1199,7 @@ and keeps the address of the arm in a register. `turns` in `tests/fixtures/nativ
 
 <!-- xref:run max=50 -->
 ```console
-$ xref -b pushed.x86_64.elf c 0x2018d0
+$ xref -b pushed.x86_64.elf c 0x2018f0
 ```
 
 ```c output
@@ -1248,6 +1248,20 @@ xref: load 52.4µs, total 893.5µs
 <!-- /xref -->
 
 The index is `arg_0 & 3`, and `v_4` has it in the loop. v0.14.15 to v0.14.17 declared `v_4` and never set it.
+
+### A conditional move behind a comparison
+
+A `cmov` can take the flags of a comparison from the block before, and the code can change an operand of that
+comparison before the result is stored. `limit` in `tests/fixtures/native/pushed.s` does both:
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b pushed.x86_64.elf c 0x20191b
+```
+<!-- /xref -->
+
+`v_3` keeps the choice, because `v_2` changes in the next line. Up to v0.14.18 the listing had the choice behind
+that line and tested the new value.
 
 ### A string instruction
 
