@@ -251,3 +251,19 @@ fn fma_forms_name_their_operands_and_signs() {
     let fnmadd = fma(Mnemonic::Vfnmadd213ss).map(|f| f.expression(["x", "y", "z"]));
     assert_eq!(fnmadd.as_deref(), Some("fmaf(-x, y, z)"));
 }
+
+/// #614: GCC moves an integer of 64 bits like a number.
+#[test]
+fn a_nan_with_other_bits_keeps_them() {
+    use super::{double_literal, float_literal};
+    let doubles = [
+        (0x7ff8_0000_0000_0000, "NAN"),
+        (0xffff_fffd_0000_0000, "f64_from_bits(0xfffffffd00000000)"),
+        (0x7ff0_0000_0000_0000, "INFINITY"),
+        (0xfff0_0000_0000_0000, "-INFINITY"),
+        (0x3ff8_0000_0000_0000, "1.5"),
+    ];
+    assert!(doubles.iter().all(|&(bits, text)| double_literal(bits) == text));
+    let floats = [(0x7fc0_0000, "NAN"), (0xffff_fff0, "f32_from_bits(0xfffffff0)"), (0xff80_0000, "-INFINITY")];
+    assert!(floats.iter().all(|&(bits, text)| float_literal(bits) == text));
+}

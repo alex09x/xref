@@ -195,23 +195,27 @@ fn read_only_data(image: &Image, address: u64) -> Option<u64> {
     Some(u64::from_le_bytes(bytes.try_into().ok()?))
 }
 
-fn special_literal(nan: bool, infinite: bool, negative: bool) -> Option<String> {
-    match (nan, infinite, negative) {
-        (true, _, _) => Some("NAN".to_owned()),
-        (false, true, false) => Some("INFINITY".to_owned()),
-        (false, true, true) => Some("-INFINITY".to_owned()),
-        _ => None,
+/// `NAN` has one pattern of bits. Another one can be an integer that the code moves like a number.
+pub fn double_literal(bits: u64) -> String {
+    const NAN: u64 = 0x7ff8 << 48;
+    match f64::from_bits(bits) {
+        value if value.is_nan() && bits != NAN => format!("f64_from_bits({bits:#x})"),
+        value if value.is_nan() => "NAN".to_owned(),
+        f64::INFINITY => "INFINITY".to_owned(),
+        f64::NEG_INFINITY => "-INFINITY".to_owned(),
+        value => format!("{value:?}"),
     }
 }
 
-pub fn double_literal(bits: u64) -> String {
-    let value = f64::from_bits(bits);
-    special_literal(value.is_nan(), value.is_infinite(), value < 0.0).unwrap_or_else(|| format!("{value:?}"))
-}
-
 pub fn float_literal(bits: u32) -> String {
-    let value = f32::from_bits(bits);
-    special_literal(value.is_nan(), value.is_infinite(), value < 0.0).unwrap_or_else(|| format!("{value:?}f"))
+    const NAN: u32 = 0x7fc0 << 16;
+    match f32::from_bits(bits) {
+        value if value.is_nan() && bits != NAN => format!("f32_from_bits({bits:#x})"),
+        value if value.is_nan() => "NAN".to_owned(),
+        f32::INFINITY => "INFINITY".to_owned(),
+        f32::NEG_INFINITY => "-INFINITY".to_owned(),
+        value => format!("{value:?}f"),
+    }
 }
 
 fn expression(mnemonic: Mnemonic, left: &str, right: &str, source_bits: u32, dest_bits: u32) -> Option<String> {

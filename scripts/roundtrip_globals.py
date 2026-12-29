@@ -48,6 +48,8 @@ static f80 f80_from_bits(u64 mantissa, u16 high) { union { struct { u64 m; u16 h
 static u16 fnstcw(void) { u16 word; __asm__("fnstcw %0" : "=m"(word)); return word; }
 static i64 llrintl(f80 x) { i64 r; __asm__ volatile("fistpll %0" : "=m"(r) : "t"(x) : "st"); return r; }
 #define isnan(x) __builtin_isnan(x)
+#define NAN __builtin_nanf("")
+#define INFINITY __builtin_inff()
 #ifdef __i386__
 /* What the compiler calls to divide 64 bits. */
 u64 __udivmoddi4(u64 x, u64 y, u64 *rest) {
@@ -165,7 +167,9 @@ class Program:
 
         def moved(match):
             address = int(match[0], 16)
-            return self.at(address) if self.first <= address < self.first + len(self.image) else match[0]
+            # `tab0[n + 5]` with an `n` below 0 names a place behind the image.
+            inside = self.first <= address < self.first + len(self.image) + 0x10000
+            return self.at(address) if inside else match[0]
 
         body = re.sub(r"(?<!return )\b0x[0-9a-f]{6}\b", moved, body)
         for name, address in self.variables.items():
