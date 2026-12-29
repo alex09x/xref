@@ -565,7 +565,7 @@ cargo test --workspace --locked
 机器可读的软件元数据见 [`CITATION.cff`](../CITATION.cff)。以下条目为最新的归档快照（`v0.14.7`）。
 
 ```bibtex
-@software{panasenko_2026_25738609,
+@software{panasenko_2026_25748059,
   author       = {Panasenko, Alexander},
   title        = {XRef — Ultra Blazing Fast Reverse Engineering of
                    ELF, Mach-O and PE Binaries and .NET Assemblies:
@@ -575,13 +575,13 @@ cargo test --workspace --locked
   month        = dec,
   year         = 2026,
   publisher    = {Zenodo},
-  version      = {0.14.14},
-  doi          = {10.5281/zenodo.25738609},
-  url          = {https://doi.org/10.5281/zenodo.25738609}
+  version      = {0.14.15},
+  doi          = {10.5281/zenodo.25748059},
+  url          = {https://doi.org/10.5281/zenodo.25748059}
 }
 ```
 
-- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP* (v0.14.14). Zenodo. https://doi.org/10.5281/zenodo.25738609 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
+- Alexander Panasenko (2026). *XRef — Ultra Blazing Fast Reverse Engineering of ELF, Mach-O and PE Binaries and .NET Assemblies: Pseudo-C, Live Linux Process Inspection, Profiling and Local MCP* (v0.14.15). Zenodo. https://doi.org/10.5281/zenodo.25748059 ([concept DOI: 10.5281/zenodo.23878789](https://doi.org/10.5281/zenodo.23878789))
 
 ---
 
