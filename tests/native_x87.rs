@@ -120,6 +120,11 @@ fn a_part_of_a_register_leaves_the_rest() -> Test {
 }
 
 #[test]
+fn a_pointer_whose_copy_is_stored_to_is_not_const() -> Test {
+    has(SWAPS, "through_copy", &["through_copy(void *arg_0, u32 arg_1, unk64 arg_2) {", " void *ptr_2 = arg_0;"])
+}
+
+#[test]
 fn a_zero_is_divided_as_a_number() -> Test {
     has(SWAPS, "no_number", &["return (0.0f / 0.0f);"])
 }

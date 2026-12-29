@@ -39,6 +39,19 @@ function wide_byte
     ret
 ends wide_byte
 
+function through_copy
+    mov rax, rdi
+1:  mov rcx, rax
+    cmp dword ptr [rax], 0
+    je 2f
+    mov [rcx + 8], esi
+    mov [rcx + 12], esi
+2:  add rax, 16
+    dec edx
+    jne 1b
+    ret
+ends through_copy
+
 function short_sign
     movsx r8w, sil
     mov ecx, r8d

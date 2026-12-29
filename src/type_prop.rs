@@ -511,6 +511,7 @@ impl LocalTypes {
                 }
             }
         }
+        written_through_copies(ssa, &mut web_ty);
         for (web, ty) in ssa.webs.iter().zip(&mut web_ty) {
             *ty = as_read(web, ty);
         }
@@ -521,6 +522,30 @@ impl LocalTypes {
             }
         }
         Self { web_ty, web_ev, slot_ty }
+    }
+}
+
+/// A pointer whose copy the code stores through is not `const`: `mov rbp, r12; mov [rbp+0x10], r13`.
+fn written_through_copies(ssa: &SsaCfg, web_ty: &mut [&'static str]) {
+    let copies = |(ins, meta): (&Instruction, &crate::ssa_webs::InsnMeta)| {
+        let from = match ins.mnemonic() {
+            Mnemonic::Mov if ins.op1_kind() == OpKind::Register => ins.op1_register(),
+            Mnemonic::Lea if ins.memory_index() == Register::None => ins.memory_base(),
+            _ => return None,
+        };
+        meta.def_web.zip(meta.web_of_read(from))
+    };
+    let copies: Vec<(usize, usize)> = ssa.insns.iter().zip(&ssa.metas).filter_map(copies).collect();
+    let mut changed = true;
+    while std::mem::take(&mut changed) {
+        // A copy of a copy stands further down.
+        for &(to, from) in copies.iter().rev() {
+            let stored = web_ty[to].ends_with('*') && !web_ty[to].starts_with("const ");
+            if let Some(ty) = web_ty[from].strip_prefix("const ").filter(|_| stored) {
+                web_ty[from] = ty;
+                changed = true;
+            }
+        }
     }
 }
 
