@@ -57,6 +57,17 @@ fn with_high(instruction: &Instruction, name: &str, rhs: &str) -> String {
     if name == "0" { byte } else { format!("(({name} & ~0xff00) | {byte})") }
 }
 
+/// The variable `wname` with the low `bits` of `rhs` in it: the rest of the register stays.
+fn merged(ctx: &FnCtx<'_>, wname: &str, bits: u8, mut rhs: String) -> String {
+    let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
+    if crate::carry_alu::is_pointer(ctx, &rhs) {
+        rhs = crate::carry_alu::as_address(crate::brackets::trim_parens(&rhs));
+    }
+    let rp = crate::simplify::grouped(crate::c_types::stored(&rhs, usize::from(bits)));
+    let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
+    if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") }
+}
+
 pub fn assign(
     ctx: &FnCtx<'_>,
     state: &mut State,
@@ -107,15 +118,8 @@ pub fn assign(
                 state.regs.insert(full, web.name.clone());
                 return Some(web.name.clone());
             }
-            let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
             let wname = &web.name;
-            if crate::carry_alu::is_pointer(ctx, &rhs) {
-                rhs = crate::carry_alu::as_address(crate::brackets::trim_parens(&rhs));
-            }
-            let rp = crate::simplify::grouped(crate::c_types::stored(&rhs, usize::from(bits)));
-            let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
-            let merged =
-                if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") };
+            let merged = merged(ctx, wname, bits, rhs);
             lines.push(format!("{wname} = {merged};"));
             state.regs.insert(full, wname.clone());
             return Some(wname.clone());

@@ -52,6 +52,30 @@ fn is_operand(line: &str, mut start: usize, mut end: usize) -> bool {
     }
 }
 
+/// `text` up to the end of the expression that it starts in.
+fn operand(text: &str) -> &str {
+    let mut depth = 0;
+    let end = text.char_indices().find(|&(_, c)| {
+        depth += i32::from(matches!(c, '(' | '[')) - i32::from(matches!(c, ')' | ']'));
+        depth < 0 || depth == 0 && matches!(c, ';' | ',' | '?' | ':' | '<' | '>' | '=')
+    });
+    text[..end.map_or(text.len(), |(at, _)| at)].trim_end()
+}
+
+/// Whether the sum `text` has the variable `name` as a part.
+fn adds(text: &str, name: &str) -> bool {
+    let inner = crate::brackets::bare(text);
+    let mut start = 0;
+    let parts = crate::brackets::operators(inner).filter(|(_, operator)| matches!(*operator, "+" | "-"));
+    let mut ends = parts.map(|(at, operator)| (at, at + operator.len() + 2));
+    let mut is_part = |end: usize, next: usize| {
+        let part = &inner[start..end];
+        start = next;
+        part == name || part.len() < text.len() && part.starts_with('(') && adds(part, name)
+    };
+    ends.any(|(end, next)| is_part(end, next)) || is_part(inner.len(), inner.len())
+}
+
 /// Whether `line` computes with the name `name` as a number somewhere.
 pub fn computes(line: &str, name: &str) -> bool {
     let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
@@ -59,11 +83,7 @@ pub fn computes(line: &str, name: &str) -> bool {
         let end = at + name.len();
         let whole = !line[..at].ends_with(part) && !line[end..].starts_with(part);
         // `x7 + (x2 + x7)` adds two addresses.
-        let twice = || {
-            let rest = line[end..].strip_prefix(" + ").unwrap_or_default();
-            let sum = &rest[..rest.find([')', ';', '?', ',']).unwrap_or(rest.len())];
-            !sum.contains("*)") && crate::idents::has_ident(sum, name)
-        };
+        let twice = || line[end..].strip_prefix(" + ").is_some_and(|rest| adds(operand(rest), name));
         whole && !line[..at].ends_with("*)") && (is_operand(line, at, end) || twice())
     })
 }
@@ -80,7 +100,10 @@ mod tests {
             ("x4 = (x7) << 3;", true),
             ("x4 = ((x7 + (x6 >> 7)) & 3) << 2;", true),
             ("x4 = x7 + (x2 + x7);", true),
+            ("x4 = x7 + ((x2 << 1) + x7);", true),
             ("x4 = x7 + *(u32 *)(x7 + 8);", false),
+            ("x4 = x7 + f(x7);", false),
+            ("if (x7 + 8 < x7) {", false),
             ("x4 = x7 + 0x20;", false),
             ("x4 = x7 - 8;", false),
             ("x4 = *(u8 *)x7 ^ 3;", false),
