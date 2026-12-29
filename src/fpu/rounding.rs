@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use iced_x86::{Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
 use crate::image::Image;
 use crate::ssa_webs::InsnMeta;
@@ -53,11 +53,21 @@ const NEAR: usize = 12;
 /// is on, which rounds to the nearest number, and sets or clears some of them.
 fn made_word(insns: &[Instruction], at: usize, register: Register) -> Option<u64> {
     let full = register.full_register();
-    let writes = |ins: &&Instruction| ins.op0_kind() == OpKind::Register && ins.op0_register().full_register() == full;
+    let mut factory = InstructionInfoFactory::new();
     let (mut set, mut kept) = (0, u64::MAX);
-    for ins in insns[at.saturating_sub(NEAR)..at].iter().rev().filter(writes) {
+    for ins in insns[at.saturating_sub(NEAR)..at].iter().rev() {
+        let writes = factory.info(ins).used_registers().iter().any(|used| {
+            used.register().full_register() == full && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
+        });
+        if !writes && ins.flow_control() == FlowControl::Next {
+            continue;
+        }
+        if ins.op0_kind() != OpKind::Register || ins.op0_register().full_register() != full {
+            return None;
+        }
         let shift = if crate::widths::is_high(ins.op0_register()) { 8 } else { 0 };
-        if ins.op0_register().size() == 1 && shift == 0 {
+        let computes = matches!(ins.mnemonic(), Mnemonic::Mov | Mnemonic::Or | Mnemonic::And | Mnemonic::Xor);
+        if ins.op0_register().size() == 1 && shift == 0 && computes {
             // The rounding is in the upper byte of the word.
             continue;
         }
@@ -68,7 +78,6 @@ fn made_word(insns: &[Instruction], at: usize, register: Register) -> Option<u64
             (Mnemonic::And, Some(bits)) => kept &= bits,
             (Mnemonic::Mov, Some(bits)) => return Some(set | bits << shift & kept),
             (Mnemonic::Mov | Mnemonic::Movzx, None) => return Some(set),
-            (Mnemonic::Cmp | Mnemonic::Test, _) => {}
             _ => return None,
         }
     }
@@ -231,6 +240,12 @@ mod tests {
         ];
         let long: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![5], vec![]];
         assert_eq!(of_store(&decoded(&low), &long), Some(Mode::Zero));
+        // mov eax, 0xc00; xchg al, ah has the bits in the lower byte.
+        let turned = [
+            0xb8, 0x00, 0x0c, 0, 0, 0x86, 0xc4, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02, 0xdb, 0x5c, 0x24,
+            0x04,
+        ];
+        assert_eq!(of_store(&decoded(&turned), &row), None);
         // movzx eax, word ptr [esp]; and ah, 0xf3; or ah, 4 rounds down.
         let down = [
             0x0f, 0xb7, 0x04, 0x24, 0x80, 0xe4, 0xf3, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24,

@@ -114,7 +114,19 @@ fn a_part_of_a_register_leaves_the_rest() -> Test {
     for name in ["clear_low", "clear_low2"] {
         has(SWAPS, name, &["v_1 = (v_1 & ~0xff); return (v_1 + *(u32 *)(arg_0));"])?;
     }
+    // The sign goes up to 16 bits only.
+    has(SWAPS, "short_sign", &["u32 v_1 = (u16)(i8)arg_1;", "if (v_1 < (u16)arg_0) {"])?;
     has(SWAPS, "wide_byte", &["return (u16)(i8)arg_1 > 255;"])
+}
+
+#[test]
+fn a_zero_is_divided_as_a_number() -> Test {
+    has(SWAPS, "no_number", &["return (0.0f / 0.0f);"])
+}
+
+#[test]
+fn one_comparison_serves_two_jumps_over_filler() -> Test {
+    has(SWAPS, "twice_tested", &["if (arg_0 < arg_1) { return 1; }", "if (arg_0 > arg_1) { return 2; } return 3;"])
 }
 
 #[test]

@@ -141,6 +141,11 @@ fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
     (inside && !whole).then_some((start, at - start))
 }
 
+/// Where the number starts that `ins` reads or writes a part of.
+pub fn start(stack: &StackFrame, ins: &Instruction) -> Option<i64> {
+    place(stack, ins).map(|(start, _)| start)
+}
+
 /// The part of a number that `ins` reads or writes.
 pub fn part(stack: &StackFrame, ins: &Instruction) -> Option<String> {
     let (start, inside) = place(stack, ins)?;

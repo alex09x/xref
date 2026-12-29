@@ -32,7 +32,9 @@ fn held(ctx: &FnCtx<'_>, instruction: &Instruction, whole: bool, rhs: String) ->
     let extends = || ctx.types.is_negative(&rhs) || ctx.types.wraps(&rhs) || ctx.types.is_call(&rhs);
     let leaves = bits == 32 && whole && extends();
     // A register keeps the low bits of a sum only, which C computes as an `int`.
-    let cuts = bits < 32 && crate::c_types::is_sum(&rhs) || ctx.types.is_wide(&rhs, bits) || leaves;
+    // `movsx cx, al` extends the sign to 16 bits, C to 32.
+    let longer = bits < 32 && (crate::c_types::is_sum(&rhs) || ctx.types.is_negative(&rhs));
+    let cuts = longer || ctx.types.is_wide(&rhs, bits) || leaves;
     if cuts { crate::c_types::fit(&rhs, bits) } else { rhs }
 }
 
@@ -153,6 +155,9 @@ pub fn assign(
         }
         state.regs.insert(full, wname.clone());
         return Some(wname);
+    }
+    if let Some(start) = crate::stack_numbers::start(&ctx.ssa.stack, instruction) {
+        crate::wide_slots::keep_old(ctx, state, instruction, &stack_name(start), lines);
     }
     if !ctx.ssa.stack.numbers.is_empty()
         && let Some(line) = crate::stack_numbers::store(ctx, instruction, ins_idx, &rhs)

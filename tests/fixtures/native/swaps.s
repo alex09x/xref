@@ -39,6 +39,18 @@ function wide_byte
     ret
 ends wide_byte
 
+function short_sign
+    movsx r8w, sil
+    mov ecx, r8d
+    cmp r8w, di
+    jae 1f
+    mov [rdx], edi
+1:  mov eax, ecx
+    add eax, r8d
+    movzx eax, ax
+    ret
+ends short_sign
+
 function clear_low
     mov eax, esi
     mov al, 0
@@ -109,6 +121,25 @@ function put_high
     mov ah, cl
     ret
 ends put_high
+
+function no_number
+    pxor xmm0, xmm0
+    divss xmm0, xmm0
+    ret
+ends no_number
+
+function twice_tested
+    cmp edi, esi
+    jae 1f
+    mov eax, 1
+    ret
+    nop dword ptr [rax + rax]
+1:  jbe 2f
+    mov eax, 2
+    ret
+2:  mov eax, 3
+    ret
+ends twice_tested
 
 function features
     push rbx

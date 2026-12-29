@@ -260,7 +260,8 @@ fn step_mem_and_calls(
     if (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory) && !ins.is_ip_rel_memory_operand() {
         let breg = ins.memory_base().full_register();
         // `rbp` is an ordinary register in a function without a frame.
-        let frame = breg == Register::RSP || breg == Register::RBP && ssa.stack.norm_by_ip.contains_key(&ins.ip());
+        let placed = || ssa.stack.norm_by_ip.contains_key(&ins.ip()) || ssa.stack.indexed_by_ip.contains_key(&ins.ip());
+        let frame = breg == Register::RSP || breg == Register::RBP && placed();
         if m == Mnemonic::Lea && frame {
             if let Some(dw) = meta.def_web {
                 ev[dw].flags |= EV_STACK_REF;

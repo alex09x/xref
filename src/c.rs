@@ -14,7 +14,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-use iced_x86::FlowControl;
+use iced_x86::{FlowControl, Mnemonic};
 
 use crate::c_step::{FnCtx, flush_block_end, step};
 use crate::calls::leaders_and_stack;
@@ -90,11 +90,32 @@ pub fn line_idents(line: &str) -> HashSet<String> {
     set
 }
 
-fn count_cfg_preds(code: &[u8], f: &Range<u64>, leaders: &BTreeSet<u64>, jt: &[Table]) -> HashMap<u64, usize> {
+/// How many ways lead to each of the `leaders`; `targets` are those that a jump names.
+fn count_cfg_preds(
+    code: &[u8],
+    f: &Range<u64>,
+    (leaders, targets): (&BTreeSet<u64>, &BTreeSet<u64>),
+    jt: &[Table],
+) -> HashMap<u64, usize> {
     let mut preds: HashMap<u64, usize> = HashMap::new();
+    let mut ended = false;
     decode(code, f.start, |ins| {
         let fc = ins.flow_control();
         let nx = ins.next_ip();
+        // Behind a `ret` or a jump nothing runs into the space in front of the next block.
+        let filler = matches!(ins.mnemonic(), Mnemonic::Nop | Mnemonic::Int3) || crate::scan::is_filler(ins);
+        ended &= filler && !targets.contains(&ins.ip());
+        if ended {
+            return;
+        }
+        ended = matches!(
+            fc,
+            FlowControl::Return
+                | FlowControl::UnconditionalBranch
+                | FlowControl::IndirectBranch
+                | FlowControl::Interrupt
+                | FlowControl::Exception
+        );
         if matches!(
             fc,
             FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall | FlowControl::ConditionalBranch
@@ -228,7 +249,7 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     }
     let tf = TypeFacts::build(img, locs, rt, &f, &sig, &ssa);
     let (leaders, targets, _) = leaders_and_stack(code, &f, &found_tables);
-    let pred_counts = count_cfg_preds(code, &f, &leaders, &found_tables);
+    let pred_counts = count_cfg_preds(code, &f, (&leaders, &targets), &found_tables);
     let mut in_flags: HashMap<u64, (usize, Option<Flags>)> = HashMap::new();
     let partial_slice = from.is_some() || to.is_some();
     let float_abi = !sig.float_params.is_empty() || matches!(tf.ret_kind, crate::type_facts::ReturnKind::Float(_));

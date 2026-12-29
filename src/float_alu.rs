@@ -467,6 +467,13 @@ pub fn step(
     } else {
         [left, right]
     };
+    // `pxor xmm1, xmm1; divss xmm1, xmm1` is 0.0 / 0.0, and C divides 0 by 0 as integers.
+    let [left, right] = if left == "0" && right == "0" {
+        let zero = if read_width(ins.mnemonic()) == Some(F32) { "0.0f" } else { "0.0" };
+        [zero, zero].map(str::to_owned)
+    } else {
+        [left, right]
+    };
     if matches!(mnemonic, Mnemonic::Ucomisd | Mnemonic::Comisd | Mnemonic::Ucomiss | Mnemonic::Comiss) {
         state.flags = Some(Flags::float_cmp(left, right));
         return true;
