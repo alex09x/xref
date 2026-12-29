@@ -32,9 +32,13 @@ impl ByDistance {
     }
 
     /// Goes on with the `addresses` that the code in front of a jump to here has. What that does not know stays: it can
-    /// come from another jump.
-    pub fn enter(&mut self, addresses: HashMap<Register, u64>) {
-        self.leas.extend(addresses);
+    /// come from another jump, and so can all when the code above `goes_on` to here.
+    pub fn enter(&mut self, addresses: HashMap<Register, u64>, goes_on: bool) {
+        for (register, address) in addresses {
+            if !goes_on || !self.leas.contains_key(&register) {
+                self.leas.insert(register, address);
+            }
+        }
     }
 
     /// The load from a table that `instruction` is.
@@ -156,6 +160,6 @@ impl Loaded {
 }
 
 /// Whether `instruction` leaves its first operand alone.
-fn reads_only(instruction: &Instruction) -> bool {
+pub fn reads_only(instruction: &Instruction) -> bool {
     matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Push | Mnemonic::Bt)
 }

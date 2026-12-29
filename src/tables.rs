@@ -97,11 +97,12 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
             read_listing(image, function, (exits, known), how, &listing)
         };
         let mut found = read(&[]);
+        let jumps = listing.iter().filter(|instruction| instruction.flow_control() == FlowControl::IndirectBranch);
+        if jumps.count() < 2 {
+            return found;
+        }
         // The arms of one table go on with the address of it, and the next `switch` in a loop can take that.
         for _ in 0..ROUNDS {
-            if found.iter().all(|table| table.base == found[0].base) {
-                break;
-            }
             let more = read(&found);
             let same = |(one, other): (&Table, &Table)| (one.dispatch, one.base) == (other.dispatch, other.base);
             let done = more.len() == found.len() && more.iter().zip(&found).all(same);
@@ -150,8 +151,8 @@ fn read_listing(
     let mut addresses: HashMap<u64, HashMap<Register, u64>> = HashMap::new();
     let mut goes_on = true;
     for instruction in listing {
-        if let Some(addresses) = addresses.remove(&instruction.ip()).filter(|_| !goes_on) {
-            by_distance.enter(addresses);
+        if let Some(addresses) = addresses.remove(&instruction.ip()) {
+            by_distance.enter(addresses, goes_on);
         }
         goes_on = matches!(
             instruction.flow_control(),
@@ -170,7 +171,7 @@ fn read_listing(
         }
         if matches!(instruction.flow_control(), FlowControl::UnconditionalBranch | FlowControl::Return) {
             changed.clear();
-        } else if instruction.op0_kind() == OpKind::Register {
+        } else if instruction.op0_kind() == OpKind::Register && !by_distance::reads_only(instruction) {
             changed.insert(instruction.op0_register().full_register());
         }
         if instruction.flow_control() == FlowControl::UnconditionalBranch

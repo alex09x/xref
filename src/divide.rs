@@ -146,6 +146,11 @@ fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, V
             if let Some(bits) = (variables.cast)(text, at..at + length, &replacement) {
                 replacement.insert_str(0, &format!("(u{bits})"));
             }
+            // The brackets around the arguments of a call stay: `f((u32)(x / 13))`.
+            let calls = text[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_');
+            if calls && expr::group_len(&replacement) != Some(replacement.len()) {
+                replacement = format!("({replacement})");
+            }
             out.push_str(&text[copied..at]);
             out.push_str(&replacement);
             used.extend(reads);
@@ -373,9 +378,9 @@ fn steps(domain: Domain, n: i128) -> impl Iterator<Item = i128> {
 /// `x - (x / N) * N` (casts and order aside) as `(x, N)` between the cast that leaves a part of it and the casts of the
 /// dividend.
 fn remainder(tree: &Expr, variables: &Variables<'_>) -> Option<(String, String, u64, String)> {
-    let (mut whole, mut least) = (tree, (32, false));
-    while let Expr::Cast(bits, signed, inner) = whole {
-        (whole, least) = (&**inner, least.min((*bits, *signed)));
+    let (mut whole, mut least) = (tree, 32);
+    while let Expr::Cast(bits, _, inner) = whole {
+        (whole, least) = (&**inner, least.min(*bits));
     }
     let Expr::Sub(left, right) = tree.uncast() else { return None };
     let Expr::Var(x) = left.uncast() else { return None };
@@ -396,9 +401,9 @@ fn remainder(tree: &Expr, variables: &Variables<'_>) -> Option<(String, String, 
         return None;
     }
     // `(u8)(x % 1000)` is a part of the remainder.
-    let (bits, signed) = least;
-    let all = bits == 32 || !(variables.negative)(x) && factor < 1 << (bits - 1);
-    let cut = if all { String::new() } else { format!("({}{bits})", if signed { "i" } else { "u" }) };
+    let small = !(variables.negative)(x) && factor < 1 << (least - 1);
+    let all = small || least == 32 && factor <= 1 << 32;
+    let cut = if all { String::new() } else { casts(tree) };
     (name == x && u128::from(*divisor) == factor).then(|| (cut, x.clone(), *divisor, casts(dividend)))
 }
 

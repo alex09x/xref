@@ -38,6 +38,17 @@ fn a_dividend_of_half_a_variable_keeps_its_cast() {
 fn a_remainder_that_is_cut_to_a_byte_keeps_its_cast() {
     let text = "  u32 v_1 = (((u64)(u32)arg_0 * 0x10624dd3) >> 38) * 1000;\n  return (u8)((u32)arg_0 - v_1);\n";
     assert_eq!(simplify(text), "  return (u8)(arg_0 % 1000);\n");
+    assert_eq!(simplify(&text.replace("(u8)", "(u16)(i8)")), "  return (u16)(i8)(arg_0 % 1000);\n");
+}
+
+#[test]
+fn a_cast_stands_inside_of_the_brackets_of_a_call() {
+    let text = "  v_1 = sign((((u64)(u32)arg_0 * 0x24924925) >> 32));\n  v_2 = sign(((arg_0 * 0xcccccccd) >> 35));\n";
+    let number = |name: &str, _, _| name.to_owned();
+    let mut variables = variables(&number, &|_| 32);
+    variables.cast = &|_, _, _| Some(32);
+    let found = super::simplify(text, &variables);
+    assert!(found.contains("v_2 = sign((u32)(arg_0 / 10));"), "{found}");
 }
 
 #[test]

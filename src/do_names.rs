@@ -87,36 +87,61 @@ fn kept_names(line: &str) -> impl Iterator<Item = &str> {
     words.filter(|word| ["lhs_", "rhs_", "cond_", "old_"].iter().any(|kept| word.starts_with(kept)))
 }
 
-/// Declares the names in front of `lines` that a block declares and code outside of it reads.
-fn declare_for_all(lines: &mut Vec<String>) {
+/// The type and the name that `line` declares, with a value or without one.
+fn declares(line: &str) -> Option<(&str, &str)> {
+    declared(line).or_else(|| {
+        let (ty, name) = line.trim().strip_suffix(';')?.split_once(' ')?;
+        kept_names(name).next().is_some_and(|kept| kept == name).then_some((ty, name))
+    })
+}
+
+/// The lines with the blocks that each one stands in.
+fn with_scopes(lines: &[String]) -> impl Iterator<Item = (&String, Vec<usize>)> {
     let (mut scopes, mut opened) = (vec![0], 0);
-    let mut known: BTreeMap<String, (String, Vec<usize>)> = BTreeMap::new();
-    let mut outside: HashSet<String> = HashSet::new();
-    for line in lines.iter() {
+    lines.iter().map(move |line| {
         let text = line.trim();
         if text.starts_with('}') && scopes.len() > 1 {
             scopes.pop();
         }
-        let own = declared(line).map(|(ty, name)| (ty.to_owned(), name.to_owned()));
-        for name in kept_names(line).filter(|name| own.as_ref().is_none_or(|(_, own)| own != name)) {
-            if known.get(name).is_some_and(|(_, at)| !at.iter().any(|scope| scopes.contains(scope))) {
-                outside.insert(name.to_owned());
-            }
-        }
-        if let Some((ty, name)) = own.filter(|(_, name)| kept_names(name).next().is_some()) {
-            let scope = scopes.last().copied().unwrap_or(0);
-            known.entry(name).or_insert_with(|| (ty, Vec::new())).1.push(scope);
-        }
+        let own = scopes.clone();
         if crate::text_lines::opens_block(text) {
             opened += 1;
             scopes.push(opened);
+        }
+        (line, own)
+    })
+}
+
+/// Declares the names in front of `lines` that a block declares and code outside of it reads.
+fn declare_for_all(lines: &mut Vec<String>) {
+    // Each name with its type, and where it is declared: the line and its block.
+    let mut known: BTreeMap<String, (String, Vec<(usize, usize)>)> = BTreeMap::new();
+    for (at, (line, scopes)) in with_scopes(lines).enumerate() {
+        if let Some((ty, name)) = declares(line).filter(|(_, name)| kept_names(name).next().is_some()) {
+            let (_, found) = known.entry(name.to_owned()).or_insert_with(|| (ty.to_owned(), Vec::new()));
+            found.push((at, scopes.last().copied().unwrap_or(0)));
+        }
+    }
+    if known.is_empty() {
+        return;
+    }
+    let mut outside: HashSet<String> = HashSet::new();
+    for (at, (line, scopes)) in with_scopes(lines).enumerate() {
+        for name in kept_names(line) {
+            let places = known.get(name).map_or(&[][..], |(_, places)| places);
+            let reaches = |&(from, scope): &(usize, usize)| from <= at && scopes.contains(&scope);
+            if !places.is_empty() && !places.iter().any(reaches) {
+                outside.insert(name.to_owned());
+            }
         }
     }
     if outside.is_empty() {
         return;
     }
-    for line in lines.iter_mut() {
-        if let Some(ty) = declared(line).filter(|(_, name)| outside.contains(*name)).map(|(ty, _)| ty.len()) {
+    let is_outside = |line: &str| declares(line).is_some_and(|(_, name)| outside.contains(name));
+    lines.retain(|line| declared(line).is_some() || !is_outside(line));
+    for line in lines.iter_mut().filter(|line| is_outside(line)) {
+        if let Some(ty) = declared(line).map(|(ty, _)| ty.len()) {
             without_type(line, ty);
         }
     }
@@ -159,6 +184,23 @@ mod tests {
         hoist(&mut lines);
         assert_eq!(lines[..3], ["  u32 lhs_8;", "  if (a) {", "    lhs_8 = v_1;"]);
         assert_eq!(lines[3], "    u32 rhs_8 = v_2;");
+    }
+
+    #[test]
+    fn a_name_of_a_loop_is_known_behind_the_block_of_the_loop_and_in_front_of_it() {
+        let lines = [
+            "L_4:",
+            "  v_1 = lhs_20;",
+            "  if (a) {",
+            "    do {",
+            "      u64 lhs_20 = v_2;",
+            "    } while (lhs_20 != 0);",
+            "  }",
+        ];
+        let mut lines = lines.map(str::to_owned).to_vec();
+        hoist(&mut lines);
+        assert_eq!(lines[0].trim(), "u64 lhs_20;");
+        assert_eq!(lines[3..6], ["  if (a) {", "    do {", "      lhs_20 = v_2;"]);
     }
 
     #[test]
