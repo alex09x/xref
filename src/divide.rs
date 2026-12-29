@@ -253,7 +253,9 @@ fn read_through(
     };
     let width = |name: &str| {
         let bits = (variables.bits)(name) + u32::from((variables.negative)(name));
-        let bits = [8, 16, 32].into_iter().find(|&most| (1..=most).contains(&bits))?;
+        let Some(bits) = [8, 16, 32].into_iter().find(|&most| (1..=most).contains(&bits)) else {
+            return (bits > 32 && !(variables.negative)(name)).then(|| "u64".to_owned());
+        };
         Some(format!("{}{bits}", if (variables.negative)(name) { "i" } else { "u" }))
     };
     let mut whole: Vec<String> = Vec::new();

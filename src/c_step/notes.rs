@@ -55,11 +55,25 @@ pub(super) fn tail_call(
     let meta = &ctx.ssa.metas[ins_idx];
     let regs = limited(ctx, instruction, crate::outgoing::registers(state, &meta.call_arg_regs));
     state.stack_args = crate::outgoing::args(ctx, state, instruction, (regs.len(), meta.call_arg_regs.len()));
+    cut_signed(ctx, state, instruction, regs);
     let (target, call) = call_expr(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
     push_callee_note(ctx, state, target, lines);
     push_dispatch_note(ctx, instruction, target, lines);
     keep_receiver(ctx, instruction, &call);
     call
+}
+
+/// Gives an argument its zeros above 32 bits: C extends the sign of an `i32` for a parameter of 64 bits, and
+/// `mov edi, ebx` does not (#624).
+pub(super) fn cut_signed(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, regs: &[Register]) {
+    let Some(callee) = crate::scan::branch_target(instruction).filter(|_| crate::abi::ptr() == 8) else { return };
+    for &register in regs {
+        let text = state.reg(register);
+        if ctx.types.declared_type(&text) == Some("i32") && crate::passed_bytes::read(ctx.image, callee, register) == 8
+        {
+            state.set_reg(register, crate::c_types::cast(&text, "u", 32));
+        }
+    }
 }
 
 /// The argument registers `regs` of a call through constant records: no more than its targets read (#528).

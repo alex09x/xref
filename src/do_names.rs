@@ -16,7 +16,8 @@ use std::collections::{BTreeMap, HashSet};
 use crate::goto_elim::leading_pad;
 use crate::idents::has_ident;
 
-const TYPES: [&str; 10] = ["u8", "u16", "u32", "u64", "u128", "i32", "i64", "i128", "f32", "f64"];
+const TYPES: [&str; 13] =
+    ["u8", "u16", "u32", "u64", "u128", "i32", "i64", "i128", "f32", "f64", "usize", "unk32", "unk64"];
 
 /// The type and the name that `line` declares together with a value: `u64 lhs_40 = v_2;`.
 fn declared(line: &str) -> Option<(&str, &str)> {
@@ -85,7 +86,7 @@ pub fn hoist(lines: &mut Vec<String>) {
 /// The names in `line` that the code gives to what a comparison or an instruction has read.
 fn kept_names(line: &str) -> impl Iterator<Item = &str> {
     let words = line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
-    words.filter(|word| ["lhs_", "rhs_", "cond_", "old_"].iter().any(|kept| word.starts_with(kept)))
+    words.filter(|word| ["lhs_", "rhs_", "cond_", "old_", "ret_"].iter().any(|kept| word.starts_with(kept)))
 }
 
 /// The type and the name that `line` declares, with a value or without one.

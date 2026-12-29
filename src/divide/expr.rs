@@ -220,6 +220,8 @@ impl Parser<'_, '_, '_> {
         // declared `usize`.
         Some(match ty.as_deref().and_then(int_type) {
             Some((bits, signed)) if signed || bits <= 32 => Expr::Cast(bits, signed, Box::new(value)),
+            // `y = 1` of 64 bits makes a product of 64 bits.
+            Some((64, false)) if matches!(value, Expr::Const(_)) => Expr::Cast(64, false, Box::new(value)),
             _ => value,
         })
     }

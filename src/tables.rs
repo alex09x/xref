@@ -12,10 +12,10 @@
 //! at a fixed address names the table itself: `movsxd rX,[rI*4+T]; lea rX,[rX+T]; jmp rX`, or
 //! `jmp [rI*8+T]` over whole addresses.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register, UsedRegister};
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::image::Image;
 use crate::scan::decode;
@@ -23,9 +23,11 @@ use crate::scan::decode;
 mod by_address;
 mod by_distance;
 mod checks;
+mod ways;
 use by_address::ByAddress;
 use by_distance::{ByDistance, Loaded};
 use checks::Checks;
+use ways::Ways;
 
 /// What the entries of a table hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,61 +145,9 @@ fn read_listing(
     let mut dispatches: Vec<Dispatch> = Vec::new();
     let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 }, sums);
     let (mut by_distance, mut checks, mut loaded) = (ByDistance::default(), Checks::default(), Loaded::default());
-    // What is loaded in front of a jump forward, for the code there: a loop can start in its middle.
-    let mut ahead: HashMap<u64, Vec<(Loaded, by_address::Entries)>> = HashMap::new();
-    // The registers that the code since the last such jump has changed: it goes on to the same place.
-    let mut changed: HashSet<Register> = HashSet::new();
-    // The addresses in the registers at the jumps forward to a place, and whether the code goes on to the next one.
-    let mut addresses: HashMap<u64, HashMap<Register, u64>> = HashMap::new();
-    let mut goes_on = true;
-    // The loops: the place where each starts and the last jump back to it.
-    let mut loops: HashMap<u64, usize> = HashMap::new();
-    let mut factory = InstructionInfoFactory::new();
+    let mut ways = Ways::new(listing, known);
     for (at, instruction) in listing.iter().enumerate() {
-        if let Some(target) = crate::scan::branch_target(instruction).filter(|&target| target <= instruction.ip()) {
-            loops.insert(target, at);
-        }
-    }
-    for (at, instruction) in listing.iter().enumerate() {
-        if let Some(&last) = loops.get(&instruction.ip()) {
-            let mut writes = |ins: &Instruction, register: Register| {
-                let calls = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
-                let writes = |used: &UsedRegister| {
-                    used.register().full_register() == register
-                        && !matches!(used.access(), OpAccess::None | OpAccess::Read | OpAccess::CondRead)
-                };
-                calls && !is_kept_by_calls(register) || factory.info(ins).used_registers().iter().any(writes)
-            };
-            checks.enter_loop(&mut |register| listing[at..=last].iter().any(|ins| writes(ins, register)));
-        }
-        if let Some(addresses) = addresses.remove(&instruction.ip()) {
-            by_distance.enter(addresses, goes_on);
-        }
-        goes_on = matches!(
-            instruction.flow_control(),
-            FlowControl::Next | FlowControl::ConditionalBranch | FlowControl::Call | FlowControl::IndirectCall
-        );
-        let arms = known.iter().filter(|table| table.jump == Some(instruction.ip())).flat_map(|table| &table.arms);
-        for &target in arms.chain(&crate::scan::branch_target(instruction)).filter(|&&to| to > instruction.ip()) {
-            let known = addresses.entry(target).or_default();
-            for (register, address) in by_distance.addresses() {
-                known.entry(register).or_insert(address);
-            }
-        }
-        for (entries, addresses) in ahead.remove(&instruction.ip()).into_iter().flatten() {
-            loaded.enter(&entries, &changed);
-            by_address.enter(addresses, &changed);
-        }
-        if matches!(instruction.flow_control(), FlowControl::UnconditionalBranch | FlowControl::Return) {
-            changed.clear();
-        } else if instruction.op0_kind() == OpKind::Register && !by_distance::reads_only(instruction) {
-            changed.insert(instruction.op0_register().full_register());
-        }
-        if instruction.flow_control() == FlowControl::UnconditionalBranch
-            && let Some(target) = crate::scan::branch_target(instruction).filter(|&target| target > instruction.ip())
-        {
-            ahead.entry(target).or_default().push((loaded.clone(), by_address.leave()));
-        }
+        ways.enter(at, (&mut by_distance, &mut by_address, &mut loaded, &mut checks));
         let before = dispatches.len();
         named.extend(crate::scan::memory_address(instruction));
         named.extend(by_address.names(instruction));
@@ -207,8 +157,19 @@ fn read_listing(
         if instruction.flow_control() == FlowControl::IndirectBranch {
             // `jmp [rI*8+T]` loads and jumps at once.
             let last = dispatches.len().checked_sub(1).filter(|&last| dispatches[last].ip == instruction.ip());
-            if let Some(dispatch) = last.or_else(|| loaded.taken_by(instruction)) {
-                dispatches[dispatch].jump = Some(instruction.ip());
+            match last.or_else(|| loaded.taken_by(instruction)) {
+                Some(dispatch) if dispatches[dispatch].jump.is_some_and(|jump| jump != instruction.ip()) => {
+                    let again = Dispatch { jump: Some(instruction.ip()), ..dispatches[dispatch] };
+                    for at in 0..carriers.len() {
+                        let (of, ip) = carriers[at];
+                        if of == dispatch {
+                            carriers.push((dispatches.len(), ip));
+                        }
+                    }
+                    dispatches.push(again);
+                }
+                Some(dispatch) => dispatches[dispatch].jump = Some(instruction.ip()),
+                None => {}
             }
         }
         dispatches.extend(by_distance.step(instruction, &checks));

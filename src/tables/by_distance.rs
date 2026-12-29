@@ -111,6 +111,9 @@ impl ByDistance {
 #[derive(Clone, Default)]
 pub struct Loaded {
     registers: HashMap<Register, usize>,
+    /// The registers that a jump through a table has left as they were, in the arms of it. The code of an arm uses
+    /// them for other values, too, so only another jump through one counts.
+    left: HashMap<Register, usize>,
     /// The places on the stack where the code has put one: a loop can jump through `[rsp+0x20]` (#624).
     slots: HashMap<(Register, u64), usize>,
 }
@@ -124,11 +127,19 @@ fn slot(instruction: &Instruction) -> Option<(Register, u64)> {
 }
 
 impl Loaded {
+    /// What an arm of the jump through a table starts with.
+    pub fn in_arm(&self) -> Self {
+        Self { left: self.registers.clone(), ..Self::default() }
+    }
+
     /// Adds what the code in front of a jump to here has loaded, but for the registers that are `changed` on the way
     /// from the code above.
     pub fn enter(&mut self, other: &Self, changed: &HashSet<Register>) {
         for (&register, &dispatch) in other.registers.iter().filter(|(register, _)| !changed.contains(register)) {
             self.registers.entry(register).or_insert(dispatch);
+        }
+        for (&register, &dispatch) in other.left.iter().filter(|(register, _)| !changed.contains(register)) {
+            self.left.entry(register).or_insert(dispatch);
         }
     }
 
@@ -137,7 +148,7 @@ impl Loaded {
             return self.slots.get(&slot(jump)?).copied();
         }
         let register = (jump.op0_kind() == OpKind::Register).then(|| jump.op0_register().full_register())?;
-        self.registers.get(&register).copied()
+        self.registers.get(&register).or_else(|| self.left.get(&register)).copied()
     }
 
     /// The dispatch whose entry `instruction` has just put in another register or added to.
@@ -159,11 +170,16 @@ impl Loaded {
         // Behind a conditional jump the code runs on with what was loaded, and behind a call with what that gives back.
         if matches!(instruction.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             self.registers.retain(|&register, _| super::is_kept_by_calls(register));
+            self.left.retain(|&register, _| super::is_kept_by_calls(register));
             return;
         }
         if !matches!(instruction.flow_control(), FlowControl::Next | FlowControl::ConditionalBranch) {
             self.registers.clear();
+            self.left.clear();
             return;
+        }
+        if instruction.op0_kind() == OpKind::Register && !reads_only(instruction) {
+            self.left.remove(&instruction.op0_register().full_register());
         }
         let held = |register: Register| self.registers.get(&register.full_register()).copied();
         if instruction.op0_kind() == OpKind::Memory && !reads_only(instruction) {

@@ -1,4 +1,4 @@
-/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 214; each of
+/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 315; each of
    these functions showed a fault of a listing (#617 to #622, #624)
    Copyright (c) 2026 Alexander Panasenko
    Contact: alex@prod.codes
@@ -5652,4 +5652,356 @@ u64 t61(u64 a, u64 b) {
         }
     }
     return x;
+}
+u64 t62(u64 a, u64 b) {
+    u64 x = a;
+    i16 y = a / 1000;
+    i64 z = a >> 7;
+    for (u32 i1 = 0; i1 < (z & 3); i1++) {
+        switch (x & 3) {
+        case 6:
+            y ^= (z >> 7) / 3;
+            y = mix(y, (u8)a);
+            break;
+        case 3:
+            z ^= (z >= z) ? (u8)a : 2;
+            break;
+        case 5:
+            x ^= (z + z) % 16;
+        case 7:
+            y -= x / -7;
+            z = (low(z, 65535) == z) ? x : 4096;
+            break;
+        case 0:
+            z -= z % 16;
+            z += z ^ x;
+            break;
+        case 1:
+            z = y % 86400;
+            break;
+        default: break;
+        }
+        if (y <= y) continue;
+        y ^= (65535 > z) ? (i16)b : y;
+        z = 255 - 7;
+    }
+    if ((i32)b > x) {
+        if (z == x) goto out;
+        if (z != (i16)b) {
+            x -= 3 % 125;
+        } else {
+            y = y % 11;
+            z += (y > z) ? (u32)a : y;
+        }
+    } else {
+        y = (11 >> 6) % 60;
+        y = z * 7;
+    }
+out:
+    z = 2 >> 6;
+    return (u64)x * y + z;
+}
+u64 t63(u64 a, u64 b) {
+    i32 x = a >> 7;
+    u32 y = a;
+    u64 z = a;
+    x /= 10;
+    for (u32 i1 = 0; i1 < (y & 3); i1++) {
+        switch (y & 15) {
+        case 0:
+            y -= (x + y) / 641;
+            break;
+        case 1:
+            z ^= low(y, x);
+            y -= 65535 / 13;
+        case 4:
+            z = mix(7, y);
+            return y + y;
+        case 2:
+            z -= z << 2;
+            y = (x + y) % 60;
+        default: break;
+        }
+        if (11 == 100) break;
+        y = ((i16)b < x) ? z : y;
+        x -= (i32)b | y;
+    }
+    for (u32 i2 = 0; i2 < (y & 7); i2++) {
+        z = (low(z, z) > z) ? 100 : z;
+        x /= 100;
+        if ((u8)a == z) break;
+        y = 255 * x;
+        z += (x >> 1) % -7;
+    }
+    return z / 10;
+}
+u64 t64(u64 a, u64 b) {
+    i64 x = a;
+    u32 y = b;
+    u8 z = b;
+    z ^= (u8)a / 13;
+    for (u32 i1 = 0; i1 < (x & 7); i1++) {
+        z /= 11;
+        y /= 11;
+        if (low(z, z) == y) continue;
+        y = z - x;
+    }
+    if (3 == x) {
+        if (11 > x) {
+            z ^= 4096 * y;
+        }
+        if (255 <= (u32)a) {
+            y = (z >> 1) % 60;
+            x -= z & x;
+        }
+    }
+    switch (x & 7) {
+    case 0:
+        if (y < x) {
+            x += z & z;
+        }
+        if (y >= (u8)a) {
+            z += y & 11;
+        }
+    case 2:
+        switch (x & 3) {
+        case 3:
+            x -= mix(4096, y);
+            return z + x;
+        case 0:
+            z = x / 86400;
+            break;
+        case 7:
+            y ^= (7 == y) ? z : x;
+            break;
+        case 2:
+            y = (x > z) ? y : x;
+            break;
+        case 4:
+            x = x ^ 7;
+            x = 100 ^ y;
+            break;
+        case 5:
+            z ^= mix(z, z);
+            x ^= sign(z);
+            break;
+        default:
+            y -= z >> 2;
+        }
+        if (x <= (i32)b) {
+            x -= (z == y) ? z : z;
+        } else {
+            y ^= (255 + y) % 125;
+            y = y >> 6;
+        }
+        break;
+    case 6:
+        switch (x & 7) {
+        case 6:
+            z = (2 >= x) ? z : y;
+            break;
+        case 2:
+            z = z ^ y;
+            x = (y < y) ? 100 : 65535;
+            break;
+        case 3:
+            y += y + z;
+            break;
+        case 5:
+            y = (z >> 5) / 3;
+            return z + z;
+        case 1:
+            y -= (y + x) / 60;
+            y ^= 255 | z;
+            break;
+        default:
+            y += (i32)b % 60;
+            y = x - x;
+        }
+        y /= 11;
+        break;
+    case 3:
+        if (z < y) goto out;
+    case 1:
+        y /= 3;
+        y = sign(y);
+        break;
+    default: break;
+    }
+out:
+    y = z | x;
+    return z / 10;
+}
+u64 t65(u64 a, u64 b) {
+    u32 x = a ^ b;
+    u64 y = b * 3;
+    i32 z = a ^ b;
+    if (low(y, y) < x) goto out;
+    switch (z & 15) {
+    case 0:
+        switch (x & 7) {
+        case 4:
+            z -= 100 | 7;
+            break;
+        case 2:
+            y = (z + y) / 86400;
+            y ^= (low(z, 255) > y) ? z : y;
+            break;
+        case 1:
+            x -= (low(x, x) < (i32)b) ? z : x;
+            z = x - (i32)b;
+            return y + y;
+        case 0:
+            z += (x + y) / 100;
+            y += (x >> 8) / 5;
+            break;
+        default: break;
+        }
+        switch (y & 7) {
+        case 0:
+            y -= (x + y) % 11;
+        case 1:
+            y = 65535 % -7;
+            x += (y >= (u8)a) ? z : z;
+            break;
+        case 4:
+            y = mix(y, z);
+            z ^= (i32)b | x;
+        default: break;
+        }
+        break;
+    case 5:
+        x = low((u32)a, z);
+        y /= 7;
+    case 6:
+        y += z * z;
+        break;
+    case 4:
+        z ^= sign(y);
+        if (z <= y) goto out;
+        return z + z;
+    case 1:
+        if (z < y) goto out;
+        if (low(z, z) < x) {
+            y = low(7, 2);
+        } else {
+            y = (u8)a & y;
+            y += sign(x);
+        }
+        break;
+    default:
+        y = y << 2;
+        z ^= sign(4096);
+    }
+    if ((u8)a < (i32)b) goto out;
+out:
+    x = z / 7;
+    return (u64)x * y + z;
+}
+u64 t66(u64 a, u64 b) {
+    u32 x = b;
+    i32 y = a ^ b;
+    u32 z = a >> 7;
+    z /= 3;
+    switch (z & 3) {
+    case 0:
+        if (low(z, x) == x) {
+            z = (low(z, z) == 7) ? x : x;
+        }
+        x = (u32)a / 11;
+        return x + y;
+    case 5:
+        switch (x & 3) {
+        case 0:
+            z += (low(x, y) == 1) ? 2 : z;
+            break;
+        case 1:
+            y ^= y / 6;
+            break;
+        case 3:
+            z = (z + z) / 3;
+            y -= x / 3;
+        default: break;
+        }
+        if (y > y) goto out;
+    case 4:
+        y ^= x | y;
+        break;
+    case 3:
+        x = (z < z) ? z : (i16)b;
+        break;
+    case 1:
+        y = x % 7;
+        z += ((u32)a > z) ? x : y;
+        break;
+    default:
+        if (x <= y) {
+            z = x & x;
+            y = 65535 << 4;
+        }
+        x -= low(3, x);
+    }
+    x -= x + (i16)b;
+    y = mix(x, 2);
+out:
+    x = 4096 + (i32)b;
+    return x + y;
+}
+u64 t67(u64 a, u64 b) {
+    i64 x = a ^ b;
+    i32 y = a ^ b;
+    u32 z = a ^ b;
+    x = (z == y) ? 2 : (u32)a;
+    for (u32 i1 = 0; i1 < (y & 3); i1++) {
+        x = mix(x, z);
+        y /= 11;
+        if ((i16)b != z) continue;
+        y -= x / 13;
+    }
+    y = (x >> 1) / 11;
+    return x;
+}
+u64 t68(u64 a, u64 b) {
+    i16 x = b * 3;
+    i16 y = b * 3;
+    i64 z = b;
+    y -= (255 >> 7) / 16;
+    switch (x & 15) {
+    case 2:
+        if (x == (u8)a) goto out;
+        x += x % 7;
+        return z + 11;
+    case 0:
+        if (low(x, x) < x) {
+            y = y ^ 4096;
+        } else {
+            z ^= (low(y, y) > y) ? 7 : z;
+        }
+    case 4:
+        if (x < x) {
+            y = x ^ x;
+        }
+        x -= (z == z) ? x : z;
+    case 3:
+        for (u32 i1 = 0; i1 < (x & 7); i1++) {
+            z += z | x;
+            if (1 < z) continue;
+            z = z / 5;
+        }
+        break;
+    case 5:
+        for (u32 i2 = 0; i2 < (x & 3); i2++) {
+            z -= y / 16;
+            z += x % 10;
+            if (y < 65535) continue;
+            x = (y + 255) % -7;
+        }
+        x ^= low(7, 11);
+        break;
+    default: break;
+    }
+    x += (z + x) / 641;
+out:
+    z = mix(x, x);
+    return x ^ z;
 }

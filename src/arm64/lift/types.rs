@@ -282,11 +282,12 @@ impl Facts {
         // Whether some way comes to a `ret` with the first parameter in `x0`.
         let mut gives_back = false;
         let live = whole;
+        let integer = function.returned == super::Returned::Integer;
         for (index, line) in function.lines.iter().enumerate() {
             if let Some((_, &held)) = starts.next_if(|(block, _)| block.start == index) {
                 written = !held;
             }
-            gives_back |= line.kind == Kind::Return && live & !written & 1 != 0;
+            gives_back |= integer && line.kind == Kind::Return && live & !written & 1 != 0;
             let Some(instruction) = &line.instruction else { continue };
             let ops = &instruction.operands;
             let opcode = instruction.opcode;
@@ -383,9 +384,12 @@ impl Facts {
             written |= line.writes;
         }
         returned.wide |= gives_back && !matches!(ty_of(params[0], 0), "u32" | "i32");
-        // `mov w0, #1; b f` returns what `f` does.
-        let leaves = |line: &super::Line| matches!(line.kind, Kind::Jump(to) if !function.range.contains(&to));
-        returned.wide |= function.result_bits > 32 && function.lines.iter().any(leaves);
+        // `mov w0, #1; b f` returns what `f` does, and so does a call behind which nothing changes `x0`. A parameter
+        // that goes back counts with 64 bits there, whatever it has.
+        let called = |line: &super::Line| {
+            super::is_call(line) || matches!(line.kind, Kind::Jump(to) if !function.range.contains(&to))
+        };
+        returned.wide |= function.result_bits > 32 && (!gives_back || function.lines.iter().any(called));
         // The caller gets all of what it has passed, also when the code in between reads the low half.
         params[0].wide |= gives_back && returned.wide;
         split(&mut slots);

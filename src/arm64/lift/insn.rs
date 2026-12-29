@@ -764,10 +764,16 @@ fn load(state: &mut State, instruction: &Instruction, context: &Context<'_>) {
 /// The text of a call of `name` with the arguments in the first `integers` of `x0` to `x7` and `floats` of
 /// `d0` to `d7`. The values of the registers the call changes die
 /// with it (the ones it takes are in its arguments); the values that read those registers, or memory, become
-/// statements first.
-fn called(state: &mut State, name: &str, (integers, floats): (usize, usize)) -> Value {
+/// statements first. The callee reads all of the registers `whole`.
+fn called(state: &mut State, name: &str, (integers, floats): (usize, usize), whole: super::Regs) -> Value {
     let registers = (0..integers).chain((0..floats).map(|register| 32 + register));
     let mut arguments: Vec<Value> = registers.map(|register| state.read(register)).collect();
+    for (register, value) in arguments.iter_mut().enumerate().take(integers) {
+        // The variable of `w1` has zeros above it in the register: with a sign there is a cast in the text.
+        if whole & 1 << register != 0 && state.types.declared_type(trim(&value.text)) == Some("i32") {
+            value.text = crate::c_types::cast(trim(&value.text), "u", 32);
+        }
+    }
     state.clobber(CLOBBERED);
     state.before_write(CLOBBERED, &mut arguments);
     state.before_memory_change(Change::Call, &mut arguments);
@@ -780,7 +786,7 @@ fn called(state: &mut State, name: &str, (integers, floats): (usize, usize)) -> 
 /// A call through a register holding `target` (an authenticated `blraa`).
 fn call_through(state: &mut State, context: &Context<'_>, target: &Value) -> Flow {
     let name = wrap(trim(&target.text));
-    let call = called(state, &name, (context.passes, 0));
+    let call = called(state, &name, (context.passes, 0), 0);
     keep_result(state, context, &call.text, None);
     Flow::Next
 }
@@ -794,7 +800,12 @@ fn call(state: &mut State, context: &Context<'_>, instruction: &Instruction, tai
         _ => branch_target(instruction, context.pc)
             .map_or_else(|| ("fn_unknown".to_owned(), Some(Signature::default())), |target| (context.callee)(target)),
     };
-    let call = called(state, &name, known.map_or((context.passes, 0), |known| (known.integers, known.floats)));
+    let call = called(
+        state,
+        &name,
+        known.map_or((context.passes, 0), |known| (known.integers, known.floats)),
+        known.map_or(0, |known| known.whole),
+    );
     let text = &call.text;
     if tail {
         let gives = context.returned != Returned::Nothing;

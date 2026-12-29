@@ -466,9 +466,12 @@ fn sets_whole(ins: &Instruction) -> bool {
             | Mnemonic::Neg
             | Mnemonic::Not
     );
+    // `shr rax, 3` of a product of 64 bits leaves more than 32 bits, and `shr rax, 35` of a shorter one does not.
+    let shifts = matches!(ins.mnemonic(), Mnemonic::Shr | Mnemonic::Sar) && ins.op1_kind() == OpKind::Immediate8;
+    let shifts = shifts && ins.immediate8() < 32 || ins.mnemonic() == Mnemonic::Shl;
     // `cmovne rax, rcx` chooses one of two longer values.
     let chooses = ins.condition_code() != iced_x86::ConditionCode::None;
-    whole && (chooses || sets && !(constant && ins.mnemonic() == Mnemonic::Mov))
+    whole && (chooses || shifts || sets && !(constant && ins.mnemonic() == Mnemonic::Mov))
 }
 
 /// Whether a variable of which the code reads `bytes` bytes can have the type `ty` (#540).

@@ -234,6 +234,7 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
                 state.stack_args.extend(values);
             }
             state.call = ctx.ssa.stack.passed.call(instruction.ip());
+            notes::cut_signed(ctx, state, instruction, regs);
             let (target, call, float_ret) =
                 call_expr_abi(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
             push_callee_note(ctx, state, target, &mut block.stmts);
