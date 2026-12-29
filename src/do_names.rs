@@ -16,12 +16,13 @@ use std::collections::{BTreeMap, HashSet};
 use crate::goto_elim::leading_pad;
 use crate::idents::has_ident;
 
+const TYPES: [&str; 10] = ["u8", "u16", "u32", "u64", "u128", "i32", "i64", "i128", "f32", "f64"];
+
 /// The type and the name that `line` declares together with a value: `u64 lhs_40 = v_2;`.
 fn declared(line: &str) -> Option<(&str, &str)> {
     let (left, _) = line.trim_start().split_once(" = ")?;
     let (ty, name) = left.rsplit_once(' ')?;
-    let types = ["u8", "u16", "u32", "u64", "u128", "i32", "i64", "i128", "f32", "f64"];
-    types.contains(&ty).then_some((ty, name))
+    TYPES.contains(&ty).then_some((ty, name))
 }
 
 /// `line` without the type of the declaration that it is.
@@ -91,7 +92,7 @@ fn kept_names(line: &str) -> impl Iterator<Item = &str> {
 fn declares(line: &str) -> Option<(&str, &str)> {
     declared(line).or_else(|| {
         let (ty, name) = line.trim().strip_suffix(';')?.split_once(' ')?;
-        kept_names(name).next().is_some_and(|kept| kept == name).then_some((ty, name))
+        (TYPES.contains(&ty) && kept_names(name).next() == Some(name)).then_some((ty, name))
     })
 }
 
@@ -178,12 +179,14 @@ mod tests {
             "    v_1 = rhs_8;",
             "  }",
             "  if (lhs_8 != 2) {",
+            "    return lhs_8;",
         ]
         .map(str::to_owned)
         .to_vec();
         hoist(&mut lines);
         assert_eq!(lines[..3], ["  u32 lhs_8;", "  if (a) {", "    lhs_8 = v_1;"]);
         assert_eq!(lines[3], "    u32 rhs_8 = v_2;");
+        assert_eq!(lines.last().map(String::as_str), Some("    return lhs_8;"));
     }
 
     #[test]

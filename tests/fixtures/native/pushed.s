@@ -410,3 +410,26 @@ function far
  movd ebx, xmm0
  jmp 1b
 ends far
+.section .rodata
+.balign 4
+ways: .long 2f-ways, 3f-ways, 4f-ways, 5f-ways
+.text
+# for (; n; n--) switch (kind & 3): the place of the arm is loaded in front of the loop (#617).
+function turns
+ mov eax, edx
+ test esi, esi
+ je 6f
+ and edi, 3
+ lea rcx, [rip+ways]
+ movsxd r8, [rcx+rdi*4]
+ add r8, rcx
+1: jmp r8
+2: add eax, 9
+ jmp 5f
+3: xor eax, esi
+ jmp 5f
+4: lea eax, [rax+rax*2]
+5: dec esi
+ jne 1b
+6: ret
+ends turns

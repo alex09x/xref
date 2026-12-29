@@ -1,5 +1,5 @@
 /*
- * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #611, #616)
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #611, #616, #617)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -198,6 +198,11 @@ fn a_table_of_numbers_that_starts_like_a_text_is_an_address() -> Test {
     let code = code(PUSHED, "picked")?;
     assert!(code.contains("ptr_1 = 0x20019c;") && !code.contains('"'), "{code}");
     Ok(())
+}
+
+#[test]
+fn the_index_of_a_switch_in_a_loop_is_known_when_its_table_is_read_in_front_of_it() -> Test {
+    has(PUSHED, "turns", &["i64 v_6 = (arg_0 & 3); usize v_4 = v_6;", "switch (v_4) {"])
 }
 
 #[test]
