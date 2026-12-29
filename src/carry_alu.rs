@@ -207,7 +207,15 @@ pub fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
 pub fn subscript(ctx: &FnCtx<'_>, text: String) -> String {
     let parts = text.strip_suffix(']').and_then(|text| text.rsplit_once(")["));
     match parts.filter(|(_, index)| is_pointer(ctx, index)) {
-        Some((array, index)) => format!("{array})[{}]", as_address(index)),
+        // `ptr_2 + 1` adds one element to a number, and the cast takes the first operand.
+        Some((array, index)) => {
+            let first = crate::brackets::operators(index).next().map(|(at, _)| &index[..at]);
+            let index = match first.filter(|first| is_pointer(ctx, first)) {
+                Some(_) => format!("(usize){index}"),
+                None => as_address(index),
+            };
+            format!("{array})[{index}]")
+        }
         None => text,
     }
 }

@@ -576,7 +576,7 @@ pub fn canonical(image: &Image, insns: &mut [Instruction], tables: &[Table]) -> 
         let adds = ins.mnemonic() == Mnemonic::Add
             && ins.op0_kind() == OpKind::Register
             && ins.op1_kind() == OpKind::Memory
-            && ins.memory_index() != Register::None;
+            && (ins.memory_index() != Register::None || ins.memory_base() != Register::None);
         let held = known.as_ref()?.of(ins.op0_register()).filter(|_| adds)?;
         Some((ins.ip(), u64::from(held)))
     };
