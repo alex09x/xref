@@ -1150,7 +1150,7 @@ Compilers multiply by a magic number when the divisor is a constant. `level` in
 
 <!-- xref:run max=40 -->
 ```console
-$ xref -b pushed.x86_64.elf c 0x201641
+$ xref -b pushed.x86_64.elf c 0x2016e1
 ```
 <!-- /xref -->
 
@@ -1252,7 +1252,8 @@ Other forms that a listing can have:
   its register before it jumps (v0.14.16), or stores something else in its place on the stack (v0.14.17).
   `old_5d53ca_at8` is the old value of 4 or 8 bytes inside of a number, here from byte 8 on (v0.14.16).
 - `(usize)ptr_1 & 7` and `v_2 + (usize)ptr_1` have the cast because C has no bit operation for a pointer
-  and adds no two pointers (v0.14.15).
+  and adds no two pointers (v0.14.15). It shifts and multiplies none either: `(usize)ptr_1 << 1` (v0.14.17).
+- `(i32)total` is a load with a sign from a global variable that has a name and no type (v0.14.17).
 - `switch (((arg_0 * 2) & 6) / 2)` jumps through a table of which the index reaches only every second
   entry, and `switch (v_1 / 4)` through one whose index the code has multiplied before (v0.14.15).
 - `(i32)x` for an `fistp` is a cast from C: the code sets the rounding of the control word around

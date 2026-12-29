@@ -223,12 +223,12 @@ pub fn step_bin(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: 
             rhs = crate::c_types::stored(&rhs, bits).into();
         }
     }
-    // C has no bit operations for a pointer, `(usize)ptr_1 & 7`, and adds no two.
-    if matches!(m, Mnemonic::And | Mnemonic::Or | Mnemonic::Xor) && is_pointer(ctx, &lhs) {
+    // C has no bit operations for a pointer, `(usize)ptr_1 & 7`, multiplies none and adds no two.
+    if !matches!(m, Mnemonic::Add | Mnemonic::Sub) && is_pointer(ctx, &lhs) {
         lhs = as_address(&lhs);
     }
     let number = match m {
-        Mnemonic::And | Mnemonic::Or | Mnemonic::Xor => true,
+        Mnemonic::And | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Imul => true,
         Mnemonic::Add => is_pointer(ctx, &lhs),
         Mnemonic::Sub => !is_pointer(ctx, &lhs),
         _ => false,

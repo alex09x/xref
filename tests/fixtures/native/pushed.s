@@ -320,6 +320,18 @@ function shifted
  movzx eax, al
  ret
 ends shifted
+# p = p[1] when p is not 0, and p * 2 + *(long *)q
+function doubled
+ mov rax, rdi
+ test rax, rax
+ je 1f
+ mov rax, [rax+8]
+1: mov rcx, rax
+ shl rcx, 1
+ add rcx, [rsi]
+ mov rax, rcx
+ ret
+ends doubled
 # The bits of a float, in a block behind a call that returns a double.
 function far
  push rbx

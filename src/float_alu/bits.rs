@@ -134,7 +134,7 @@ fn sets(ctx: &FnCtx<'_>, at: usize, register: Register) -> Sets {
     Sets::Type(super::masked_type(ctx.image, &ctx.ssa.insns, at).or_else(|| super::lifted_type(ins)))
 }
 
-/// The instructions that can run right before the one at `at`; none when a jump table leads to it.
+/// The instructions that can run right before the one at `at`: none for the entry.
 fn before(ctx: &FnCtx<'_>, at: usize) -> Vec<usize> {
     let insns = &ctx.ssa.insns;
     let falls = |&last: &usize| {
@@ -146,17 +146,20 @@ fn before(ctx: &FnCtx<'_>, at: usize) -> Vec<usize> {
         return last.into_iter().collect();
     }
     let ip = insns[at].ip();
-    let jumps = (0..insns.len()).filter(|&from| crate::scan::branch_target(&insns[from]) == Some(ip));
-    jumps.chain(last.filter(falls)).collect()
+    let tables: Vec<_> = ctx.tables.iter().filter(|table| table.arms.contains(&ip)).collect();
+    let leads = |from: &usize| {
+        let jump = &insns[*from];
+        crate::scan::branch_target(jump) == Some(ip) || tables.iter().any(|table| table.jumps_at(jump.ip()))
+    };
+    (0..insns.len()).filter(leads).chain(last.filter(falls)).collect()
 }
 
 /// The type of the number that the code in front of `ins_idx` has put into `register`: that of the last
-/// instruction or call that sets it on every way to it.
+/// instruction or call that sets it on every way to it, none when one comes from the entry.
 fn last_type(ctx: &FnCtx<'_>, ins_idx: usize, register: Register) -> Option<&'static str> {
     /// How many instructions to look at.
     const FAR: usize = 4000;
-    let register = register.full_register();
-    let (mut open, mut seen) = (vec![(ins_idx, register)], HashSet::new());
+    let (mut open, mut seen) = (vec![(ins_idx, register.full_register())], HashSet::new());
     let mut found = None;
     while let Some((at, held)) = open.pop() {
         if !seen.insert((at, held)) {
@@ -164,7 +167,7 @@ fn last_type(ctx: &FnCtx<'_>, ins_idx: usize, register: Register) -> Option<&'st
         }
         let last = before(ctx, at);
         if last.is_empty() || seen.len() > FAR {
-            return last_above(ctx, ins_idx, register);
+            return None;
         }
         for at in last {
             match sets(ctx, at, held) {
@@ -176,18 +179,6 @@ fn last_type(ctx: &FnCtx<'_>, ins_idx: usize, register: Register) -> Option<&'st
         }
     }
     found
-}
-
-/// The same of the last instruction above, for code that a jump table leads to.
-fn last_above(ctx: &FnCtx<'_>, ins_idx: usize, mut register: Register) -> Option<&'static str> {
-    for at in (0..ins_idx).rev() {
-        match sets(ctx, at, register) {
-            Sets::Nothing => {}
-            Sets::Copy(source) => register = source,
-            Sets::Type(ty) => return ty,
-        }
-    }
-    None
 }
 
 /// Follows the register that `ins_idx` sets to the end of its block, a write or a call.

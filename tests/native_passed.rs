@@ -1,5 +1,5 @@
 /*
- * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #609)
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #611)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -204,8 +204,9 @@ fn a_shift_of_a_byte_takes_a_byte_of_a_constant() -> Test {
 }
 
 #[test]
-fn bts_of_a_pointer_is_a_number() -> Test {
-    has(PUSHED, "marked", &["return (v_1 ^ ((usize)arg_0 | 0x100000000000));"])
+fn a_pointer_is_a_number_for_bts_and_for_shifts() -> Test {
+    has(PUSHED, "marked", &["return (v_1 ^ ((usize)arg_0 | 0x100000000000));"])?;
+    has(PUSHED, "doubled", &["return (((usize)ptr_1 << 1) + *(u64 *)(arg_1));"])
 }
 
 #[test]

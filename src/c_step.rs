@@ -83,6 +83,13 @@ impl FnCtx<'_> {
             let whole = self.types.as_number(&text, false, 32);
             return format!("(u8)({} >> 8)", crate::simplify::grouped(&whole));
         }
+        // `mov eax, 0xfffffff5` and `al` is 0xf5.
+        if instruction.op_kind(idx) == OpKind::Register
+            && let bits @ (8 | 16) = instruction.op_register(idx).size() * 8
+            && let Some(number) = crate::c_types::number(&text).filter(|number| number >> bits != 0)
+        {
+            return crate::expr::num(number & ((1 << bits) - 1));
+        }
         let memory = instruction.op_kind(idx) == OpKind::Memory;
         if let Some(at) = state.cur_norm_sp.filter(|at| memory && self.ssa.stack.split.contains(at))
             && instruction.memory_size().size() == 16
