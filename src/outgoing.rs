@@ -152,21 +152,20 @@ pub fn keep_passed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
     }
 }
 
-/// GCC loads another value into the register of an index before it jumps: when `lines` since `from`, those of `ins`,
-/// change a variable in the index of the `switch`, that gets the old value.
-pub fn keep_index(ctx: &FnCtx<'_>, state: &mut State, ins_idx: usize, (from, lines): (usize, &mut Vec<String>)) {
+/// GCC loads another value into the register or the slot of an index before it jumps: when `lines` since `from`, those
+/// of `ins`, change a variable in the index of the `switch`, that gets the old value.
+pub fn keep_index(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, (from, lines): (usize, &mut Vec<String>)) {
     let Some(index) = state.switch_idx.as_mut() else { return };
-    if let Some(web) = ctx.ssa.metas[ins_idx].def_web {
-        let name = &ctx.ssa.webs[web].name;
-        let changes = |line: &String| line.starts_with(&format!("{name} = "));
-        if crate::idents::has_ident(index, name) && lines.iter().skip(from).any(changes) {
-            let old = format!("old_{:x}", ctx.ssa.insns[ins_idx].ip());
-            let unit = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
-            let ty = ctx.types.declared_type(name).filter(|ty| !ty.ends_with('*')).unwrap_or(unit);
-            lines.insert(from, format!("{ty} {old} = {name};"));
-            *index = crate::idents::replace_ident(index, name, &old);
-        }
-    }
+    let changed = |line: &String| {
+        let name = line.split_once(" = ").map(|(name, _)| name)?;
+        (ctx.types.declared_type(name).is_some() && crate::idents::has_ident(index, name)).then(|| name.to_owned())
+    };
+    let Some(name) = lines.iter().skip(from).find_map(changed) else { return };
+    let old = format!("old_{:x}", ins.ip());
+    let unit = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+    let ty = ctx.types.declared_type(&name).filter(|ty| !ty.ends_with('*')).unwrap_or(unit);
+    lines.insert(from, format!("{ty} {old} = {name};"));
+    *index = crate::idents::replace_ident(index, &name, &old);
 }
 
 /// Notes that `ins` stores the value `text`.

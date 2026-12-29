@@ -324,7 +324,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     crate::outgoing::overwrite(ctx, state, instruction);
     crate::outgoing::keep_passed(ctx, state, instruction, ins_idx, &mut block.stmts);
     step_instruction(ctx, state, instruction, ins_idx, block);
-    crate::outgoing::keep_index(ctx, state, ins_idx, (from, &mut block.stmts));
+    crate::outgoing::keep_index(ctx, state, instruction, (from, &mut block.stmts));
     let meta = &ctx.ssa.metas[ins_idx];
     for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
         crate::outgoing::assigned(state, &ctx.ssa.webs[web].name);
