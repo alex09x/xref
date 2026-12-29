@@ -92,7 +92,7 @@ query 0xd57c0..0xd6301
 *Output cut here: lines 1–40 of 46 shown.*
 
 ```stderr
-xref: load 728.9µs, total 12.1ms
+xref: load 710.2µs, total 12.2ms
 ```
 <!-- /xref -->
 
@@ -111,5 +111,5 @@ xref: load 728.9µs, total 12.1ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.14 (the remapped Linux x86-64 release build of f2f8ebf9, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `xref-v0.0.2.stripped` = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.15 (the remapped Linux x86-64 release build of 5fb2615c, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `xref-v0.0.2.stripped` = stripped xref 0.0.2. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -1,5 +1,5 @@
-<!-- translation-source: d9a53e837d6c2464cc6531926a5408216bd2f139 -->
-> Este documento é uma tradução da versão em inglês disponível no commit [`d9a53e8`](https://github.com/alex09x/xref/blob/d9a53e837d6c2464cc6531926a5408216bd2f139/README.md). A versão canônica e mais atualizada está sempre no [README em inglês](https://github.com/alex09x/xref/blob/main/README.md).
+<!-- translation-source: 5fb2615ce7e8018fecea5743c67a15c9b209d5f8 -->
+> Este documento é uma tradução da versão em inglês disponível no commit [`5fb2615`](https://github.com/alex09x/xref/blob/5fb2615ce7e8018fecea5743c67a15c9b209d5f8/README.md). A versão canônica e mais atualizada está sempre no [README em inglês](https://github.com/alex09x/xref/blob/main/README.md).
 
 <div align="center">
 
@@ -372,11 +372,11 @@ $ xref -b xref.stripped diff-c --other xref-v0.0.2.stripped 0xd57c0
 === diff 0xd57c0..0xd6301 (current) vs 0xd5530..0xd6071 (other, score 1384: locs:240 strs:0 imms:4 disps:10 nbrs:105 size:0xb41 callees:8 same-code:+1000) ===
   ...
       }
-      @var_11 = (@slot_10 + @var_8);
--     const void *@var_57 = 0xc2bc;
-+     const void *@var_57 = 0xc518;
-      @var_32 = @slot_9;
-      switch (*(u64 *)(@var_11)) {
+      const void *@var_56 = (@slot_10 + @var_42);
+-     usize @var_57 = 0xc2bc;
++     usize @var_57 = 0xc518;
+      @var_29 = @slot_9;
+      switch (*(u64 *)(@var_56)) {
   ...
 ```
 
