@@ -1,0 +1,11 @@
+{
+  "version": "0.14.15",
+  "new": [
+    "c: 32-bit code"
+  ],
+  "headline": "32-bit shared libraries",
+  "subline": "Position-independent i386 code has its strings, imports and switch arms.",
+  "page": "c",
+  "example": "Position-independent 32-bit code",
+  "keep": "^(\\$|unk32|u32|  |})"
+}

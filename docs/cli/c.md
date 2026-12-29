@@ -1025,6 +1025,20 @@ xref: load 42.1µs, total 717.1µs
 ```
 <!-- /xref -->
 
+### Position-independent 32-bit code
+
+32-bit code cannot name data by its distance from the instruction. With `-fpic` a function asks for its
+own address first, `call next; next: pop eax` from clang and a call of `__x86.get_pc_thunk.ax` from GCC,
+and counts everything from the global offset table. `c` computes these addresses, so the listing names
+strings, variables, imports and the arms of a `switch` as it does for other code. `say` and `choose` are
+from `tests/fixtures/native/position.c`, built as a shared library:
+
+<!-- xref:run max=70 -->
+```console
+$ xref -b position.i386.so c 0x15e0 0x1670
+```
+<!-- /xref -->
+
 ### A string instruction
 
 `append` in `tests/fixtures/native/strings.c` copies bytes with `rep movsb` and writes a 0
@@ -1107,6 +1121,18 @@ Other forms that a listing can have:
   bottom, for values that live over the end of a block. `(f80)*(f64 *)(p) * *(f64 *)(q)` has the cast
   because C would compute it with 53 bits of precision and the unit does it with 64. Constants have
   as many digits as they need, `3.1415926535897932385L`, and `fldpi` is `M_PIl` (v0.14.14).
+- `scalbl(x, truncl(y))` is `fscale`, which takes an exponent of any size. With an exponent of 32 bits
+  it is `ldexpl(x, n)` (v0.14.15).
+- `cc_b_401317 = v_1 < 10;` names a condition that depends on the way the code came: two blocks leave the
+  flags for one `cmovb` or jump behind them, and each says what the condition is (v0.14.15).
+- `u32 ret_2013f0 = change(arg_0);` is a call that stands in an expression with a load from memory or with
+  another call. C does not say which of them comes first, so the call has a line of its own (v0.14.15).
+- `slot_m4 = arg_0;` in 32-bit code can be `push`: another block, a call or a store stands between
+  the push and the call that takes the value (v0.14.15).
+- `(usize)ptr_1 & 7` and `v_2 + (usize)ptr_1` have the cast because C has no bit operation for a pointer
+  and adds no two pointers (v0.14.15).
+- `switch (((arg_0 * 2) & 6) / 2)` jumps through a table of which the index reaches only every second
+  entry, and `switch (v_1 / 4)` through one whose index the code has multiplied before (v0.14.15).
 - `(i32)x` for an `fistp` is a cast from C: the code sets the rounding of the control word around
   the store, and the listing leaves the control word out. With another rounding it is
   `llrintl(x)`, `floorl(x)` or `ceill(x)` (v0.14.14).
@@ -1117,7 +1143,8 @@ Other forms that a listing can have:
   of two doubles or four floats at once. For one number the same instruction is `fabs(x)`
   (v0.14.14).
 - `*(u32 *)((u8 *)&slot_18 + 4)` is a part of a number on the stack that the code moves in halves
-  (v0.14.14).
+  (v0.14.14). So is a byte or a word of a whole number: `*(u8 *)&slot_m4 = 7;` leaves the other three
+  bytes (v0.14.15).
 - `v_1 = (v_1 | 0xc00);` is `or ah, 0xc`: the second byte of a register is a part of its variable
   (v0.14.14).
 - `v_1 = rcx; /* after cpuid */` names what an instruction without pseudo-C has left in a register
@@ -1180,7 +1207,18 @@ v0.14.14:
   80 bits of the result count. Only x86-64 has this type, so the check needs a host that runs such
   code: Linux on x86-64, or macOS with Rosetta.
 
-Not in these functions: packed vectors, `switch`, recursion, structures passed by value, and
+`scripts/roundtrip_globals.py` does the same for code with global variables, tables, `switch` and calls,
+starting with v0.14.15. It covers 32-bit code (`--32`) and position-independent code (`--pic`), compares the
+globals too, and takes the objects of another compiler with `--objects`:
+
+```sh
+python3 scripts/roundtrip_globals.py --32 --pic target/release/xref 60 7 8 9
+```
+
+`60` is the number of functions for each of the seeds behind it. The programs are for Linux. On another
+host `--keep DIR` writes them to a folder, to run them elsewhere.
+
+Not in these functions: packed vectors, recursion, structures passed by value, and
 fields shorter than 8 bytes in a structure on the stack.
 
 ## Limits
