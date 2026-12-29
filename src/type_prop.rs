@@ -148,7 +148,8 @@ fn collect_evidence(image: &Image, locs: &[Location], runtime: &RuntimeMap, ssa:
         for &(reg, web) in &meta.read_webs[..usize::from(meta.read_cnt)] {
             // Nothing has cut a parameter or a result that goes on to a callee as it is.
             let sets = ssa.webs[web].defs.iter().any(|&at| sets_whole(&ssa.insns[at]));
-            let whole = ssa.webs[web].is_param.is_some() || ev[web].has(EV_ALL_CALL) || sets;
+            let parameter = ssa.webs[web].is_param.is_some() || ssa.webs[web].init_from_arg.is_some();
+            let whole = parameter || ev[web].has(EV_ALL_CALL) || sets;
             let handed_on = callee.filter(|_| whole).map_or(0, |callee| crate::passed_bytes::read(image, callee, reg));
             // `mov rax, rsi; mov [rdi], eax; ret` returns all of the parameter, and `mov rax, [rdi]` all that it
             // loads.

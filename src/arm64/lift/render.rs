@@ -93,7 +93,15 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     let types = Types::declarations(signature.iter().map(String::as_str).chain(text.lines()));
     let types = super::results::typed(types, &function, &|target| super::callee_at(image, target));
     let types = if lifted.returned == Returned::Integer { types.returning(facts.return_ty()) } else { types };
-    let number = |name: &str, signed, bits| types.as_number(name, signed, bits);
+    let number = |name: &str, signed: bool, bits| {
+        // C divides no address: `(u64)ptr_6 / 125`.
+        let address =
+            name.starts_with("ptr_") || signature.iter().any(|parameter| parameter.ends_with(&format!("*{name}")));
+        if address {
+            return crate::c_types::cast(name, if signed { "i" } else { "u" }, bits);
+        }
+        types.as_number(name, signed, bits)
+    };
     let (bits, negative) = (|name: &str| types.bound(name), |name: &str| types.is_negative(name));
     let cast = |text: &str, part, after: &str| types.cast_for(text, part, after);
     let dividends = Variables { number: &number, bits: &bits, negative: &negative, cast: &cast };
