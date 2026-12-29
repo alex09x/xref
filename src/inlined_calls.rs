@@ -144,11 +144,11 @@ fn print_where_made(state: &mut State, block: &mut Block, at: usize, line: impl 
 }
 
 /// What stands for the call in a text that is looked at without it.
-const CALL: &str = "\u{1}";
+pub const CALL: &str = "\u{1}";
 
 /// Whether the statement `line` loads from memory at an address that does not come from the call itself: the place
 /// that it stores to is no load.
-fn loads(line: &str) -> bool {
+pub fn loads(line: &str) -> bool {
     let line = crate::c::find_comment_outside_str(line).map_or(line, |at| &line[..at]);
     let (to, value) = line.split_once(" = ").unwrap_or(("", line));
     // The operand behind a cast to a pointer, `*(u32 *)(p + 4)` and `((u8 *)p)[i]`.

@@ -1,5 +1,5 @@
 /*
- * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604)
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -109,6 +109,16 @@ fn a_long_double_that_is_pushed_is_one_argument() -> Test {
 #[test]
 fn a_float_parameter_can_be_the_result() -> Test {
     has(PUSHED, "least", &["f32 least(f80 arg_6, f32 arg_f0, f32 arg_f1)", "arg_f0 = arg_f1;", "return arg_f0;"])
+}
+
+#[test]
+fn a_call_with_a_number_runs_before_a_load_in_the_same_expression() -> Test {
+    has(PUSHED, "weigh", &["= mean(arg_f0); return (fp_", "* *(f64 *)("])
+}
+
+#[test]
+fn a_complement_is_cut_to_the_width_that_the_code_reads() -> Test {
+    has(PUSHED, "mask", &["((u16)(~(arg_0 < 4 ? 0xffffffff : 0)) + arg_1)"])
 }
 
 #[test]

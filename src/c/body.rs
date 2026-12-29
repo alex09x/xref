@@ -137,7 +137,8 @@ pub(super) fn finish_c_body(
         crate::fpu::text::drop_unread(&mut lines);
     }
     if fold_floats {
-        crate::float_inline::inline_float_temps(&mut lines);
+        let open = ssa.stack.slots.values().filter(|slot| slot.addr_taken).map(|slot| stack_name(slot.offset));
+        crate::float_inline::inline_float_temps(&mut lines, &open.collect::<Vec<_>>());
     }
     crate::float_inline::declare_once(&mut lines);
     let number = |name: &str| {

@@ -60,6 +60,15 @@ fn reads_memory(code: &str) -> bool {
     code.contains("*(") || code.contains('[') || code.contains("->") || code.contains("slot_")
 }
 
+/// Whether the statement `code` loads from memory next to the value `name`. C does not say whether a call in the place of
+/// `name` runs before that, and the callee can change what is there (#606).
+fn loads_beside(code: &str, name: &str, open: &[String]) -> bool {
+    let around = crate::idents::replace_ident(code, name, crate::inlined_calls::CALL);
+    let value = around.split_once(" = ").map_or(around.as_str(), |(_, value)| value);
+    let changed = |slot: &String| crate::idents::has_ident(value, slot);
+    crate::inlined_calls::loads(&around) || open.iter().any(changed) || crate::idents::has_global(value)
+}
+
 /// Whether `line` runs once and as a whole; `tests` says that the head of an `if` counts.
 fn is_plain_statement(line: &str, tests: bool) -> bool {
     let code = find_comment_outside_str(line).map_or(line, |idx| &line[..idx]).trim();
@@ -90,7 +99,8 @@ fn substitute(line: &str, name: &str, rhs: &str) -> Option<String> {
     Some(format!("{}{value}{}", &line[..pos], &line[pos + name.len()..]))
 }
 
-pub fn inline_float_temps(lines: &mut Vec<String>) {
+/// Folds the temporaries of `lines`; `open` are the variables on the stack whose addresses a callee can have.
+pub fn inline_float_temps(lines: &mut Vec<String>, open: &[String]) {
     let mut uses: HashMap<String, Vec<usize>> = HashMap::new();
     for (l, line) in lines.iter().enumerate() {
         for id in line_idents(line).into_iter().filter(|id| id.starts_with("fp_")) {
@@ -120,6 +130,7 @@ pub fn inline_float_temps(lines: &mut Vec<String>) {
             // C does not always compute what stands behind `&&`, `||` or `?`.
             || (rhs_call && ["&&", "||", " ? "].iter().any(|operator| use_code.contains(operator)))
             || ((rhs_call || rhs_mem) && has_call(use_code))
+            || (rhs_call && loads_beside(use_code, &name, open))
             || !between.iter().all(|&l| parse_def(&lines[l]).is_some_and(|d| !has_call(d.rhs)))
         {
             continue;
@@ -175,7 +186,7 @@ mod tests {
 
     fn run(src: &[&str]) -> Vec<String> {
         let mut lines: Vec<String> = src.iter().map(|s| (*s).to_owned()).collect();
-        inline_float_temps(&mut lines);
+        inline_float_temps(&mut lines, &["slot_8".to_owned()]);
         lines
     }
 
@@ -188,6 +199,18 @@ mod tests {
             "  return fp_35;",
         ]);
         assert_eq!(out, vec!["  return ((f64)(u64)(arg_0) / arg_f0);".to_owned()]);
+    }
+
+    #[test]
+    fn a_call_keeps_its_line_next_to_what_the_callee_can_change() {
+        for beside in ["*(f64 *)(arg_0)", "slot_8", "weight"] {
+            let lines = [String::from("  f64 fp_1 = mean(arg_f0);"), format!("  return (fp_1 * {beside});")];
+            assert_eq!(run(&lines.each_ref().map(|line| &**line)), lines);
+        }
+        assert_eq!(
+            run(&["  f64 fp_1 = mean(arg_f0);", "  return (fp_1 * slot_10);"]),
+            ["  return (mean(arg_f0) * slot_10);"]
+        );
     }
 
     #[test]

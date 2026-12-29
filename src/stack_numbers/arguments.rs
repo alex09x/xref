@@ -63,7 +63,7 @@ pub fn joined(ty: &str, places: &[String], numbers: &HashMap<String, &str>) -> O
             .all(|(text, inside)| *text == part_of(name, inside, unit))
     {
         // Another call can take a longer number from the same place.
-        let own = numbers.get(name).is_none_or(|own| *own == ty) || !matches!(ty, F32 | F64 | F80);
+        let own = numbers.get(name) == Some(&ty) || !matches!(ty, F32 | F64 | F80);
         return Some(if own { name.to_owned() } else { part_of(name, 0, ty) });
     }
     // The parts of one number behind a pointer.
@@ -152,7 +152,10 @@ mod tests {
     fn two_pushes_pass_one_number() {
         let types = BTreeMap::from([(0, "f80"), (2, "f80")]);
         let pushed = [part_of("arg_6", 0, "u64"), part_of("arg_6", 8, "u64"), "fp_1".to_owned(), String::new()];
-        assert_eq!(arguments(&pushed, Some(&types), &HashMap::new()), ["arg_6", "fp_1"]);
+        let numbers = HashMap::from([("arg_6".to_owned(), "f80")]);
+        assert_eq!(arguments(&pushed, Some(&types), &numbers), ["arg_6", "fp_1"]);
+        // A slot that is declared as something else gives the bytes.
+        assert_eq!(arguments(&pushed, Some(&types), &HashMap::new()), ["*(f80 *)&arg_6", "fp_1"]);
         // 2.5 as its 64 bits of mantissa and the word above them.
         let constant = ["0xa000000000000000".to_owned(), "0x4000".to_owned()];
         assert_eq!(arguments(&constant, Some(&types), &HashMap::new()), ["2.5"]);

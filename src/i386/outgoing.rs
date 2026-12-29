@@ -100,9 +100,6 @@ pub fn passed_late(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, text: &str
 /// Whether `text` can have another value behind what stands in `crossed`: it loads from memory, or names a place on
 /// the stack that is written there.
 fn changes(ctx: &FnCtx<'_>, state: &State, text: &str, crossed: &Crossed) -> bool {
-    // The variables that stand for registers, which `keep_passed` looks after, and the types in casts.
-    const REGISTERS: [&str; 6] = ["v_", "ptr_", "fp_", "old_", "x87_", "prod_"];
-    const TYPES: [&str; 5] = ["void", "const", "usize", "struct", "NULL"];
     if crate::outgoing::is_simple(text) && text.starts_with(['"', '&']) {
         return false;
     }
@@ -120,20 +117,18 @@ fn changes(ctx: &FnCtx<'_>, state: &State, text: &str, crossed: &Crossed) -> boo
     };
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut names = text.split(|c| !word(c)).filter(|name| name.starts_with(|c: char| c.is_ascii_alphabetic()));
-    let changed = names.clone().any(|name| {
+    // `keep_passed` looks after the variables that stand for registers.
+    let changed = names.any(|name| {
         local(name).is_some_and(|(at, bytes, open)| {
             crossed.memory && open
                 || crossed.stack.iter().any(|&place| place + crate::abi::ptr() > at && place < at + bytes)
         })
     });
-    let global = |name: &str| {
-        let number = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
-        let ty = TYPES.contains(&name) || !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
-        local(name).is_none() && !ty && !REGISTERS.iter().any(|start| name.starts_with(start))
-    };
     let loads = text.contains("*(") || text.contains('[') || text.contains("->");
     let calls = text.match_indices('(').any(|(at, _)| text[..at].ends_with(word));
-    changed || (loads || calls) && (crossed.memory || crossed.local) || crossed.memory && names.any(global)
+    changed
+        || (loads || calls) && (crossed.memory || crossed.local)
+        || crossed.memory && crate::idents::has_global(text)
 }
 
 /// The stack arguments of the next call: as many as it takes when that is known, else what the code has pushed and the

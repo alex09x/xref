@@ -369,6 +369,9 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
                     let at = place - ssa.stack.frame_sp;
                     let start = start.map(|start| start - ssa.stack.frame_sp);
                     let Some(ty) = number else { return crate::stack_numbers::name_at(&ssa.stack, at, start) };
+                    if let Some(part) = crate::stack_numbers::number_inside(&ssa.stack, at, ty) {
+                        return part;
+                    }
                     let name = crate::expr::stack_name(at);
                     let own = ctx.types.declared_type(&name) == Some(ty);
                     if own { name } else { crate::stack_numbers::part_of(&name, 0, ty) }

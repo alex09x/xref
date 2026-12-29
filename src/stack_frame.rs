@@ -71,6 +71,8 @@ pub struct StackFrame {
     pub split: BTreeSet<i64>,
     /// The numbers that the code also moves in parts, with their types ([`crate::stack_numbers`]).
     pub numbers: BTreeMap<i64, &'static str>,
+    /// Where the number starts that an instruction reads a part of, when numbers in the places around it overlap.
+    pub owners: HashMap<u64, i64>,
     pub sp_exact: bool,
     /// The instructions that save registers for the caller or restore them ([`crate::saves`]).
     pub saves: HashSet<u64>,

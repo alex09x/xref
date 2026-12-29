@@ -84,6 +84,32 @@ function count
  .cfi_def_cfa_offset 8
  ret
 ends count
+# weigh(x, p) = mean(x) * p[1]: the callee can change p[1], which is loaded behind the call.
+function mean
+ inc dword ptr [var]
+ addsd xmm0, xmm0
+ ret
+ends mean
+function weigh
+ push rbx
+ .cfi_def_cfa_offset 16
+ .cfi_offset rbx, -16
+ mov rbx, rdi
+ call mean
+ mulsd xmm0, [rbx+8]
+ pop rbx
+ .cfi_def_cfa_offset 8
+ ret
+ends weigh
+# x < 4 ? 0 : 0xffff
+function mask
+ cmp edi, 4
+ sbb eax, eax
+ not eax
+ movzx eax, ax
+ add eax, esi
+ ret
+ends mask
 function caller
  sub rsp, 8
  .cfi_def_cfa_offset 16

@@ -478,7 +478,12 @@ fn holds(ty: &str, bytes: u8) -> bool {
     bits.is_none_or(|bits| bits >= bytes.saturating_mul(8))
 }
 
-fn unify_webs(web_ty: &mut [&'static str], read: &[u8], a: usize, b: usize) {
+/// `ev` says which of the variables the code multiplies or shifts: those take no address.
+fn unify_webs(web_ty: &mut [&'static str], (read, ev): (&[u8], &[WebEv]), a: usize, b: usize) {
+    let refuses = |web: usize, other: usize| ev[web].has(EV_NUMBER) && web_ty[other].ends_with('*');
+    if refuses(a, b) || refuses(b, a) {
+        return;
+    }
     if web_ty[a] == "unk64" && web_ty[b] != "unk64" && holds(web_ty[b], read[a]) {
         web_ty[a] = web_ty[b];
     } else if web_ty[b] == "unk64" && web_ty[a] != "unk64" && holds(web_ty[a], read[b]) {
@@ -529,7 +534,7 @@ impl LocalTypes {
                         && ins.op1_kind() == OpKind::Register
                         && let Some(sw) = meta.web_of_read(ins.op1_register())
                     {
-                        unify_webs(&mut web_ty, &read, dw, sw);
+                        unify_webs(&mut web_ty, (&read, &web_ev), dw, sw);
                     } else if m == Mnemonic::Lea
                         && !ins.is_ip_rel_memory_operand()
                         && web_ty[dw] == "unk64"
@@ -565,11 +570,11 @@ impl LocalTypes {
                     && let (Some(w0), Some(w1)) =
                         (meta.web_of_read(ins.op0_register()), meta.web_of_read(ins.op1_register()))
                 {
-                    unify_webs(&mut web_ty, &read, w0, w1);
+                    unify_webs(&mut web_ty, (&read, &web_ev), w0, w1);
                 }
             }
         }
-        numbers_in_slots(ssa, &mut slot_ty);
+        numbers_in_slots(ssa, &web_ev, (&mut web_ty, &mut slot_ty));
         written_through_copies(ssa, &mut web_ty);
         for (web, ty) in ssa.webs.iter().zip(&mut web_ty) {
             *ty = as_read(web, ty);
@@ -603,14 +608,27 @@ fn copies_address(ins: &Instruction, meta: &InsnMeta, to: usize, web_ty: &[&'sta
 }
 
 /// `imul ecx, [rsp+8]` of a place that has held an address before: the variable is no pointer.
-fn numbers_in_slots(ssa: &SsaCfg, slot_ty: &mut HashMap<i64, &'static str>) {
-    for ins in &ssa.insns {
+fn numbers_in_slots(
+    ssa: &SsaCfg,
+    ev: &[WebEv],
+    (web_ty, slot_ty): (&mut [&'static str], &mut HashMap<i64, &'static str>),
+) {
+    // A copy of such a slot is a number, too.
+    for (web, ty) in ev.iter().zip(web_ty).filter(|(web, _)| web.has(EV_NUMBER)) {
+        if ty.ends_with('*') && web.loads + web.stores == 0 {
+            *ty = "unk64";
+        }
+    }
+    for (ins, meta) in ssa.insns.iter().zip(&ssa.metas) {
         use Mnemonic as M;
         let computes = matches!(
             ins.mnemonic(),
             M::Imul | M::Mul | M::Div | M::Idiv | M::Shl | M::Shr | M::Sar | M::Rol | M::Ror | M::Neg
         );
-        let slot = ssa.stack.norm_by_ip.get(&ins.ip()).filter(|_| computes).and_then(|norm| slot_ty.get_mut(norm));
+        // `mov rax, [rsp+8]; shl rax, 32`
+        let loaded = ins.mnemonic() == M::Mov && meta.def_web.is_some_and(|web| ev[web].has(EV_NUMBER));
+        let norm = ssa.stack.norm_by_ip.get(&ins.ip()).filter(|_| computes || loaded);
+        let slot = norm.and_then(|norm| slot_ty.get_mut(norm));
         if let Some(ty) = slot.filter(|ty| ty.ends_with('*')) {
             *ty = if crate::abi::ptr() == 4 { "u32" } else { "unk64" };
         }

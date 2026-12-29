@@ -296,6 +296,7 @@ impl SsaCfg {
             })
             .collect();
         let pushed: Vec<i64> = stack.passed.named().map(|place| place - stack.frame_sp).collect();
+        stack.owners = crate::stack_numbers::owners(&graph.insns, (&graph.block_ranges, &graph.succs), &stack);
         stack.numbers = crate::stack_numbers::find(&graph.insns, &stack, &pushed);
         let mut fpu = graph.fpu;
         if let Some(fpu) = &mut fpu {

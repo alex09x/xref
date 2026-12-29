@@ -23,9 +23,11 @@ use crate::sig::xmm::{F32, F64};
 use crate::stack_frame::StackFrame;
 
 mod arguments;
+mod owners;
 pub mod parts;
 
 pub use arguments::{arguments, joined};
+pub use owners::owners;
 
 /// A whole number of 64 bits that `fild` and `fistp` move in 32-bit code.
 const I64: &str = "i64";
@@ -210,6 +212,9 @@ pub fn part_of(name: &str, inside: i64, ty: &str) -> String {
 /// The number that `ins` reads or writes a part of, and where in it.
 pub fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
     let at = *stack.norm_by_ip.get(&ins.ip())?;
+    if let Some(&start) = stack.owners.get(&ins.ip()) {
+        return Some((start, at - start));
+    }
     // A push reads its operand and writes elsewhere.
     let passed = stack.passed.number_of(ins.ip()).filter(|_| ins.mnemonic() != Mnemonic::Push);
     let start = passed.map(|start| start - stack.frame_sp);
@@ -233,6 +238,14 @@ pub fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
     let room = crate::abi::ptr() * i64::try_from(crate::stack_args::places(ty)).unwrap_or(1);
     let inside = at < start + bytes(ty) && (end <= start + room.max(8) || ins.mnemonic() == Mnemonic::Lea);
     (inside && !whole).then_some((start, at - start))
+}
+
+/// The number of the type `ty` at `at` when the place belongs to a longer one, as a store there names it.
+pub fn number_inside(stack: &StackFrame, at: i64, ty: &str) -> Option<String> {
+    let (&start, longer) = stack.numbers.range(..=at).next_back()?;
+    let room = crate::abi::ptr() * i64::try_from(crate::stack_args::places(longer)).unwrap_or(1);
+    let inside = start < at && at < start + bytes(longer) && at + bytes(ty) <= start + room.max(8);
+    inside.then(|| part_of(&stack_name(start), at - start, ty))
 }
 
 /// The bytes at `at` that a push writes, as C names them: a variable or a part of a number, of the one at `start`

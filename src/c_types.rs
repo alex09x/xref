@@ -236,7 +236,8 @@ impl Types {
             return bits < 32 && self.kind(inner).is_some() || parts.iter().any(|(_, part)| self.is_longer(part, bits));
         }
         if let Some(rest) = inner.strip_prefix(['-', '~']) {
-            return self.is_longer(rest, bits);
+            // C computes at least an `int`, also of a byte.
+            return bits < 32 && self.kind(inner).is_some() || self.is_longer(rest, bits);
         }
         if let Some(declared) = self.0.get(inner) {
             return bits_of(declared.ty).min(declared.bits) > bits;
