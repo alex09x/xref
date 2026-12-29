@@ -38,12 +38,38 @@ COMPILE = ["-O0", "-fno-pic", "-fno-strict-aliasing", "-Wno-int-conversion", "-W
 TYPES = """typedef unsigned char u8; typedef unsigned short u16; typedef unsigned u32; typedef unsigned long long u64;
 typedef signed char i8; typedef short i16; typedef int i32; typedef long long i64;
 typedef u32 unk32; typedef u64 unk64; typedef u16 unk16; typedef u8 unk8; typedef SIZE usize;
+typedef double f64; typedef float f32; typedef long double f80;
+static u64 f64_bits(f64 x) { union { f64 f; u64 u; } v = { x }; return v.u; }
+static f64 f64_from_bits(u64 x) { union { u64 u; f64 f; } v = { x }; return v.f; }
+static u32 f32_bits(f32 x) { union { f32 f; u32 u; } v = { x }; return v.u; }
+static f32 f32_from_bits(u32 x) { union { u32 u; f32 f; } v = { x }; return v.f; }
+static f80 f80_from_bits(u64 mantissa, u16 high) { union { struct { u64 m; u16 h; } b; f80 f; } v = { { mantissa, high } }; return v.f; }
+static i64 llrintl(f80 x) { i64 r; __asm__ volatile("fistpll %0" : "=m"(r) : "t"(x) : "st"); return r; }
+#define isnan(x) __builtin_isnan(x)
+#ifdef __i386__
+/* What the compiler calls to divide 64 bits. */
+u64 __udivmoddi4(u64 x, u64 y, u64 *rest) {
+    u64 found = 0, left = 0;
+    for (int bit = 63; bit >= 0; bit--) {
+        left = left << 1 | (x >> bit & 1);
+        if (left >= y) left -= y, found |= 1ull << bit;
+    }
+    if (rest) *rest = left;
+    return found;
+}
+u64 __udivdi3(u64 x, u64 y) { return __udivmoddi4(x, y, 0); }
+u64 __umoddi3(u64 x, u64 y) { u64 left; __udivmoddi4(x, y, &left); return left; }
+#endif
+#define fabsl __builtin_fabsl
+#define M_LN2l 0.693147180559945309417232121458176568L
 """
 # The arguments that each function runs with, the comparison, and what a program without a C library needs.
 HARNESS = """
 static void put(int number, int i, int what) {
     char text[40]; int at = 40;
-    text[--at] = '\\n'; text[--at] = '0' + what; text[--at] = ' ';
+    text[--at] = '\\n';
+    do text[--at] = '0' + what % 10; while (what /= 10);
+    text[--at] = ' ';
     do text[--at] = '0' + i % 10; while (i /= 10);
     text[--at] = ' ';
     do text[--at] = '0' + number % 10; while (number /= 10);
@@ -58,7 +84,7 @@ static void check(int number, u32 (*wanted)(u32, u32, u32 *), u32 (*found)(u32, 
         for (int k = 0; k < 4; k++) p[k] = q[k] = N[(i * 7 + k * 5) % count];
         int bad = wanted(a, b, p) != found(a, b, q);
         for (int k = 0; k < 4; k++) if (p[k] != q[k]) bad |= 2;
-        if (differs()) bad |= 4;
+        bad |= 4 * differs();
         if (bad) { put(number, i, bad); same(); return; }
     }
 }
@@ -127,7 +153,7 @@ class Program:
         body = text[text.index("*/") + 2 :].strip()
         comments = re.findall(r"/\* ([a-z][a-z0-9.]+) [^*]*(?:,|\[)[^*]*\*/", body)
         words = {"callers", "table", "truncates", "rounds", "after", "calls", "rodata"}
-        left = [word for word in comments if word not in words and not re.match(r"help|[re]?[abcds][xpli]$|r\d", word)]
+        left = [word for word in comments if word not in words and not re.match(r"help|mix|[re]?[abcds][xpli]$|r\d", word)]
         body = re.sub(r"/\*.*?\*/", "", body, flags=re.S)
         body = re.sub(r"(case \w+) \(0x[0-9a-f]+\):", r"\1:", body)
 
@@ -139,14 +165,14 @@ class Program:
         for name, address in self.variables.items():
             body = re.sub(rf"&{name}\b", self.at(address), body)
             body = re.sub(rf"(?<![.\w]){name}\b", f"(*({KINDS.get(name, 'u32')} *){self.at(address)})", body)
-        body = re.sub(r"\b(t\d+|help\d(?:\.\w+)?)\(", lambda match: f"x_{match[1].replace('.', '_')}(", body)
+        body = re.sub(r"\b(t\d+|(?:help|mix)\d(?:\.\w+)?)\(", lambda match: f"x_{match[1].replace('.', '_')}(", body)
         return f"#error left {left[0]}\n{body}" if left else body
 
     def compare(self, count):
         """Builds the program that compares the functions with their listings; says how many it has."""
         options, folder = self.options, self.folder
         head = TYPES.replace("SIZE", "u64" if options.bits == 64 else "u32")
-        helpers = [self.listing(symbol) for symbol in self.places if symbol.startswith("help")]
+        helpers = [self.listing(symbol) for symbol in self.places if symbol.startswith(("help", "mix"))]
         head += "extern u8 image[];\n" + "".join(f"static {body[: body.index('{')]};\n" for body in helpers)
         head += "".join(f"static {body}\n" for body in helpers)
         good, refused = {}, collections.defaultdict(list)
@@ -174,7 +200,10 @@ class Program:
         state = [part for part in state if part[0].startswith(("glob", "priv", "arr", "half", "byte"))]
         code = head.replace("extern u8 image[];", f"_Alignas(4096) u8 image[] = {{{','.join(map(str, self.image))}}};")
         code += "".join(f"extern u8 st_{symbol}[];\n" for symbol, _, _ in state)
-        each = "".join(f"for (int i = 0; i < {size}; i++) if (st_{symbol}[i] != image[{at} + i]) return 1;\n" for symbol, at, size in state)
+        each = "".join(
+            f"for (int i = 0; i < {size}; i++) if (st_{symbol}[i] != image[{at} + i]) return {index};\n"
+            for index, (symbol, at, size) in enumerate(state, 1)
+        )
         code += f"static int differs(void) {{\n{each}return 0; }}\n"
         each = "".join(f"for (int i = 0; i < {size}; i++) image[{at} + i] = st_{symbol}[i];\n" for symbol, at, size in state)
         system = SYSTEM[options.bits]
@@ -189,6 +218,7 @@ class Program:
         code += f"static void move(void) {{ for (usize *p = (usize *)(image + {start}); p < (usize *)(image + {start + size}); p++) {moved} }}\n"
         code += f"void run_all(void) {{\n    move();\n{calls}    put(9999, 0, 0);\n    {system['EXIT']};\n}}\n"
         code += f"__attribute__((naked)) void _start(void) {{ {system['START']}; }}\n"
+        code += "".join(f"/* {4 * index}: {symbol} */\n" for index, (symbol, *_) in enumerate(state, 1))
         (folder / "all.c").write_text(code)
         run([*options.clang, *COMPILE, "-c", "all.c", "-o", "all.o"], folder)
         renamed = [part for symbol, _, _ in state for part in ("--globalize-symbol", symbol, "--redefine-sym", f"{symbol}=st_{symbol}")]
