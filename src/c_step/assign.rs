@@ -20,6 +20,10 @@ use crate::ssa_cfg::gpr_idx;
 /// `rhs` as the register that `instruction` writes holds it, for a place in another expression; `whole` says
 /// that the code reads all of the register.
 fn held(ctx: &FnCtx<'_>, instruction: &Instruction, whole: bool, rhs: String) -> String {
+    // A write to `ah` stands in its place already.
+    if crate::widths::is_high(instruction.op0_register()) {
+        return rhs;
+    }
     let Some(bits) = u8::try_from(instruction.op0_register().size() * 8).ok().filter(|&bits| bits < 64) else {
         return rhs;
     };
@@ -37,6 +41,7 @@ fn with_high(instruction: &Instruction, name: &str, rhs: &str) -> String {
     // `(v & ~0xba00)` for `and ah, 0x45`: the other bytes keep their bits.
     let constant = crate::scan::immediates(instruction).next().map(|bits| bits & 0xff);
     match (instruction.mnemonic(), constant) {
+        _ if name == "0" => {}
         (Mnemonic::Or, Some(bits)) => return format!("({name} | {:#x})", bits << 8),
         (Mnemonic::Xor, Some(bits)) => return format!("({name} ^ {:#x})", bits << 8),
         (Mnemonic::And, Some(bits)) => return format!("({name} & ~{:#x})", (!bits & 0xff) << 8),
@@ -47,7 +52,7 @@ fn with_high(instruction: &Instruction, name: &str, rhs: &str) -> String {
         Some(bits) => format!("{:#x}", bits << 8),
         None => format!("((u32)(u8){} << 8)", crate::simplify::grouped(crate::c_types::stored(rhs, 8))),
     };
-    format!("(({name} & ~0xff00) | {byte})")
+    if name == "0" { byte } else { format!("(({name} & ~0xff00) | {byte})") }
 }
 
 pub fn assign(

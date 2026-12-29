@@ -18,6 +18,7 @@ use iced_x86::{CpuidFeature, Instruction, Mnemonic, OpKind};
 use crate::expr::State;
 use crate::idents::{has_ident, replace_ident};
 
+mod calls;
 mod depth;
 pub mod lift;
 pub mod literal;

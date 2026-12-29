@@ -14,16 +14,15 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, Register};
 
+use super::calls::{Effect, MOST_PARAMETERS, import, imported, parameters};
 use super::{Stack, is_x87};
-use crate::image::{Image, Slot};
+use crate::image::Image;
 use crate::listing::{goes_out, is_call};
 use crate::scan::{branch_target, decode};
 use crate::tables::Table;
 
-/// How many values a function finds on the stack at most: `_CIpow` takes two.
-const MOST_PARAMETERS: usize = 2;
 /// How many functions in a row pass on what the next one returns.
 const MOST_PASSED: usize = 16;
 
@@ -49,17 +48,8 @@ enum Wrong {
     Unknown,
 }
 
-/// What a call does with the stack.
-#[derive(Clone, Copy, Default)]
-struct Effect {
-    takes: usize,
-    /// Whether it leaves a number, when that is known.
-    returns: Option<bool>,
-    ends: bool,
-}
-
 /// The depth behind `ins`; else how many values it misses.
-fn behind(factory: &mut InstructionInfoFactory, ins: &Instruction, depth: usize) -> Result<usize, usize> {
+pub(super) fn behind(factory: &mut InstructionInfoFactory, ins: &Instruction, depth: usize) -> Result<usize, usize> {
     let moves = ins.fpu_stack_increment_info();
     let pushes = usize::try_from(-moves.increment()).unwrap_or(0);
     let pops = usize::try_from(moves.increment()).unwrap_or(0);
@@ -75,54 +65,6 @@ fn behind(factory: &mut InstructionInfoFactory, ins: &Instruction, depth: usize)
 
 fn calls(ins: &Instruction) -> bool {
     matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
-}
-
-/// The name of the import that `ins` calls or jumps to.
-fn import<'a>(image: &'a Image, ins: &Instruction) -> Option<&'a str> {
-    if ins.op0_kind() == OpKind::Memory {
-        let slot = crate::scan::memory_address(ins).and_then(|at| image.slot(at));
-        return if let Some(Slot::Import(name)) = slot { Some(name) } else { None };
-    }
-    crate::runtime::plt_import(image, branch_target(ins)?)
-}
-
-/// What the name of an import says: the functions of `math.h` for a `long double`, on 32-bit x86 all of them,
-/// and the helpers of the Microsoft runtime, which find their arguments on the stack.
-fn imported(name: &str) -> Effect {
-    let name = name.split('@').next().unwrap_or(name);
-    let number = |name: &str| crate::sig::xmm::import_float_sig(name).is_some();
-    if let Some(helper) = name.strip_prefix("_CI") {
-        let takes = if matches!(helper, "pow" | "fmod" | "atan2") { 2 } else { 1 };
-        return Effect { takes, returns: Some(true), ends: false };
-    }
-    if name.starts_with("_ftol") {
-        return Effect { takes: 1, returns: Some(false), ends: false };
-    }
-    let others = matches!(name, "strtod" | "strtof" | "atof" | "ldexp" | "frexp" | "modf" | "difftime" | "scalbn");
-    let short = crate::abi::ptr() == 4 && (number(name) || others);
-    let long = name.strip_suffix('l').is_some_and(number)
-        || matches!(name, "strtold" | "ldexpl" | "frexpl" | "modfl" | "scalbnl" | "logbl");
-    let ends = crate::callee_meta::import_sig(name).is_some_and(|sig| sig.noreturn);
-    Effect { takes: 0, returns: (short || long).then_some(true), ends }
-}
-
-/// How many values the function at `start` finds on the stack, as its first instructions show.
-fn parameters(image: &Image, start: u64) -> usize {
-    let Some(function) = image.function_at(start).filter(|function| function.start == start) else { return 0 };
-    let Some(code) = image.code(&function) else { return 0 };
-    let mut factory = InstructionInfoFactory::new();
-    let (mut depth, mut found, mut ended) = (0, 0, false);
-    decode(&code[..code.len().min(64)], start, |ins| {
-        ended |= ins.flow_control() != FlowControl::Next;
-        if ended || !is_x87(ins) {
-            return;
-        }
-        depth = behind(&mut factory, ins, depth).unwrap_or_else(|missing| {
-            found += missing;
-            behind(&mut factory, ins, depth + missing).unwrap_or(0)
-        });
-    });
-    if found > MOST_PARAMETERS { 0 } else { found }
 }
 
 struct Function<'a> {

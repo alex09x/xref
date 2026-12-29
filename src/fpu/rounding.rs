@@ -57,6 +57,10 @@ fn made_word(insns: &[Instruction], at: usize, register: Register) -> Option<u64
     let (mut set, mut kept) = (0, u64::MAX);
     for ins in insns[at.saturating_sub(NEAR)..at].iter().rev().filter(writes) {
         let shift = if crate::widths::is_high(ins.op0_register()) { 8 } else { 0 };
+        if ins.op0_register().size() == 1 && shift == 0 {
+            // The rounding is in the upper byte of the word.
+            continue;
+        }
         let bits = crate::scan::immediates(ins).next();
         match (ins.mnemonic(), bits) {
             (Mnemonic::Or, Some(bits)) => set |= bits << shift & kept,
@@ -220,12 +224,18 @@ mod tests {
         ];
         let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
         assert_eq!(of_store(&decoded(&code), &row), None);
+        // mov eax, 0xc00; and al, 0xff; or ah, 4 still cuts.
+        let low = [
+            0xb8, 0x00, 0x0c, 0, 0, 0x24, 0xff, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24, 0x02,
+            0xdb, 0x5c, 0x24, 0x04,
+        ];
+        let long: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![5], vec![]];
+        assert_eq!(of_store(&decoded(&low), &long), Some(Mode::Zero));
         // movzx eax, word ptr [esp]; and ah, 0xf3; or ah, 4 rounds down.
         let down = [
             0x0f, 0xb7, 0x04, 0x24, 0x80, 0xe4, 0xf3, 0x80, 0xcc, 0x04, 0x66, 0x89, 0x44, 0x24, 0x02, 0xd9, 0x6c, 0x24,
             0x02, 0xdb, 0x5c, 0x24, 0x04,
         ];
-        let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![5], vec![]];
-        assert_eq!(of_store(&decoded(&down), &row), Some(Mode::Down));
+        assert_eq!(of_store(&decoded(&down), &long), Some(Mode::Down));
     }
 }

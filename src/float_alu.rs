@@ -513,6 +513,7 @@ pub mod address;
 mod bits;
 pub mod fused;
 pub mod guards;
+mod lanes;
 mod mask;
 mod select;
 pub mod truth;
