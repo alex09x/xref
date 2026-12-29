@@ -32,7 +32,7 @@ pub enum How {
 }
 
 /// The operands of the last instruction that set the flags.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Comparison {
     pub left: String,
     pub right: String,
@@ -63,7 +63,7 @@ impl Comparison {
 }
 
 /// What decides whether a conditional compare compares.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Guard {
     /// The condition under which it does, and the opposite.
     pub holds: String,
@@ -205,7 +205,10 @@ fn carry(state: &State, flags: &Comparison, code: u8) -> String {
 
 /// The condition `code` on the last comparison alone.
 fn compared(state: &State, code: u8) -> String {
-    let Some(flags) = &state.flags else { return format!("__cond_{code}") };
+    let Some(flags) = &state.flags else {
+        let name = state.joined.and_then(|start| super::crossing::joined(code, start));
+        return name.unwrap_or_else(|| format!("__cond_{code}"));
+    };
     let (left, right, bits) = (operand(&flags.left), operand(&flags.right), flags.bits);
     if code >= 14 {
         return "1".to_owned();

@@ -87,7 +87,8 @@ pub fn c(image: &Image, va: u64, out: &mut dyn Write) -> Res {
     let unread = registers.iter().map(|&register| 1 << register).filter(|register| read & register == 0);
     let apart = unread.fold(lifted.apart, |set, register| set | register);
     let renamed = vars::rename(&lines, &facts, &params, apart);
-    let text = [renamed.declarations, renamed.body].concat().join("\n");
+    let joined = crate::joined_flags::declarations(&renamed.body).collect();
+    let text = [renamed.declarations, joined, renamed.body].concat().join("\n");
     // A multiply by a magic number and shifts that divide by a constant (#543).
     let types = Types::declarations(signature.iter().map(String::as_str).chain(text.lines()));
     let types = super::results::typed(types, &function, &|target| super::callee_at(image, target));

@@ -16,6 +16,7 @@
 mod access;
 mod arith;
 mod compare;
+mod crossing;
 mod floats;
 mod insn;
 mod passed;
@@ -328,9 +329,11 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
     let next = |block| successors(&function.lines, &function.blocks, block, &function.range);
     let short = upper::clear(&function.lines, &function.blocks, &next);
     let vectors = vectors::on_entry(&function.lines, &function.blocks, &next);
-    let mut blocks = Vec::new();
+    let mut crossing = crossing::Crossing::new(&function.lines, &function.blocks, &next);
+    let mut blocks: Vec<Option<Block>> = function.blocks.iter().map(|_| None).collect();
     let mut calls = Vec::new();
-    for (index, range) in function.blocks.iter().enumerate() {
+    for index in crossing.order() {
+        let (range, behind_block) = (&function.blocks[index], crossing.codes[index]);
         let mut state = State::new(arguments);
         state.types = std::rc::Rc::clone(&types);
         for register in (0..31).filter(|register| short[index] & (1 << register) != 0) {
@@ -341,7 +344,9 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             state.enter(parameters & !arguments, apart);
         }
         let after = live_after(&function.lines, range, function.live_out[index]);
-        let codes = flag_codes(&function.lines[range.clone()]);
+        let start = function.lines.get(range.start).map_or(function.range.start, |line| line.pc);
+        crossing.enter((index, start), &mut state, &mut blocks);
+        let codes = flag_codes(&function.lines[range.clone()], behind_block);
         let mut term = Term::Fall;
         for (offset, line) in function.lines[range.clone()].iter().enumerate() {
             let Some(instruction) = &line.instruction else {
@@ -398,6 +403,9 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
                 state.keep_calls(line.reads);
             }
             state.vector = vectors::leaves_vector(instruction);
+            if behind_block != 0 && at + 1 == range.end {
+                state.keep_flags_for_others(function.live_out[index]);
+            }
             let flow = lift(&mut state, instruction, &context);
             // A call result read by this line is used up; one the line itself produced is not.
             state.consume(line.reads & !line.writes);
@@ -410,19 +418,23 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
             }
         }
         // The branch has read the flags.
-        state.flag_codes = 0;
+        state.flag_codes = behind_block;
+        if behind_block != 0 {
+            state.keep_flags_for_others(function.live_out[index]);
+        }
         state.finish(function.live_out[index], 0);
-        let start = function.lines.get(range.start).map_or(function.range.start, |line| line.pc);
-        blocks.push(Block { start, stmts: state.statements, term });
+        crossing.leave(index, &state);
+        blocks[index] = Some(Block { start, stmts: state.statements, term });
     }
-    Lifted { blocks, parameters, apart, returned, calls }
+    calls.sort_by_key(|&(pc, ..)| pc);
+    Lifted { blocks: blocks.into_iter().flatten().collect(), parameters, apart, returned, calls }
 }
 
 /// For each line of a block, the condition codes that it and those behind it read before the flags are set
-/// anew, and those that only the lines behind it read. A line that sets them counts what comes behind it.
-fn flag_codes(lines: &[Line]) -> Vec<(u16, u16)> {
+/// anew, and those that only the lines behind it read. A line that sets them counts what comes behind it. `behind` are
+/// those that other blocks read.
+fn flag_codes(lines: &[Line], mut behind: u16) -> Vec<(u16, u16)> {
     let mut codes = vec![(0, 0); lines.len()];
-    let mut behind = 0;
     for (index, line) in lines.iter().enumerate().rev() {
         let Some(instruction) = &line.instruction else { continue };
         let read = compare::codes_read(instruction);

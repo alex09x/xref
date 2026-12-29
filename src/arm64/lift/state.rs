@@ -55,6 +55,8 @@ pub struct State {
     pub statements: Vec<String>,
     /// The last instruction that set the flags.
     pub flags: Option<super::compare::Comparison>,
+    /// The start of the block whose conditions have names, when several comparisons lead to it.
+    pub joined: Option<u64>,
     /// After a conditional compare: the condition under which it compared.
     pub guard: Option<super::compare::Guard>,
     /// The registers that the guard names, and whether it reads memory.
@@ -103,6 +105,7 @@ impl State {
             vector: false,
             statements: Vec::new(),
             flags: None,
+            joined: None,
             guard: None,
             guard_reads: (0, false, false),
             flag_codes: 0,
@@ -297,6 +300,15 @@ impl State {
             *text = name;
         }
         (flags.reads, flags.memory, flags.once) = (0, false, false);
+    }
+
+    /// Names what the comparison has read when the code behind this block, where only the registers `live` have a value,
+    /// needs it, too: a call runs once.
+    pub fn keep_flags_for_others(&mut self, live: Regs) {
+        let flags = self.flags.as_ref().is_some_and(|flags| flags.once || flags.reads & !live != 0);
+        if flags || self.guard.is_some() && (self.guard_reads.2 || self.guard_reads.0 & !live != 0) {
+            self.keep_flags(Regs::MAX, &|_, _| true);
+        }
     }
 
     /// Before `changed` registers take new values, keep the pending values that read them.
