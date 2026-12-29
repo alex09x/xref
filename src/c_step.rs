@@ -332,8 +332,11 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     let from = block.stmts.len();
     crate::outgoing::overwrite(ctx, state, instruction);
     crate::outgoing::keep_passed(ctx, state, instruction, ins_idx, &mut block.stmts);
+    let index = state.switch_idx.clone();
     step_instruction(ctx, state, instruction, ins_idx, block);
-    crate::outgoing::keep_index(ctx, state, instruction, (from, &mut block.stmts));
+    if state.switch_idx == index {
+        crate::outgoing::keep_index(ctx, state, instruction, (from, &mut block.stmts));
+    }
     let meta = &ctx.ssa.metas[ins_idx];
     for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
         crate::outgoing::assigned(state, &ctx.ssa.webs[web].name);
@@ -365,8 +368,48 @@ fn tested(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, operand: u32) -
 }
 
 /// The way of an entry from a jump table to the jump: the index is kept for the `switch`, and nothing is left to do.
-fn step_table(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction) -> bool {
+/// clang reads the entry in front of a loop when the index does not change in it. Then the variable of the register has
+/// the index over the end of the block (#617).
+fn step_table(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    instruction: &Instruction,
+    ins_idx: usize,
+    lines: &mut Vec<String>,
+) -> bool {
+    let meta = &ctx.ssa.metas[ins_idx];
+    let mut leave = |state: &mut State| {
+        let Some(web) = meta.def_web.filter(|_| instruction.op0_kind() == OpKind::Register) else { return };
+        let register = instruction.op0_register().full_register();
+        let later =
+            |other: &crate::ssa_webs::InsnMeta| other.block != meta.block && other.web_of_read(register) == Some(web);
+        if ctx.ssa.metas.iter().any(later)
+            && let Some(index) = state.switch_idx.take()
+        {
+            let name = &ctx.ssa.webs[web].name;
+            if index != *name {
+                lines.push(format!("{name} = {index};"));
+            }
+            state.inline_regs.remove(&register);
+            state.set_reg(register, name.clone());
+            state.switch_idx = Some(name.clone());
+        }
+    };
     if ctx.tables.iter().any(|table| table.carriers.contains(&instruction.ip())) {
+        if state.switch_idx.is_none() {
+            // The load stands in another block.
+            let loaded = |register: Register| {
+                let web = meta.web_of_read(register)?;
+                let entry = |&at: &usize| {
+                    let ip = ctx.ssa.insns[at].ip();
+                    ctx.tables.iter().any(|table| table.loads_at(ip) || table.carriers.contains(&ip))
+                };
+                ctx.ssa.webs[web].defs.iter().all(entry).then(|| ctx.ssa.webs[web].name.clone())
+            };
+            let operands = [instruction.op0_register(), instruction.op1_register(), instruction.memory_base()];
+            state.switch_idx = operands.into_iter().chain([instruction.memory_index()]).find_map(loaded);
+        }
+        leave(state);
         return true;
     }
     let Some(table) = ctx.tables.iter().find(|t| t.loads_at(instruction.ip())) else { return false };
@@ -381,7 +424,11 @@ fn step_table(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction) -> 
         state.reg(instruction.memory_index())
     });
     // `jmp [rax*8+T]` dispatches and jumps in one instruction.
-    instruction.flow_control() != FlowControl::IndirectBranch
+    if instruction.flow_control() == FlowControl::IndirectBranch {
+        return false;
+    }
+    leave(state);
+    true
 }
 
 /// `or edx, -1` sets all bits.
@@ -401,7 +448,7 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
         return;
     }
     let mnemonic = instruction.mnemonic();
-    if step_table(ctx, state, instruction) {
+    if step_table(ctx, state, instruction, ins_idx, &mut block.stmts) {
         return;
     }
     if step_flow(ctx, state, instruction, ins_idx, block) {
