@@ -19,6 +19,7 @@ use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, SizeCo
 use super::Function;
 use super::access::{Regs, is_pair_load};
 use super::insn::{memory_type, width};
+use crate::arm64::decode::Kind;
 use crate::c_types::Declared;
 
 /// How the instructions use one register.
@@ -278,10 +279,14 @@ impl Facts {
         let mut returned = Use::default();
         let mut slots: BTreeMap<i64, Slot> = BTreeMap::new();
         let mut last_compare: Vec<usize> = Vec::new();
+        // Whether some way comes to a `ret` with the first parameter in `x0`.
+        let mut gives_back = false;
+        let live = whole;
         for (index, line) in function.lines.iter().enumerate() {
             if let Some((_, &held)) = starts.next_if(|(block, _)| block.start == index) {
                 written = !held;
             }
+            gives_back |= line.kind == Kind::Return && live & !written & 1 != 0;
             let Some(instruction) = &line.instruction else { continue };
             let ops = &instruction.operands;
             let opcode = instruction.opcode;
@@ -377,6 +382,7 @@ impl Facts {
             }
             written |= line.writes;
         }
+        returned.wide |= gives_back && !matches!(ty_of(params[0], 0), "u32" | "i32");
         split(&mut slots);
         Self { regs, params, whole, returned, slots }
     }

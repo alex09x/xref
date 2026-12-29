@@ -117,7 +117,7 @@ impl Types {
         loop {
             let (was, is) = (self.kind(&place.line[place.part.clone()])?, self.kind(&place.after)?);
             let (sign, shorter) = (!was.signed && is.signed && is.negative, was.long && !is.long);
-            let turned = !was.signed && is.signed && !is.negative && !was.long;
+            let turned = !was.signed && is.signed && !is.negative;
             if !sign && !shorter && !turned && (was.long || !is.long) {
                 return None;
             }
@@ -256,6 +256,11 @@ mod tests {
             let at = line.find("(u)").unwrap_or_default();
             let cast = types.cast_for(line, at..at + 3, "((i32)u / 7)");
             assert_eq!(cast, counts.then_some(32), "{line}");
+        }
+        // The same with 64 bits (#624).
+        for (line, counts) in [("  if (((x) & 3) - 1 < 2) {", true), ("  if (((x) & 3) < 2) {", false)] {
+            let at = line.find("(x)").unwrap_or_default();
+            assert_eq!(types.cast_for(line, at..at + 3, "(w / 7)"), counts.then_some(64), "{line}");
         }
     }
 

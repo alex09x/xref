@@ -124,11 +124,12 @@ fn bits_of(ty: &str) -> u8 {
 }
 
 impl Types {
-    /// The variables that `lines` declare: `u32 v_1;` and `i64 arg_0`.
+    /// The variables that `lines` declare: `u32 v_1;`, `u64 old_8_1 = v_1;` and `i64 arg_0`.
     pub fn declarations<'a>(lines: impl Iterator<Item = &'a str>) -> Self {
         let known = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64"];
         let declared = |line: &'a str| {
-            let (ty, name) = line.trim().trim_end_matches(';').split_once(' ')?;
+            let line = line.trim().trim_end_matches(';');
+            let (ty, name) = line.split_once(" = ").map_or(line, |(name, _)| name).split_once(' ')?;
             let ty = known.into_iter().find(|known| *known == ty)?;
             let named = !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
             named.then(|| (name.to_owned(), Declared { ty, bits: 64 }))

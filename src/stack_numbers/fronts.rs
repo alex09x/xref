@@ -18,7 +18,7 @@ use iced_x86::{Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAcce
 use super::access_is_whole;
 use crate::stack_frame::StackFrame;
 
-/// The places where the code stores the first byte or word of a whole number and loads more of it behind that, with
+/// The places where the code stores the first byte, word or half of a whole number and loads more of it behind that, with
 /// the type of the number: `mov al, [rbp-8]; xor al, 20; mov [rbp-8], al` (#618). A longer value stands there in front of
 /// the store. `blocks` and `succs` are the control flow.
 pub fn changed_in_front(
@@ -71,7 +71,7 @@ pub fn changed_in_front(
         let Some((place, size, true)) = access(first).filter(|(place, ..)| !found.contains_key(place)) else {
             continue;
         };
-        if !matches!(size.size(), 1 | 2) {
+        if !(size.size() == 1 || size.size() < 8 && access_is_whole(size)) {
             continue;
         }
         let (mut open, mut seen) = (Vec::from([(block_of(first), first + 1)]), HashSet::new());
