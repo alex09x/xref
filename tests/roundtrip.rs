@@ -8,8 +8,8 @@
  */
 
 //! Functions that scripts/roundtrip.py has made: tests/fixtures/native/mixed.c mixes the widths and the signs of
-//! integers, memory.c works with a structure behind a pointer, numbers.c computes in floating point, and
-//! extended.c with the 80 bits of a `long double`. The C compiler of the host compiles their listings, and both
+//! integers, memory.c works with a structure behind a pointer, numbers.c computes in floating point, extended.c
+//! with the 80 bits of a `long double`, and flow.c nests `switch`, `goto` and loops. The C compiler of the host compiles their listings, and both
 //! sides run with the same arguments.
 
 #![cfg(unix)]
@@ -37,6 +37,7 @@ const MIXED: Kind = Kind {
     arguments: &[("arg_0", "a"), ("arg_1", "b")],
     compare: "compare",
 };
+const FLOW: Kind = Kind { source: "flow", count: 37, ..MIXED };
 const MEMORY: Kind = Kind {
     source: "memory",
     count: 80,
@@ -93,10 +94,22 @@ fn listings(binary: &Path) -> Result<BTreeMap<usize, String>, Box<dyn Error>> {
     Ok(functions.collect())
 }
 
+/// `case 1 (0x1):` as C.
+fn without_hex(body: &str) -> String {
+    let mut parts = body.split("case ");
+    let mut code = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (head, rest) = part.split_once(':').unwrap_or((part, ""));
+        write!(code, "case {}:{rest}", head.split(' ').next().unwrap_or(head)).unwrap();
+    }
+    code
+}
+
 /// `listing` as `x_N`, and `w_N` that calls it with two arguments.
 fn wrapped(kind: &Kind, number: usize, listing: &str) -> String {
     let (head, body) = listing.split_once('{').expect("no body");
     let head = head.replace(&format!(" t{number}("), &format!(" x_{number}("));
+    let body = without_hex(body);
     // `int f()` and `u64 f()` with a value of 32 bits are the same code.
     let low = match head.split(' ').next() {
         Some(ty @ ("i8" | "i16" | "i32")) => format!("(u{})", &ty[1..]),
@@ -175,4 +188,14 @@ fn listings_with_a_long_double_compute_what_the_functions_compute() -> Result<()
 #[test]
 fn listings_with_floating_point_compute_what_the_functions_compute() -> Result<(), Box<dyn Error>> {
     all_agree(&NUMBERS)
+}
+
+#[test]
+fn listings_with_nested_control_flow_compute_what_the_functions_compute() -> Result<(), Box<dyn Error>> {
+    for arch in ["x86_64", "aarch64"] {
+        for level in ["", "0", "2"] {
+            assert_eq!(differences(&FLOW, level, arch)?, "", "flow{level}.{arch}");
+        }
+    }
+    Ok(())
 }
