@@ -1,0 +1,11 @@
+{
+  "version": "0.14.16",
+  "new": [
+    "c: call arguments"
+  ],
+  "headline": "Two calls, one place",
+  "subline": "32-bit calls that mix int, double and long double have the right arguments.",
+  "page": "c",
+  "example": "Two calls, one place",
+  "keep": "^(\\$|f80|f64|  |})"
+}

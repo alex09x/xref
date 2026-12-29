@@ -1097,6 +1097,21 @@ xref: load 70.2µs, total 884.2µs
 ```
 <!-- /xref -->
 
+### Two calls, one place
+
+32-bit code passes arguments on the stack, and two calls in one function use the same places. `both` in
+`tests/fixtures/native/passed.c` is `first(n ^ 5, x) + last(x, n + 8)`. The first call has the upper half of
+the `double` at `[esp+8]`, and the second one has an `int` there:
+
+<!-- xref:run max=40 -->
+```console
+$ xref -b passed.i386.elf c 0x401340
+```
+<!-- /xref -->
+
+The assignments to `slot_` variables are the stores of the code. A call has the value itself, or the variable
+when a load behind another call or store could give something else.
+
 ### A string instruction
 
 `append` in `tests/fixtures/native/strings.c` copies bytes with `rep movsb` and writes a 0
@@ -1167,7 +1182,8 @@ Starting with v0.14.8 `c` finds more of what a call passes and returns:
 Other forms that a listing can have:
 
 - `f64_bits(x)` and `f64_from_bits(v)` are the 64 bits of a double, moved without a
-  conversion; `low64(x)` is the low half of a vector register.
+  conversion; `low64(x)` is the low half of a vector register. `f80_from_bits(low, high)` is a `long double`
+  that the code pushes as its 64 bits of mantissa and the 16 bits above them (v0.14.16).
 - `bits_1dbcb` are 8 bytes that only pass through an xmm register.
 - `(a < b ? c : d)` is also what a compiler makes with `cmpltsd`, `andpd`, `andnpd` and `orpd`,
   or with `vblendvpd`. `fabs(x)`, `-x` and `copysign(x, y)` stand for masks of the sign, also when
@@ -1186,7 +1202,10 @@ Other forms that a listing can have:
 - `u32 ret_2013f0 = change(arg_0);` is a call that stands in an expression with a load from memory or with
   another call. C does not say which of them comes first, so the call has a line of its own (v0.14.15).
 - `slot_m4 = arg_0;` in 32-bit code can be `push`: another block, a call or a store stands between
-  the push and the call that takes the value (v0.14.15).
+  the push and the call that takes the value (v0.14.15). The same goes for x86-64 code (v0.14.16).
+- `usize old_4012a2 = v_1;` in front of a `switch` keeps the index, because the code loads something else into
+  its register before it jumps. `old_5d53ca_at8` is the old value of 4 or 8 bytes inside of a number, here from
+  byte 8 on (v0.14.16).
 - `(usize)ptr_1 & 7` and `v_2 + (usize)ptr_1` have the cast because C has no bit operation for a pointer
   and adds no two pointers (v0.14.15).
 - `switch (((arg_0 * 2) & 6) / 2)` jumps through a table of which the index reaches only every second
@@ -1267,7 +1286,8 @@ v0.14.14:
 
 `scripts/roundtrip_globals.py` does the same for code with global variables, tables, `switch` and calls,
 starting with v0.14.15. It covers 32-bit code (`--32`) and position-independent code (`--pic`), compares the
-globals too, and takes the objects of another compiler with `--objects`:
+globals too, and takes the objects of another compiler with `--objects`. Since v0.14.16 the calls also pass
+`float`, `double` and `long double` between integers of 32 and 64 bits:
 
 ```sh
 python3 scripts/roundtrip_globals.py --32 --pic target/release/xref 60 7 8 9
@@ -1283,6 +1303,9 @@ fields shorter than 8 bytes in a structure on the stack.
 
 - Types are inferred from how values are used, not recovered from debug
   information; `unk64` means the code does not constrain the type.
+- `v = total(r); r->a = v; return v;` with a `u8` field `a` can come out as a `u8` function. The code
+  stores the low byte and returns, and what stands above it may be a leftover. A caller in the same file
+  that reads the whole result settles the type.
 - Instructions the lifter does not model are kept as assembly comments, never
   silently dropped. Starting with v0.14.6 the comment says what the registers it
   reads hold (`/* rcl eax, 1; rax = arg_0 */`), and a condition on the flags such an
