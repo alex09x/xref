@@ -100,15 +100,14 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
         };
         let mut found = read(&Seen::default());
         let jumps = listing.iter().filter(|instruction| instruction.flow_control() == FlowControl::IndirectBranch);
-        if jumps.count() < 2 {
+        if jumps.count() < 2 && (!found.tables.is_empty() || found.back.is_empty()) {
             return found.tables;
         }
         // The arms of one table go on with the address of it, and the next `switch` in a loop can take that.
         for _ in 0..ROUNDS {
             let more = read(&found);
             let same = |(one, other): (&Table, &Table)| (one.dispatch, one.base) == (other.dispatch, other.base);
-            let equal =
-                more.tables.len() == found.tables.len() && (&more.back, &more.left) == (&found.back, &found.left);
+            let equal = more.tables.len() == found.tables.len() && more.back == found.back && more.left == found.left;
             let done = equal && more.tables.iter().zip(&found.tables).all(same);
             found = more;
             if done {
@@ -185,7 +184,7 @@ fn read_listing(
         }
     }
     if dispatches.is_empty() {
-        return Seen::default();
+        return ways.seen(Vec::new());
     }
     // An entry past the end of a table often leads into the middle of an instruction.
     let starts: Vec<u64> = listing.iter().map(Instruction::ip).collect();

@@ -197,8 +197,11 @@ impl Loaded {
             Mnemonic::Mul | Mnemonic::Imul | Mnemonic::Div | Mnemonic::Idiv if instruction.op_count() == 1 => {
                 self.left.retain(|register, _| !matches!(register, Register::RAX | Register::RDX));
             }
-            Mnemonic::Cdqe | Mnemonic::Cwde | Mnemonic::Cqo | Mnemonic::Cdq => {
-                self.left.retain(|register, _| !matches!(register, Register::RAX | Register::RDX));
+            Mnemonic::Cdqe | Mnemonic::Cwde => {
+                self.left.remove(&Register::RAX);
+            }
+            Mnemonic::Cqo | Mnemonic::Cdq => {
+                self.left.remove(&Register::RDX);
             }
             _ => {}
         }

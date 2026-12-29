@@ -103,9 +103,6 @@ impl<'l> Ways<'l> {
         loads: &dyn Fn(usize) -> Option<u64>,
     ) {
         let instruction = &self.listing[at];
-        if let Some(&last) = self.loops.get(&instruction.ip()) {
-            checks.enter_loop(&mut |register| self.changes((at, last), register));
-        }
         let back = self.seen.back.get(&instruction.ip()).filter(|_| !self.goes_on);
         if let Some(addresses) = back {
             by_distance.enter(addresses.clone(), false);
@@ -117,6 +114,9 @@ impl<'l> Ways<'l> {
         }
         if let Some(masks) = self.masks.remove(&instruction.ip()) {
             checks.join(masks, self.goes_on);
+        }
+        if let Some(&last) = self.loops.get(&instruction.ip()) {
+            checks.enter_loop(&mut |register| self.changes((at, last), register));
         }
         let flow = instruction.flow_control();
         self.goes_on = matches!(
@@ -142,7 +142,9 @@ impl<'l> Ways<'l> {
                 known.entry(register).or_insert(address);
             }
             if !ahead {
-                self.left.entry(target).or_default().extend(&loaded.left);
+                let left =
+                    if flow == FlowControl::IndirectBranch { loaded.in_arm(loads).left } else { loaded.left.clone() };
+                self.left.entry(target).or_default().extend(left);
                 continue;
             }
             let agreed = self.masks.entry(target).or_insert_with(|| checks.masks().clone());

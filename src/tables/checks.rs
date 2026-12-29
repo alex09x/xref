@@ -54,7 +54,7 @@ impl Checks {
     }
 
     /// The bits that masks leave in the registers.
-    pub fn masks(&self) -> &HashMap<Register, u64> {
+    pub const fn masks(&self) -> &HashMap<Register, u64> {
         &self.masks
     }
 
