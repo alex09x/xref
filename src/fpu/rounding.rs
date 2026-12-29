@@ -94,15 +94,16 @@ fn made_word(insns: &[Instruction], at: usize, register: Register) -> Option<u64
 }
 
 /// The rounding that `fldcw`, `insns[at]`, turns on.
-fn loaded(image: &Image, insns: &[Instruction], at: usize) -> Option<Mode> {
+fn loaded(image: &Image, insns: &[Instruction], at: usize, places: &HashMap<u64, i64>) -> Option<Mode> {
     let load = &insns[at];
     if let Some(word) = crate::scan::memory_address(load).and_then(|place| image.read(place, 2)) {
         return Mode::of(u64::from(u16::from_le_bytes(word.try_into().ok()?)));
     }
-    let place = |ins: &Instruction| (ins.memory_base(), ins.memory_index(), ins.memory_displacement64());
-    let stores = |ins: &Instruction| {
-        ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory && place(ins) == place(load)
-    };
+    let operand = |ins: &Instruction| (ins.memory_base(), ins.memory_index(), ins.memory_displacement64());
+    // `esp` can stand elsewhere at the store.
+    let slot = |ins: &Instruction| places.get(&ins.ip());
+    let same = |ins: &Instruction| slot(load).map_or_else(|| operand(ins) == operand(load), |at| slot(ins) == Some(at));
+    let stores = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory && same(ins);
     // A loop can have the word ready in front of it.
     let store = insns[..at].iter().rposition(stores)?;
     let word = match insns[store].op1_kind() {
@@ -112,16 +113,61 @@ fn loaded(image: &Image, insns: &[Instruction], at: usize) -> Option<Mode> {
     word.and_then(Mode::of)
 }
 
+/// The code of a function, the instructions after each one, and the places that they name on the stack.
+#[derive(Clone, Copy)]
+pub struct Code<'a> {
+    pub insns: &'a [Instruction],
+    pub nexts: &'a [Vec<usize>],
+    pub places: &'a HashMap<u64, i64>,
+}
+
+impl Code<'_> {
+    /// Whether only instructions that `own` knows read the word that the instruction `from` leaves on the stack, and
+    /// one of them does. The place can hold something else behind another store.
+    fn is_read_by(self, from: usize, own: &dyn Fn(&Instruction) -> bool) -> bool {
+        let Some(&word) = self.places.get(&self.insns[from].ip()) else { return false };
+        let width = i64::try_from(self.insns[from].memory_size().size()).unwrap_or(2).max(2);
+        let mut factory = InstructionInfoFactory::new();
+        let (mut seen, mut found) = (HashSet::new(), false);
+        let mut open = self.nexts.get(from).cloned().unwrap_or_default();
+        while let Some(at) = open.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let ins = &self.insns[at];
+            let size = i64::try_from(ins.memory_size().size()).unwrap_or(0);
+            // `lea` has no size: with the address anything can read the word.
+            let named = self.places.get(&ins.ip()).filter(|&&place| place < word + width && place + size.max(1) > word);
+            if let Some(&place) = named {
+                let writes = |access| matches!(access, OpAccess::Write | OpAccess::CondWrite);
+                let info = factory.info(ins);
+                let mut used = info.used_memory().iter().filter(|memory| memory.base() == ins.memory_base());
+                if own(ins) {
+                    found = true;
+                } else if !used.any(|memory| writes(memory.access())) {
+                    return false;
+                } else if place <= word && place + size >= word + width {
+                    continue;
+                }
+            }
+            open.extend(&self.nexts[at]);
+        }
+        found
+    }
+}
+
 /// The stores to places on the stack that only `fldcw` reads: a word with other bits for the rounding. The
 /// listing names the rounding where it counts.
-pub fn words(insns: &[Instruction], places: &HashMap<u64, i64>) -> HashSet<u64> {
-    let named = || insns.iter().filter_map(|ins| Some((ins, places.get(&ins.ip())?)));
+pub fn words(code: Code<'_>) -> HashSet<u64> {
     let loads = |ins: &Instruction| ins.mnemonic() == Mnemonic::Fldcw;
-    let stores = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory;
-    let read: HashSet<i64> = named().filter(|(ins, _)| loads(ins)).map(|(_, &place)| place).collect();
-    let others = named().filter(|(ins, _)| !loads(ins) && !stores(ins)).map(|(_, &place)| place).collect();
-    let words: HashSet<i64> = &read - &others;
-    named().filter(|(ins, place)| stores(ins) && words.contains(place)).map(|(ins, _)| ins.ip()).collect()
+    if !code.insns.iter().any(loads) {
+        return HashSet::new();
+    }
+    let stores = |ins: &Instruction| {
+        ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory && ins.memory_size().size() <= 4
+    };
+    let own = |&(at, ins): &(usize, &Instruction)| stores(ins) && code.is_read_by(at, &loads);
+    code.insns.iter().enumerate().filter(own).map(|(_, ins)| ins.ip()).collect()
 }
 
 /// The instructions that set a register only for the stores `words`, one after another:
@@ -154,22 +200,24 @@ pub fn word_parts(insns: &[Instruction], metas: &[InsnMeta], words: &HashSet<u64
     }
 }
 
-/// The instructions among `insns` that keep the control word on the stack for `fldcw` alone; `parts` make another
-/// word of it.
-pub fn kept_words(insns: &[Instruction], places: &HashMap<u64, i64>, parts: &HashSet<u64>) -> Vec<u64> {
+/// The instructions that keep the control word on the stack for `fldcw` alone; `parts` make another word of it.
+pub fn kept_words(code: Code<'_>, parts: &HashSet<u64>) -> Vec<u64> {
     let keeps = |ins: &Instruction| matches!(ins.mnemonic(), Mnemonic::Fnstcw | Mnemonic::Fstcw);
-    let named = || insns.iter().filter_map(|ins| Some((ins, places.get(&ins.ip())?)));
-    let others = |place: i64| {
-        let own = |ins: &Instruction| keeps(ins) || ins.mnemonic() == Mnemonic::Fldcw || parts.contains(&ins.ip());
-        named().any(|(ins, &at)| at == place && !own(ins))
-    };
-    named().filter(|(ins, place)| keeps(ins) && !others(**place)).map(|(ins, _)| ins.ip()).collect()
+    let own = |ins: &Instruction| ins.mnemonic() == Mnemonic::Fldcw || parts.contains(&ins.ip());
+    let kept = |&(at, ins): &(usize, &Instruction)| keeps(ins) && code.is_read_by(at, &own);
+    code.insns.iter().enumerate().filter(kept).map(|(_, ins)| ins.ip()).collect()
 }
 
 /// The instructions that round in another way than to the nearest one, by their address, where
-/// every way to them has turned on the same rounding. `succs` are the instructions after each one.
-pub fn modes(image: &Image, insns: &[Instruction], succs: &[Vec<usize>]) -> HashMap<u64, Mode> {
-    if !insns.iter().any(|ins| ins.mnemonic() == Mnemonic::Fldcw) {
+/// every way to them has turned on the same rounding. `succs` are the instructions after each one, `places` those that
+/// they name on the stack.
+pub fn modes(
+    image: &Image,
+    insns: &[Instruction],
+    succs: &[Vec<usize>],
+    places: &HashMap<u64, i64>,
+) -> HashMap<u64, Mode> {
+    if succs.len() != insns.len() || !insns.iter().any(|ins| ins.mnemonic() == Mnemonic::Fldcw) {
         return HashMap::new();
     }
     let mut before: Vec<Option<Option<Mode>>> = vec![None; insns.len()];
@@ -177,7 +225,7 @@ pub fn modes(image: &Image, insns: &[Instruction], succs: &[Vec<usize>]) -> Hash
     let mut work = vec![0];
     while let Some(at) = work.pop() {
         let mode = match insns[at].mnemonic() {
-            Mnemonic::Fldcw => loaded(image, insns, at),
+            Mnemonic::Fldcw => loaded(image, insns, at, places),
             Mnemonic::Fninit | Mnemonic::Finit => None,
             _ => before[at].flatten(),
         };
@@ -204,6 +252,7 @@ mod tests {
     use super::{Mode, modes};
     use crate::image::Image;
     use iced_x86::{Decoder, DecoderOptions, Instruction};
+    use std::collections::HashMap;
 
     fn decoded(bytes: &[u8]) -> Vec<Instruction> {
         Decoder::with_ip(32, bytes, 0x1000, DecoderOptions::NONE).into_iter().collect()
@@ -220,7 +269,7 @@ mod tests {
             symbols: Vec::new(),
             metadata: crate::image_format::Metadata::default(),
         };
-        modes(&image, insns, succs).get(&insns.last()?.ip()).copied()
+        modes(&image, insns, succs, &HashMap::new()).get(&insns.last()?.ip()).copied()
     }
 
     #[test]

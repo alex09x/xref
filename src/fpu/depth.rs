@@ -294,7 +294,6 @@ impl<'a> Function<'a> {
             parameters,
             returns: depths.ends.first().is_some_and(|&(depth, _)| depth == 1),
             known: true,
-            modes: super::rounding::modes(self.image, self.insns, &self.succs),
             ..Stack::default()
         })
     }
@@ -353,8 +352,8 @@ fn returns_number(image: &Image, mut start: u64) -> bool {
 pub fn stack(image: &Image, range: &Range<u64>, insns: &[Instruction], tables: &[Table]) -> Option<Stack> {
     if insns.iter().any(is_x87) {
         let function = Function::new(image, range, insns, tables);
-        let modes = || super::rounding::modes(image, insns, &function.succs);
-        return Some(function.stack().unwrap_or_else(|| Stack { modes: modes(), ..Stack::default() }));
+        let known = function.stack().unwrap_or_default();
+        return Some(Stack { nexts: function.succs, ..known });
     }
     let last = &insns[last_call(insns, range)?];
     let of_target = || branch_target(last).is_some_and(|target| returns_number(image, target));

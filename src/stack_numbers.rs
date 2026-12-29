@@ -11,7 +11,7 @@
 //! `mov rax, [rsp+0x20]; mov edx, [rsp+0x28]`, passes one with two pushes, and writes a constant to the stack as
 //! two integers. The place on the stack is the number then, and the parts are bytes of it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use iced_x86::{FlowControl, Instruction, MemorySize, Mnemonic, OpKind, Register};
 
@@ -22,6 +22,11 @@ use crate::fpu::lift::memory_type;
 use crate::sig::xmm::{F32, F64};
 use crate::stack_frame::StackFrame;
 
+mod arguments;
+pub mod parts;
+
+pub use arguments::{arguments, joined};
+
 /// A whole number of 64 bits that `fild` and `fistp` move in 32-bit code.
 const I64: &str = "i64";
 
@@ -30,7 +35,7 @@ fn bytes(ty: &str) -> i64 {
     match ty {
         F80 => 10,
         "u16" => 2,
-        "u32" => 4,
+        "u32" | F32 => 4,
         _ => 8,
     }
 }
@@ -40,13 +45,22 @@ fn is_whole(ty: &str) -> bool {
     matches!(ty, "u16" | "u32" | "u64")
 }
 
-/// The slots that hold a number and that the code also reads or writes in parts, with the type of the number.
-pub fn find(insns: &[Instruction], places: &HashMap<u64, i64>) -> BTreeMap<i64, &'static str> {
+/// The slots that hold a number and that the code also reads or writes in parts, with the type of the number;
+/// `pushed` are the places where a push writes 4 bytes.
+pub fn find(insns: &[Instruction], stack: &StackFrame, pushed: &[i64]) -> BTreeMap<i64, &'static str> {
     let mut sizes: BTreeMap<i64, Vec<MemorySize>> = BTreeMap::new();
     for ins in insns.iter().filter(|ins| ins.mnemonic() != Mnemonic::Lea) {
-        if let Some(&at) = places.get(&ins.ip()) {
+        if let Some(&at) = stack.norm_by_ip.get(&ins.ip()) {
             sizes.entry(at).or_default().push(ins.memory_size());
         }
+    }
+    // `lea eax, [ebp-8]; fld qword ptr [eax]` behind a branch that chooses between two addresses.
+    for (&at, &size) in &stack.through {
+        sizes.entry(at).or_default().push(size);
+    }
+    let unit = if crate::abi::ptr() == 4 { MemorySize::UInt32 } else { MemorySize::UInt64 };
+    for &at in pushed {
+        sizes.entry(at).or_default().push(unit);
     }
     let double = |size: &MemorySize| *size == MemorySize::Float64;
     let long = |size: &MemorySize| *size == MemorySize::Float80;
@@ -56,15 +70,22 @@ pub fn find(insns: &[Instruction], places: &HashMap<u64, i64>) -> BTreeMap<i64, 
             let parted = parts.next().is_some() || !own.iter().all(long);
             return parted.then_some((at, F80));
         }
+        // `push` puts another argument there, with the bits that it has.
+        let pushed = pushed.contains(&at);
+        if pushed && own.contains(&MemorySize::Float32) && own.iter().all(|size| size.size() == 4) {
+            return Some((at, F32));
+        }
         // In 64-bit code 8 bytes have the size of a register.
-        let high = sizes.get(&(at + 4)).filter(|_| crate::abi::ptr() == 4)?;
+        let high = sizes.get(&(at + 4)).filter(|_| crate::abi::ptr() == 4);
         let small = |size: &MemorySize| size.size() <= 4;
         let eight = |size: &MemorySize| double(size) || *size == MemorySize::Int64;
-        let parted = high.iter().all(small) && own.iter().all(|size| eight(size) || small(size));
+        let parted = pushed || high.is_some_and(|high| high.iter().all(small));
+        let parted = parted && own.iter().all(|size| eight(size) || small(size));
         let ty = if own.iter().any(double) { F64 } else { I64 };
         (parted && own.iter().any(eight)).then_some((at, ty))
     };
     let mut found: BTreeMap<i64, &'static str> = sizes.iter().filter_map(number).collect();
+    found.extend(stack.passed.numbers().map(|(start, ty)| (start - stack.frame_sp, ty)));
     // `movzx eax, word ptr [rbp-6]` reads the upper half of the 4 bytes at `rbp-8`.
     let mut end = i64::MIN;
     for (&at, own) in &sizes {
@@ -104,8 +125,13 @@ fn access_is_whole(size: MemorySize) -> bool {
 }
 
 /// The arguments that the code copies in parts to a place where it reads a number: `loads` are the instructions
-/// that load a place of the stack, and which.
-pub fn copied(insns: &[Instruction], loads: &[(usize, usize)]) -> Vec<(usize, &'static str)> {
+/// that load a place of the stack, and which. `through` says whether the code reads a number of a type where an
+/// instruction stores, through the address of the place.
+pub fn copied(
+    insns: &[Instruction],
+    loads: &[(usize, usize)],
+    through: &dyn Fn(usize, &str) -> bool,
+) -> Vec<(usize, &'static str)> {
     const NEAR: usize = 6;
     let place = |ins: &Instruction| (ins.memory_base(), ins.memory_index(), crate::stack_pointer::displacement(ins));
     let moves = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2;
@@ -121,19 +147,25 @@ pub fn copied(insns: &[Instruction], loads: &[(usize, usize)]) -> Vec<(usize, &'
                 && !matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test);
             writes || ins.flow_control() != FlowControl::Next || ins.stack_pointer_increment() != 0
         };
-        let store = behind.iter().take_while(|ins| !ends(ins)).find(|ins| stores(ins)).filter(|_| moves(&insns[at]))?;
-        Some((argument, place(store)))
+        let store = behind.iter().take_while(|ins| !ends(ins)).position(stores)?;
+        moves(&insns[at]).then(|| (argument, (place(&behind[store]), at + 1 + store)))
     };
     let stores: HashMap<usize, _> = loads.iter().filter_map(store).collect();
-    let copied = |(&argument, &(base, index, start)): (&usize, &(Register, Register, i64))| {
+    let copied = |(&argument, &((base, index, start), store)): (&usize, &((Register, Register, i64), usize))| {
         let number = |ty: &&str| {
             let part = |part: usize| {
                 let inside = i64::try_from(part).unwrap_or(0) * crate::abi::ptr();
-                stores.get(&(argument + part)) == Some(&(base, index, start + inside))
+                stores.get(&(argument + part)).is_some_and(|(place, _)| *place == (base, index, start + inside))
             };
-            let reads =
-                |ins: &Instruction| memory_type(ins.memory_size()) == Some(ty) && place(ins) == (base, index, start);
-            crate::stack_args::places(ty) > 1 && (1..crate::stack_args::places(ty)).all(part) && insns.iter().any(reads)
+            // A store of a number there is another use of the place: the arguments of two calls.
+            let reads = |ins: &Instruction| {
+                let moves = ins.op_count() > 1 && ins.op0_kind() == OpKind::Memory;
+                let stores = moves || matches!(ins.mnemonic(), Mnemonic::Fst | Mnemonic::Fstp);
+                !stores && memory_type(ins.memory_size()) == Some(ty) && place(ins) == (base, index, start)
+            };
+            crate::stack_args::places(ty) > 1
+                && (1..crate::stack_args::places(ty)).all(part)
+                && (insns.iter().any(reads) || through(store, ty))
         };
         [F80, F64].into_iter().find(number).map(|ty| (argument, ty))
     };
@@ -176,9 +208,12 @@ pub fn part_of(name: &str, inside: i64, ty: &str) -> String {
 }
 
 /// The number that `ins` reads or writes a part of, and where in it.
-fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
+pub fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
     let at = *stack.norm_by_ip.get(&ins.ip())?;
-    let (&start, ty) = stack.numbers.range(..=at).next_back()?;
+    // A push reads its operand and writes elsewhere.
+    let passed = stack.passed.number_of(ins.ip()).filter(|_| ins.mnemonic() != Mnemonic::Push);
+    let start = passed.map(|start| start - stack.frame_sp);
+    let (&start, ty) = stack.numbers.range(..=start.unwrap_or(at)).next_back()?;
     // What goes on behind the number is another use of the place: the arguments of two calls, for example.
     let size = i64::try_from(ins.memory_size().size()).unwrap_or(0);
     let end = at + size;
@@ -191,15 +226,22 @@ fn place(stack: &StackFrame, ins: &Instruction) -> Option<(i64, i64)> {
         return (!whole && size > 0 && at < start + bytes(ty) && end <= start + bytes(ty))
             .then_some((start, at - start));
     }
-    let whole = at == start && (memory_type(ins.memory_size()) == Some(ty) || ins.mnemonic() == Mnemonic::Lea);
+    // An `xmm` register that is put aside with all of its 16 bytes holds a shorter number.
+    let aside = *ty == F80 && size == 16;
+    let whole = memory_type(ins.memory_size()) == Some(ty) || ins.mnemonic() == Mnemonic::Lea || aside;
+    let whole = at == start && whole;
     let room = crate::abi::ptr() * i64::try_from(crate::stack_args::places(ty)).unwrap_or(1);
     let inside = at < start + bytes(ty) && (end <= start + room.max(8) || ins.mnemonic() == Mnemonic::Lea);
     (inside && !whole).then_some((start, at - start))
 }
 
-/// Where the number starts that `ins` reads or writes a part of.
-pub fn start(stack: &StackFrame, ins: &Instruction) -> Option<i64> {
-    place(stack, ins).map(|(start, _)| start)
+/// The bytes at `at` that a push writes, as C names them: a variable or a part of a number, of the one at `start`
+/// when that is known.
+pub fn name_at(stack: &StackFrame, at: i64, start: Option<i64>) -> String {
+    let unit = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+    let number = stack.numbers.range(..=start.unwrap_or(at)).next_back();
+    let number = number.filter(|&(&start, ty)| at < start + bytes(ty) && (at > start || !is_whole(ty)));
+    number.map_or_else(|| stack_name(at), |(&start, _)| part_of(&stack_name(start), at - start, unit))
 }
 
 /// The part of a number that `ins` reads or writes.
@@ -262,116 +304,17 @@ pub fn patch_pushed(state: &mut State, ins: &Instruction, value: &str) -> bool {
     let Some((pushed, high)) = pushed.zip(crate::carry_cond::parse_const_u64(value, 32)) else { return false };
     let Some(low) = crate::carry_cond::parse_const_u64(pushed, 64) else { return false };
     *pushed = crate::expr::num(high << 32 | low & 0xffff_ffff);
+    let (pushed, above) = (pushed.clone(), 8 * i64::try_from(place.unwrap_or(0)).unwrap_or(0));
+    let lowest = state.waiting.keys().next().map(|lowest| lowest + above);
+    if let Some(waiting) = lowest.and_then(|at| state.waiting.get_mut(&at)) {
+        *waiting = pushed;
+    }
     true
-}
-
-/// `text`, which the code has put on the stack with a general register or as a constant, as bits.
-fn bits(text: &str) -> Option<u64> {
-    let bits = u8::try_from(crate::abi::ptr() * 8).unwrap_or(64);
-    crate::carry_cond::parse_const_u64(text, bits)
-}
-
-/// Whether `text` names an integer: a number in floating point has other names.
-fn is_integer(text: &str, numbers: &HashSet<String>) -> bool {
-    let variable =
-        text.starts_with("slot_") || text.starts_with("old_") || text.starts_with("arg_") && !text.starts_with("arg_f");
-    variable && !numbers.contains(text)
-        || bits(text).is_some()
-        || text.starts_with("v_")
-        || text.starts_with("*(u32 *)")
-        || text.starts_with("*(u64 *)")
-}
-
-/// An address as the pointer in it and the distance from there.
-fn distance(address: &str) -> (&str, u64) {
-    let parts =
-        address.rsplit_once(" + ").and_then(|(base, at)| Some((base, crate::carry_cond::parse_const_u64(at, 64)?)));
-    parts.unwrap_or((address, 0))
-}
-
-/// The number of the type `ty` that the values in `places` of the stack make, when the code has moved its bits.
-fn joined(ty: &str, places: &[String], numbers: &HashSet<String>) -> Option<String> {
-    if places.is_empty() || !places.iter().all(|text| is_integer(text, numbers)) {
-        return None;
-    }
-    // The parts of one number.
-    let unit = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
-    if places.len() > 1
-        && let Some(name) = places[0].strip_prefix(&format!("*({unit} *)&"))
-        && places
-            .iter()
-            .zip((0..).step_by(usize::try_from(crate::abi::ptr()).unwrap_or(8)))
-            .all(|(text, inside)| *text == part_of(name, inside, unit))
-    {
-        return Some(name.to_owned());
-    }
-    // The parts of one number behind a pointer.
-    let load = format!("*({unit} *)");
-    let loads = places.iter().map(|text| Some(distance(crate::brackets::trim_parens(text.strip_prefix(&load)?))));
-    let addresses: Option<Vec<(&str, u64)>> = loads.collect();
-    if let Some(&[(base, first), ref rest @ ..]) = addresses.as_deref()
-        && !rest.is_empty()
-        && rest.iter().zip(1..).all(|(&(other, at), part)| other == base && at == first + part * crate::abi::ptr_u64())
-    {
-        return places[0].strip_prefix(&load).map(|address| format!("*({ty} *){address}"));
-    }
-    let known: Option<Vec<u64>> = places.iter().map(|text| bits(text)).collect();
-    match (ty, known.as_deref(), places) {
-        (F32, Some(&[bits]), _) => Some(crate::float_alu::float_literal(u32::try_from(bits).ok()?)),
-        (F32, None, [text]) => {
-            let load = text.strip_prefix("*(u32 *)");
-            Some(load.map_or_else(|| format!("f32_from_bits({text})"), |address| format!("*(f32 *){address}")))
-        }
-        // One place of 64-bit code has all of it.
-        (F64, Some(&[bits]), _) => Some(crate::float_alu::double_literal(bits)),
-        (F64, None, [text]) => {
-            let load = text.strip_prefix("*(u64 *)");
-            Some(load.map_or_else(|| format!("f64_from_bits({text})"), |address| format!("*(f64 *){address}")))
-        }
-        (F64, Some(&[low, high]), _) => Some(crate::float_alu::double_literal(high << 32 | low)),
-        (F64, None, [low, high]) => Some(format!("f64_from_bits((u64){high} << 32 | (u32){low})")),
-        (F80, Some(parts), _) => {
-            let part = usize::try_from(crate::abi::ptr()).unwrap_or(8);
-            let mut bytes: Vec<u8> = parts.iter().flat_map(|bits| bits.to_le_bytes().into_iter().take(part)).collect();
-            bytes.truncate(10);
-            let bytes: [u8; 10] = bytes.try_into().ok()?;
-            Some(crate::fpu::literal::text(&bytes))
-        }
-        _ => None,
-    }
-}
-
-/// The arguments in the `places` of the stack for a callee that takes them with `types`, none for one that is not
-/// known. A number that has more than one place has its value in the first and nothing in the others.
-pub fn arguments(
-    places: &[String],
-    types: Option<&BTreeMap<usize, &'static str>>,
-    numbers: &HashSet<String>,
-) -> Vec<String> {
-    let (mut args, mut at) = (Vec::new(), 0);
-    while at < places.len() {
-        let ty = types.and_then(|types| types.get(&at).copied()).unwrap_or("");
-        let count = crate::stack_args::places(ty).min(places.len() - at);
-        if let Some(number) = joined(ty, &places[at..at + count], numbers) {
-            args.push(number);
-            at += count;
-            continue;
-        }
-        if !places[at].is_empty() {
-            // The parameter of a known callee has the type itself.
-            let cast = ["(f64)", "(f32)"].iter().find_map(|cast| places[at].strip_prefix(cast));
-            args.push(cast.filter(|_| types.is_some()).unwrap_or(&places[at]).to_owned());
-        }
-        at += 1;
-    }
-    args
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, HashSet};
-
-    use super::{arguments, copied, part_of};
+    use super::copied;
 
     #[test]
     fn a_copy_ends_where_the_register_gets_another_value() {
@@ -382,19 +325,8 @@ mod tests {
         let first = [0x48, 0x8b, 0x44, 0x24, 0x08, 0x48, 0x8b, 0x54, 0x24, 0x10];
         let last = [0x48, 0x89, 0x44, 0x24, 0xe8, 0x48, 0x89, 0x54, 0x24, 0xf0, 0xdb, 0x6c, 0x24, 0xe8];
         let loads = [(0, 0), (1, 1)];
-        assert_eq!(copied(&decoded(&[&first[..], &last].concat()), &loads), [(0, "f80")]);
+        assert_eq!(copied(&decoded(&[&first[..], &last].concat()), &loads, &|_, _| false), [(0, "f80")]);
         // The same with xor eax, eax in between.
-        assert_eq!(copied(&decoded(&[&first[..], &[0x31, 0xc0], &last].concat()), &loads), []);
-    }
-
-    #[test]
-    fn two_pushes_pass_one_number() {
-        let types = BTreeMap::from([(0, "f80"), (2, "f80")]);
-        let pushed = [part_of("arg_6", 0, "u64"), part_of("arg_6", 8, "u64"), "fp_1".to_owned(), String::new()];
-        assert_eq!(arguments(&pushed, Some(&types), &HashSet::new()), ["arg_6", "fp_1"]);
-        // 2.5 as its 64 bits of mantissa and the word above them.
-        let constant = ["0xa000000000000000".to_owned(), "0x4000".to_owned()];
-        assert_eq!(arguments(&constant, Some(&types), &HashSet::new()), ["2.5"]);
-        assert_eq!(arguments(&constant, None, &HashSet::new()).len(), 2);
+        assert_eq!(copied(&decoded(&[&first[..], &[0x31, 0xc0], &last].concat()), &loads, &|_, _| false), []);
     }
 }

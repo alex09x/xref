@@ -77,7 +77,13 @@ fn stands_in(ctx: &FnCtx<'_>, web: usize, ins_idx: usize, text: &str) -> bool {
     let block = ctx.ssa.metas[ins_idx].block;
     let behind = || (ins_idx + 1..ctx.ssa.insns.len()).take_while(|&at| ctx.ssa.metas[at].block == block);
     let reader = behind().find(|&at| ctx.ssa.metas[at].web_of_read(found.reg) == Some(web));
-    let Some(reader) = reader.map(|at| &ctx.ssa.insns[at]) else { return false };
+    let Some(reader_at) = reader else { return false };
+    // A call forgets the texts of the registers, also of one that the callee leaves alone.
+    let calls = |at: usize| ctx.ssa.insns[at].flow_control() != iced_x86::FlowControl::Next;
+    if (ins_idx + 1..reader_at).any(calls) {
+        return false;
+    }
+    let reader = &ctx.ssa.insns[reader_at];
     if matches!(reader.mnemonic(), Mnemonic::Cmp | Mnemonic::Test) || reader.is_string_instruction() {
         return false;
     }

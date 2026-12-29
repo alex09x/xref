@@ -21,28 +21,35 @@ use crate::scan::branch_target;
 use crate::sig::sets_anew;
 
 /// Not written since the entry.
-const ENTRY: u8 = 1;
-const K_F64: u8 = 2;
-const K_F32: u8 = 4;
+const ENTRY: u32 = 1;
+const K_F64: u32 = 2;
+const K_F32: u32 = 4;
 /// `xorps x, x`: zero of either width.
-const ZERO: u8 = 8;
+const ZERO: u32 = 8;
 /// Written by a non-floating instruction or clobbered by a call.
-const OTHER: u8 = 16;
+const OTHER: u32 = 16;
 /// Something has read it since it was written.
-const READ: u8 = 32;
+const READ: u32 = 32;
 /// A store to memory outside of the frame has taken it.
-const STORED: u8 = 64;
+const STORED: u32 = 64;
 
-fn width_bit(ty: &str) -> u8 {
+/// The value that `xmm{index}` had at the entry, and nothing has read.
+const fn entry(index: u8) -> u32 {
+    ENTRY | 1 << (index + 8)
+}
+
+fn width_bit(ty: &str) -> u32 {
     if ty == F32 { K_F32 } else { K_F64 }
 }
 
 #[derive(Clone, PartialEq, Eq)]
 struct RetState {
-    kinds: [u8; 16],
+    kinds: [u32; 16],
     /// The instructions that may have left the value in `rax`; none for what nothing has written, a call has
     /// left or the function has read again.
     rax: BTreeSet<usize>,
+    /// The function itself has written what `rax` holds, whether something has read it or not.
+    held: bool,
 }
 
 impl RetState {
@@ -52,6 +59,7 @@ impl RetState {
             *k |= v;
         }
         m.rax.extend(&other.rax);
+        m.held &= other.held;
         m
     }
 }
@@ -66,6 +74,8 @@ pub struct RetScan<'a> {
     pub call_ret: &'a dyn Fn(u64) -> Option<&'static str>,
     /// The type of the value whose sign the instruction at this index flips or clears with a mask.
     pub masked: &'a dyn Fn(usize) -> Option<&'static str>,
+    /// Whether the call at this index can change `rax`.
+    pub changes_rax: &'a dyn Fn(usize) -> bool,
     /// Some path leaves the function by a tail call (`jmp` to another function, indirect `jmp`).
     pub has_tail: bool,
 }
@@ -127,7 +137,11 @@ impl RetScan<'_> {
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             st.kinds = [OTHER; 16];
             st.kinds[0] = (self.call_ret)(ins.ip()).map_or(OTHER, width_bit);
-            st.rax.clear();
+            // GCC keeps the result in `eax` over a call of a function in the same file that does not use it.
+            if (self.changes_rax)(at) {
+                st.rax.clear();
+                st.held = false;
+            }
             return;
         }
         // A value read after it was written is a scratch one (`lea rax, [mask]; andpd xmm0, [rax]`),
@@ -147,6 +161,7 @@ impl RetScan<'_> {
         }
         if writes_rax(factory, ins) {
             st.rax = BTreeSet::from([at]);
+            st.held = true;
         }
         if let Some(d) = xmm_zero_idiom(ins) {
             st.kinds[usize::from(d)] = ZERO;
@@ -163,7 +178,7 @@ impl RetScan<'_> {
             st.kinds[usize::from(i)] = if dest != Some(i) {
                 OTHER
             } else if is_reg_copy(ins) {
-                reg_operand(ins, 1).map_or(OTHER, |s| self.resolve_entry(st.kinds[usize::from(s)] & !READ, s))
+                reg_operand(ins, 1).map_or(OTHER, |s| st.kinds[usize::from(s)] & !READ)
             } else if compares(ins) {
                 // All bits set or none: the mask of a choice, and no number.
                 OTHER
@@ -173,19 +188,36 @@ impl RetScan<'_> {
         }
     }
 
-    /// A register copy of an unwritten parameter register carries the parameter's type.
-    fn resolve_entry(&self, kind: u8, src: u8) -> u8 {
-        if kind & ENTRY == 0 {
-            return kind;
+    /// The type of the result when every `ret` has a value of `kinds` in `xmm0`, and the registers whose values at
+    /// the entry it can be though nothing else says that they are parameters.
+    fn result(&self, kinds: u32) -> Option<(&'static str, u8)> {
+        let (mut widths, mut found) = (kinds & (K_F64 | K_F32), 0);
+        // An untouched `xmm0` returns the parameter it holds, when another path writes a result.
+        let mut wrote = widths != 0;
+        for index in (0..16u8).filter(|&index| kinds & entry(index) & !ENTRY != 0) {
+            match self.params.iter().find(|param| param.index == index) {
+                Some(param) => {
+                    widths |= width_bit(param.ty);
+                    wrote |= index > 0;
+                }
+                // `movaps xmm0, xmm1; ret` behind a branch, and a number on the other way.
+                None if (1..8).contains(&index) => found |= 1 << index,
+                None => return None,
+            }
         }
-        let param = self.params.iter().find(|p| p.index == src).map_or(OTHER, |p| width_bit(p.ty));
-        (kind & !ENTRY) | param
+        let ty = match widths {
+            K_F64 => F64,
+            K_F32 => F32,
+            _ => return None,
+        };
+        (wrote && kinds & OTHER == 0).then_some((ty, found))
     }
 
     /// Scalar float type in `xmm0` at every reachable `ret`, or `None` when some path leaves it
     /// unwritten (unless it is a float parameter and another path writes a float result: `x < y ? x :
-    /// y * 2`), writes it with a non-floating instruction, or leaves the function by a tail call.
-    pub fn run(&self) -> Option<FloatRet> {
+    /// y * 2`), writes it with a non-floating instruction, or leaves the function by a tail call. The registers
+    /// behind it, as bits, hold parameters of the same type that only the `ret` shows.
+    pub fn run(&self) -> Option<(FloatRet, u8)> {
         let n = self.starts.len();
         if self.has_tail || n == 0 {
             return None;
@@ -197,9 +229,13 @@ impl RetScan<'_> {
         };
         let mut factory = InstructionInfoFactory::new();
         let mut in_state: Vec<Option<RetState>> = vec![None; n];
-        in_state[0] = Some(RetState { kinds: [ENTRY; 16], rax: BTreeSet::new() });
-        let (mut work, mut ret_kinds, mut any_ret) = (vec![0usize], 0u8, false);
-        let (mut left, mut scratch) = (BTreeSet::new(), BTreeSet::new());
+        in_state[0] = Some(RetState {
+            kinds: std::array::from_fn(|at| entry(u8::try_from(at).unwrap_or(0))),
+            rax: BTreeSet::new(),
+            held: false,
+        });
+        let (mut work, mut ret_kinds, mut any_ret) = (vec![0usize], 0u32, false);
+        let (mut left, mut scratch, mut rax_held) = (BTreeSet::new(), BTreeSet::new(), true);
         while let Some(b) = work.pop() {
             let Some(mut st) = in_state[b].clone() else { continue };
             for at in idx_range(b) {
@@ -208,6 +244,7 @@ impl RetScan<'_> {
                     FlowControl::Return => {
                         (ret_kinds, any_ret) = (ret_kinds | st.kinds[0], true);
                         left.extend(&st.rax);
+                        rax_held &= st.held;
                     }
                     FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch
                         if branch_target(ins).is_some_and(|t| !self.function.contains(&t)) =>
@@ -227,19 +264,10 @@ impl RetScan<'_> {
         }
         // `xorps xmm0, xmm0; ret` returns 0.0 when nothing has read the zero.
         if any_ret && ret_kinds == ZERO && left.is_empty() {
-            return Some(FloatRet { ty: F64, rax_written: false, stored: false });
+            return Some((FloatRet { ty: F64, rax_written: false, stored: false, rax_held }, 0));
         }
-        // An untouched `xmm0` returns the parameter it holds, when another path writes a result.
-        let wrote = ret_kinds & (K_F64 | K_F32) != 0;
-        let ret_kinds = self.resolve_entry(ret_kinds, 0);
-        if !any_ret || !wrote || ret_kinds & (ENTRY | OTHER) != 0 {
-            return None;
-        }
-        let ty = match ret_kinds & (K_F64 | K_F32) {
-            K_F64 => F64,
-            K_F32 => F32,
-            _ => return None,
-        };
-        Some(FloatRet { ty, rax_written: !left.is_subset(&scratch), stored: ret_kinds & STORED != 0 })
+        let (ty, found) = self.result(ret_kinds).filter(|_| any_ret)?;
+        let rax_written = !left.is_subset(&scratch);
+        Some((FloatRet { ty, rax_written, stored: ret_kinds & STORED != 0, rax_held }, found))
     }
 }

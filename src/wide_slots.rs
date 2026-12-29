@@ -12,6 +12,7 @@
 //! aside with all of its register is still a number (#568).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
@@ -116,20 +117,27 @@ fn is_whole_move(ins: &Instruction) -> bool {
     moves && (0..ins.op_count()).any(|operand| ins.op_kind(operand) == OpKind::Memory) && ins.memory_size().size() == 16
 }
 
-/// The slots where all moves of 16 bytes put a number aside.
+/// The slots where all moves of 16 bytes put a number aside, with its type when all have the same.
 pub fn put_aside(
     image: &Image,
     insns: &[Instruction],
     places: &HashMap<u64, i64>,
     params: &[FloatParam],
-) -> BTreeSet<i64> {
-    let (mut numbers, mut others) = (BTreeSet::new(), BTreeSet::new());
+) -> BTreeMap<i64, Option<&'static str>> {
+    let mut numbers: BTreeMap<i64, Option<&'static str>> = BTreeMap::new();
+    let mut others = BTreeSet::new();
     for (index, ins) in insns.iter().enumerate().filter(|(_, ins)| is_whole_move(ins)) {
         let Some(&at) = places.get(&ins.ip()).filter(|_| ins.op0_kind() == OpKind::Memory) else { continue };
         let number = reg_operand(ins, 1).and_then(|register| number_in(image, insns, index, register, params));
-        if number.is_some() { &mut numbers } else { &mut others }.insert(at);
+        if number.is_some() {
+            let known = numbers.entry(at).or_insert(number);
+            *known = known.filter(|&known| Some(known) == number);
+        } else {
+            others.insert(at);
+        }
     }
-    &numbers - &others
+    numbers.retain(|at, _| !others.contains(at));
+    numbers
 }
 
 /// The stack slots that only instructions for numbers in floating point read and write, with the type of the
@@ -243,9 +251,20 @@ pub fn joined(types: &Types, names: [String; 2]) -> String {
     format!("((u128){upper} << 64 | {lower})")
 }
 
-/// Before `ins` stores to the slot `name`: the `xmm` registers and the flags that a later instruction reads get
-/// its old content.
-pub fn keep_old(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, name: &str, lines: &mut Vec<String>) {
+/// Before `ins` stores to the bytes `stored` of the slot `name`: the `xmm` registers and the flags that a later
+/// instruction reads get its old content, and so do the arguments of the next calls.
+pub fn keep_old(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    ins: &Instruction,
+    (name, stored): (&str, Range<i64>),
+    lines: &mut Vec<String>,
+) {
+    let ty = ctx.types.declared_type(name).unwrap_or_default();
+    let together = crate::stack_numbers::parts::are_all(state, name, ty);
+    if !together {
+        crate::stack_numbers::parts::keep(state, ins, name, &stored, lines);
+    }
     let reads = |text: &str| crate::idents::has_ident(text, name);
     let live = ctx.xmm_live.map_or(0, |live| live.after(ins.ip()));
     let later = |register: Register| xmm_index(register).is_some_and(|index| live & (1 << index) != 0);
@@ -258,7 +277,8 @@ pub fn keep_old(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, name: &st
             .iter()
             .find(|next| next.rflags_read() | next.rflags_modified() != 0)
             .is_some_and(|next| next.rflags_read() != 0);
-    let passed = state.passed().any(|text| reads(text));
+    let whole = |text: &str| if together { reads(text) } else { crate::stack_numbers::parts::reads_whole(text, name) };
+    let passed = state.passed().any(|text| whole(text));
     let needed = flags || passed || !registers.is_empty();
     let Some(ty) = ctx.types.declared_type(name).filter(|_| needed) else { return };
     // A move of 16 bytes can change two slots.
@@ -270,9 +290,9 @@ pub fn keep_old(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, name: &st
         state.singles.insert(old.clone());
     }
     if ty.starts_with('f') {
-        std::rc::Rc::make_mut(&mut state.numbers).insert(old.clone());
+        std::rc::Rc::make_mut(&mut state.numbers).insert(old.clone(), ty);
     }
-    for text in state.passed() {
+    for text in state.passed().filter(|text| whole(text)) {
         *text = crate::idents::replace_ident(text, name, &old);
     }
     for register in registers {

@@ -63,6 +63,9 @@ pub struct FloatRet {
     pub rax_written: bool,
     /// Some path has stored the value in memory: `*p = f(x);` leaves it in `xmm0`, too.
     pub stored: bool,
+    /// Each return path leaves a value of the function in `rax`, also one that it has used itself. A result when the
+    /// callers read `rax` and none reads `xmm0`: that has the number of the last call, for example.
+    pub rax_held: bool,
 }
 
 /// Full register of `xmm{index}` (`index` taken modulo 16).

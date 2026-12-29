@@ -23,7 +23,7 @@ use crate::scan::{branch_target, decode};
 enum Read {
     No,
     Yes,
-    /// 32-bit code pushes it, and `eax` behind it or not. GCC pushes any register to align the stack.
+    /// The code pushes it, and `eax` behind it or not. GCC pushes any register to align the stack.
     Pushed(bool),
 }
 
@@ -33,7 +33,8 @@ fn slice_reads_reg(bytes: &[u8], start_ip: u64, limit: usize, reg: Register) -> 
     let mut pushed = false;
     decode(bytes, start_ip, |ins| {
         if std::mem::take(&mut pushed) {
-            found_read = Read::Pushed(ins.mnemonic() == Mnemonic::Push && ins.op0_register() == Register::EAX);
+            let other = ins.op0_register().full_register() == Register::RAX;
+            found_read = Read::Pushed(ins.mnemonic() == Mnemonic::Push && other);
         }
         if stopped || count >= limit {
             stopped = true;
@@ -49,7 +50,7 @@ fn slice_reads_reg(bytes: &[u8], start_ip: u64, limit: usize, reg: Register) -> 
                 let acc = u.access();
                 let read =
                     matches!(acc, OpAccess::Read | OpAccess::CondRead | OpAccess::ReadWrite | OpAccess::ReadCondWrite);
-                pushed = read && ins.mnemonic() == Mnemonic::Push && ins.op0_register().is_gpr32();
+                pushed = read && ins.mnemonic() == Mnemonic::Push && ins.op0_register().is_gpr();
                 found_read = if read { Read::Yes } else { Read::No };
                 stopped = true;
                 return;
@@ -81,7 +82,13 @@ pub fn call_reads_reg(image: &Image, function: &Range<u64>, after_ip: u64, reg: 
 
 /// Whether the code behind the call of `callee` that ends at `after_ip` takes a result from `rdx`.
 pub fn call_reads_rdx(image: &Image, function: &Range<u64>, callee: Option<u64>, after_ip: u64) -> bool {
+    // GCC reads what it has left in a register that a callee of the same file does not change.
+    let rdx = crate::ssa_cfg::gpr_idx(Register::RDX).map_or(0, |bit| 1 << bit);
+    let changes = || crate::ssa_cfg::call_changes(image, callee) & rdx != 0;
     let ways = reads_behind(image, function, after_ip, Register::RDX);
+    if ways.contains(&Read::Yes) && callee.is_some() && !changes() {
+        return false;
+    }
     // The two halves of a number go on the stack one behind the other.
     ways.contains(&Read::Yes)
         || ways.contains(&Read::Pushed(true)) && callee.is_none_or(|callee| ends_with_new_edx(image, callee))

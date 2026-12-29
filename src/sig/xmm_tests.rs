@@ -11,7 +11,7 @@
 use std::ops::Range;
 
 use super::fn_sig;
-use super::xmm::{FloatParam, FloatRet, import_float_sig};
+use super::xmm::{FloatParam, import_float_sig};
 use crate::image::{Image, Segment};
 use crate::runtime::RuntimeMap;
 
@@ -160,24 +160,19 @@ fn f64_abi_registers_only_forwarded_to_a_direct_call_are_params_with_the_callee_
 #[test]
 fn f64_abi_float_return_requires_a_scalar_result_in_xmm0_on_every_path() {
     let img = image();
-    let ret = |start| fn_sig(&img, &range(&img, start)).float_ret;
-    assert_eq!(ret(0x1000), Some(FloatRet { ty: "f64", rax_written: false, stored: false }));
-    assert_eq!(ret(0x1010), Some(FloatRet { ty: "f64", rax_written: false, stored: false }));
-    assert_eq!(ret(0x1040), Some(FloatRet { ty: "f32", rax_written: false, stored: false }));
-    assert_eq!(
-        ret(0x1020),
-        Some(FloatRet { ty: "f64", rax_written: false, stored: false }),
-        "call result of an f64 function"
-    );
-    assert_eq!(ret(0x1090), Some(FloatRet { ty: "f32", rax_written: false, stored: false }));
-    assert_eq!(
-        ret(0x1050),
-        Some(FloatRet { ty: "f64", rax_written: false, stored: false }),
-        "the je path returns the xmm0 parameter"
-    );
+    let ret = |start| {
+        let found = fn_sig(&img, &range(&img, start)).float_ret;
+        found.map(|found| (found.ty, found.rax_written, found.stored))
+    };
+    assert_eq!(ret(0x1000), Some(("f64", false, false)));
+    assert_eq!(ret(0x1010), Some(("f64", false, false)));
+    assert_eq!(ret(0x1040), Some(("f32", false, false)));
+    assert_eq!(ret(0x1020), Some(("f64", false, false)), "call result of an f64 function");
+    assert_eq!(ret(0x1090), Some(("f32", false, false)));
+    assert_eq!(ret(0x1050), Some(("f64", false, false)), "the je path returns the xmm0 parameter");
     assert_eq!(ret(0x1060), None, "movq from a GPR is not a floating-point result");
     assert_eq!(ret(0x1070), None, "ends by a tail call");
-    assert_eq!(ret(0x1080), Some(FloatRet { ty: "f64", rax_written: true, stored: false }));
+    assert_eq!(ret(0x1080), Some(("f64", true, false)));
 }
 
 #[test]

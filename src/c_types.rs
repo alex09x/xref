@@ -119,7 +119,7 @@ impl FromIterator<(String, Declared)> for Types {
 
 /// How many bits the type `ty` has; a pointer and an unknown type have those of an address.
 fn bits_of(ty: &str) -> u8 {
-    let digits = ty.strip_prefix(['u', 'i']).and_then(|digits| digits.parse().ok());
+    let digits = ty.strip_prefix("unk").or_else(|| ty.strip_prefix(['u', 'i'])).and_then(|digits| digits.parse().ok());
     digits.unwrap_or_else(|| if crate::abi::ptr() == 4 { 32 } else { 64 })
 }
 
@@ -136,9 +136,10 @@ impl Types {
         lines.filter_map(declared).collect()
     }
 
-    /// The variables that hold a number in floating point.
-    pub fn numbers(&self) -> std::collections::HashSet<String> {
-        self.0.iter().filter(|(_, declared)| declared.ty.starts_with('f')).map(|(name, _)| name.clone()).collect()
+    /// The variables that hold a number in floating point, with their types.
+    pub fn numbers(&self) -> std::collections::HashMap<String, &'static str> {
+        let numbers = self.0.iter().filter(|(_, declared)| declared.ty.starts_with('f'));
+        numbers.map(|(name, declared)| (name.clone(), declared.ty)).collect()
     }
 
     /// Adds the variable `name`.

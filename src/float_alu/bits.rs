@@ -33,6 +33,9 @@ fn inside<'t>(text: &'t str, name: &str) -> Option<&'t str> {
 
 /// Whether `text` is a value that pseudo-C holds as a float: a named one, a parameter or a constant.
 fn is_float(ctx: &FnCtx<'_>, state: &State, text: &str) -> bool {
+    if let Some((_, one, other)) = crate::brackets::choice(crate::brackets::trim_parens(text)) {
+        return [one, other].into_iter().all(|arm| is_float(ctx, state, arm));
+    }
     text.starts_with("fp_")
         || text.starts_with("*(f64 *)")
         || text.starts_with("((f64 *)")

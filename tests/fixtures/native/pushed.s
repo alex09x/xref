@@ -1,0 +1,95 @@
+# xref - x86-64 code that passes a long double with two pushes, and results in xmm0 and eax (tests/native_passed.rs)
+# Copyright (c) 2026 Alexander Panasenko
+# Contact: alex@prod.codes
+# Author: https://prod.codes/about/
+# Project: https://github.com/alex09x/xref
+# SPDX-License-Identifier: MIT OR Apache-2.0
+.intel_syntax noprefix
+.data
+.globl var
+var: .long 5
+.section .rodata
+three: .float 3
+.text
+.macro function name
+.globl \name
+.type \name, @function
+\name:
+.cfi_startproc
+.endm
+.macro ends name
+.cfi_endproc
+.size \name, .-\name
+.endm
+# long double pick(int n, long double x, long double y)
+function pick
+ fld tbyte ptr [rsp+8]
+ fld tbyte ptr [rsp+24]
+ test edi, edi
+ fcmove st, st(1)
+ fstp st(1)
+ ret
+ends pick
+# float least(float x, long double y, float z): z stays in xmm1 until the end.
+function least
+ fld tbyte ptr [rsp+8]
+ movss [rsp-12], xmm0
+ fld dword ptr [rsp-12]
+ fxch
+ movaps xmm0, xmm1
+ inc dword ptr [var]
+ fcomip st, st(1)
+ fstp st(0)
+ ja 1f
+ movss xmm0, [three]
+1: ret
+ends least
+# pick(n, x, 3): the second number is pushed in front of the room for the first one.
+function room
+ sub rsp, 24
+ .cfi_def_cfa_offset 32
+ fld dword ptr [three]
+ fstp tbyte ptr [rsp]
+ push qword ptr [rsp+8]
+ push qword ptr [rsp+8]
+ sub rsp, 16
+ fld tbyte ptr [rsp+64]
+ fstp tbyte ptr [rsp]
+ call pick
+ add rsp, 56
+ .cfi_def_cfa_offset 8
+ ret
+ends room
+# least(a, x, b) with two pushes that only make room.
+function spare
+ fld tbyte ptr [rsp+8]
+ push rsi
+ push rsi
+ fstp tbyte ptr [rsp]
+ call least
+ pop rdx
+ pop rcx
+ ret
+ends spare
+# n + 1 stays in eax over least, whose result nothing reads.
+function count
+ sub rsp, 24
+ .cfi_def_cfa_offset 32
+ lea eax, [rdi+1]
+ mov [var], eax
+ fld1
+ fstp tbyte ptr [rsp]
+ call least
+ add rsp, 24
+ .cfi_def_cfa_offset 8
+ ret
+ends count
+function caller
+ sub rsp, 8
+ .cfi_def_cfa_offset 16
+ call count
+ add eax, 2
+ add rsp, 8
+ .cfi_def_cfa_offset 8
+ ret
+ends caller

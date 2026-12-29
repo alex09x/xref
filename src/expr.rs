@@ -132,8 +132,8 @@ pub struct State {
     pub call_floats: Option<crate::call_floats::CallFloats>,
     /// The stack arguments of the call that the current instruction makes.
     pub stack_args: Vec<String>,
-    /// The parameters and slots that are declared as numbers in floating point.
-    pub numbers: std::rc::Rc<std::collections::HashSet<String>>,
+    /// The parameters and slots that are declared as numbers in floating point, with their types.
+    pub numbers: std::rc::Rc<HashMap<String, &'static str>>,
     /// The names of single-precision values.
     pub singles: std::collections::HashSet<String>,
     /// The calls whose text waits in an expression that is not printed yet.

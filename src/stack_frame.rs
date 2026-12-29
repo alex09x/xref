@@ -57,6 +57,13 @@ pub struct StackFrame {
     pub rsp_by_ip: HashMap<u64, i64>,
     /// `rsp` at each call, and at each jump that ends the function, from its value at the entry.
     pub sp_at_call: HashMap<u64, i64>,
+    /// The places of numbers that are put aside with all of their registers, with the types ([`crate::wide_slots`]).
+    pub aside: BTreeMap<i64, Option<&'static str>>,
+    /// What the code loads from a place through its address, when it does nothing else with that.
+    pub through: BTreeMap<i64, iced_x86::MemorySize>,
+    /// `rsp` behind the instructions of 64-bit code that move it, from its value at the entry: at a push it is the
+    /// place of the value.
+    pub sp_behind: HashMap<u64, i64>,
     /// `rsp` after the prologue, from its value at the entry: where `slot_0` is.
     pub frame_sp: i64,
     pub spill_to_arg: HashMap<i64, String>,
@@ -146,6 +153,14 @@ impl StackFrame {
             {
                 out.sp_at_call.insert(ins.ip(), sp);
             }
+            if crate::abi::ptr() == 8
+                && ins.flow_control() == FlowControl::Next
+                && let (Some(sp), Some(behind)) = (track.at(ord), track.at(ord + 1))
+                && sp != behind
+                && !out.saves.contains(&ins.ip())
+            {
+                out.sp_behind.insert(ins.ip(), behind);
+            }
             out.record_insn(ins, ord, in_entry, abi_unmodified, &mut env);
             // `idiv` writes `rdx` without naming it.
             for used in factory.info(ins).used_registers() {
@@ -155,9 +170,16 @@ impl StackFrame {
             }
             in_entry &= ins.flow_control() == FlowControl::Next;
         }
-        for at in crate::wide_slots::put_aside(image, &insns, &out.norm_by_ip, &sig.float_params) {
-            env.whole.remove(&at);
-        }
+        let taken = |(ord, ins): (usize, &Instruction)| {
+            let takes = ins.mnemonic() == Mnemonic::Lea && ins.memory_index() == Register::None;
+            takes.then(|| out.norm_by_ip.get(&ins.ip()).map(|&norm| (ord, norm))).flatten()
+        };
+        let taken = insns.iter().enumerate().filter_map(taken).collect();
+        out.through = crate::stack_args::chosen::loads(code, &taken);
+        out.aside = crate::wide_slots::put_aside(image, &insns, &out.norm_by_ip, &sig.float_params);
+        out.aside.keys().for_each(|at| {
+            env.whole.remove(at);
+        });
         out.passed = crate::i386::passed::Passed::read(image, code, &track, &out.saves, &|callee| {
             crate::i386::passed::taken_by(image, callee, &crate::sig::fn_sig(image, callee))
         });

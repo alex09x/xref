@@ -32,6 +32,13 @@ static inline f64 f64_from_bits(u64 x) { union { u64 u; f64 f; } v = { x }; retu
 static inline u32 f32_bits(f32 x) { union { f32 f; u32 u; } v = { x }; return v.u; }
 static inline f32 f32_from_bits(u32 x) { union { u32 u; f32 f; } v = { x }; return v.f; }
 
+#if __LDBL_MANT_DIG__ == 64
+static inline f80 f80_from_bits(u64 mantissa, u16 high) {
+    union { struct { u64 m; u16 h; } b; f80 f; } v = { { mantissa, high } };
+    return v.f;
+}
+#endif
+
 /* Whether `-x` does not fit the type of `x`. */
 #define neg_overflow(x) __builtin_sub_overflow(0, x, &(typeof(x)){0})
 

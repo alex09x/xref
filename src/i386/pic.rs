@@ -481,19 +481,34 @@ pub fn asks(image: &Image, insns: &[Instruction]) -> bool {
         })
 }
 
-/// Whether the code behind an `add` can read the flags that it leaves. Behind a jump nothing is looked for.
-fn reads_flags(behind: &[Instruction]) -> bool {
-    let mut left = crate::bit_ops::STATUS;
-    for ins in behind {
-        let branches = matches!(ins.flow_control(), FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch);
-        if ins.rflags_read() & left != 0 || branches {
+/// Whether the code behind the `add` at `from` can read the flags that it leaves.
+fn reads_flags(insns: &[Instruction], succs: &[Vec<usize>], from: usize) -> bool {
+    let mut seen = std::collections::HashSet::new();
+    let mut work: Vec<(usize, u32)> = succs[from].iter().map(|&next| (next, crate::bit_ops::STATUS)).collect();
+    while let Some((at, left)) = work.pop() {
+        let ins = &insns[at];
+        if !seen.insert((at, left)) {
+            continue;
+        }
+        if ins.rflags_read() & left != 0 {
             return true;
         }
-        left &= !ins.rflags_modified();
-        if left == 0
-            || matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall | FlowControl::Return)
-        {
-            return false;
+        let left = left & !ins.rflags_modified();
+        // Nobody knows what stands at a target outside of the function.
+        let branches = matches!(
+            ins.flow_control(),
+            FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch | FlowControl::IndirectBranch
+        );
+        let targets = match ins.flow_control() {
+            FlowControl::ConditionalBranch => 2,
+            FlowControl::IndirectBranch => usize::MAX,
+            _ => 1,
+        };
+        if left != 0 && branches && succs[at].len() < targets {
+            return true;
+        }
+        if left != 0 && !matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
+            work.extend(succs[at].iter().map(|&next| (next, left)));
         }
     }
     false
@@ -514,7 +529,7 @@ pub fn canonical(image: &Image, insns: &mut [Instruction], tables: &[Table]) {
         let made = rewritten(image, known, &insns[at]);
         // `lea` leaves the flags that `add` sets.
         let sums = matches!(insns[at].mnemonic(), Mnemonic::Add | Mnemonic::Sub) && made.mnemonic() == Mnemonic::Lea;
-        if !sums || !reads_flags(&insns[at + 1..]) {
+        if !sums || !reads_flags(insns, &succs, at) {
             insns[at] = made;
         }
     }

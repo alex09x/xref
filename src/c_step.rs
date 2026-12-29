@@ -92,6 +92,14 @@ impl FnCtx<'_> {
         }
         let address = memory.then(|| crate::float_alu::address::known(self, state, instruction)).flatten();
         let text = crate::float_alu::lift_operand(self.image, instruction, idx, text, address);
+        // A register that was put aside, where other code keeps an integer or a shorter number.
+        if memory
+            && idx > 0
+            && instruction.memory_size().size() == 16
+            && let Some(Some(ty)) = state.cur_norm_sp.and_then(|at| self.ssa.stack.aside.get(&at))
+        {
+            return crate::float_alu::from_bits(self, text, ty);
+        }
         if memory && idx > 0 { crate::float_alu::slot_number(self, instruction, text) } else { text }
     }
 
@@ -316,6 +324,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     crate::outgoing::overwrite(ctx, state, instruction);
     crate::outgoing::keep_passed(ctx, state, instruction, ins_idx, &mut block.stmts);
     step_instruction(ctx, state, instruction, ins_idx, block);
+    crate::outgoing::keep_index(ctx, state, ins_idx, (from, &mut block.stmts));
     let meta = &ctx.ssa.metas[ins_idx];
     for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
         crate::outgoing::assigned(state, &ctx.ssa.webs[web].name);

@@ -82,6 +82,27 @@ fn size(ins: &Instruction) -> i64 {
 /// Forgets what the memory operand of `ins` replaces, whatever the instruction puts there.
 pub fn overwrite(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
     let reads = matches!(ins.mnemonic(), Mnemonic::Cmp | Mnemonic::Test | Mnemonic::Push | Mnemonic::Bt);
+    if crate::abi::ptr() == 8
+        && !state.waiting.is_empty()
+        && ins.op0_kind() == OpKind::Memory
+        && !reads
+        && let Some(at) = place(ctx, state, ins)
+    {
+        let (end, before) = (at + size(ins), state.waiting.len());
+        // The upper half of a pushed constant comes after it (`crate::stack_numbers::patch_pushed`).
+        let constant = |text: &String| crate::carry_cond::parse_const_u64(text, 64).is_some();
+        let patches = size(ins) == 4
+            && at % 8 != 0
+            && crate::scan::immediates(ins).next().is_some()
+            && state.waiting.get(&(at - 4)).is_some_and(constant);
+        if !patches {
+            state.waiting.retain(|&pushed, _| pushed + 8 <= at || pushed >= end);
+        }
+        // `push rsi; push rsi; fstp tbyte ptr [rsp]`: the pushes only make room.
+        if state.waiting.len() < before {
+            state.pushed.clear();
+        }
+    }
     if state.stores.is_empty() || ins.op0_kind() != OpKind::Memory || reads {
         return;
     }
@@ -127,6 +148,23 @@ pub fn keep_passed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_id
             let space = if ty.ends_with('*') { "" } else { " " };
             lines.push(format!("{ty}{space}{old} = {name};"));
             state.passed().for_each(|text| *text = crate::idents::replace_ident(text, name, &old));
+        }
+    }
+}
+
+/// GCC loads another value into the register of an index before it jumps: when `lines` since `from`, those of `ins`,
+/// change a variable in the index of the `switch`, that gets the old value.
+pub fn keep_index(ctx: &FnCtx<'_>, state: &mut State, ins_idx: usize, (from, lines): (usize, &mut Vec<String>)) {
+    let Some(index) = state.switch_idx.as_mut() else { return };
+    if let Some(web) = ctx.ssa.metas[ins_idx].def_web {
+        let name = &ctx.ssa.webs[web].name;
+        let changes = |line: &String| line.starts_with(&format!("{name} = "));
+        if crate::idents::has_ident(index, name) && lines.iter().skip(from).any(changes) {
+            let old = format!("old_{:x}", ctx.ssa.insns[ins_idx].ip());
+            let unit = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+            let ty = ctx.types.declared_type(name).filter(|ty| !ty.ends_with('*')).unwrap_or(unit);
+            lines.insert(from, format!("{ty} {old} = {name};"));
+            *index = crate::idents::replace_ident(index, name, &old);
         }
     }
 }
@@ -178,6 +216,9 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
     let at = |index: usize| first + ptr * i64::try_from(index).unwrap_or(0);
     let slot = |place: i64| stack.slots.get(&(place - stack.frame_sp));
     let named = |place: i64| {
+        if let Some(pushed) = state.waiting.get(&place) {
+            return pushed.clone();
+        }
         let kept = state.stores.get(&place).and_then(|stored| stored.value.clone());
         // At a jump the arguments of the function itself stand there.
         let own = || {
@@ -212,7 +253,16 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
             // A jump that has replaced a part of the function's own argument passes that argument on.
             let part = state.stores.get(&place).is_some_and(|stored| stored.size < sig.size(index));
             let own = !calls && part && crate::sig::fn_sig(ctx.image, ctx.function).stack.types.contains_key(&index);
-            if !own && (state.stores.contains_key(&place) || slot(place).is_some_and(|slot| slot.writes > 0)) {
+            // Two pushes of one number.
+            let ty = sig.types.get(&index).copied().unwrap_or_default();
+            let parts = (index..index + crate::stack_args::places(ty)).map_while(|index| state.waiting.get(&at(index)));
+            let parts: Vec<String> = parts.cloned().collect();
+            if let Some(number) = crate::stack_numbers::joined(ty, &parts, &state.numbers).filter(|_| parts.len() > 1) {
+                args.push(number);
+                continue;
+            }
+            let stored = state.stores.contains_key(&place) || state.waiting.contains_key(&place);
+            if !own && (stored || slot(place).is_some_and(|slot| slot.writes > 0)) {
                 args.push(named(place));
             } else if !calls {
                 // The function's own argument is still there.
@@ -259,6 +309,14 @@ pub fn keep_pushed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
 /// After a call the places that it had its arguments in belong to the callee, and an address that has
 /// left the function can have been written through.
 pub fn called(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, args: usize) {
+    if crate::abi::ptr() == 8 && !state.waiting.is_empty() {
+        let sp = ctx.ssa.stack.sp_at_call.get(&ins.ip()).copied().unwrap_or(i64::MAX);
+        let taken = crate::call_regs::code_of(ctx.image, ins).map(|callee| crate::sig::fn_sig(ctx.image, &callee));
+        let taken = taken.map_or(0, |sig| sig.stack.count()).max(args);
+        let shadow = i64::try_from(crate::abi::shadow()).unwrap_or(0);
+        let behind = sp.saturating_add(shadow + 8 * i64::try_from(taken).unwrap_or(0));
+        state.waiting.retain(|&at, _| at >= behind);
+    }
     if state.stores.is_empty() {
         return;
     }

@@ -20,6 +20,8 @@ use crate::image::Image;
 use crate::prologue::Prologue;
 use crate::stack_pointer::{Code, Track};
 
+pub mod chosen;
+
 /// How many stack arguments are told apart: a record passed by value takes one for each 8 bytes.
 const MOST: i64 = 64;
 
@@ -256,7 +258,13 @@ impl StackArgs {
             }
             replaced.push(gone);
         }
-        for (argument, ty) in crate::stack_numbers::copied(code.insns, &wholes) {
+        let through = chosen::through(code, &track, prologue.rbp_sp.is_some());
+        chosen::give_types(&through, &mut numbers, &mut parts);
+        for (argument, ty) in crate::stack_numbers::copied(code.insns, &wholes, &|store, ty| {
+            let place = track.place(store, &code.insns[store]);
+            let size = place.and_then(|place| through.get(&place));
+            size.is_some_and(|size| crate::fpu::lift::memory_type(*size) == Some(ty))
+        }) {
             numbers.entry(argument).or_insert(ty);
         }
         // Two numbers do not share a place.

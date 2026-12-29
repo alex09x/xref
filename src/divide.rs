@@ -51,7 +51,7 @@ pub struct Variables<'a> {
     /// A variable as a number of some bits with or without a sign: with a cast where its type says
     /// something else (#523).
     pub number: &'a dyn Fn(&str, bool, u8) -> String,
-    /// How many low bits it can have set.
+    /// How many low bits it can have set, 0 for a number in floating point.
     pub bits: &'a dyn Fn(&str) -> u32,
     /// Whether it can be below 0.
     pub negative: &'a dyn Fn(&str) -> bool,
@@ -202,13 +202,19 @@ fn read_through(group: &str, line: usize, defs: &Defs<'_>, variables: &Variables
         let copy = value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
         !number && copy && (variables.bits)(value) > (variables.bits)(name)
     };
+    // `slot = (i32)fp_1;` is another number than `fp_1`.
+    let converts = |value: &str| {
+        let names = value.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+        names.filter(|name| name.contains('_')).any(|name| (variables.bits)(name) == 0)
+    };
     let mut whole: Vec<String> = Vec::new();
     loop {
         let mut reads: Vec<(String, usize)> = Vec::new();
         let mut moved = None;
         let tree = parse(group, line, &mut |name, at| {
             let found = defs.reaching(at, name).filter(|_| !whole.iter().any(|known| known == name));
-            let found = found.filter(|(_, value, _)| !drops_sign(name, value) && !cuts(name, value));
+            let found =
+                found.filter(|(_, value, _)| !drops_sign(name, value) && !cuts(name, value) && !converts(value));
             match &found {
                 Some((_, _, from)) => reads.push((name.to_owned(), *from)),
                 None if at != line && !defs.is_kept(name, at, line) => moved = Some(at),

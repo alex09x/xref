@@ -17,6 +17,7 @@ use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, OpAccess, Regis
 use crate::image::Image;
 use crate::scan::{branch_target, decode};
 use crate::ssa_webs::SsaCfg;
+use crate::tables::Table;
 
 /// How many callees deep the result of a call that a function returns is looked for.
 const DEPTH: usize = 3;
@@ -35,7 +36,10 @@ impl Results {
         self.0.insert(start, Some(64));
         let mut lines = Vec::new();
         decode(image.code(&code)?, code.start, |ins| lines.push(*ins));
-        let bits = self.at_return(image, &lines, depth);
+        // The arms of a `switch` go on inside of the function.
+        let jumps = lines.iter().any(|ins| ins.flow_control() == FlowControl::IndirectBranch);
+        let tables = if jumps { crate::tables::tables_with_exits(image, &code) } else { Vec::new() };
+        let bits = self.at_return(image, (&lines, &tables), depth);
         self.0.insert(start, Some(bits));
         Some(bits)
     }
@@ -45,7 +49,7 @@ impl Results {
         target.and_then(|target| self.of(image, target, depth + 1)).unwrap_or(64)
     }
 
-    fn at_return(&mut self, image: &Image, lines: &[Instruction], depth: usize) -> u8 {
+    fn at_return(&mut self, image: &Image, (lines, tables): (&[Instruction], &[Table]), depth: usize) -> u8 {
         let index: HashMap<u64, usize> = lines.iter().enumerate().map(|(at, ins)| (ins.ip(), at)).collect();
         let mut factory = InstructionInfoFactory::new();
         let mut before: Vec<Option<u8>> = vec![None; lines.len()];
@@ -72,7 +76,15 @@ impl Results {
                     }
                     next.extend(inside);
                 }
-                FlowControl::IndirectBranch => return 64,
+                FlowControl::IndirectBranch => {
+                    // Another arm could set more.
+                    let table = tables.iter().find(|table| table.jumps_at(ins.ip()) && table.bounded);
+                    let arms = table.and_then(|table| {
+                        table.arms.iter().map(|arm| index.get(arm).copied()).collect::<Option<Vec<usize>>>()
+                    });
+                    let Some(arms) = arms.filter(|arms| !arms.is_empty()) else { return 64 };
+                    next = arms;
+                }
                 FlowControl::Exception | FlowControl::Interrupt => continue,
                 _ => after = written(&mut factory, ins, held),
             }

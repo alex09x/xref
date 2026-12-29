@@ -226,7 +226,7 @@ fn store(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, 
         let value = if integer { whole(ctx, ins, &value) } else { value };
         let short = memory_type(ins.memory_size()).filter(|ty| matches!(*ty, F32 | F64) && is_long(&value));
         let passed = short.map_or_else(|| value.clone(), |ty| format!("({ty}){value}"));
-        crate::i386::outgoing::put(state, ins, &passed);
+        crate::i386::outgoing::put(ctx, state, ins, &passed);
         let before = block.stmts.len();
         let _ = assign(ctx, state, ins, ins_idx, value, &mut block.stmts);
         let mode = mode(ctx, ins).filter(|_| !integer);

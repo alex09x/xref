@@ -16,7 +16,7 @@ use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
 use super::{FnCtx, assign};
 use crate::cfg::Block;
-use crate::expr::{CALLEE_SAVED, IGNORED, State, stack_name};
+use crate::expr::{CALLEE_SAVED, IGNORED, State};
 use crate::source::location_at;
 
 pub(super) fn step_stack(
@@ -50,6 +50,10 @@ pub(super) fn step_stack(
         state.pushed.clear();
         state.outgoing.clear();
         state.allocated = false;
+        // What 64-bit code has pushed stands above the room that it makes now.
+        if let Some(&sp) = ctx.ssa.stack.sp_behind.get(&instruction.ip()) {
+            state.waiting.retain(|&at, _| at >= sp);
+        }
         return true;
     }
     if mnemonic == Mnemonic::Push {
@@ -61,9 +65,13 @@ pub(super) fn step_stack(
             let mut val = ctx.op(state, instruction, 0);
             let stack = &ctx.ssa.stack;
             if let Some(place) = crate::i386::outgoing::passed_late(ctx, state, instruction, &val) {
-                let name = stack_name(place - stack.frame_sp);
+                let number = stack.passed.number_of(instruction.ip()).map(|start| start - stack.frame_sp);
+                let name = crate::stack_numbers::name_at(stack, place - stack.frame_sp, number);
                 lines.push(format!("{name} = {val};"));
                 val = name;
+            }
+            if let Some(&place) = ctx.ssa.stack.sp_behind.get(&instruction.ip()) {
+                state.waiting.insert(place, val.clone());
             }
             state.pushed.push(val);
         }
@@ -188,14 +196,14 @@ pub(super) fn step_move(
     let rhs = table.map_or(rhs, |place| format!("{place:#x}"));
     let named = crate::i386::outgoing::named(ctx, state, ins, &rhs);
     if named.is_none() {
-        crate::i386::outgoing::put(state, ins, &rhs);
+        crate::i386::outgoing::put(ctx, state, ins, &rhs);
     }
     if crate::stack_numbers::patch_pushed(state, ins, &rhs) {
         return;
     }
     let _ = assign(ctx, state, ins, ins_idx, rhs, &mut block.stmts);
     if let Some(name) = named {
-        crate::i386::outgoing::put(state, ins, &name);
+        crate::i386::outgoing::put(ctx, state, ins, &name);
     }
     if let (Some(r), Some(place)) = (dst_reg, src_ro) {
         state.rodata_ptrs.insert(r, place);

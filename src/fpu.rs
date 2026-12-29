@@ -63,6 +63,8 @@ pub struct Stack {
     pub known: bool,
     /// How the instructions round that do not round to the nearest number.
     modes: HashMap<u64, rounding::Mode>,
+    /// The instructions after each one.
+    nexts: Vec<Vec<usize>>,
     /// What makes and stores a control word that only changes the rounding.
     words: HashSet<u64>,
 }
@@ -73,9 +75,10 @@ impl Stack {
         self.results.contains(&ip)
     }
 
-    /// Finds the control words that the code keeps in `places` on the stack.
-    pub fn find_words(&mut self, insns: &[Instruction], places: &HashMap<u64, i64>) {
-        self.words = rounding::words(insns, places);
+    /// Finds the control words that the code keeps in `places` on the stack, and where they are on.
+    pub fn find_words(&mut self, image: &crate::image::Image, insns: &[Instruction], places: &HashMap<u64, i64>) {
+        self.words = rounding::words(rounding::Code { insns, nexts: &self.nexts, places });
+        self.modes = rounding::modes(image, insns, &self.nexts, places);
     }
 
     /// Adds the instructions that only make a control word in a register: `movzx eax, [w]; or ah, 0xc`.
@@ -88,7 +91,8 @@ impl Stack {
         if !self.words.is_empty() {
             self.words = rounding::word_parts(insns, metas, &self.words);
         }
-        let kept = rounding::kept_words(insns, places, &self.words);
+        let nexts = std::mem::take(&mut self.nexts);
+        let kept = rounding::kept_words(rounding::Code { insns, nexts: &nexts, places }, &self.words);
         self.words.extend(kept);
     }
 

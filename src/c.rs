@@ -365,7 +365,14 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
                 uses_fp: sig.uses_fp,
                 stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
                 flags: merged_flags,
-                waiting: ssa.stack.passed.at_entry(ip, ssa.stack.frame_sp),
+                waiting: ssa.stack.passed.at_entry(ip, &|place, number, start| {
+                    let at = place - ssa.stack.frame_sp;
+                    let start = start.map(|start| start - ssa.stack.frame_sp);
+                    let Some(ty) = number else { return crate::stack_numbers::name_at(&ssa.stack, at, start) };
+                    let name = crate::expr::stack_name(at);
+                    let own = ctx.types.declared_type(&name) == Some(ty);
+                    if own { name } else { crate::stack_numbers::part_of(&name, 0, ty) }
+                }),
                 x87: ssa.fpu.as_ref().map(|stack| stack.at_entry(ip)).unwrap_or_default(),
                 homes: homes.clone(),
                 ..State::default()
@@ -444,7 +451,13 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     let text = crate::float_alu::truth::simplify(&crate::float_alu::guards::simplify(&text));
     // A multiply by a magic number and shifts that divide by a constant.
     let number = |name: &str, signed, bits| ctx.types.as_number(name, signed, bits);
-    let (bits, negative) = (|name: &str| ctx.types.bound(name), |name: &str| ctx.types.is_negative(name));
+    let bits = |name: &str| {
+        let float = name.starts_with("fp_")
+            || name.starts_with("x87_")
+            || ctx.types.declared_type(name).is_some_and(|ty| ty.starts_with('f'));
+        if float { 0 } else { ctx.types.bound(name) }
+    };
+    let negative = |name: &str| ctx.types.is_negative(name);
     let cast = |text: &str, part, after: &str| ctx.types.cast_for(text, part, after);
     let dividends = crate::divide::Variables { number: &number, bits: &bits, negative: &negative, cast: &cast };
     let text = crate::divide::simplify(&text, &dividends);

@@ -1,0 +1,118 @@
+/*
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604)
+ * Copyright (c) 2026 Alexander Panasenko
+ * Contact: alex@prod.codes
+ * Author: https://prod.codes/about/
+ * Project: https://github.com/alex09x/xref
+ * SPDX-License-Identifier: MIT OR Apache-2.0
+ */
+
+//! tests/fixtures/native/passed.c with x87 code and with SSE2; reuse.s, 32-bit code with a second use for a place or a
+//! register; pushed.s, x86-64 code that pushes a `long double`.
+
+use std::{error::Error, path::Path, process::Command};
+
+type Test = Result<(), Box<dyn Error>>;
+
+const X87: &str = "passed.i386.elf";
+const SSE: &str = "passed.sse2.i386.elf";
+const REUSE: &str = "reuse.i386.elf";
+const PUSHED: &str = "pushed.x86_64.elf";
+
+fn run(binary: &str, args: &[&str]) -> Result<String, Box<dyn Error>> {
+    let binary = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/native").join(binary);
+    let output = Command::new(env!("CARGO_BIN_EXE_xref")).arg("-b").arg(binary).args(args).output()?;
+    assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+/// The listing of `name` without its header, with one space for each run of blanks.
+fn code(binary: &str, name: &str) -> Result<String, Box<dyn Error>> {
+    let symbols = run(binary, &["sym", name])?;
+    let line = symbols.lines().find(|line| line.split("  ").nth(1).is_some_and(|found| found.trim() == name));
+    let address = line.and_then(|line| line.split(' ').next()).ok_or_else(|| format!("no {name}: {symbols}"))?;
+    let text = run(binary, &["c", address])?;
+    let (_, code) = text.split_once("\n */\n").ok_or("no header")?;
+    Ok(code.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Checks that the listing of `name` has each of `parts`.
+fn has(binary: &str, name: &str, parts: &[&str]) -> Test {
+    let code = code(binary, name)?;
+    for part in parts {
+        assert!(code.contains(part), "{name} of {binary} has no `{part}`: {code}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_int_in_the_place_of_a_double_is_the_argument_itself() -> Test {
+    for binary in [X87, SSE] {
+        has(binary, "both", &["= first((v_1 ^ 5), ", "(v_1 + 8))"])?;
+        let code = code(binary, "both")?;
+        assert!(!code.contains("slot_8"), "{code}");
+        has(binary, "mix", &["whole(arg_0, v_1, arg_0)", "(i32)pick((v_1 >> 3), fp_"])?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_value_saved_behind_the_arguments_is_none_of_them() -> Test {
+    has(X87, "keep", &["slot_1c = arg_4;", "= pick(v_2, fp_40141a, arg_4);", "+ (f80)slot_1c)"])?;
+    // Nothing says how many arguments this callee takes.
+    has(REUSE, "saved", &["slot_4 = arg_0;", "(3)", "+ slot_4)"])
+}
+
+#[test]
+fn a_choice_of_two_addresses_types_the_parameters() -> Test {
+    for binary in [X87, SSE] {
+        has(binary, "choose", &["choose(f64 arg_0, f64 arg_2, unk32 arg_4)", "(arg_4 == 3 ? &arg_2 : &arg_0)"])?;
+    }
+    has(X87, "chosen", &["return choose(arg_2, arg_0, (arg_4 + 1));"])?;
+    has(
+        SSE,
+        "chosen",
+        &["f64 fp_4014c3 = arg_2;", "f64 fp_4014c9 = arg_0;", "choose(fp_4014c3, fp_4014c9, (arg_4 + 1))"],
+    )
+}
+
+#[test]
+fn a_call_that_is_stored_for_another_one_runs_once() -> Test {
+    has(REUSE, "once", &["u32 ret_401259 = next(); slot_0 = ret_401259;", "return two(ret_401259, 7);"])
+}
+
+#[test]
+fn a_second_use_of_a_register_keeps_the_first_value() -> Test {
+    // `xchg` in front of a call that leaves both registers alone.
+    has(REUSE, "turned", &["((two(1, 5) - v_2) * v_1)", "v_2 = arg_1;", "v_1 = arg_0;"])?;
+    // Another value in the register of the index.
+    has(REUSE, "jump", &["usize old_4012a2 = v_1;", "switch (old_4012a2)", "return (v_1 + 9);"])
+}
+
+#[test]
+fn esp_can_move_between_a_control_word_and_its_use() -> Test {
+    has(REUSE, "cut", &["slot_8 = (i32)real(arg_0, f32_from_bits(arg_2));"])
+}
+
+#[test]
+fn a_sum_with_a_slot_of_64_bits_has_32() -> Test {
+    has(REUSE, "less", &["return (u32)(arg_3 + slot_0) > slot_8;"])
+}
+
+#[test]
+fn a_long_double_that_is_pushed_is_one_argument() -> Test {
+    has(PUSHED, "room", &["return pick(arg_0, arg_6, f80_from_bits(slot_m10, slot_m8));"])?;
+    // Two pushes that only make room, and say nothing of `rsi`.
+    has(PUSHED, "spare", &["f32 spare(f80 arg_6, f32 arg_f0, f32 arg_f1)", "return least(arg_6, arg_f0, arg_f1);"])
+}
+
+#[test]
+fn a_float_parameter_can_be_the_result() -> Test {
+    has(PUSHED, "least", &["f32 least(f80 arg_6, f32 arg_f0, f32 arg_f1)", "arg_f0 = arg_f1;", "return arg_f0;"])
+}
+
+#[test]
+fn a_result_stays_in_eax_over_a_call_that_does_not_use_it() -> Test {
+    has(PUSHED, "count", &["u32 count(", "return v_1;"])?;
+    has(PUSHED, "caller", &["+ 2"])
+}

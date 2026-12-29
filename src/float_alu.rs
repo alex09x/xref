@@ -354,8 +354,9 @@ pub fn memory_number(ins: &Instruction) -> Option<&'static str> {
 }
 
 /// `text` as a number of the type `ty`: a stack slot that also has other values keeps the bits.
-fn from_bits(ctx: &FnCtx<'_>, text: String, ty: &str) -> String {
-    let integer = ctx.types.declared_type(&text).is_some_and(|declared| !matches!(declared, F64 | F32));
+pub fn from_bits(ctx: &FnCtx<'_>, text: String, ty: &str) -> String {
+    // A `long double` there has the value of the number, no bits.
+    let integer = ctx.types.declared_type(&text).is_some_and(|declared| !declared.starts_with('f'));
     if integer && text.starts_with("slot_") { format!("{ty}_from_bits({text})") } else { text }
 }
 

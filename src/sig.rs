@@ -284,8 +284,8 @@ fn known_sig(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     sig
 }
 
-/// The pushes of 32-bit code that no call takes: `push ecx` makes room for a variable or aligns the stack, and says
-/// nothing of the register.
+/// The pushes that no call takes: `push ecx` makes room for a variable or for a number in floating point, or aligns the
+/// stack, and says nothing of the register.
 fn alignment(
     image: &Image,
     function: &Range<u64>,
@@ -298,7 +298,7 @@ fn alignment(
             && abi_bit(ins.op0_register().full_register()).is_some()
             && !prologue.saves.contains(&ins.ip())
     };
-    if !image.metadata.i386 || !code.insns.iter().any(|ins| argument(&ins)) {
+    if crate::abi::shadow() > 0 || !code.insns.iter().any(|ins| argument(&ins)) {
         return std::collections::HashSet::new();
     }
     let track = Track::new(image, code, prologue);
@@ -319,7 +319,8 @@ fn alignment(
             *known = (known.0 || writes, known.1 || !writes);
         }
     }
-    let local = |at: usize| track.at(at).is_some_and(|sp| stores.get(&(sp - 4)) == Some(&(false, true)));
+    let local =
+        |at: usize| track.at(at).is_some_and(|sp| stores.get(&(sp - crate::abi::ptr())) == Some(&(false, true)));
     let pushes = code.insns.iter().enumerate().filter(|(_, ins)| argument(ins));
     pushes.filter(|(at, ins)| !passed.passes(ins.ip()) && !local(*at)).map(|(_, ins)| ins.ip()).collect()
 }
@@ -515,7 +516,7 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
     // A parameter that is only put aside on the stack is read there.
     let aside = (0..8u8).filter(|&i| copy_uses[usize::from(i)].is_some()).fold(0u8, |a, i| a | (1 << i));
     let live = xexposed.iter().fold(0u8, |a, e| a | e) & evidence | aside;
-    let float_params = xmm::float_params(&xblocks, &xexposed, &copy_uses, live);
+    let mut float_params = xmm::float_params(&xblocks, &xexposed, &copy_uses, live);
     let float_ret = float_ret::RetScan {
         insns: &insns,
         function,
@@ -524,9 +525,19 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
         params: &float_params,
         call_ret: &|ip| call_rets.get(&ip).copied(),
         masked: &|at| crate::float_alu::masked_type(image, &insns, at),
+        changes_rax: &|at| {
+            let bit = crate::ssa_cfg::gpr_idx(Register::RAX).map_or(0, |bit| 1 << bit);
+            crate::ssa_cfg::call_changes(image, call_target(image, &insns[at])) & bit != 0
+        },
         has_tail,
     }
     .run();
+    if let Some((ret, found)) = float_ret {
+        let found = (0..8u8).filter(|index| found & 1 << index != 0);
+        float_params.extend(found.map(|index| FloatParam { index, ty: ret.ty }));
+        float_params.sort_by_key(|param| param.index);
+    }
+    let float_ret = float_ret.map(|(ret, _)| ret);
     let uses_fp = prologue.rbp_sp.is_some();
     FnSig { regs, stack: Arc::new(stack), uses_fp, exact, certain, float_params, float_ret }
 }

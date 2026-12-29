@@ -344,7 +344,12 @@ impl TypeFacts {
         let (ret_kind, ret_note) = infer_return(image, function, ssa, &local_types);
         // A stored number is a result when some caller reads it.
         let read = ssa.caller_stats.reads_xmm0();
-        let float_ret = sig.float_ret.map(|found| crate::sig::FloatRet { stored: found.stored && !read, ..found });
+        let rax_only = !read && ssa.caller_stats.rax_readers > 0;
+        let float_ret = sig.float_ret.map(|found| crate::sig::FloatRet {
+            stored: found.stored && !read,
+            rax_written: found.rax_written || found.rax_held && rax_only,
+            ..found
+        });
         let (ret_kind, ret_note, xmm0_note) =
             with_float_return(ret_kind, ret_note, float_ret, ssa.caller_stats.reads_xmm0_only(), || {
                 runtime.xmm0_result_used(image, function.start)

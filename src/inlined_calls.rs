@@ -277,6 +277,15 @@ pub fn keep(ssa: &SsaCfg, ins_idx: usize, state: &mut State, block: &mut Block) 
         return;
     }
     settle_flags(ssa, ins_idx, state, block);
+    // `slot_0 = f(x);` passes the result to the next call, which must not call `f` again.
+    for at in (0..state.pending_calls.len()).rev() {
+        let call = &state.pending_calls[at];
+        let mut passed = state.outgoing.values().chain(&state.pushed).chain(state.waiting.values());
+        if printed(block, call, true) > 0 && passed.any(|text| call.count_in(text, true) > 0) {
+            let name = format!("ret_{:x}", call.ip);
+            give_name(state, block, at, &name, &mut []);
+        }
+    }
     let (done, open): (Vec<Pending>, Vec<Pending>) =
         std::mem::take(&mut state.pending_calls).into_iter().partition(|call| printed(block, call, true) > 0);
     state.pending_calls = open;

@@ -156,8 +156,10 @@ pub fn assign(
         state.regs.insert(full, wname.clone());
         return Some(wname);
     }
-    if let Some(start) = crate::stack_numbers::start(&ctx.ssa.stack, instruction) {
-        crate::wide_slots::keep_old(ctx, state, instruction, &stack_name(start), lines);
+    let size = i64::try_from(instruction.memory_size().size()).unwrap_or(0);
+    if let Some((start, inside)) = crate::stack_numbers::place(&ctx.ssa.stack, instruction) {
+        let stored = inside..inside + size;
+        crate::wide_slots::keep_old(ctx, state, instruction, (&stack_name(start), stored), lines);
     }
     if !ctx.ssa.stack.numbers.is_empty()
         && let Some(line) = crate::stack_numbers::store(ctx, instruction, ins_idx, &rhs)
@@ -190,9 +192,12 @@ fn store(
         if ctx.ssa.stack.spill_to_arg.contains_key(&norm) {
             return None;
         }
-        let whole = instruction.memory_size().size() == 16;
+        let size = i64::try_from(instruction.memory_size().size()).unwrap_or(0);
+        let whole = size == 16;
         for at in [norm, norm + 8].into_iter().take(if whole { 2 } else { 1 }) {
-            crate::wide_slots::keep_old(ctx, state, instruction, &stack_name(at), lines);
+            // The last places of a `long double` have room for more than it.
+            let stored = 0..(size + 3) & !3;
+            crate::wide_slots::keep_old(ctx, state, instruction, (&stack_name(at), stored), lines);
         }
         let number = whole && crate::wide_slots::is_number(&rhs, instruction);
         if whole && !number && ctx.ssa.stack.split.contains(&norm) {

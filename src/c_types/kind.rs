@@ -29,7 +29,8 @@ impl Kind {
             "i8" | "i16" | "i32" => (false, true, true),
             "u32" | "unk32" => (false, false, false),
             "i64" => (true, true, true),
-            "u64" | "usize" | "unk64" => (true, false, false),
+            "u64" | "unk64" => (true, false, false),
+            "usize" => (crate::abi::ptr() == 8, false, false),
             _ => return None,
         };
         Some(Self { long, signed, negative })

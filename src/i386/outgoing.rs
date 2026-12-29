@@ -16,11 +16,12 @@ use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
 use crate::c_step::FnCtx;
 use crate::expr::State;
+use crate::i386::passed::Crossed;
 use crate::image::Image;
 
 /// On 32-bit x86 a value stored at `[esp+N]` is the next call's stack argument N / 4. One of 8 bytes or more has
 /// more than one place, the others are empty.
-pub fn put(state: &mut State, ins: &Instruction, text: &str) {
+pub fn put(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, text: &str) {
     let stores = crate::abi::current() == crate::abi::Abi::I386
         && ins.op0_kind() == OpKind::Memory
         && ins.memory_base().full_register() == Register::RSP
@@ -28,6 +29,18 @@ pub fn put(state: &mut State, ins: &Instruction, text: &str) {
     if stores {
         let places = crate::fpu::lift::memory_type(ins.memory_size()).map_or(1, crate::stack_args::places);
         put_at(state, ins.memory_displacement64().cast_signed(), places, text);
+        wait(ctx, state, ins, text);
+    }
+}
+
+/// Notes the argument `text` that `ins` stores for a call by its place on the stack: what the code pushes or stores
+/// behind it can leave it where it is.
+fn wait(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, text: &str) {
+    let stack = &ctx.ssa.stack;
+    let Some(norm) = stack.norm_by_ip.get(&ins.ip()).filter(|_| stack.passed.passes(ins.ip())) else { return };
+    let places = crate::fpu::lift::memory_type(ins.memory_size()).map_or(1, crate::stack_args::places);
+    for (place, at) in (0..places).zip((norm + stack.frame_sp..).step_by(4)) {
+        state.waiting.insert(at, if place == 0 { text.to_owned() } else { String::new() });
     }
 }
 
@@ -68,24 +81,59 @@ pub fn allocate(state: &mut State, ins: &Instruction) -> bool {
     true
 }
 
-/// The name of the place where the `mov` `ins` stores the argument `text`, when the call would read `text` too late.
+/// The place where the `mov` `ins` stores the argument `text`, as C reads it, when the call would read `text` too
+/// late.
 pub fn named(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, text: &str) -> Option<String> {
-    let norm = passed_late(ctx, state, ins, text).and_then(|_| ctx.ssa.stack.norm_by_ip.get(&ins.ip()))?;
-    Some(crate::expr::stack_name(*norm))
+    let stack = &ctx.ssa.stack;
+    passed_late(ctx, state, ins, text)?;
+    // `[esp+8]` can be the upper half of the number at `[esp+4]`, which another call takes.
+    let part = crate::stack_numbers::part(stack, ins);
+    part.or_else(|| stack.norm_by_ip.get(&ins.ip()).map(|&norm| crate::expr::stack_name(norm)))
 }
 
 /// The place on the stack, from `esp` at the entry, where `ins` passes `text` when the call would read it too late.
 pub fn passed_late(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, text: &str) -> Option<i64> {
+    let (place, crossed) = ctx.ssa.stack.passed.writer(ins.ip())?;
+    (crossed.block || changes(ctx, state, text, crossed)).then_some(*place)
+}
+
+/// Whether `text` can have another value behind what stands in `crossed`: it loads from memory, or names a place on
+/// the stack that is written there.
+fn changes(ctx: &FnCtx<'_>, state: &State, text: &str, crossed: &Crossed) -> bool {
+    // The variables that stand for registers, which `keep_passed` looks after, and the types in casts.
+    const REGISTERS: [&str; 6] = ["v_", "ptr_", "fp_", "old_", "x87_", "prod_"];
+    const TYPES: [&str; 5] = ["void", "const", "usize", "struct", "NULL"];
+    if crate::outgoing::is_simple(text) && text.starts_with(['"', '&']) {
+        return false;
+    }
     let stack = &ctx.ssa.stack;
     let local = |name: &str| {
+        let bytes = ctx.types.declared_bits(name).map_or(4, |bits| i64::from(bits) / 8).max(4);
         if let Some(slot) = name.strip_prefix("slot_") {
             let (digits, sign) = slot.strip_prefix('m').map_or((slot, 1), |below| (below, -1));
-            return Some(sign * i64::from_str_radix(digits, 16).ok()? + stack.frame_sp);
+            let norm = sign * i64::from_str_radix(digits, 16).ok()?;
+            let open = stack.slots.get(&norm).is_some_and(|slot| slot.addr_taken);
+            return Some((norm + stack.frame_sp, bytes, open));
         }
         let index = name.strip_prefix("arg_")?.parse::<usize>().ok()?.checked_sub(state.stack_arg_first)?;
-        Some(crate::stack_args::Place { index, ..crate::stack_args::Place::default() }.offset())
+        Some((crate::stack_args::Place { index, ..crate::stack_args::Place::default() }.offset(), bytes, false))
     };
-    stack.passed.named(ins.ip(), text, &local)
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut names = text.split(|c| !word(c)).filter(|name| name.starts_with(|c: char| c.is_ascii_alphabetic()));
+    let changed = names.clone().any(|name| {
+        local(name).is_some_and(|(at, bytes, open)| {
+            crossed.memory && open
+                || crossed.stack.iter().any(|&place| place + crate::abi::ptr() > at && place < at + bytes)
+        })
+    });
+    let global = |name: &str| {
+        let number = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+        let ty = TYPES.contains(&name) || !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit());
+        local(name).is_none() && !ty && !REGISTERS.iter().any(|start| name.starts_with(start))
+    };
+    let loads = text.contains("*(") || text.contains('[') || text.contains("->");
+    let calls = text.match_indices('(').any(|(at, _)| text[..at].ends_with(word));
+    changed || (loads || calls) && (crossed.memory || crossed.local) || crossed.memory && names.any(global)
 }
 
 /// The stack arguments of the next call: as many as it takes when that is known, else what the code has pushed and the
@@ -115,13 +163,13 @@ pub fn arguments(image: &Image, state: &mut State, callee: Option<&Range<u64>>) 
     }
     // A known callee says how many of the places in front of the pushes are its own.
     if pushed == 0 || allocated || wanted.is_some() {
-        let most = wanted.unwrap_or(usize::MAX);
+        let most = wanted.unwrap_or_else(|| call.map_or(usize::MAX, |call| call.filled.max(pushed)));
         while places.len() < most {
             let index = places.len();
             let near = stored.remove(&(4 * i64::try_from(index - pushed.min(index)).unwrap_or(0)));
             let known = call.is_some_and(|call| index < call.filled);
-            let far = || place(index).filter(|_| known).and_then(|at| state.waiting.remove(&at));
-            let Some(text) = near.or_else(far) else { break };
+            let far = place(index).filter(|_| known || near.is_some()).and_then(|at| state.waiting.remove(&at));
+            let Some(text) = near.or(far) else { break };
             places.push(text);
         }
     }

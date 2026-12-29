@@ -506,7 +506,10 @@ impl LocalTypes {
                 let (meta, m) = (&ssa.metas[i], ins.mnemonic());
                 if let Some(&norm) = ssa.stack.norm_by_ip.get(&ins.ip()) {
                     let width = ssa.stack.slots.get(&norm).map_or(8, |slot| slot.max_width);
-                    if m == Mnemonic::Mov {
+                    // The low half of an address is none.
+                    let half = ins.memory_size().size() < usize::try_from(crate::abi::ptr()).unwrap_or(8)
+                        && slot_ty.get(&norm).is_some_and(|ty| ty.ends_with('*'));
+                    if m == Mnemonic::Mov && !half {
                         if let Some(w) = (ins.op0_kind() == OpKind::Memory && ins.op1_kind() == OpKind::Register)
                             .then(|| meta.web_of_read(ins.op1_register()))
                             .flatten()
@@ -520,7 +523,8 @@ impl LocalTypes {
                         }
                     }
                 }
-                if let Some(dw) = meta.def_web {
+                let whole = i64::try_from(ins.op0_register().size()).ok() == Some(crate::abi::ptr());
+                if let Some(dw) = meta.def_web.filter(|&dw| whole || !copies_address(ins, meta, dw, &web_ty)) {
                     if m == Mnemonic::Mov
                         && ins.op1_kind() == OpKind::Register
                         && let Some(sw) = meta.web_of_read(ins.op1_register())
@@ -539,6 +543,7 @@ impl LocalTypes {
                         let any_usize = reg_op_webs(ins, meta).any(|rw| web_ty[rw] == "usize");
                         if web_ty[dw] == "unk64" {
                             if m == Mnemonic::Add
+                                && whole
                                 && let Some(pty) = any_ptr
                             {
                                 web_ty[dw] = pty;
@@ -564,6 +569,7 @@ impl LocalTypes {
                 }
             }
         }
+        numbers_in_slots(ssa, &mut slot_ty);
         written_through_copies(ssa, &mut web_ty);
         for (web, ty) in ssa.webs.iter().zip(&mut web_ty) {
             *ty = as_read(web, ty);
@@ -586,6 +592,28 @@ impl LocalTypes {
             }
         }
         Self { web_ty, web_ev, slot_ty }
+    }
+}
+
+/// Whether `ins` is a `mov` from or to a variable that is an address: `mov ecx, eax` in 64-bit code takes the low half
+/// of one, which is none.
+fn copies_address(ins: &Instruction, meta: &InsnMeta, to: usize, web_ty: &[&'static str]) -> bool {
+    let address = |web: usize| web_ty[web].ends_with('*');
+    ins.mnemonic() == Mnemonic::Mov && (address(to) || meta.web_of_read(ins.op1_register()).is_some_and(address))
+}
+
+/// `imul ecx, [rsp+8]` of a place that has held an address before: the variable is no pointer.
+fn numbers_in_slots(ssa: &SsaCfg, slot_ty: &mut HashMap<i64, &'static str>) {
+    for ins in &ssa.insns {
+        use Mnemonic as M;
+        let computes = matches!(
+            ins.mnemonic(),
+            M::Imul | M::Mul | M::Div | M::Idiv | M::Shl | M::Shr | M::Sar | M::Rol | M::Ror | M::Neg
+        );
+        let slot = ssa.stack.norm_by_ip.get(&ins.ip()).filter(|_| computes).and_then(|norm| slot_ty.get_mut(norm));
+        if let Some(ty) = slot.filter(|ty| ty.ends_with('*')) {
+            *ty = if crate::abi::ptr() == 4 { "u32" } else { "unk64" };
+        }
     }
 }
 
