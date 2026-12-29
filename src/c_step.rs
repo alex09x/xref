@@ -381,9 +381,13 @@ fn step_table(
     let mut leave = |state: &mut State| {
         let Some(web) = meta.def_web.filter(|_| instruction.op0_kind() == OpKind::Register) else { return };
         let register = instruction.op0_register().full_register();
-        let later =
-            |other: &crate::ssa_webs::InsnMeta| other.block != meta.block && other.web_of_read(register) == Some(web);
-        if ctx.ssa.metas.iter().any(later)
+        let mut own = ctx
+            .tables
+            .iter()
+            .filter(|table| table.loads_at(instruction.ip()) || table.carriers.contains(&instruction.ip()));
+        // The jump of the same block takes the index as it is.
+        let block = |ip: &u64| ctx.ssa.ip_to_idx.get(ip).map(|&at| ctx.ssa.metas[at].block);
+        if own.any(|table| table.jump.as_ref().and_then(block).is_some_and(|block| block != meta.block))
             && let Some(index) = state.switch_idx.take()
         {
             let name = &ctx.ssa.webs[web].name;

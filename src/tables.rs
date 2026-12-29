@@ -121,7 +121,18 @@ fn read_listing(
     let mut dispatches: Vec<Dispatch> = Vec::new();
     let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 }, sums);
     let (mut by_distance, mut checks, mut loaded) = (ByDistance::default(), Checks::default(), Loaded::default());
+    // What is loaded in front of a jump forward, for the code there: a loop can start in its middle.
+    let mut ahead: HashMap<u64, (Loaded, by_address::Entries)> = HashMap::new();
     for instruction in listing {
+        if let Some((entries, addresses)) = ahead.remove(&instruction.ip()) {
+            loaded.enter(&entries);
+            by_address.enter(addresses);
+        }
+        if instruction.flow_control() == FlowControl::UnconditionalBranch
+            && let Some(target) = crate::scan::branch_target(instruction).filter(|&target| target > instruction.ip())
+        {
+            ahead.entry(target).or_insert_with(|| (loaded.clone(), by_address.leave()));
+        }
         let known = dispatches.len();
         named.extend(crate::scan::memory_address(instruction));
         named.extend(by_address.names(instruction));
@@ -158,6 +169,12 @@ fn read_listing(
         (!apart || table.arms.iter().any(|arm| function.contains(arm))).then_some(table)
     };
     dispatches.into_iter().enumerate().filter_map(read).collect()
+}
+
+/// Whether a function gives `register` back as it was, in every convention.
+fn is_kept_by_calls(register: Register) -> bool {
+    use Register::{R12, R13, R14, R15, RBP, RBX, RDI, RSI};
+    matches!(register, RBX | RBP | R12 | R13 | R14 | R15) || crate::abi::ptr() == 4 && matches!(register, RSI | RDI)
 }
 
 /// The jump through a table: where, its address, how many entries its range check allows.

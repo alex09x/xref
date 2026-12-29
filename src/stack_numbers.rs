@@ -115,6 +115,14 @@ pub fn find(insns: &[Instruction], stack: &StackFrame, pushed: &[i64]) -> BTreeM
     found
 }
 
+/// Adds the number of the type `ty` at `at` to `numbers`, when no other one has a part of its place.
+pub fn add(numbers: &mut BTreeMap<i64, &'static str>, at: i64, ty: &'static str) {
+    let end = at + bytes(ty);
+    if !numbers.range(..end).any(|(&other, ty)| other + bytes(ty) > at) {
+        numbers.insert(at, ty);
+    }
+}
+
 /// Whether a general register moves an operand of `size` bytes: no number in floating point, and no lanes.
 fn access_is_whole(size: MemorySize) -> bool {
     let general = [

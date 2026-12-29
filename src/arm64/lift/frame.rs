@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use yaxpeax_arm::armv8::a64::{Opcode, Operand};
+use yaxpeax_arm::armv8::a64::{Opcode, Operand, SizeCode};
 
 use super::Line;
 use crate::arm64::decode::Kind;
@@ -70,8 +70,11 @@ pub fn offsets(lines: &[Line], blocks: &[Range<usize>], next: &dyn Fn(usize) -> 
                 from_table = Some(offsets);
             }
             for next in next(block) {
-                if entry[next].is_none() {
-                    entry[next] = Some(offsets);
+                // Two ways with different offsets leave none.
+                let same = |one: Option<i64>, two: Option<i64>| one.filter(|_| one == two);
+                let met = entry[next].map_or(offsets, |(sp, fp)| (same(sp, offsets.0), same(fp, offsets.1)));
+                if entry[next] != Some(met) {
+                    entry[next] = Some(met);
                     open.push(next);
                 }
             }
@@ -81,36 +84,55 @@ pub fn offsets(lines: &[Line], blocks: &[Range<usize>], next: &dyn Fn(usize) -> 
 }
 
 /// Whether the function takes the place of a returned object in `x8`. An undefined value of the source can also leave a
-/// `mov x0, x8` with whatever the caller had there.
+/// `mov x0, x8; ret` or `csel x0, x8, x9, ne; ret` with whatever the caller had there.
 pub fn takes_result_place(lines: &[Line], blocks: &[Range<usize>], next: &dyn Fn(usize) -> Vec<usize>) -> bool {
-    use yaxpeax_arm::armv8::a64::SizeCode;
-    const X8: u64 = 1 << 8;
-    let leftover = |line: &Line| {
-        let Some(instruction) = &line.instruction else { return false };
-        let copies = instruction.opcode == Opcode::ORR && matches!(instruction.operands[0], Operand::Register(_, 0));
+    let code = Code { lines, blocks, next };
+    code.reads((0, blocks.first().map_or(0, |block| block.start)), 8, &|at, line| {
+        let Some(instruction) = &line.instruction else { return true };
+        let ops = &instruction.operands;
+        let plain = |operand: &Operand| {
+            use Operand::{ConditionCode, Immediate, Nothing, RegShift, Register};
+            matches!(operand, Register(..) | RegShift(..) | ConditionCode(_) | Immediate(_) | Nothing)
+        };
+        if matches!(ops[0], Operand::Register(_, 0)) && ops.iter().all(plain) {
+            return code.reads(at, 0, &|_, line| line.kind != Kind::Return);
+        }
         let whole = |operand: &Operand| {
             !matches!(operand, Operand::Register(SizeCode::W, _) | Operand::Nothing | Operand::Immediate(_))
         };
-        copies || !instruction.operands.iter().any(whole)
-    };
-    let (mut open, mut seen) = (vec![0], vec![false; blocks.len()]);
-    while let Some(block) = open.pop() {
-        if std::mem::replace(&mut seen[block], true) {
-            continue;
-        }
-        let mut kept = true;
-        for line in &lines[blocks[block].clone()] {
-            if line.reads & X8 != 0 && !leftover(line) {
-                return true;
+        ops.iter().any(whole)
+    })
+}
+
+struct Code<'a> {
+    lines: &'a [Line],
+    blocks: &'a [Range<usize>],
+    next: &'a dyn Fn(usize) -> Vec<usize>,
+}
+
+impl Code<'_> {
+    /// Whether a line that `counts` reads what `x{register}` has in front of the line `from` of a block. `counts` also
+    /// gets the place behind the line. A jump through a table can lead to such a line.
+    fn reads(&self, from: (usize, usize), register: u16, counts: &dyn Fn((usize, usize), &Line) -> bool) -> bool {
+        let mask = super::access::gpr(register);
+        let (mut open, mut seen) = (vec![from], vec![false; self.blocks.len()]);
+        while let Some((block, from)) = open.pop() {
+            let mut kept = true;
+            for (at, line) in self.lines.iter().enumerate().take(self.blocks[block].end).skip(from) {
+                if line.reads & mask != 0 && counts((block, at + 1), line) || matches!(line.kind, Kind::IndirectJump(_))
+                {
+                    return true;
+                }
+                if line.writes & mask != 0 {
+                    kept = false;
+                    break;
+                }
             }
-            if line.writes & X8 != 0 {
-                kept = false;
-                break;
+            if kept {
+                let next = (self.next)(block).into_iter().filter(|&next| !std::mem::replace(&mut seen[next], true));
+                open.extend(next.map(|next| (next, self.blocks[next].start)));
             }
         }
-        if kept {
-            open.extend(next(block));
-        }
+        false
     }
-    false
 }

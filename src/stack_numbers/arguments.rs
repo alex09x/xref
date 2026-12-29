@@ -25,6 +25,14 @@ fn bits(text: &str) -> Option<u64> {
 /// Whether `text` names an integer: a number in floating point has other names.
 fn is_integer(text: &str, numbers: &HashMap<String, &str>) -> bool {
     let text = text.strip_prefix("(u32)").unwrap_or(text);
+    // `(v_1 ^ 0x80000000)` is the number in `v_1` with the other sign.
+    let inner = crate::brackets::bare(text);
+    let mut operators = crate::brackets::operators(inner);
+    if let (Some((at, operator)), None) = (operators.next(), operators.next()) {
+        let sides = [&inner[..at], &inner[at + operator.len() + 2..]];
+        return matches!(operator, "^" | "&" | "|")
+            || matches!(operator, "+" | "-") && sides.iter().all(|side| is_integer(side, numbers));
+    }
     let variable =
         text.starts_with("slot_") || text.starts_with("old_") || text.starts_with("arg_") && !text.starts_with("arg_f");
     variable && !numbers.contains_key(text)
@@ -85,13 +93,15 @@ pub fn joined(ty: &str, places: &[String], numbers: &HashMap<String, &str>) -> O
         (F32, None, [text]) => {
             let text = text.strip_prefix("(u32)").unwrap_or(text);
             let load = text.strip_prefix("*(u32 *)");
-            Some(load.map_or_else(|| format!("f32_from_bits({text})"), |address| format!("*(f32 *){address}")))
+            let bits = || format!("f32_from_bits({})", crate::brackets::trim_parens(text));
+            Some(load.map_or_else(bits, |address| format!("*(f32 *){address}")))
         }
         // One place of 64-bit code has all of it.
         (F64, Some(&[bits]), _) => Some(crate::float_alu::double_literal(bits)),
         (F64, None, [text]) => {
             let load = text.strip_prefix("*(u64 *)");
-            Some(load.map_or_else(|| format!("f64_from_bits({text})"), |address| format!("*(f64 *){address}")))
+            let bits = || format!("f64_from_bits({})", crate::brackets::trim_parens(text));
+            Some(load.map_or_else(bits, |address| format!("*(f64 *){address}")))
         }
         (F64, Some(&[low, high]), _) => Some(crate::float_alu::double_literal(high << 32 | low)),
         (F64, None, [low, high]) => {
@@ -160,5 +170,13 @@ mod tests {
         let constant = ["0xa000000000000000".to_owned(), "0x4000".to_owned()];
         assert_eq!(arguments(&constant, Some(&types), &HashMap::new()), ["2.5"]);
         assert_eq!(arguments(&constant, None, &HashMap::new()).len(), 2);
+    }
+
+    #[test]
+    fn a_number_with_the_other_sign_is_still_its_bits() {
+        let types = BTreeMap::from([(0, "f32"), (1, "f32"), (2, "f32")]);
+        let pushed = ["(v_1 ^ 0x80000000)", "(v_1 + 0x80000000)", "(fp_1 + 2.0)"].map(str::to_owned);
+        let expected = ["f32_from_bits(v_1 ^ 0x80000000)", "f32_from_bits(v_1 + 0x80000000)", "(fp_1 + 2.0)"];
+        assert_eq!(arguments(&pushed, Some(&types), &HashMap::new()), expected);
     }
 }

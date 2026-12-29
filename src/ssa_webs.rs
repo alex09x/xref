@@ -300,7 +300,7 @@ impl SsaCfg {
         stack.numbers = crate::stack_numbers::find(&graph.insns, &stack, &pushed);
         let flow = (&graph.block_ranges[..], &graph.succs[..]);
         for (at, ty) in crate::stack_numbers::changed_in_front(&graph.insns, flow, &stack) {
-            stack.numbers.entry(at).or_insert(ty);
+            crate::stack_numbers::add(&mut stack.numbers, at, ty);
         }
         let mut fpu = graph.fpu;
         if let Some(fpu) = &mut fpu {

@@ -38,6 +38,9 @@ pub struct ByAddress<'a> {
     pub taken: Vec<u64>,
 }
 
+/// The entries of tables in registers, each with the instructions that brought it there.
+pub type Entries = HashMap<Register, (Dispatch, Vec<u64>)>;
+
 /// An index that the code has multiplied.
 #[derive(Clone, Copy)]
 struct Scaled {
@@ -72,6 +75,22 @@ impl<'a> ByAddress<'a> {
             aside: HashMap::new(),
             carriers: HashMap::new(),
             taken: Vec::new(),
+        }
+    }
+
+    /// The entries in the registers, with the instructions that brought them there.
+    pub fn leave(&self) -> Entries {
+        let carriers = |register| self.carriers.get(register).cloned().unwrap_or_default();
+        self.loaded.iter().map(|(register, &load)| (*register, (load, carriers(register)))).collect()
+    }
+
+    /// Adds the entries that the code in front of a jump to here has in its registers.
+    pub fn enter(&mut self, entries: Entries) {
+        for (register, (load, carriers)) in entries {
+            if let std::collections::hash_map::Entry::Vacant(free) = self.loaded.entry(register) {
+                free.insert(load);
+                self.carriers.insert(register, carriers);
+            }
         }
     }
 
@@ -112,11 +131,14 @@ impl<'a> ByAddress<'a> {
             }
         }
         // The next instruction belongs to another block, or a call changed the registers.
-        if ins.flow_control() != FlowControl::Next {
-            self.loaded.clear();
-            self.aside.clear();
-            // The code behind a check goes on with the index.
-            if ins.flow_control() != FlowControl::ConditionalBranch {
+        match ins.flow_control() {
+            FlowControl::Next => {}
+            // The code behind a check goes on with the index and the entry.
+            FlowControl::ConditionalBranch => self.aside.clear(),
+            flow => {
+                let calls = matches!(flow, FlowControl::Call | FlowControl::IndirectCall);
+                self.loaded.retain(|&register, _| calls && super::is_kept_by_calls(register));
+                self.aside.clear();
                 self.scaled.clear();
             }
         }

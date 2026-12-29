@@ -85,10 +85,17 @@ impl ByDistance {
 
 /// The registers that hold an entry loaded from a table, or a sum with it, up to the end of the
 /// straight-line code, each with the number of its dispatch: only a jump to one goes through a table.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Loaded(HashMap<Register, usize>);
 
 impl Loaded {
+    /// Adds what the code in front of a jump to here has loaded.
+    pub fn enter(&mut self, other: &Self) {
+        for (&register, &dispatch) in &other.0 {
+            self.0.entry(register).or_insert(dispatch);
+        }
+    }
+
     pub fn taken_by(&self, jump: &Instruction) -> Option<usize> {
         let register = (jump.op0_kind() == OpKind::Register).then(|| jump.op0_register().full_register())?;
         self.0.get(&register).copied()
@@ -106,7 +113,11 @@ impl Loaded {
 
     /// Follows `instruction`, which loads the entry of the dispatch `loads` when it is one.
     pub fn step(&mut self, instruction: &Instruction, loads: Option<usize>) {
-        // Behind a conditional jump the code runs on with what was loaded.
+        // Behind a conditional jump the code runs on with what was loaded, and behind a call with what that gives back.
+        if matches!(instruction.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
+            self.0.retain(|&register, _| super::is_kept_by_calls(register));
+            return;
+        }
         if !matches!(instruction.flow_control(), FlowControl::Next | FlowControl::ConditionalBranch) {
             self.0.clear();
             return;
