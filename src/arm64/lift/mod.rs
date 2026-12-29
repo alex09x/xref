@@ -427,7 +427,16 @@ fn lift_function(image: &Image, function: &Function) -> Lifted {
         blocks[index] = Some(Block { start, stmts: state.statements, term });
     }
     calls.sort_by_key(|&(pc, ..)| pc);
-    Lifted { blocks: blocks.into_iter().flatten().collect(), parameters, apart, returned, calls }
+    let mut blocks: Vec<Block> = blocks.into_iter().flatten().collect();
+    // The first block names a parameter `arg_1`, and the others the variable that it is `x1`. What joins the blocks
+    // looks for a name.
+    for register in (0..=state::SRET).filter(|register| parameters & !arguments & !apart & (1 << register) != 0) {
+        let (parameter, variable) = (state::parameter_name(register), format!("x{register}"));
+        for text in blocks.iter_mut().flat_map(Block::texts) {
+            *text = crate::idents::replace_ident(text, &parameter, &variable);
+        }
+    }
+    Lifted { blocks, parameters, apart, returned, calls }
 }
 
 /// For each line of a block, the condition codes that it and those behind it read before the flags are set

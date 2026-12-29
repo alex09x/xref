@@ -53,16 +53,6 @@ fn parsed(name: &str) -> Option<(ConditionCode, u64)> {
     Some((*cc, u64::from_str_radix(start, 16).ok()?))
 }
 
-fn texts(block: &mut Block) -> impl Iterator<Item = &mut String> {
-    let ends: Vec<&mut String> = match &mut block.term {
-        Term::Cond { cond, neg, .. } => vec![cond, neg],
-        Term::Switch { idx, .. } => vec![idx],
-        Term::Return(text) => vec![text],
-        _ => Vec::new(),
-    };
-    block.stmts.iter_mut().chain(ends)
-}
-
 /// The names in `text`, sorted.
 fn names(text: &str) -> BTreeSet<String> {
     if !text.contains("cc_") {
@@ -96,7 +86,7 @@ impl Exits {
     /// Gives the names in `blocks` their values. One without a value on some way is again a condition that is not
     /// known: `cc_b`. `ways` says how many blocks lead to each.
     pub fn name(&self, blocks: &mut [Block], ways: &HashMap<u64, usize>) {
-        let mut wanted: Vec<String> = blocks.iter_mut().flat_map(texts).flat_map(|text| names(text)).collect();
+        let mut wanted: Vec<String> = blocks.iter_mut().flat_map(Block::texts).flat_map(|text| names(text)).collect();
         let mut values: BTreeMap<String, Option<Vec<(u64, String)>>> = BTreeMap::new();
         while let Some(name) = wanted.pop() {
             let Some((cc, start)) = parsed(&name).filter(|_| !values.contains_key(&name)) else { continue };
@@ -119,7 +109,7 @@ impl Exits {
             values.extend(more.into_iter().map(|name| (name, None)));
         }
         for block in blocks {
-            for text in texts(block) {
+            for text in block.texts() {
                 for name in names(text) {
                     if values.get(&name).is_some_and(Option::is_none) {
                         let short = name.rsplit_once('_').map_or("cc", |(short, _)| short);

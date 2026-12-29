@@ -30,6 +30,19 @@ pub struct Block {
     pub term: Term,
 }
 
+impl Block {
+    /// All lines of the block, with the texts of its end.
+    pub fn texts(&mut self) -> impl Iterator<Item = &mut String> {
+        let ends: Vec<&mut String> = match &mut self.term {
+            Term::Cond { cond, neg, .. } => vec![cond, neg],
+            Term::Switch { idx, .. } => vec![idx],
+            Term::Return(text) => vec![text],
+            _ => Vec::new(),
+        };
+        self.stmts.iter_mut().chain(ends)
+    }
+}
+
 pub fn indent(lines: &[String]) -> Vec<String> {
     lines.iter().map(|line| format!("  {line}")).collect()
 }
