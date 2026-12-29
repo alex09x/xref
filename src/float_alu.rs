@@ -581,8 +581,11 @@ pub fn merge_declarations(
     // 0 is a number when a call takes it: `xorps xmm1, xmm1` in front of `mix(x, zmm1)`.
     let mut passed: HashSet<String> = HashSet::new();
     for line in lines.iter().filter(|line| crate::float_inline::has_call(line)) {
-        let part = |name: &str| ["low32", "low64"].iter().any(|low| line.contains(&format!("{low}({name})")));
-        passed.extend(crate::c::line_idents(line).into_iter().filter(|name| !part(name)));
+        let whole = |name: &str| {
+            let rest = line.replace(&format!("low32({name})"), "").replace(&format!("low64({name})"), "");
+            crate::idents::has_ident(&rest, name)
+        };
+        passed.extend(crate::c::line_idents(line).into_iter().filter(|name| whole(name)));
     }
     for line in lines {
         let Some((name, value)) = line.trim().strip_suffix(';').and_then(|line| line.split_once(" = ")) else {

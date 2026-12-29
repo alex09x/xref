@@ -9,7 +9,8 @@
 
 //! A division idiom spreads over a few temporaries, and a compiler reuses one in every branch
 //! (`v = (x >> 31)` three times over). The value a line reads is the nearest assignment above it
-//! in its own block or one around it; one inside a block closed in between makes it unknown.
+//! in its own block or one around it; one inside a block closed in between makes it unknown. A `goto` can
+//! come to a label with another value, and so can `switch` to a `case` (#607).
 
 use crate::text_lines::opens_block;
 
@@ -52,9 +53,33 @@ fn idiom(rhs: &str) -> bool {
     copy || wide || constant || rhs.contains(" >> ") || rhs.contains(" / ")
 }
 
+/// The number that `line` assigns.
+fn number(line: &str) -> Option<&str> {
+    let (_, _, value) = assignment(line)?;
+    (value.starts_with(|c: char| c.is_ascii_digit()) && !value.contains(' ')).then_some(value)
+}
+
+/// Whether `line` is the target of a `goto`.
+fn is_label(line: &str) -> bool {
+    line.starts_with("L_") && line.ends_with(':')
+}
+
+fn is_case(line: &str) -> bool {
+    line.starts_with("case ") || line.starts_with("default:")
+}
+
 impl<'a> Defs<'a> {
     pub fn new(text: &'a str) -> Self {
         Self { lines: text.lines().collect() }
+    }
+
+    /// Whether `var` can have more than one value, so that another way to a label can bring another one.
+    fn has_values(&self, var: &str) -> bool {
+        let mut sets = self.lines.iter().map(|line| line.trim()).filter(|line| assigns(line, var));
+        let Some(first) = sets.next() else { return false };
+        // The same number again, a magic constant, is no other value. A parameter has one from the caller.
+        let same = |line: &str| number(first).is_some() && number(line) == number(first);
+        var.starts_with("arg_") || !sets.all(same)
     }
 
     /// Whether the loop that opens at the line `open` assigns `var` somewhere.
@@ -90,7 +115,9 @@ impl<'a> Defs<'a> {
             depth = depth.max(0);
             around && self.loop_changes(from + index, var)
         });
-        !again && !between.iter().any(|line| assigns(line.trim(), var))
+        let joins = |line: &str| is_label(line.trim()) || is_case(line.trim());
+        let changes = again || between.iter().any(|line| assigns(line.trim(), var));
+        !changes && (!between.iter().any(|line| joins(line)) || !self.has_values(var))
     }
 
     /// The declared type and value of `var` that line `at` reads, when it is an idiom step, and the
@@ -103,6 +130,9 @@ impl<'a> Defs<'a> {
         let mut closed = 0_usize;
         for (index, line) in self.lines.get(..at)?.iter().enumerate().rev() {
             let line = line.trim();
+            if is_label(line) && self.has_values(var) {
+                return None;
+            }
             let (ends_block, starts_block) = (line.starts_with('}'), opens_block(line));
             if ends_block && starts_block {
                 // `} else {`: above it is the other branch, which does not run before this one.
@@ -122,10 +152,17 @@ impl<'a> Defs<'a> {
                 closed = closed.saturating_sub(1);
                 continue;
             }
-            let Some((ty, name, rhs)) = assignment(line) else { continue };
-            if name != var {
-                continue;
+            if is_case(line) {
+                // The case above runs before this one only when it has no `break`.
+                closed = closed.max(1);
             }
+            let Some((ty, _, rhs)) = assignment(line).filter(|&(_, name, _)| name == var) else {
+                // `if (c) v_1 = 5;`
+                if assigns(line, var) {
+                    return None;
+                }
+                continue;
+            };
             // The quotient a multiply back reads is defined above this definition: the search
             // moves up each time, so `v = v * 7` cannot loop (#357).
             let step = idiom(rhs) || self.multiplies_back(index, rhs);
@@ -200,6 +237,39 @@ mod tests {
         assert_eq!(defs.reaching(2, "v_1"), None);
         assert!(!defs.is_kept("v_1", 0, 2) && defs.is_kept("v_1", 2, 3) && !defs.is_kept("v_1", 2, 7));
         assert!(defs.is_kept("v_1", 5, 7) && !defs.is_kept("v_3", 5, 7) && !defs.is_kept("v_2", 5, 6));
+    }
+
+    /// #607: `goto` and `switch` bring other values to the lines behind a label.
+    #[test]
+    fn an_assignment_above_a_label_is_one_of_several() {
+        let defs = Defs::new(
+            "\
+  switch (a) {
+    case 0 (0x0):
+      v_1 = 255;
+      goto L_10;
+    case 1 (0x1):
+      u = v_1;
+      break;
+  }
+  v_1 = (arg_0 >> 7);
+  v_2 = (arg_1 >> 3);
+L_10:
+  u = v_1 + v_2;
+  if (b) v_2 = 5;
+  w = v_2;
+",
+        );
+        assert_eq!(defs.reaching(9, "v_1"), Some((None, "(arg_0 >> 7)".to_owned(), 8)));
+        assert_eq!(defs.reaching(11, "v_1"), None);
+        assert_eq!(defs.reaching(5, "v_1"), None);
+        assert_eq!(defs.reaching(13, "v_2"), None);
+        assert!(!defs.is_kept("v_1", 9, 11) && defs.is_kept("arg_0", 8, 11) && defs.is_kept("v_1", 9, 10));
+        let magic = "  v_3 = 0xcccccccd;\nL_10:\n  u = v_3;\n  v_3 = 0xcccccccd;\n  goto L_10;\n";
+        assert_eq!(Defs::new(magic).reaching(2, "v_3"), Some((None, "0xcccccccd".to_owned(), 0)));
+        // With one value, the way does not matter.
+        let one = Defs::new("  v_2 = (x >> 3);\nL_10:\n  u = v_2;\n");
+        assert_eq!(one.reaching(2, "v_2"), Some((None, "(x >> 3)".to_owned(), 0)));
     }
 
     /// #357: a variable multiplied by a constant into itself, read later, ends the search

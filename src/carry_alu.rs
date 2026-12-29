@@ -185,7 +185,7 @@ fn computed(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
 }
 
 /// Whether `text` is a variable with the type of a pointer, or a sum with one.
-fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
+pub fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
     let inner = crate::brackets::trim_parens(text);
     let mut start = 0;
     for (at, operator) in crate::brackets::operators(inner) {
@@ -201,7 +201,7 @@ fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
 }
 
 /// `text`, a pointer, as a number.
-fn as_address(text: &str) -> String {
+pub fn as_address(text: &str) -> String {
     let whole = crate::brackets::operators(text).next().is_none();
     if whole { format!("(usize){text}") } else { format!("(usize)({text})") }
 }

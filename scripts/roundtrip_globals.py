@@ -44,6 +44,7 @@ static f64 f64_from_bits(u64 x) { union { u64 u; f64 f; } v = { x }; return v.f;
 static u32 f32_bits(f32 x) { union { f32 f; u32 u; } v = { x }; return v.u; }
 static f32 f32_from_bits(u32 x) { union { u32 u; f32 f; } v = { x }; return v.f; }
 static f80 f80_from_bits(u64 mantissa, u16 high) { union { struct { u64 m; u16 h; } b; f80 f; } v = { { mantissa, high } }; return v.f; }
+static u16 fnstcw(void) { u16 word; __asm__("fnstcw %0" : "=m"(word)); return word; }
 static i64 llrintl(f80 x) { i64 r; __asm__ volatile("fistpll %0" : "=m"(r) : "t"(x) : "st"); return r; }
 #define isnan(x) __builtin_isnan(x)
 #ifdef __i386__

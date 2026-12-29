@@ -138,12 +138,12 @@ pub fn copied(
     (on_stack, through): Asks<'_>,
 ) -> Vec<(usize, &'static str)> {
     const NEAR: usize = 6;
-    // `esp` can stand elsewhere when the code reads the number.
+    // `esp` can stand elsewhere when the code reads the number. An index can change.
     let place = |at: usize| {
         let ins = &insns[at];
-        let named = || (ins.memory_base(), ins.memory_index(), crate::stack_pointer::displacement(ins));
-        let fixed = on_stack(at).filter(|_| ins.memory_index() == Register::None);
-        fixed.map_or_else(named, |place| (Register::RSP, Register::None, place))
+        let named = || (ins.memory_base(), crate::stack_pointer::displacement(ins));
+        let place = on_stack(at).map_or_else(named, |place| (Register::RSP, place));
+        (ins.memory_index() == Register::None).then_some(place)
     };
     let moves = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2;
     let store = |&(at, argument): &(usize, usize)| {
@@ -159,21 +159,21 @@ pub fn copied(
             writes || ins.flow_control() != FlowControl::Next || ins.stack_pointer_increment() != 0
         };
         let store = behind.iter().take_while(|ins| !ends(ins)).position(stores)?;
-        moves(&insns[at]).then(|| (argument, (place(at + 1 + store), at + 1 + store)))
+        moves(&insns[at]).then_some((argument, (place(at + 1 + store)?, at + 1 + store)))
     };
     let stores: HashMap<usize, _> = loads.iter().filter_map(store).collect();
-    let copied = |(&argument, &((base, index, start), store)): (&usize, &((Register, Register, i64), usize))| {
+    let copied = |(&argument, &((base, start), store)): (&usize, &((Register, i64), usize))| {
         let number = |ty: &&str| {
             let part = |part: usize| {
                 let inside = i64::try_from(part).unwrap_or(0) * crate::abi::ptr();
-                stores.get(&(argument + part)).is_some_and(|(place, _)| *place == (base, index, start + inside))
+                stores.get(&(argument + part)).is_some_and(|(place, _)| *place == (base, start + inside))
             };
             // A store of a number there is another use of the place: the arguments of two calls.
             let reads = |at: usize| {
                 let ins = &insns[at];
                 let moves = ins.op_count() > 1 && ins.op0_kind() == OpKind::Memory;
                 let stores = moves || matches!(ins.mnemonic(), Mnemonic::Fst | Mnemonic::Fstp);
-                !stores && memory_type(ins.memory_size()) == Some(ty) && place(at) == (base, index, start)
+                !stores && memory_type(ins.memory_size()) == Some(ty) && place(at) == Some((base, start))
             };
             crate::stack_args::places(ty) > 1
                 && (1..crate::stack_args::places(ty)).all(part)

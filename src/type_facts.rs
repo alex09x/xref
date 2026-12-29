@@ -13,7 +13,7 @@
 
 use std::ops::Range;
 
-use iced_x86::{FlowControl, Register};
+use iced_x86::{FlowControl, Instruction, Register};
 
 use crate::c_types::Declared;
 use crate::call_floats::Left;
@@ -226,7 +226,10 @@ const fn plural(n: usize) -> &'static str {
 
 /// How many bits of a result the functions set that this one ends in with a jump.
 fn tail_bits(image: &Image, function: &Range<u64>, ssa: &SsaCfg) -> u8 {
-    let jumps = ssa.insns.iter().filter(|ins| ins.flow_control() == FlowControl::UnconditionalBranch);
+    let leaves = |ins: &&Instruction| {
+        matches!(ins.flow_control(), FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch)
+    };
+    let jumps = ssa.insns.iter().filter(leaves);
     let targets = jumps.filter_map(crate::scan::branch_target).filter(|target| !function.contains(target));
     targets.filter_map(|target| crate::result_bits::of(image, target)).max().unwrap_or(0)
 }

@@ -217,3 +217,20 @@ function index
  .cfi_def_cfa_offset 4
  ret
 ends index
+# (char)x in al: the rest of eax still holds the control word.
+function bytes
+ sub esp, 12
+ .cfi_def_cfa_offset 16
+ fnstcw [esp+6]
+ movzx eax, word ptr [esp+6]
+ or eax, 0xc00
+ mov [esp+4], ax
+ fld dword ptr [esp+16]
+ fldcw [esp+4]
+ fistp dword ptr [esp+8]
+ fldcw [esp+6]
+ mov al, [esp+8]
+ add esp, 12
+ .cfi_def_cfa_offset 4
+ ret
+ends bytes

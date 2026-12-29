@@ -37,6 +37,7 @@ static inline f80 f80_from_bits(u64 mantissa, u16 high) {
     union { struct { u64 m; u16 h; } b; f80 f; } v = { { mantissa, high } };
     return v.f;
 }
+static inline u16 fnstcw(void) { u16 word; __asm__("fnstcw %0" : "=m"(word)); return word; }
 #endif
 
 /* Whether `-x` does not fit the type of `x`. */

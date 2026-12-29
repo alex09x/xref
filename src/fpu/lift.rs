@@ -263,7 +263,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         // The stack moves on under an instruction that stays a comment.
         crate::bit_ops::comment(ctx, state, ins, block);
         crate::string_ops::name_results(ctx, state, ins, ins_idx, block);
-        if !matches!(mnemonic, M::Fnstcw | M::Fstcw | M::Fnstsw | M::Fstsw) {
+        if !matches!(mnemonic, M::Fnstsw | M::Fstsw) {
             state.fpu_status = None;
         }
         for at in 0..usize::try_from(-moves).unwrap_or(0) {
@@ -398,7 +398,10 @@ fn lift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, b
             state.x87.pop();
         }
         // A word that only comes back to `fldcw` needs no line.
-        M::Fnstcw | M::Fstcw => return ctx.ssa.fpu.as_ref().is_some_and(|stack| stack.makes_word(ins.ip())),
+        M::Fnstcw | M::Fstcw if ctx.ssa.fpu.as_ref().is_some_and(|stack| stack.makes_word(ins.ip())) => {}
+        M::Fnstcw | M::Fstcw => {
+            let _ = assign(ctx, state, ins, ins_idx, "fnstcw()".to_owned(), &mut block.stmts);
+        }
         // Control words, and stack housekeeping: no value changes.
         M::Fldcw | M::Wait | M::Fnclex | M::Fclex | M::Ffree | M::Ffreep | M::Fnop => {}
         M::Fninit | M::Finit => state.x87.clear(),

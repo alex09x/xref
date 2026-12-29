@@ -78,7 +78,7 @@ fn a_choice_of_two_addresses_types_the_parameters() -> Test {
 
 #[test]
 fn a_call_that_is_stored_for_another_one_runs_once() -> Test {
-    has(REUSE, "once", &["u32 ret_4012f5 = next(); slot_0 = ret_4012f5;", "return two(ret_4012f5, 7);"])
+    has(REUSE, "once", &["u32 ret_401315 = next(); slot_0 = ret_401315;", "return two(ret_401315, 7);"])
 }
 
 #[test]
@@ -86,14 +86,14 @@ fn a_second_use_of_a_register_keeps_the_first_value() -> Test {
     // `xchg` in front of a call that leaves both registers alone.
     has(REUSE, "turned", &["((two(1, 5) - v_2) * v_1)", "v_2 = arg_1;", "v_1 = arg_0;"])?;
     // Another value in the register of the index.
-    has(REUSE, "jump", &["usize old_40133e = v_1;", "switch (old_40133e)", "return (v_1 + 9);"])
+    has(REUSE, "jump", &["usize old_40135e = v_1;", "switch (old_40135e)", "return (v_1 + 9);"])
 }
 
 #[test]
 fn a_second_use_of_a_place_keeps_the_first_value() -> Test {
     has(REUSE, "placed", &["v_2 = arg_0;", "v_1 = arg_1; arg_0 = 7; return ((v_1 - v_2) + arg_0);"])?;
     // The code jumps behind the store, with an address that it has from the table before.
-    let parts = ["u32 old_401474 = slot_m4; slot_m4 = 5; switch (old_401474 & 3)", "return slot_m4;"];
+    let parts = ["u32 old_401494 = slot_m4; slot_m4 = 5; switch (old_401494 & 3)", "return slot_m4;"];
     has(REUSE, "index", &parts)
 }
 
@@ -105,6 +105,11 @@ fn esp_can_move_between_a_control_word_and_its_use() -> Test {
 #[test]
 fn a_control_word_can_wait_in_a_register_over_a_call() -> Test {
     has(REUSE, "held", &["v_2 = two(9, 2);", "slot_8 = (i32)real(arg_0, f32_from_bits(arg_2));"])
+}
+
+#[test]
+fn a_control_word_that_the_code_also_reads_has_a_value() -> Test {
+    has(REUSE, "bytes", &["slot_6 = fnstcw();", "slot_8 = (i32)arg_0;"])
 }
 
 #[test]
@@ -143,6 +148,27 @@ fn a_complement_is_cut_to_the_width_that_the_code_reads() -> Test {
 fn a_result_stays_in_eax_over_a_call_that_does_not_use_it() -> Test {
     has(PUSHED, "count", &["u32 count(", "return v_1;"])?;
     has(PUSHED, "caller", &["+ 2"])
+}
+
+#[test]
+fn a_float_stays_in_xmm0_over_a_call_that_takes_it() -> Test {
+    has(PUSHED, "stays", &["f64 zmm0;", "v_1 = f32_bits(zmm0);", "mean(zmm0)"])
+}
+
+#[test]
+fn a_jump_with_a_condition_returns_all_that_the_other_function_does() -> Test {
+    has(PUSHED, "either", &["unk64 either(", "return sum(arg_0, arg_1);", "return v_1;"])
+}
+
+#[test]
+fn a_place_has_an_int_and_then_all_of_an_xmm_register() -> Test {
+    let parts = ["unk64 slot_10;", "slot_10 = arg_0;", "slot_10 = f64_bits((", "> f64_from_bits(slot_10))"];
+    has(PUSHED, "apart", &parts)
+}
+
+#[test]
+fn bts_of_a_pointer_is_a_number() -> Test {
+    has(PUSHED, "marked", &["return (v_1 ^ ((usize)arg_0 | 0x100000000000));"])
 }
 
 #[test]

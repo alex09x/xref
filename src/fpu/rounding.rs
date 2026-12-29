@@ -188,7 +188,7 @@ mod tests {
     fn of_store(code: &[u8], succs: &[Vec<usize>]) -> Option<Mode> {
         let insns = &decoded(&[&[0xd9, 0x3c, 0x24], code].concat());
         let after = succs.iter().map(|row| row.iter().map(|at| at + 1).collect());
-        let succs = &[vec![1]].into_iter().chain(after).collect::<Vec<_>>();
+        let succs = &std::iter::once(vec![1]).chain(after).collect::<Vec<_>>();
         let image = Image {
             data: Vec::new(),
             segments: Vec::new(),

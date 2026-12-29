@@ -135,3 +135,81 @@ function none
  pop rcx
  ret
 ends none
+function sum
+ lea eax, [rdi+rsi]
+ ret
+ends sum
+# *p, or sum(a, b) of 32 bits: the jump to another function has a condition.
+function either
+ movzx eax, byte ptr [rdx]
+ cmp edi, esi
+ jb sum
+ ret
+ends either
+# (sum(a, b) ^ a) + (mean(x) > y): one place has a, and then all 16 bytes of the register of y.
+function apart
+ push rbx
+ .cfi_def_cfa_offset 16
+ .cfi_offset rbx, -16
+ sub rsp, 32
+ .cfi_def_cfa_offset 48
+ mov [rsp+16], edi
+ movsd [rsp], xmm0
+ movsd [rsp+8], xmm1
+ call sum
+ mov ebx, [rsp+16]
+ xor ebx, eax
+ movsd xmm1, [rsp+8]
+ addsd xmm1, xmm1
+ movapd [rsp+16], xmm1
+ movsd xmm0, [rsp]
+ call mean
+ xor eax, eax
+ ucomisd xmm0, [rsp+16]
+ seta al
+ add eax, ebx
+ add rsp, 32
+ .cfi_def_cfa_offset 16
+ pop rbx
+ .cfi_def_cfa_offset 8
+ ret
+ends apart
+# *p ^ ((long)p | 1l << 44)
+function marked
+ mov eax, [rdi]
+ bts rdi, 44
+ xor rax, rdi
+ ret
+ends marked
+# int over(float x): x stays in xmm0.
+function over
+ xor eax, eax
+ ucomiss xmm0, [three]
+ seta al
+ ret
+ends over
+# The bits of a float that stays in xmm0 over the call. Then xmm0 has a double.
+function stays
+ push rbx
+ .cfi_def_cfa_offset 16
+ .cfi_offset rbx, -16
+ mov ebx, 7
+ cvtsi2ss xmm0, edx
+ cmp edx, 3
+ je 1f
+ call over
+ mov ebx, eax
+1: cmp ebx, 1
+ jb 2f
+ movd ebx, xmm0
+2: cvtsi2sd xmm0, ebx
+ cmp ebx, 5
+ jne 3f
+ addsd xmm0, xmm0
+3: call mean
+ cvttsd2si eax, xmm0
+ add eax, ebx
+ pop rbx
+ .cfi_def_cfa_offset 8
+ ret
+ends stays

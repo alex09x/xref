@@ -43,6 +43,12 @@ impl StackSlot {
     pub fn at(offset: i64) -> Self {
         Self { offset, ..Self::default() }
     }
+
+    /// A number that the code puts aside with all 16 bytes of its register has no more than 8.
+    const fn holds_number(&mut self) {
+        self.widths_mask = self.widths_mask & !width_bit(16) | width_bit(8);
+        self.max_width = 8;
+    }
 }
 
 #[derive(Default)]
@@ -179,9 +185,12 @@ impl StackFrame {
         let taken = insns.iter().enumerate().filter_map(taken).collect();
         out.through = crate::stack_args::chosen::loads(code, &taken);
         out.aside = crate::wide_slots::put_aside(image, &insns, &out.norm_by_ip, &sig.float_params);
-        out.aside.keys().for_each(|at| {
+        for at in out.aside.keys() {
             env.whole.remove(at);
-        });
+            if let Some(slot) = out.slots.get_mut(at) {
+                slot.holds_number();
+            }
+        }
         out.passed = crate::i386::passed::Passed::read(image, code, &track, &out.saves, &|callee| {
             crate::i386::passed::taken_by(image, callee, &crate::sig::fn_sig(image, callee))
         });

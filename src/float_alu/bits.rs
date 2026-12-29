@@ -110,12 +110,13 @@ const fn takes_number(mnemonic: Mnemonic) -> bool {
 }
 
 /// The type of the number that the code in front of `ins_idx` has put into `register`: that of the last
-/// instruction or call that sets it, or of the parameter that it is.
+/// instruction or call that sets it, or of the parameter that it is. GCC knows which calls leave it alone.
 fn last_type(ctx: &FnCtx<'_>, ins_idx: usize, register: Register) -> Option<&'static str> {
     let mut register = register.full_register();
     for (at, ins) in ctx.ssa.insns[..ins_idx].iter().enumerate().rev() {
-        if let Some(floats) = ctx.ssa.call_floats.get(&ins.ip()).filter(|_| register == Register::ZMM0) {
-            return floats.result;
+        let result = ctx.ssa.call_floats.get(&ins.ip()).and_then(|floats| floats.result);
+        if result.is_some() && register == Register::ZMM0 {
+            return result;
         }
         if ins.op0_kind() != OpKind::Register || ins.op0_register().full_register() != register {
             continue;

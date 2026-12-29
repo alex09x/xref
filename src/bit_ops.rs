@@ -132,6 +132,7 @@ fn bit_test(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         return false;
     }
     let value = ctx.op(state, ins, 0);
+    let value = if crate::carry_alu::is_pointer(ctx, &value) { crate::carry_alu::as_address(&value) } else { value };
     let place = if by_register {
         let index = ctx.op(state, ins, 1);
         index.parse::<u64>().map_or_else(|_| format!("({} & {})", grouped(&index), bits - 1), |n| num(n % bits))
