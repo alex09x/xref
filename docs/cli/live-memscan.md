@@ -58,32 +58,32 @@ The eight bytes `haystack` read as a little-endian `u64` are
 
 <!-- xref:run max=24 -->
 ```console
-$ sudo xref -b rg live memscan --pid 2980536 0x6b63617473796168 --max-hits 2
+$ sudo xref -b rg live memscan --pid 3636881 0x6b63617473796168 --max-hits 2
 ```
 
 ```text output
-pid 2980536  starttime 1947689989  match verified_sha256  pie_slide +0x794679000000  alive true  changed false
+pid 3636881  starttime 1949156365  match verified_sha256  pie_slide +0x7b7405400000  alive true  changed false
 needle 0x686179737461636b  align 8  elapsed 0ms  regions 2/8  bytes 0x81000  unreadable 0  stop max_hits  hits 2
-hit 0x794678c5f000  [anon@0x794678c00000]+0x5f000
-   -0x10  0x0000794678c5eff0  0x0000000000000000  scalar
-    -0x8  0x0000794678c5eff8  0x0000000000000000  scalar
-     0x0* 0x0000794678c5f000  0x6b63617473796168  scalar
-    +0x8  0x0000794678c5f008  0x697720656e696c20  scalar
-   +0x10  0x0000794678c5f010  0x65656e2061206874  scalar
-   +0x18  0x0000794678c5f018  0x69206e6920656c64  scalar
-   +0x20  0x0000794678c5f020  0x6174737961680a74  scalar
-   +0x28  0x0000794678c5f028  0x20656e696c206b63  scalar
-   +0x30  0x0000794678c5f030  0x6e20612068746977  scalar
-hit 0x794678c5f088  [anon@0x794678c00000]+0x5f088
-   -0x10  0x0000794678c5f078  0x6c6465656e206120  scalar
-    -0x8  0x0000794678c5f080  0x0a7469206e692065  scalar
-     0x0* 0x0000794678c5f088  0x6b63617473796168  scalar
-    +0x8  0x0000794678c5f090  0x697720656e696c20  scalar
-   +0x10  0x0000794678c5f098  0x65656e2061206874  scalar
-   +0x18  0x0000794678c5f0a0  0x69206e6920656c64  scalar
-   +0x20  0x0000794678c5f0a8  0x6174737961680a74  scalar
-   +0x28  0x0000794678c5f0b0  0x20656e696c206b63  scalar
-   +0x30  0x0000794678c5f0b8  0x6e20612068746977  scalar
+hit 0x7b740505f000  [anon@0x7b7405000000]+0x5f000
+   -0x10  0x00007b740505eff0  0x0000000000000000  scalar
+    -0x8  0x00007b740505eff8  0x0000000000000000  scalar
+     0x0* 0x00007b740505f000  0x6b63617473796168  scalar
+    +0x8  0x00007b740505f008  0x697720656e696c20  scalar
+   +0x10  0x00007b740505f010  0x65656e2061206874  scalar
+   +0x18  0x00007b740505f018  0x69206e6920656c64  scalar
+   +0x20  0x00007b740505f020  0x6174737961680a74  scalar
+   +0x28  0x00007b740505f028  0x20656e696c206b63  scalar
+   +0x30  0x00007b740505f030  0x6e20612068746977  scalar
+hit 0x7b740505f088  [anon@0x7b7405000000]+0x5f088
+   -0x10  0x00007b740505f078  0x6c6465656e206120  scalar
+    -0x8  0x00007b740505f080  0x0a7469206e692065  scalar
+     0x0* 0x00007b740505f088  0x6b63617473796168  scalar
+    +0x8  0x00007b740505f090  0x697720656e696c20  scalar
+   +0x10  0x00007b740505f098  0x65656e2061206874  scalar
+   +0x18  0x00007b740505f0a0  0x69206e6920656c64  scalar
+   +0x20  0x00007b740505f0a8  0x6174737961680a74  scalar
+   +0x28  0x00007b740505f0b0  0x20656e696c206b63  scalar
+   +0x30  0x00007b740505f0b8  0x6e20612068746977  scalar
 ```
 <!-- /xref -->
 
@@ -121,5 +121,5 @@ matches far more words than an exact value, so narrow it, or raise
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.15 (the remapped Linux x86-64 release build of 5fb2615c, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.16 (the remapped Linux x86-64 release build of 6bf8f31f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -58,7 +58,7 @@ address taken
 ```
 
 ```stderr
-xref: load 770.8µs, total 2.5ms
+xref: load 731.6µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -78,7 +78,7 @@ address taken
 ```
 
 ```stderr
-xref: load 602.4µs, total 2.1ms
+xref: load 669.2µs, total 2.4ms
 ```
 <!-- /xref -->
 
@@ -99,7 +99,7 @@ address taken
 ```
 
 ```stderr
-xref: load 538.4µs, total 2.1ms
+xref: load 692.7µs, total 2.5ms
 ```
 <!-- /xref -->
 
@@ -126,7 +126,7 @@ address taken
 ```
 
 ```stderr
-xref: load 590.2µs, total 2.3ms
+xref: load 563.8µs, total 2.3ms
 ```
 <!-- /xref -->
 
@@ -150,7 +150,7 @@ address taken
 ```
 
 ```stderr
-xref: load 82.5µs, total 447.9µs
+xref: load 64.4µs, total 414.0µs
 ```
 <!-- /xref -->
 
@@ -177,7 +177,7 @@ through the GOT slot
 ```
 
 ```stderr
-xref: load 55.6µs, total 922.5µs
+xref: load 73.2µs, total 947.4µs
 ```
 <!-- /xref -->
 
@@ -200,7 +200,7 @@ through Xref.Members.ISink::Send, which Xref.Members.Net::Send implements (a cal
 ```
 
 ```stderr
-xref: load 295.5µs, total 608.1µs
+xref: load 257.6µs, total 558.3µs
 ```
 <!-- /xref -->
 
@@ -220,5 +220,5 @@ xref: load 295.5µs, total 608.1µs
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.15 (the remapped Linux x86-64 release build of 5fb2615c, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `Members.dll` = tests/fixtures/dotnet/Members.dll, `Members.cs` built with the csc of Mono 6.12. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.16 (the remapped Linux x86-64 release build of 6bf8f31f, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `same.aarch64.elf` = tests/fixtures/arm64/same.aarch64.elf, `same.rs` built for aarch64 Linux; `callsite` = tests/fixtures/callsite.c built with `cc -O2 -g -U_FORTIFY_SOURCE -fno-builtin`; `Members.dll` = tests/fixtures/dotnet/Members.dll, `Members.cs` built with the csc of Mono 6.12. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->
