@@ -213,3 +213,49 @@ function stays
  .cfi_def_cfa_offset 8
  ret
 ends stays
+# v / 11 and more: a >> 7 is one of three values of v, and several ways lead to each of the last labels.
+function share
+ cmp edx, 1
+ je 1f
+ cmp edx, 2
+ je 2f
+ mov ecx, 255
+ cmp edx, 3
+ je 3f
+ mov r8d, edx
+ jmp 4f
+1: mov ecx, esi
+ mov r8d, 5
+ cmp esi, 9
+ ja 4f
+ jmp 3f
+2: mov ecx, edi
+ shr ecx, 7
+3: mov r8d, 3
+4: mov eax, ecx
+ mov edx, 0xba2e8ba3
+ imul rax, rdx
+ shr rax, 35
+ lea edx, [rax+rax*4]
+ lea eax, [rax+rdx*2]
+ mov edx, ecx
+ sub edx, eax
+ cmp edx, 7
+ ja 5f
+ add [var], edx
+ lea edi, [rdx+rcx]
+ call sum
+ xor eax, r8d
+ jmp 6f
+5: mov eax, [var]
+ imul eax, ecx
+ mov [var], eax
+ mov edi, r8d
+ call sum
+6: add eax, [var]
+ mov edx, [var]
+ shl edx, 3
+ xor eax, edx
+ mov [var], eax
+ ret
+ends share

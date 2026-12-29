@@ -28,10 +28,15 @@ fn run(binary: &str, args: &[&str]) -> Result<String, Box<dyn Error>> {
 
 /// The listing of `name` without its header, with one space for each run of blanks.
 fn code(binary: &str, name: &str) -> Result<String, Box<dyn Error>> {
+    code_with(binary, name, &[])
+}
+
+/// [`code`] with more options for `c`.
+fn code_with(binary: &str, name: &str, options: &[&str]) -> Result<String, Box<dyn Error>> {
     let symbols = run(binary, &["sym", name])?;
     let line = symbols.lines().find(|line| line.split("  ").nth(1).is_some_and(|found| found.trim() == name));
     let address = line.and_then(|line| line.split(' ').next()).ok_or_else(|| format!("no {name}: {symbols}"))?;
-    let text = run(binary, &["c", address])?;
+    let text = run(binary, &[&["c", address], options].concat())?;
     let (_, code) = text.split_once("\n */\n").ok_or("no header")?;
     Ok(code.split_whitespace().collect::<Vec<_>>().join(" "))
 }
@@ -148,6 +153,14 @@ fn a_complement_is_cut_to_the_width_that_the_code_reads() -> Test {
 fn a_result_stays_in_eax_over_a_call_that_does_not_use_it() -> Test {
     has(PUSHED, "count", &["u32 count(", "return v_1;"])?;
     has(PUSHED, "caller", &["+ 2"])
+}
+
+#[test]
+fn a_division_behind_a_label_has_the_value_of_all_ways_to_it() -> Test {
+    let code = code_with(PUSHED, "share", &["--goto"])?;
+    assert!(code.contains("v_1 = (arg_0 >> 7); L_") && code.contains("u32 v_5 = (v_1 % 11);"), "{code}");
+    assert!(!code.contains("1408"), "{code}");
+    has(PUSHED, "share", &["u32 v_5 = (v_1 % 11);"])
 }
 
 #[test]

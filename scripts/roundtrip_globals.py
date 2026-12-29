@@ -5,7 +5,7 @@
 # Author: https://prod.codes/about/
 # Project: https://github.com/alex09x/xref
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""roundtrip_globals.py [--32] [--pic] [--objects DIR] [--keep DIR] XREF COUNT SEED...
+"""roundtrip_globals.py [--32] [--pic] [--goto] [--objects DIR] [--keep DIR] XREF COUNT SEED...
 roundtrip_globals.py --source COUNT SEED     print the source alone
 
 Compiles COUNT random functions with -O0, -O1, -O2 and -Os, lists them with XREF, compiles the listings and compares
@@ -15,6 +15,7 @@ that differ and ends with a line `9999`.
 
   --32            i386 code without SSE instead of x86-64 code
   --pic           position-independent code
+  --goto          listings with the labels of the code, `xref c --goto`
   --objects DIR   DIR/SEED/f-O2.o and so on are another compiler's objects for the source of that seed
 
 Needs clang, ld.lld, llvm-nm, llvm-readelf and llvm-objcopy."""
@@ -149,7 +150,8 @@ class Program:
 
     def listing(self, symbol):
         """The listing of a function, which works with a copy of the memory of the program."""
-        command = [self.options.xref, "-b", self.name, "c", hex(self.places[symbol])]
+        goto = ["--goto"] if self.options.goto else []
+        command = [self.options.xref, "-b", self.name, "c", *goto, hex(self.places[symbol])]
         text = run(command, self.folder).stdout
         body = text[text.index("*/") + 2 :].strip()
         comments = re.findall(r"/\* ([a-z][a-z0-9.]+) [^*]*(?:,|\[)[^*]*\*/", body)
@@ -256,6 +258,7 @@ def main():
     parser = argparse.ArgumentParser(usage=__doc__)
     parser.add_argument("--32", dest="bits", action="store_const", const=32, default=64)
     parser.add_argument("--pic", action="store_true")
+    parser.add_argument("--goto", action="store_true")
     parser.add_argument("--source", action="store_true")
     parser.add_argument("--objects", type=Path)
     parser.add_argument("--keep", type=Path)
