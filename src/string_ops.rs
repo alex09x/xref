@@ -92,7 +92,13 @@ fn stands_in(ctx: &FnCtx<'_>, web: usize, ins_idx: usize, text: &str) -> bool {
     if named.any(|web| web.defs.len() > usize::from(web.is_param.is_none())) {
         return false;
     }
-    let reads_memory = text.contains(['*', '[']) || has_call(text);
+    // An argument or a slot on the stack is memory, too, and the code can store something else there.
+    let on_stack = |name: &str| {
+        let place = name.starts_with("slot_") || name.starts_with("arg_");
+        place && !ctx.ssa.webs.iter().any(|web| web.name == name)
+    };
+    let mut words = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
+    let reads_memory = text.contains(['*', '[']) || has_call(text) || words.any(on_stack);
     let changes = |at: usize| {
         let ins = &ctx.ssa.insns[at];
         matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)

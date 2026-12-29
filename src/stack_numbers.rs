@@ -126,16 +126,24 @@ fn access_is_whole(size: MemorySize) -> bool {
     general.contains(&size)
 }
 
+/// What [`copied`] asks about the instruction at an index.
+type Asks<'a> = (&'a dyn Fn(usize) -> Option<i64>, &'a dyn Fn(usize, &str) -> bool);
+
 /// The arguments that the code copies in parts to a place where it reads a number: `loads` are the instructions
-/// that load a place of the stack, and which. `through` says whether the code reads a number of a type where an
-/// instruction stores, through the address of the place.
+/// that load a place of the stack, and which. `on_stack` gives the place on the stack that an instruction names, and
+/// `through` says whether the code reads a number of a type where an instruction stores, through the address of the place.
 pub fn copied(
     insns: &[Instruction],
     loads: &[(usize, usize)],
-    through: &dyn Fn(usize, &str) -> bool,
+    (on_stack, through): Asks<'_>,
 ) -> Vec<(usize, &'static str)> {
     const NEAR: usize = 6;
-    let place = |ins: &Instruction| (ins.memory_base(), ins.memory_index(), crate::stack_pointer::displacement(ins));
+    // `esp` can stand elsewhere when the code reads the number.
+    let place = |at: usize| {
+        let ins = &insns[at];
+        let named = || (ins.memory_base(), ins.memory_index(), crate::stack_pointer::displacement(ins));
+        on_stack(at).map_or_else(named, |place| (Register::RSP, Register::None, place))
+    };
     let moves = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2;
     let store = |&(at, argument): &(usize, usize)| {
         let register = insns[at].op0_register();
@@ -150,7 +158,7 @@ pub fn copied(
             writes || ins.flow_control() != FlowControl::Next || ins.stack_pointer_increment() != 0
         };
         let store = behind.iter().take_while(|ins| !ends(ins)).position(stores)?;
-        moves(&insns[at]).then(|| (argument, (place(&behind[store]), at + 1 + store)))
+        moves(&insns[at]).then(|| (argument, (place(at + 1 + store), at + 1 + store)))
     };
     let stores: HashMap<usize, _> = loads.iter().filter_map(store).collect();
     let copied = |(&argument, &((base, index, start), store)): (&usize, &((Register, Register, i64), usize))| {
@@ -160,14 +168,15 @@ pub fn copied(
                 stores.get(&(argument + part)).is_some_and(|(place, _)| *place == (base, index, start + inside))
             };
             // A store of a number there is another use of the place: the arguments of two calls.
-            let reads = |ins: &Instruction| {
+            let reads = |at: usize| {
+                let ins = &insns[at];
                 let moves = ins.op_count() > 1 && ins.op0_kind() == OpKind::Memory;
                 let stores = moves || matches!(ins.mnemonic(), Mnemonic::Fst | Mnemonic::Fstp);
-                !stores && memory_type(ins.memory_size()) == Some(ty) && place(ins) == (base, index, start)
+                !stores && memory_type(ins.memory_size()) == Some(ty) && place(at) == (base, index, start)
             };
             crate::stack_args::places(ty) > 1
                 && (1..crate::stack_args::places(ty)).all(part)
-                && (insns.iter().any(reads) || through(store, ty))
+                && ((0..insns.len()).any(reads) || through(store, ty))
         };
         [F80, F64].into_iter().find(number).map(|ty| (argument, ty))
     };
@@ -338,8 +347,9 @@ mod tests {
         let first = [0x48, 0x8b, 0x44, 0x24, 0x08, 0x48, 0x8b, 0x54, 0x24, 0x10];
         let last = [0x48, 0x89, 0x44, 0x24, 0xe8, 0x48, 0x89, 0x54, 0x24, 0xf0, 0xdb, 0x6c, 0x24, 0xe8];
         let loads = [(0, 0), (1, 1)];
-        assert_eq!(copied(&decoded(&[&first[..], &last].concat()), &loads, &|_, _| false), [(0, "f80")]);
+        let nowhere: super::Asks<'_> = (&|_| None, &|_, _| false);
+        assert_eq!(copied(&decoded(&[&first[..], &last].concat()), &loads, nowhere), [(0, "f80")]);
         // The same with xor eax, eax in between.
-        assert_eq!(copied(&decoded(&[&first[..], &[0x31, 0xc0], &last].concat()), &loads, &|_, _| false), []);
+        assert_eq!(copied(&decoded(&[&first[..], &[0x31, 0xc0], &last].concat()), &loads, nowhere), []);
     }
 }

@@ -260,11 +260,12 @@ impl StackArgs {
         }
         let through = chosen::through(code, &track, prologue.rbp_sp.is_some());
         chosen::give_types(&through, &mut numbers, &mut parts);
-        for (argument, ty) in crate::stack_numbers::copied(code.insns, &wholes, &|store, ty| {
-            let place = track.place(store, &code.insns[store]);
-            let size = place.and_then(|place| through.get(&place));
+        let on_stack = |at: usize| track.place(at, &code.insns[at]);
+        let reads = |store: usize, ty: &str| {
+            let size = on_stack(store).and_then(|place| through.get(&place));
             size.is_some_and(|size| crate::fpu::lift::memory_type(*size) == Some(ty))
-        }) {
+        };
+        for (argument, ty) in crate::stack_numbers::copied(code.insns, &wholes, (&on_stack, &reads)) {
             numbers.entry(argument).or_insert(ty);
         }
         // Two numbers do not share a place.

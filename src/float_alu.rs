@@ -578,13 +578,17 @@ pub fn merge_declarations(
     }
     // What gets nothing but numbers is one: `zmm2 = (-arg_f0);`.
     let mut others: HashMap<&str, bool> = HashMap::new();
+    // 0 is a number when a call takes it: `xorps xmm1, xmm1` in front of `mix(x, zmm1)`.
+    let calls = lines.iter().filter(|line| crate::float_inline::has_call(line) && !line.contains("low"));
+    let passed: HashSet<String> = calls.flat_map(|line| crate::c::line_idents(line)).collect();
     for line in lines {
         let Some((name, value)) = line.trim().strip_suffix(';').and_then(|line| line.split_once(" = ")) else {
             continue;
         };
         if name.strip_prefix("zmm").is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_digit())) {
             let slot = |ty: &str| decls.iter().any(|line| line.trim_start().starts_with(&format!("{ty} {value};")));
-            *others.entry(name).or_insert(true) &= is_number(value) || slot(F64) || slot(F32);
+            let zero = value == "0" && passed.contains(name);
+            *others.entry(name).or_insert(true) &= zero || is_number(value) || slot(F64) || slot(F32);
         }
     }
     for (name, _) in others.into_iter().filter(|&(_, number)| number) {

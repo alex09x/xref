@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind, Register};
+use iced_x86::{Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind};
 
 use crate::image::Image;
 use crate::ssa_webs::InsnMeta;
@@ -53,64 +53,6 @@ impl Mode {
             Self::Zero => "truncl",
         }
     }
-}
-
-/// How far in front of a store the code sets the bits of the word.
-const NEAR: usize = 12;
-
-/// The rounding bits of the word that the code in front of `insns[at]` makes in `register`: it takes the word that
-/// is on, which rounds to the nearest number, and sets or clears some of them.
-fn made_word(insns: &[Instruction], at: usize, register: Register) -> Option<u64> {
-    let full = register.full_register();
-    let mut factory = InstructionInfoFactory::new();
-    let (mut set, mut kept) = (0, u64::MAX);
-    for ins in insns[at.saturating_sub(NEAR)..at].iter().rev() {
-        let writes = factory.info(ins).used_registers().iter().any(|used| {
-            used.register().full_register() == full && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
-        });
-        if !writes && ins.flow_control() == FlowControl::Next {
-            continue;
-        }
-        if ins.op0_kind() != OpKind::Register || ins.op0_register().full_register() != full {
-            return None;
-        }
-        let shift = if crate::widths::is_high(ins.op0_register()) { 8 } else { 0 };
-        let computes = matches!(ins.mnemonic(), Mnemonic::Mov | Mnemonic::Or | Mnemonic::And | Mnemonic::Xor);
-        if ins.op0_register().size() == 1 && shift == 0 && computes {
-            // The rounding is in the upper byte of the word.
-            continue;
-        }
-        let bits = crate::scan::immediates(ins).next();
-        match (ins.mnemonic(), bits) {
-            (Mnemonic::Or, Some(bits)) => set |= bits << shift & kept,
-            (Mnemonic::And, Some(bits)) if shift > 0 => kept &= bits << shift | !0xff00,
-            (Mnemonic::And, Some(bits)) => kept &= bits,
-            (Mnemonic::Mov, Some(bits)) => return Some(set | bits << shift & kept),
-            (Mnemonic::Mov | Mnemonic::Movzx, None) => return Some(set),
-            _ => return None,
-        }
-    }
-    None
-}
-
-/// The rounding that `fldcw`, `insns[at]`, turns on.
-fn loaded(image: &Image, insns: &[Instruction], at: usize, places: &HashMap<u64, i64>) -> Option<Mode> {
-    let load = &insns[at];
-    if let Some(word) = crate::scan::memory_address(load).and_then(|place| image.read(place, 2)) {
-        return Mode::of(u64::from(u16::from_le_bytes(word.try_into().ok()?)));
-    }
-    let operand = |ins: &Instruction| (ins.memory_base(), ins.memory_index(), ins.memory_displacement64());
-    // `esp` can stand elsewhere at the store.
-    let slot = |ins: &Instruction| places.get(&ins.ip());
-    let same = |ins: &Instruction| slot(load).map_or_else(|| operand(ins) == operand(load), |at| slot(ins) == Some(at));
-    let stores = |ins: &Instruction| ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory && same(ins);
-    // A loop can have the word ready in front of it.
-    let store = insns[..at].iter().rposition(stores)?;
-    let word = match insns[store].op1_kind() {
-        OpKind::Register => made_word(insns, store, insns[store].op1_register()),
-        _ => crate::scan::immediates(&insns[store]).next(),
-    };
-    word.and_then(Mode::of)
 }
 
 /// The code of a function, the instructions after each one, and the places that they name on the stack.
@@ -220,31 +162,14 @@ pub fn modes(
     if succs.len() != insns.len() || !insns.iter().any(|ins| ins.mnemonic() == Mnemonic::Fldcw) {
         return HashMap::new();
     }
-    let mut before: Vec<Option<Option<Mode>>> = vec![None; insns.len()];
-    before[0] = Some(None);
-    let mut work = vec![0];
-    while let Some(at) = work.pop() {
-        let mode = match insns[at].mnemonic() {
-            Mnemonic::Fldcw => loaded(image, insns, at, places),
-            Mnemonic::Fninit | Mnemonic::Finit => None,
-            _ => before[at].flatten(),
-        };
-        for &next in &succs[at] {
-            let met = before[next].map_or(mode, |known| known.filter(|_| known == mode));
-            if before[next] != Some(met) {
-                before[next] = Some(met);
-                work.push(next);
-            }
-        }
-    }
     let short = |ins: &Instruction| matches!(ins.memory_size(), MemorySize::Float32 | MemorySize::Float64);
     let rounds = |ins: &Instruction| match ins.mnemonic() {
         Mnemonic::Fist | Mnemonic::Fistp | Mnemonic::Frndint => true,
         Mnemonic::Fst | Mnemonic::Fstp => short(ins),
         _ => false,
     };
-    let found = insns.iter().zip(before).filter(|(ins, _)| rounds(ins));
-    found.filter_map(|(ins, mode)| Some((ins.ip(), mode.flatten()?))).collect()
+    let found = insns.iter().zip(super::control::words(image, insns, succs, places)).filter(|(ins, _)| rounds(ins));
+    found.filter_map(|(ins, word)| Some((ins.ip(), Mode::of(word?.into())?))).collect()
 }
 
 #[cfg(test)]

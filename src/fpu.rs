@@ -19,6 +19,7 @@ use crate::expr::State;
 use crate::idents::{has_ident, replace_ident};
 
 mod calls;
+mod control;
 mod depth;
 pub mod lift;
 pub mod literal;
