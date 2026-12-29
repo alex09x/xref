@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use iced_x86::ConditionCode;
 
-use crate::cfg::{Block, Term};
+use crate::cfg::Block;
 use crate::cond::{Flags, cond_expr};
 
 const CONDITIONS: [(ConditionCode, &str); 8] = [

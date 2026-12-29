@@ -42,12 +42,15 @@ pub fn changed_in_front(
         if !matches!(size.size(), 1 | 2) {
             continue;
         }
-        let (mut open, mut seen) = (vec![first + 1..blocks[block_of(first)].end], HashSet::new());
-        let mut blocks_behind = vec![block_of(first)];
-        while let (Some(range), Some(block)) = (open.pop(), blocks_behind.pop()) {
+        let own = block_of(first);
+        let (mut open, mut seen) = (Vec::from([(own, first + 1)]), HashSet::new());
+        while let Some((block, from)) = open.pop() {
+            let mut range = from..blocks[block].end;
             // A longer load has the byte in it. A store as long as that ends the number.
-            let next = range.filter_map(access).find(|&(at, other, stores)| {
-                at == place && other.size() > size.size() && (!stores || access_is_whole(other))
+            let next = range.find_map(|at| {
+                access(at).filter(|&(at, other, stores)| {
+                    at == place && other.size() > size.size() && (!stores || access_is_whole(other))
+                })
             });
             match next {
                 Some((_, other, false)) if access_is_whole(other) => {
@@ -61,10 +64,8 @@ pub fn changed_in_front(
                 }
                 Some(_) => {}
                 None => {
-                    for &next in succs[block].iter().filter(|&&next| seen.insert(next)) {
-                        open.push(blocks[next].clone());
-                        blocks_behind.push(next);
-                    }
+                    let next = succs[block].iter().filter(|&&next| seen.insert(next));
+                    open.extend(next.map(|&next| (next, blocks[next].start)));
                 }
             }
         }

@@ -86,9 +86,12 @@ impl<'a> Place<'a> {
 
 /// What the type of a replacement changes.
 #[derive(Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // Each one is a question of its own.
 struct Change {
     /// The value had no sign and now it has one, and can be below 0.
     sign: bool,
+    /// It has a sign now and is not below 0: `((i32)x / 7 & 7) - 5` can be.
+    turned: bool,
     /// It had 64 bits and now it has 32.
     shorter: bool,
     /// The arithmetic around it had 32 bits and now it has 64.
@@ -114,10 +117,11 @@ impl Types {
         loop {
             let (was, is) = (self.kind(&place.line[place.part.clone()])?, self.kind(&place.after)?);
             let (sign, shorter) = (!was.signed && is.signed && is.negative, was.long && !is.long);
-            if !sign && !shorter && (was.long || !is.long) {
+            let turned = !was.signed && is.signed && !is.negative && !was.long;
+            if !sign && !shorter && !turned && (was.long || !is.long) {
                 return None;
             }
-            let change = Change { sign, shorter, longer: !was.long && is.long && place.computed, was };
+            let change = Change { sign, turned, shorter, longer: !was.long && is.long && place.computed, was };
             if let Some(counts) = self.counts(&mut place, change) {
                 return counts.then_some(bits);
             }
@@ -126,7 +130,7 @@ impl Types {
 
     /// Whether `change` counts at `place`; none when that depends on what stands around, which `place` has then.
     fn counts(&self, place: &mut Place<'_>, change: Change) -> Option<bool> {
-        let Change { sign, shorter, longer, was } = change;
+        let Change { sign, shorter, longer, was, .. } = change;
         if shorter && self.is_cut(&place.after) {
             return Some(true);
         }
@@ -185,11 +189,15 @@ impl Types {
     }
 
     /// Whether a comparison by `operator` with `other` changes with the type of the value beside it.
-    fn compares(&self, operator: &str, other: &str, Change { sign, shorter, longer, was }: Change) -> bool {
+    fn compares(&self, operator: &str, other: &str, change: Change) -> bool {
+        let Change { sign, turned, shorter, longer, was } = change;
         if longer {
             return true;
         }
         let Some(other) = self.kind(other) else { return sign };
+        if turned && other.negative && ORDERS.contains(&operator) {
+            return true;
+        }
         let differs = if other.long { !was.long } else { shorter && !other.signed };
         sign && (differs || ORDERS.contains(&operator) && other.signed)
     }
@@ -240,6 +248,10 @@ mod tests {
             ("  n = (u8)((u) + 1);", false),
             ("  x = w + ((u) + 1);", true),
             ("  x = ((n < 0 ? 5 : (u)) + 1) * 8;", true),
+            // Not below 0 behind the mask, and below 0 again behind the difference.
+            ("  if (((u) & 7) - 5 < 2) {", true),
+            ("  if (((u) & 7) < 2) {", false),
+            ("  if (((u) & 7) < n) {", true),
         ] {
             let at = line.find("(u)").unwrap_or_default();
             let cast = types.cast_for(line, at..at + 3, "((i32)u / 7)");

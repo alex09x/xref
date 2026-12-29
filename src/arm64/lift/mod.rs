@@ -18,6 +18,7 @@ mod arith;
 mod compare;
 mod crossing;
 mod floats;
+mod frame;
 mod insn;
 mod passed;
 mod render;
@@ -45,7 +46,7 @@ use std::io::Write;
 use std::ops::Range;
 
 use yaxpeax_arch::{Decoder, U8Reader};
-use yaxpeax_arm::armv8::a64::{InstDecoder, Instruction, Opcode, Operand};
+use yaxpeax_arm::armv8::a64::{InstDecoder, Instruction, Opcode};
 
 use crate::cfg::{Block, Term};
 use crate::commands::Res;
@@ -141,8 +142,14 @@ fn decode_function(image: &Image, range: Range<u64>, callee: &dyn Fn(u64) -> Opt
     }
     let result_bits = results::bits(&lines, &blocks, &range, callee);
     passed::note(image, &mut lines, &blocks, &range);
-    let (live_in, live_out) = liveness(&lines, &blocks, &range);
-    let frame = frame(&lines);
+    let (mut live_in, live_out) = liveness(&lines, &blocks, &range);
+    let next = |block| successors(&lines, &blocks, block, &range);
+    if let Some(entry) = live_in.first_mut().filter(|entry| **entry & access::gpr(8) != 0)
+        && !frame::takes_result_place(&lines, &blocks, &next)
+    {
+        *entry &= !access::gpr(8);
+    }
+    let frame = frame::offsets(&lines, &blocks, &next);
     let bookkeeping = saves::bookkeeping(&lines, &blocks, &range, &frame);
     Some(Function { range, lines, blocks, live_in, live_out, frame, bookkeeping, returned, result_bits })
 }
@@ -218,47 +225,6 @@ fn liveness(lines: &[Line], blocks: &[Range<usize>], range: &Range<u64>) -> (Vec
         }
     }
     (live_in, live_out)
-}
-
-/// The stack and frame pointer offsets from the entry stack pointer before each line, read in
-/// address order through the prologue's adjustments.
-fn frame(lines: &[Line]) -> Vec<(Option<i64>, Option<i64>)> {
-    let (mut sp, mut fp) = (Some(0_i64), None);
-    lines
-        .iter()
-        .map(|line| {
-            let before = (sp, fp);
-            if let Some(instruction) = &line.instruction {
-                let ops = &instruction.operands;
-                for operand in ops {
-                    match *operand {
-                        Operand::RegPreIndex(31, offset, true) | Operand::RegPostIndex(31, offset) => {
-                            sp = sp.map(|sp| sp + i64::from(offset));
-                        }
-                        _ => {}
-                    }
-                }
-                let immediate = match ops[2] {
-                    Operand::Immediate(value) => Some(i64::from(value)),
-                    Operand::ImmShift(value, shift) => Some(i64::from(value) << shift),
-                    _ => None,
-                };
-                match (instruction.opcode, ops[0], ops[1], immediate) {
-                    (Opcode::SUB, Operand::RegisterOrSP(_, 31), Operand::RegisterOrSP(_, 31), Some(n)) => {
-                        sp = sp.map(|sp| sp - n);
-                    }
-                    (Opcode::ADD, Operand::RegisterOrSP(_, 31), Operand::RegisterOrSP(_, 31), Some(n)) => {
-                        sp = sp.map(|sp| sp + n);
-                    }
-                    (Opcode::ADD, Operand::RegisterOrSP(_, 29), Operand::RegisterOrSP(_, 31), Some(n)) => {
-                        fp = sp.map(|sp| sp + n);
-                    }
-                    _ => {}
-                }
-            }
-            before
-        })
-        .collect()
 }
 
 /// The registers live after each line of a block.
