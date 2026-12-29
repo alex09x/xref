@@ -217,6 +217,7 @@ fn a_parameter_has_the_width_of_what_is_stored_in_its_place() -> Test {
 fn a_pointer_is_a_number_for_bts_and_for_shifts() -> Test {
     has(PUSHED, "marked", &["return (v_1 ^ ((usize)arg_0 | 0x100000000000));"])?;
     has(PUSHED, "doubled", &["return (((usize)ptr_1 << 1) + *(u64 *)(arg_1));"])?;
+    has(PUSHED, "joined", &["((usize)(arg_1 >= arg_2 ? arg_2 : arg_0) | var)"])?;
     has(PUSHED, "wrapped", &["((usize)ptr_1 / 7) * 7"])
 }
 

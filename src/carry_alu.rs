@@ -184,9 +184,12 @@ fn computed(ctx: &FnCtx<'_>, bits: u8, text: String) -> String {
     if bits == 64 { ctx.types.computed(&text) } else { text }
 }
 
-/// Whether `text` is a variable with the type of a pointer, or a sum with one.
+/// Whether `text` is a variable with the type of a pointer, a sum with one, or a choice of one.
 pub fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
     let inner = crate::brackets::trim_parens(text);
+    if let Some((_, one, other)) = crate::brackets::choice(inner) {
+        return is_pointer(ctx, one) || is_pointer(ctx, other);
+    }
     let mut start = 0;
     for (at, operator) in crate::brackets::operators(inner) {
         if !matches!(operator, "+" | "-") {

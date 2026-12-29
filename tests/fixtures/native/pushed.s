@@ -361,6 +361,15 @@ function tested
  mov eax, 5
  ret
 ends tested
+# *p + ((a < b ? (int)p : b) | var)
+function joined
+ mov eax, [rdi]
+ cmp esi, edx
+ cmovae edi, edx
+ or edi, [var]
+ add eax, edi
+ ret
+ends joined
 # The bits of a float, in a block behind a call that returns a double.
 function far
  push rbx
