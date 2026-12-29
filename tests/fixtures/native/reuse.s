@@ -234,3 +234,11 @@ function bytes
  .cfi_def_cfa_offset 4
  ret
 ends bytes
+# two(var, b) with var in the place of a, of which the code reads 16 bits
+function replaced
+ movzx eax, word ptr [esp+4]
+ mov edx, [var]
+ mov [hook], eax
+ mov [esp+4], edx
+ jmp two
+ends replaced

@@ -576,26 +576,11 @@ impl LocalTypes {
         }
         numbers_in_slots(ssa, &web_ev, (&mut web_ty, &mut slot_ty));
         written_through_copies(ssa, &mut web_ty);
-        for (web, ty) in ssa.webs.iter().zip(&mut web_ty) {
-            *ty = as_read(web, ty);
+        let tested = tested_bytes(ssa);
+        for ((web, ty), tested) in ssa.webs.iter().zip(&mut web_ty).zip(tested) {
+            *ty = as_read(web, ty, tested);
         }
-        // `mov al, 1` in the register of a pointer: C cuts and joins only numbers.
-        for web in ssa.metas.iter().filter(|meta| meta.partial_merge.is_some()).filter_map(|meta| meta.def_web) {
-            if web_ty[web].ends_with('*') {
-                web_ty[web] = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
-            }
-        }
-        // A register of 32-bit code holds no more.
-        if crate::abi::ptr() == 4 {
-            for ty in &mut web_ty {
-                *ty = match *ty {
-                    "unk64" => "unk32",
-                    "u64" => "u32",
-                    "i64" => "i32",
-                    ty => ty,
-                };
-            }
-        }
+        no_partial_pointers(ssa, &mut web_ty);
         Self { web_ty, web_ev, slot_ty }
     }
 }
@@ -659,12 +644,48 @@ fn written_through_copies(ssa: &SsaCfg, web_ty: &mut [&'static str]) {
     }
 }
 
+/// `mov al, 1` in the register of a pointer makes it a number: C cuts and joins no other. A register of 32-bit code
+/// holds no more than 32 bits.
+fn no_partial_pointers(ssa: &SsaCfg, web_ty: &mut [&'static str]) {
+    for web in ssa.metas.iter().filter(|meta| meta.partial_merge.is_some()).filter_map(|meta| meta.def_web) {
+        if web_ty[web].ends_with('*') {
+            web_ty[web] = "u64";
+        }
+    }
+    if crate::abi::ptr() == 4 {
+        for ty in web_ty {
+            *ty = match *ty {
+                "unk64" => "unk32",
+                "u64" => "u32",
+                "i64" => "i32",
+                ty => ty,
+            };
+        }
+    }
+}
+
+/// How many bytes of each variable a jump tests with the flags of the instruction that sets it: `shl eax, 10; jne`.
+fn tested_bytes(ssa: &SsaCfg) -> Vec<u8> {
+    let mut tested = vec![0; ssa.webs.len()];
+    for (at, (ins, meta)) in ssa.insns.iter().zip(&ssa.metas).enumerate() {
+        // The flags of `bsr` are about another value.
+        let own = crate::expr::BIN_OPS.iter().any(|&(mnemonic, _)| mnemonic == ins.mnemonic())
+            || matches!(ins.mnemonic(), Mnemonic::Inc | Mnemonic::Dec | Mnemonic::Neg);
+        let Some(web) = meta.def_web.filter(|_| own) else { continue };
+        let size = u8::try_from(ins.op0_register().size()).unwrap_or(0);
+        if size > ssa.webs[web].max_read_bytes.max(tested[web]) && crate::inlined_calls::flag_reads(ssa, at) > 0 {
+            tested[web] = size;
+        }
+    }
+    tested
+}
+
 /// The type of a variable of which the code reads the low half or byte only: it is no longer than that
-/// (#523). `ty` is the type that its other uses give.
-fn as_read(web: &WebInfo, ty: &'static str) -> &'static str {
+/// (#523). `ty` is the type that its other uses give, and `tested` says how many bytes a jump looks at.
+fn as_read(web: &WebInfo, ty: &'static str, tested: u8) -> &'static str {
     let long = ty.ends_with('*') || matches!(ty, "unk64" | "u64" | "i64" | "usize");
     let own = web.is_param.is_none() && !web.defs.is_empty();
-    match web.max_read_bytes {
+    match web.max_read_bytes.max(tested) {
         1 if own && !matches!(ty, "u8" | "i8" | "code_ptr") => "u8",
         2..=4 if own && long && crate::abi::ptr() == 8 => {
             if ty == "i64" {

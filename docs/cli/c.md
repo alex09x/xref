@@ -1248,7 +1248,7 @@ Other forms that a listing can have:
   another call. C does not say which of them comes first, so the call has a line of its own (v0.14.15).
 - `slot_m4 = arg_0;` in 32-bit code can be `push`: another block, a call or a store stands between
   the push and the call that takes the value (v0.14.15). The same goes for x86-64 code (v0.14.16).
-- `usize old_40135e = v_1;` in front of a `switch` keeps the index, because the code loads something else into
+- `usize old_40137a = v_1;` in front of a `switch` keeps the index, because the code loads something else into
   its register before it jumps (v0.14.16), or stores something else in its place on the stack (v0.14.17).
   `old_5d53ca_at8` is the old value of 4 or 8 bytes inside of a number, here from byte 8 on (v0.14.16).
 - `(usize)ptr_1 & 7` and `v_2 + (usize)ptr_1` have the cast because C has no bit operation for a pointer

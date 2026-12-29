@@ -83,7 +83,7 @@ fn a_choice_of_two_addresses_types_the_parameters() -> Test {
 
 #[test]
 fn a_call_that_is_stored_for_another_one_runs_once() -> Test {
-    has(REUSE, "once", &["u32 ret_401315 = next(); slot_0 = ret_401315;", "return two(ret_401315, 7);"])
+    has(REUSE, "once", &["u32 ret_401331 = next(); slot_0 = ret_401331;", "return two(ret_401331, 7);"])
 }
 
 #[test]
@@ -91,14 +91,14 @@ fn a_second_use_of_a_register_keeps_the_first_value() -> Test {
     // `xchg` in front of a call that leaves both registers alone.
     has(REUSE, "turned", &["((two(1, 5) - v_2) * v_1)", "v_2 = arg_1;", "v_1 = arg_0;"])?;
     // Another value in the register of the index.
-    has(REUSE, "jump", &["usize old_40135e = v_1;", "switch (old_40135e)", "return (v_1 + 9);"])
+    has(REUSE, "jump", &["usize old_40137a = v_1;", "switch (old_40137a)", "return (v_1 + 9);"])
 }
 
 #[test]
 fn a_second_use_of_a_place_keeps_the_first_value() -> Test {
     has(REUSE, "placed", &["v_2 = arg_0;", "v_1 = arg_1; arg_0 = 7; return ((v_1 - v_2) + arg_0);"])?;
     // The code jumps behind the store, with an address that it has from the table before.
-    let parts = ["u32 old_401494 = slot_m4; slot_m4 = 5; switch (old_401494 & 3)", "return slot_m4;"];
+    let parts = ["u32 old_4014b0 = slot_m4; slot_m4 = 5; switch (old_4014b0 & 3)", "return slot_m4;"];
     has(REUSE, "index", &parts)
 }
 
@@ -201,6 +201,16 @@ fn a_global_without_a_type_keeps_the_sign_of_the_load() -> Test {
 #[test]
 fn a_shift_of_a_byte_takes_a_byte_of_a_constant() -> Test {
     has(PUSHED, "shifted", &["return (245 >> 7);"])
+}
+
+#[test]
+fn a_variable_has_all_the_bits_that_a_jump_tests() -> Test {
+    has(PUSHED, "tested", &["u32 v_1 = (arg_0 << 10); if (v_1 == 0) {", "v_1 = *(u8 *)(arg_1);"])
+}
+
+#[test]
+fn a_parameter_has_the_width_of_what_is_stored_in_its_place() -> Test {
+    has(REUSE, "replaced", &["replaced(unk32 arg_0, unk32 arg_1)", "= (u16)arg_0;", "arg_0 = v_1;"])
 }
 
 #[test]

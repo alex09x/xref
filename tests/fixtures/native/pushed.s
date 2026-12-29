@@ -349,6 +349,18 @@ function wrapped
  movzx eax, byte ptr [rcx+rax+bytes]
  ret
 ends wrapped
+# var += (a << 10 ? *p : 9) as bytes: the jump looks at all 32 bits.
+function tested
+ mov eax, edi
+ shl eax, 10
+ jne 1f
+ mov al, 9
+ jmp 2f
+1: mov al, [rsi]
+2: add byte ptr [var], al
+ mov eax, 5
+ ret
+ends tested
 # The bits of a float, in a block behind a call that returns a double.
 function far
  push rbx

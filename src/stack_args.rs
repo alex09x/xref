@@ -283,6 +283,10 @@ impl StackArgs {
             let mut parts = parts.iter();
             let only = parts.next().filter(|_| parts.next().is_none()).filter(|&&(at, size, _)| at == 0 && size > 0);
             let ty = only.and_then(|&(_, size, ty)| ty.filter(|ty| size < ptr || ty.starts_with('f')));
+            // The code can store a longer value in its place later, for the function that it jumps to.
+            let longer =
+                |access: &Access| access.stores && access.place.index == argument && access.size > ty.map_or(0, bytes);
+            let ty = ty.filter(|ty| ty.starts_with('f') || !accesses.values().any(longer));
             types.insert(argument, ty.unwrap_or(whole));
         }
         types.extend(&numbers);
