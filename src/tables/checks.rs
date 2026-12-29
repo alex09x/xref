@@ -52,7 +52,8 @@ impl Checks {
         self.bounds.get(&register).filter(|(_, at)| close(*at)).map(|(bound, _)| *bound)
     }
 
-    fn held_behind(&self, register: Register) -> Option<u64> {
+    /// The same for a check that jumps away with a larger index.
+    pub fn held_behind(&self, register: Register) -> Option<u64> {
         self.most(register).filter(|_| self.held.contains(&register))
     }
 

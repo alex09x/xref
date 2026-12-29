@@ -137,7 +137,7 @@ impl ByAddress {
             let base = ins.memory_base().full_register();
             let alone = ins.memory_index() == Register::None && base != Register::None && place;
             // Without optimization the index is multiplied first: `shl edx, 2; mov edx, [edx+T]`.
-            let most = |scaled: &Scaled| scaled.most.or_else(|| checks.most(scaled.index?));
+            let most = |scaled: &Scaled| scaled.most.or_else(|| checks.held_behind(scaled.index?));
             let scaled = self.scaled.get(&base).and_then(most).map(|most| Reach {
                 by: width,
                 stride: width,

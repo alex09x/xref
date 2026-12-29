@@ -288,16 +288,48 @@ fn to_other(ins: &Instruction) -> bool {
     ins.op0_kind() != OpKind::Register || ins.op0_register() != Register::EBP
 }
 
+/// Which of `eax`, `ecx` and `edx` the function that `call` calls can change. GCC knows it of a function in the same
+/// file. This looks only at one that calls nothing but thunks: the tables of jumps in others need this answer first.
+fn changed_by(image: &Image, factory: &mut InstructionInfoFactory, call: &Instruction) -> [bool; 3] {
+    let all = [true; 3];
+    let function = branch_target(call).and_then(|start| image.function_at(start).filter(|code| code.start == start));
+    let Some((function, bytes)) = function.and_then(|function| Some((function.clone(), image.code(&function)?))) else {
+        return all;
+    };
+    let mut changed = [false; 3];
+    for ins in iced_x86::Decoder::with_ip(32, bytes, function.start, iced_x86::DecoderOptions::NONE) {
+        let target = branch_target(&ins);
+        match ins.flow_control() {
+            FlowControl::Next | FlowControl::Return => {}
+            FlowControl::Call if target == Some(ins.next_ip()) => {}
+            FlowControl::Call => match target.and_then(|target| thunk(image, target)).and_then(index) {
+                Some(register) if register < 3 => changed[register] = true,
+                Some(_) => {}
+                None => return all,
+            },
+            FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch
+                if target.is_some_and(|target| function.contains(&target)) => {}
+            _ => return all,
+        }
+        let used = factory.info(&ins).used_registers().iter();
+        for used in used.filter(|used| !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)) {
+            if let Some(changed) = index(used.register()).and_then(|register| changed.get_mut(register)) {
+                *changed = true;
+            }
+        }
+    }
+    changed
+}
+
 /// What is known behind `ins`, which has the addresses in place.
 fn behind(image: &Image, factory: &mut InstructionInfoFactory, ins: &Instruction, before: &Known) -> Known {
     let mut after = before.clone();
     if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall | FlowControl::Interrupt) {
-        // `eax`, `ecx` and `edx`, but GCC knows which of them a function of the program leaves alone.
-        let changes = crate::ssa_cfg::call_changes(image, branch_target(ins));
-        for register in [Register::EAX, Register::ECX, Register::EDX] {
-            let bit = crate::ssa_cfg::gpr_idx(register);
-            if let Some(at) = index(register).filter(|_| bit.is_none_or(|bit| changes & (1 << bit) != 0)) {
-                after.registers[at] = None;
+        // `eax`, `ecx` and `edx`
+        if after.registers[..3].iter().any(Option::is_some) {
+            let changed = changed_by(image, factory, ins);
+            for (register, _) in after.registers.iter_mut().zip(changed).filter(|(_, changed)| *changed) {
+                *register = None;
             }
         }
     }

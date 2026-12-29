@@ -92,3 +92,21 @@ function masked
 8: mov eax, 44
  ret
 ends masked
+# Calls itself with the address of the global offset table in edx.
+function again
+ call thunk.dx
+ add edx, offset _GLOBAL_OFFSET_TABLE_
+ mov eax, [esp+4]
+ test eax, eax
+ je 1f
+ dec eax
+ push eax
+ .cfi_def_cfa_offset 8
+ call again
+ add esp, 4
+ .cfi_def_cfa_offset 4
+ add eax, 3
+ ret
+1: mov eax, [edx+var@GOTOFF]
+ ret
+ends again

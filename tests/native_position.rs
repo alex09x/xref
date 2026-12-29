@@ -72,7 +72,9 @@ fn a_table_whose_index_is_multiplied_in_front_of_its_check_has_arms() -> Test {
 fn a_table_that_two_ways_with_a_mask_lead_to_has_arms() -> Test {
     // The register with the address of the global offset table also stays over the call.
     let parts = ["v_2 = (half(v_1) & 3);", "& 3); } switch (v_2)", "case 3 (0x3): return 44;"];
-    has(JUMPS, "masked", &parts)
+    has(JUMPS, "masked", &parts)?;
+    // A function that calls itself has no answer for itself.
+    has(JUMPS, "again", &["(again((v_1 - 1)) + 3)"])
 }
 
 #[test]
