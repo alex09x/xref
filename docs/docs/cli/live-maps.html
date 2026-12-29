@@ -261,19 +261,19 @@
 <h2 id="examples">Examples</h2>
 <p>The target is ripgrep 14.1.1 (<code>rg</code>, the official stripped release) running as <code>yes "haystack line with a needle in it" | rg --line-buffered needle &gt; /dev/null</code>: a public binary kept busy by an endless input stream. PIDs and runtime addresses belong to that run; ASLR changes them on every start.</p>
 <h3 id="map-of-a-running-ripgrep">Map of a running ripgrep</h3>
-<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg live maps <span class="tok-flag">--pid</span> 1564787</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">pid 1564787  starttime 1944425078  match verified_sha256  pie_slide +0x747b7b800000  alive true  changed false
-0x55558354a000..0x55558354b000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
-0x55558354b000..0x55558354c000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
-0x747b7b400000..0x747b7b800000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x747b7b800000..0x747b7bd86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
-0x747b7bf85000..0x747b7c04b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
-0x747b7c04b000..0x747b7c097000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x747b7c0e8000..0x747b7c0e9000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
-0x747b7c0e9000..0x747b7c0eb000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x747b7c0eb000..0x747b7c0ed000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
-0x7fff2f7bc000..0x7fff2f7dd000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
-0x7fff2f7eb000..0x7fff2f7ef000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
-0x7fff2f7ef000..0x7fff2f7f1000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
+<div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> rg live maps <span class="tok-flag">--pid</span> 2187011</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">pid 2187011  starttime 1945844738  match verified_sha256  pie_slide +0x7ad65d800000  alive true  changed false
+0x555584446000..0x555584447000  ---p  off 0x00000000  skipped_non_writable        -       [heap]
+0x555584447000..0x555584448000  rw-p  off 0x00000000  scannable_rwp               -       [heap]
+0x7ad65d400000..0x7ad65d800000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ad65d800000..0x7ad65dd86000  r-xp  off 0x00000000  skipped_non_writable        target  /srv/xref-docs/rg
+0x7ad65df85000..0x7ad65e04b000  rw-p  off 0x00585000  scannable_rwp               target  /srv/xref-docs/rg
+0x7ad65e04b000..0x7ad65e097000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ad65e0d8000..0x7ad65e0d9000  ---p  off 0x00000000  skipped_non_writable        -       [anon]
+0x7ad65e0d9000..0x7ad65e0db000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7ad65e0db000..0x7ad65e0dd000  rw-p  off 0x00000000  scannable_rwp               -       [anon]
+0x7fffca55b000..0x7fffca57c000  rw-p  off 0x00000000  scannable_rwp               -       [stack]
+0x7fffca5d1000..0x7fffca5d5000  r--p  off 0x00000000  skipped_device_or_special   -       [vvar]
+0x7fffca5d5000..0x7fffca5d7000  r-xp  off 0x00000000  skipped_device_or_special   -       [vdso]
 0xffffffffff600000..0xffffffffff601000  --xp  off 0x00000000  skipped_device_or_special   -       [vsyscall]
 13 regions (7 scannable_rwp)</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
@@ -281,7 +281,7 @@
 <h2 id="limits">Limits</h2>
 <ul><li>Reads <code>/proc/&lt;pid&gt;/maps</code> and <code>smaps</code>: same user as the target, or root.</li><li>A binary that does not match the running executable is refused unless <code>--force-bin</code> is given.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.14.13 (the remapped Linux x86-64 release build of 632445d1, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.14.14 (the remapped Linux x86-64 release build of f2f8ebf9, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>rg</code> = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with <code>sudo</code> ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/live-maps.md" rel="noopener">docs/cli/live-maps.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>
