@@ -60,9 +60,10 @@ def wrapper(kind, number, listing, arch):
     names = re.findall(r"\b(arg_\w+)\b", body[: body.index("{")])
     given = ", ".join(kind.ARGUMENTS.get(name, "0") for name in names)
     call = f"return ({returned}){low}x_{number}({given});"
-    if kind.ARCHS == ("x86_64",) and ty == "void":
+    none = body.startswith("void ") and not body.startswith("void *")
+    if kind.ARCHS == ("x86_64",) and none:
         call = f"x_{number}({given}); return 0;"
-    if ty == "void" and arch == "aarch64":
+    if none and arch == "aarch64":
         # `ret` alone returns the first argument, which has the register of the result.
         call = f"x_{number}({given}); return {kind.ARGUMENTS['arg_0']};"
     return f"static {body}\nstatic {returned} w_{number}({parameters}) {{ {call} }}\n"

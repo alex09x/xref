@@ -107,13 +107,10 @@ pub fn assign(
             }
             let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
             let wname = &web.name;
-            // A pointer has no bits to cut in C.
-            let pointer = ctx.types.declared_type(wname).is_some_and(|ty| ty.ends_with('*'));
-            let whole = if pointer { format!("(u64){wname}") } else { wname.clone() };
             let rp = crate::simplify::grouped(crate::c_types::stored(&rhs, usize::from(bits)));
             let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
             let merged =
-                if low == "0" { format!("({whole} & ~{mask})") } else { format!("(({whole} & ~{mask}) | {low})") };
+                if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") };
             lines.push(format!("{wname} = {merged};"));
             state.regs.insert(full, wname.clone());
             return Some(wname.clone());

@@ -133,6 +133,23 @@ pub fn branch_target(instruction: &Instruction) -> Option<u64> {
     .map(|_| instruction.near_branch_target())
 }
 
+/// Whether `ins` changes nothing though it names a register: compilers fill the space in front of a loop in 32-bit
+/// code with `lea esi, [esi]`.
+pub fn is_filler(ins: &Instruction) -> bool {
+    let register = ins.op0_register();
+    let whole = register.is_gpr64() || register.is_gpr32() && ins.code_size() == iced_x86::CodeSize::Code32;
+    whole
+        && match ins.mnemonic() {
+            Mnemonic::Lea => {
+                ins.memory_base() == register
+                    && ins.memory_index() == Register::None
+                    && ins.memory_displacement64() == 0
+            }
+            Mnemonic::Mov => ins.op1_register() == register,
+            _ => false,
+        }
+}
+
 /// The data address an instruction names: its RIP-relative memory operand, or an absolute one
 /// (`[0x404000]`, `movabs al, [0x404000]`: no base or index register, no segment override).
 pub fn memory_address(instruction: &Instruction) -> Option<u64> {
@@ -249,7 +266,7 @@ pub fn search_disp(
 
 #[cfg(test)]
 mod tests {
-    use super::{Query, decode, matches, search_disp};
+    use super::{Query, decode, is_filler, matches, search_disp};
     use crate::image::{Image, Segment};
 
     fn first(bytes: &[u8], ip: u64) -> iced_x86::Instruction {
@@ -258,6 +275,20 @@ mod tests {
             found.get_or_insert(*instruction);
         });
         found.unwrap_or_default()
+    }
+
+    #[test]
+    fn a_register_that_gets_itself_is_filler() {
+        // lea rsi, [rsi]; lea rsi, [rsi+0]; mov rdi, rdi
+        for bytes in [&[0x48, 0x8d, 0x36][..], &[0x48, 0x8d, 0xb6, 0, 0, 0, 0], &[0x48, 0x89, 0xff]] {
+            assert!(is_filler(&first(bytes, 0x1000)), "{bytes:x?}");
+        }
+        // lea rsi, [rsi+8]; lea rsi, [rdi]; mov edi, edi, which clears the upper half
+        for bytes in [&[0x48, 0x8d, 0x76, 0x08][..], &[0x48, 0x8d, 0x37], &[0x89, 0xff]] {
+            assert!(!is_filler(&first(bytes, 0x1000)), "{bytes:x?}");
+        }
+        let short = |bytes| iced_x86::Decoder::with_ip(32, bytes, 0x1000, iced_x86::DecoderOptions::NONE).decode();
+        assert!(is_filler(&short(&[0x8d, 0x36])) && is_filler(&short(&[0x89, 0xff])));
     }
 
     #[test]

@@ -259,7 +259,9 @@ fn step_mem_and_calls(
     }
     if (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory) && !ins.is_ip_rel_memory_operand() {
         let breg = ins.memory_base().full_register();
-        if m == Mnemonic::Lea && matches!(breg, Register::RSP | Register::RBP) {
+        // `rbp` is an ordinary register in a function without a frame.
+        let frame = breg == Register::RSP || breg == Register::RBP && ssa.stack.norm_by_ip.contains_key(&ins.ip());
+        if m == Mnemonic::Lea && frame {
             if let Some(dw) = meta.def_web {
                 ev[dw].flags |= EV_STACK_REF;
             }
@@ -510,6 +512,12 @@ impl LocalTypes {
         }
         for (web, ty) in ssa.webs.iter().zip(&mut web_ty) {
             *ty = as_read(web, ty);
+        }
+        // `mov al, 1` in the register of a pointer: C cuts and joins only numbers.
+        for web in ssa.metas.iter().filter(|meta| meta.partial_merge.is_some()).filter_map(|meta| meta.def_web) {
+            if web_ty[web].ends_with('*') {
+                web_ty[web] = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+            }
         }
         Self { web_ty, web_ev, slot_ty }
     }

@@ -185,6 +185,7 @@ fn classify_rw(
     let is_sp_adj =
         m == Mnemonic::Pop || (matches!(m, Mnemonic::Add | Mnemonic::Sub | Mnemonic::Lea) && dst == Register::RSP);
     if IGNORED.contains(&m)
+        || crate::scan::is_filler(ins)
         || saves.contains(&ins.ip())
         || (m == Mnemonic::Mov && dst == Register::RBP && ins.op1_register().full_register() == Register::RSP)
         || is_pro_push

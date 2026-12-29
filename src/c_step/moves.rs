@@ -26,6 +26,7 @@ pub(super) fn step_stack(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instr
         return true;
     }
     if IGNORED.contains(&mnemonic)
+        || crate::scan::is_filler(instruction)
         || (mnemonic == Mnemonic::Mov
             && dst == Register::RBP
             && instruction.op1_register().full_register() == Register::RSP)
