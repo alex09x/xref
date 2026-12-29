@@ -42,6 +42,7 @@ static inline u16 fnstcw(void) { u16 word; __asm__("fnstcw %0" : "=m"(word)); re
 
 /* Whether `-x` does not fit the type of `x`. */
 #define neg_overflow(x) __builtin_sub_overflow(0, x, &(typeof(x)){0})
+#define sub_overflow(x, y) __builtin_sub_overflow(x, y, &(typeof(y)){0})
 
 /* The names of `arm_acle.h`. */
 #define __clz(x) clz32(x)

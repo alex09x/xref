@@ -83,9 +83,9 @@ fn note(regs: &mut [Use; 64], operand: &Operand) {
 }
 
 impl Use {
-    /// Whether it holds addresses, and no numbers beside them (#566).
+    /// Whether it holds addresses, and no numbers beside them (#566). A comparison with a sign takes no address.
     const fn is_address(self) -> bool {
-        self.pointer && !self.narrow && !self.number
+        self.pointer && !self.narrow && !self.number && !self.signed
     }
 
     /// Add what another use says; widths and pointer use only with `widths`.

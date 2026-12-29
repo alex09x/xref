@@ -109,6 +109,9 @@ pub fn assign(
             }
             let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
             let wname = &web.name;
+            if crate::carry_alu::is_pointer(ctx, &rhs) {
+                rhs = crate::carry_alu::as_address(crate::brackets::trim_parens(&rhs));
+            }
             let rp = crate::simplify::grouped(crate::c_types::stored(&rhs, usize::from(bits)));
             let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
             let merged =

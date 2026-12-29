@@ -50,7 +50,8 @@ pub struct Ways<'l> {
     left: Addresses,
     /// The masks that all jumps forward to a place agree on.
     masks: HashMap<u64, HashMap<Register, u64>>,
-    /// Whether the code goes on to the next instruction.
+    /// Whether the code goes on to the next instruction. What stands behind a jump, up to the next place that another one
+    /// leads to, does not run: padding.
     goes_on: bool,
     /// The loops: the place where each starts and the last jump back to it.
     loops: HashMap<u64, usize>,
@@ -103,6 +104,8 @@ impl<'l> Ways<'l> {
         loads: &dyn Fn(usize) -> Option<u64>,
     ) {
         let instruction = &self.listing[at];
+        let ip = instruction.ip();
+        let reached = self.addresses.contains_key(&ip) || self.seen.back.contains_key(&ip);
         let back = self.seen.back.get(&instruction.ip()).filter(|_| !self.goes_on);
         if let Some(addresses) = back {
             by_distance.enter(addresses.clone(), false);
@@ -119,10 +122,11 @@ impl<'l> Ways<'l> {
             checks.enter_loop(&mut |register| self.changes((at, last), register));
         }
         let flow = instruction.flow_control();
-        self.goes_on = matches!(
-            flow,
-            FlowControl::Next | FlowControl::ConditionalBranch | FlowControl::Call | FlowControl::IndirectCall
-        );
+        self.goes_on = (self.goes_on || reached)
+            && matches!(
+                flow,
+                FlowControl::Next | FlowControl::ConditionalBranch | FlowControl::Call | FlowControl::IndirectCall
+            );
         for (entries, addresses) in self.ahead.remove(&instruction.ip()).into_iter().flatten() {
             loaded.enter(&entries, &self.changed);
             by_address.enter(addresses, &self.changed);

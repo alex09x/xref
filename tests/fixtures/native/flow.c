@@ -1,4 +1,4 @@
-/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 472; each of
+/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 520; each of
    these functions showed a fault of a listing (#617 to #622, #624)
    Copyright (c) 2026 Alexander Panasenko
    Contact: alex@prod.codes
@@ -6849,5 +6849,100 @@ u64 t76(u64 a, u64 b) {
     if (11 == y) goto out;
 out:
     x = (100 + 65535) / 60;
+    return x + y;
+}
+u64 t77(u64 a, u64 b) {
+    i32 x = b * 3;
+    i32 y = a / 1000;
+    u32 z = a >> 7;
+    if (x < 11) {
+        switch (x & 7) {
+        case 0:
+            z -= (low(255, 100) < z) ? 11 : x;
+            x ^= (i32)b | x;
+        case 3:
+            x = y / 13;
+            y += low(y, y);
+            break;
+        case 5:
+            z = z % 5;
+            x -= (i32)b << 1;
+        case 2:
+            z -= 11 / 16;
+            break;
+        case 6:
+            y -= y * x;
+        default:
+            x = sign(z);
+            y = z >> 6;
+        }
+    } else {
+        switch (z & 7) {
+        case 3:
+            z -= y / 5;
+            break;
+        case 2:
+            x = 1 % 5;
+            z = x / 13;
+            break;
+        case 0:
+            x = (x > x) ? (u8)a : 65535;
+            z += (x != y) ? y : y;
+            return z + x;
+        default:
+            x ^= y % 3600;
+        }
+        for (u32 i1 = 0; i1 < (z & 7); i1++) {
+            z ^= y | z;
+            z = mix(2, z);
+            if (low((i16)b, y) == z) continue;
+            z = (x + x) / 125;
+            y ^= sign(x);
+        }
+    }
+    for (u32 i2 = 0; i2 < (y & 3); i2++) {
+        switch (z & 3) {
+        case 2:
+            y = (y <= (u32)a) ? y : z;
+            break;
+        case 1:
+            x = x & y;
+            z = x & x;
+            break;
+        case 4:
+            z += sign(z);
+            return z + y;
+        case 3:
+            z -= x * 255;
+            z -= sign(y);
+            break;
+        default: break;
+        }
+        if (4096 == y) break;
+        z = x ^ x;
+        x = (100 < 100) ? 2 : z;
+    }
+    for (u32 i3 = 0; i3 < (y & 7); i3++) {
+        z += mix(x, y);
+        switch (z & 7) {
+        case 3:
+            x = y / 125;
+            z = (y >> 3) / 5;
+        case 0:
+            x += (i32)b + x;
+            x ^= (x < x) ? 3 : z;
+            break;
+        case 5:
+            z ^= (x > 2) ? z : z;
+            break;
+        case 2:
+            x = y | y;
+            break;
+        default: break;
+        }
+        if (y != 7) continue;
+        y += (y >= (u8)a) ? y : z;
+        y = x | 7;
+    }
     return x + y;
 }

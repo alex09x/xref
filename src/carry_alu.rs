@@ -204,7 +204,17 @@ pub fn is_pointer(ctx: &FnCtx<'_>, text: &str) -> bool {
 }
 
 /// `((u8 *)ptr_1)[ptr_2]` with the index as a number: the variable can also be a pointer elsewhere.
-pub fn subscript(ctx: &FnCtx<'_>, text: String) -> String {
+pub fn subscript(ctx: &FnCtx<'_>, mut text: String) -> String {
+    // `*(u32 *)(ptr_2 + slot_0 * 4)`: the place on the stack has an address somewhere else.
+    let mut from = 0;
+    while let Some(at) = text.get(from..).and_then(|rest| rest.find(" * ")).map(|at| from + at) {
+        let name = text[..at].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |before| before + 1);
+        let pointer = ctx.types.declared_type(&text[name..at]).is_some_and(|ty| ty.ends_with('*'));
+        if pointer {
+            text.insert_str(name, "(usize)");
+        }
+        from = at + 3 + if pointer { "(usize)".len() } else { 0 };
+    }
     let parts = text.strip_suffix(']').and_then(|text| text.rsplit_once(")["));
     match parts.filter(|(_, index)| is_pointer(ctx, index)) {
         // `ptr_2 + 1` adds one element to a number, and the cast takes the first operand.

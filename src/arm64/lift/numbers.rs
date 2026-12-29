@@ -58,7 +58,13 @@ pub fn computes(line: &str, name: &str) -> bool {
     line.match_indices(name).any(|(at, _)| {
         let end = at + name.len();
         let whole = !line[..at].ends_with(part) && !line[end..].starts_with(part);
-        whole && !line[..at].ends_with("*)") && is_operand(line, at, end)
+        // `x7 + (x2 + x7)` adds two addresses.
+        let twice = || {
+            let rest = line[end..].strip_prefix(" + ").unwrap_or_default();
+            let sum = &rest[..rest.find([')', ';', '?', ',']).unwrap_or(rest.len())];
+            !sum.contains("*)") && crate::idents::has_ident(sum, name)
+        };
+        whole && !line[..at].ends_with("*)") && (is_operand(line, at, end) || twice())
     })
 }
 
@@ -73,6 +79,8 @@ mod tests {
             ("x4 = x4 - (*(u32 *)(x2 + 0x20) > 3 ? x6 : x7);", true),
             ("x4 = (x7) << 3;", true),
             ("x4 = ((x7 + (x6 >> 7)) & 3) << 2;", true),
+            ("x4 = x7 + (x2 + x7);", true),
+            ("x4 = x7 + *(u32 *)(x7 + 8);", false),
             ("x4 = x7 + 0x20;", false),
             ("x4 = x7 - 8;", false),
             ("x4 = *(u8 *)x7 ^ 3;", false),
