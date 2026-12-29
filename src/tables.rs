@@ -150,7 +150,22 @@ fn read_listing(
     // The addresses in the registers at the jumps forward to a place, and whether the code goes on to the next one.
     let mut addresses: HashMap<u64, HashMap<Register, u64>> = HashMap::new();
     let mut goes_on = true;
-    for instruction in listing {
+    // The loops: the place where each starts and the last jump back to it.
+    let mut loops: HashMap<u64, usize> = HashMap::new();
+    for (at, instruction) in listing.iter().enumerate() {
+        if let Some(target) = crate::scan::branch_target(instruction).filter(|&target| target <= instruction.ip()) {
+            loops.insert(target, at);
+        }
+    }
+    for (at, instruction) in listing.iter().enumerate() {
+        if let Some(&last) = loops.get(&instruction.ip()) {
+            let writes = |ins: &Instruction, register: Register| {
+                ins.op0_kind() == OpKind::Register
+                    && ins.op0_register().full_register() == register
+                    && !by_distance::reads_only(ins)
+            };
+            checks.enter_loop(&|register| listing[at..=last].iter().any(|ins| writes(ins, register)));
+        }
         if let Some(addresses) = addresses.remove(&instruction.ip()) {
             by_distance.enter(addresses, goes_on);
         }

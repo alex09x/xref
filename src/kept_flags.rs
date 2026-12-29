@@ -39,8 +39,9 @@ fn changed(statement: &str, stores: bool) -> Option<Changed<'_>> {
     if left.starts_with(['*', '(']) || left.contains(['[']) || left.contains("->") {
         return Some(Changed::Memory(left));
     }
-    // What `old_403e1d` keeps for an earlier line is never changed.
-    left.rsplit([' ', '*']).next().filter(|name| !name.starts_with("old_")).map(Changed::Variable)
+    // What `old_403e1d` or `pre_403e1d` keeps for an earlier line is never changed.
+    let kept = |name: &&str| name.starts_with("old_") || name.starts_with("pre_");
+    left.rsplit([' ', '*']).next().filter(|name| !kept(name)).map(Changed::Variable)
 }
 
 /// The number at the end of `base + 8` or `base - 8`, or the whole of `0x201000`.

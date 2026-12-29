@@ -46,6 +46,12 @@ pub struct Checks {
 }
 
 impl Checks {
+    /// Forgets the registers that `changes` says: the code comes here again with other values in them.
+    pub fn enter_loop(&mut self, changes: &dyn Fn(Register) -> bool) {
+        self.masks.retain(|&register, _| !changes(register));
+        self.bounds.retain(|&register, _| !changes(register));
+    }
+
     /// How many indices of `register` pass a check in front of this instruction.
     pub fn most(&self, register: Register) -> Option<u64> {
         let close = |at: usize| self.count + 1 - at <= CHECK_WINDOW;

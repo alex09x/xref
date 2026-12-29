@@ -143,7 +143,11 @@ fn rewrite(text: &str, defs: &Defs<'_>, variables: &Variables<'_>) -> (String, V
             || orders.into_iter().any(|order| behind.starts_with(order) || text[..at].ends_with(order));
         let low = low_bits(behind);
         if let Some((mut replacement, reads)) = recognize(group, line, defs, variables, (ordered, low)) {
-            if let Some(bits) = (variables.cast)(text, at..at + length, &replacement) {
+            // The line with what stands in it by now: two quotients of 32 bits have a difference of 32 bits.
+            let before = [&out, &text[copied..at]].concat();
+            let before = before.rsplit('\n').next().unwrap_or_default();
+            let now = [before, text[at..].split('\n').next().unwrap_or_default()].concat();
+            if let Some(bits) = (variables.cast)(&now, before.len()..before.len() + length, &replacement) {
                 replacement.insert_str(0, &format!("(u{bits})"));
             }
             // The brackets around the arguments of a call stay: `f((u32)(x / 13))`.
@@ -183,6 +187,9 @@ fn recognize(
     read(&|_, _| false).or_else(|| read(&short)).or_else(|| read(&|_, value| value.contains(" / ")))
 }
 
+/// How many parts an expression that divides can have.
+const LONGEST: usize = 300;
+
 /// Whether a temporary with a value is a dividend itself.
 type Stops<'a> = &'a dyn Fn(&str, &str) -> bool;
 
@@ -192,6 +199,10 @@ fn divided(
     variables: &Variables<'_>,
     (ordered, low): (bool, Option<u32>),
 ) -> Option<(String, Vec<String>)> {
+    // The code of a division has a few operations, and each candidate is computed for thousands of numbers.
+    if tree.is_longer(LONGEST) {
+        return None;
+    }
     if let Some((cut, x, n, half)) = remainder(&tree, variables) {
         return Some((format!("{cut}({half}{x} % {n})"), reads));
     }
@@ -304,7 +315,8 @@ fn divisor(tree: &Expr, x: &str, domain: Domain, bits: u32) -> Option<u64> {
     (low.max(2)..=high.min(low + 64))
         // The upper bit of a product is the sign fix alone: no compiler divides by a power of two this way.
         .filter(|n| n & (n - 1) != 0)
-        .find(|&n| samples(domain).chain(steps(domain, n)).all(|value| result(value) == Some(value / n)))
+        // The quotients of small numbers are 0 for every large `n`: those come last.
+        .find(|&n| steps(domain, n).chain(samples(domain)).all(|value| result(value) == Some(value / n)))
         .filter(|n| {
             let with = |half: i128| tree.eval(x, half << 32 | 0x5678_9abc) == Some(0x5678_9abc / n);
             !longer || [1, 2, 7].into_iter().all(with)
@@ -363,7 +375,7 @@ fn masked_divisor(tree: &Expr, x: &str, domain: Domain, bits: u32) -> Option<u64
     let n = divisor(&whole, x, domain, 64)?;
     let low = |value: i128| expr::truncate(value, bits, false);
     let same = |value| tree.eval(x, value).is_some_and(|got| low(got) == low(value / i128::from(n)));
-    samples(domain).chain(steps(domain, n.into())).all(same).then_some(n)
+    steps(domain, n.into()).chain(samples(domain)).all(same).then_some(n)
 }
 
 /// The values around the multiples of `n`, where a quotient changes: `(x >> 22) / 3` rounds down below 0, and

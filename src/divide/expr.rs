@@ -246,6 +246,20 @@ impl Expr {
         test(self) || self.children().into_iter().any(|child| child.any(test))
     }
 
+    /// Whether the expression has more than `most` parts.
+    pub fn is_longer(&self, most: usize) -> bool {
+        let mut open = vec![self];
+        let mut count = 0;
+        while let Some(part) = open.pop() {
+            count += 1;
+            if count > most {
+                return true;
+            }
+            open.extend(part.children());
+        }
+        false
+    }
+
     /// The one variable the expression reads, when it reads exactly one.
     pub fn single_variable(&self) -> Option<String> {
         let mut names = Vec::new();

@@ -66,6 +66,13 @@ impl ByDistance {
                 self.multiplied.insert(written, checks.most(index));
                 None
             }
+            // `mov rbx, rdx` in front of a call keeps the address of the table.
+            Mnemonic::Mov if instruction.op1_kind() == OpKind::Register && instruction.op0_register().is_gpr64() => {
+                if let Some(&address) = self.leas.get(&instruction.op1_register()) {
+                    self.leas.insert(written, address);
+                }
+                None
+            }
             Mnemonic::Mov => {
                 let ((register, table), bound) = sum.zip(bound)?;
                 Some(found(table, Reach { by: 4, stride: 4, bound, mask: u64::MAX }, Some((register, 4))))
