@@ -61,7 +61,7 @@ pub struct Stack {
     pub returns: bool,
     /// Whether the depths are known: else a value has no name behind the end of its block.
     pub known: bool,
-    /// How the instructions that round to whole numbers do it.
+    /// How the instructions round that do not round to the nearest number.
     modes: HashMap<u64, rounding::Mode>,
     /// What makes and stores a control word that only changes the rounding.
     words: HashSet<u64>,

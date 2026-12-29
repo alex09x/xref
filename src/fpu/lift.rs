@@ -184,11 +184,15 @@ fn named(ins: &Instruction, part: &str, text: &str, block: &mut Block) -> String
     name
 }
 
+/// How `ins` rounds, when it is not to the nearest number.
+fn mode(ctx: &FnCtx<'_>, ins: &Instruction) -> Option<Mode> {
+    ctx.ssa.fpu.as_ref().and_then(|stack| stack.modes.get(&ins.ip()).copied())
+}
+
 /// The value that an instruction rounds to a whole number and stores.
 fn whole(ctx: &FnCtx<'_>, ins: &Instruction, value: &str) -> String {
     let ty = memory_type(ins.memory_size()).unwrap_or("i64");
-    let mode = ctx.ssa.fpu.as_ref().and_then(|stack| stack.modes.get(&ins.ip()).copied());
-    match mode {
+    match mode(ctx, ins) {
         Some(Mode::Zero) => format!("({ty}){value}"),
         _ if ins.mnemonic() == M::Fisttp => format!("({ty}){value}"),
         Some(mode) => format!("({ty}){}({value})", mode.function()),
@@ -206,7 +210,12 @@ fn store(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, 
         let short = memory_type(ins.memory_size()).filter(|ty| matches!(*ty, F32 | F64) && is_long(&value));
         let passed = short.map_or_else(|| value.clone(), |ty| format!("({ty}){value}"));
         crate::i386::outgoing::put(state, ins, &passed);
+        let before = block.stmts.len();
         let _ = assign(ctx, state, ins, ins_idx, value, &mut block.stmts);
+        let mode = mode(ctx, ins).filter(|_| !integer);
+        if let (Some(mode), Some(line)) = (mode, block.stmts.get_mut(before..).and_then(<[String]>::last_mut)) {
+            line.push_str(mode.note());
+        }
     } else if let Some(index) = st_index(ins.op0_register()).filter(|&index| index > 0) {
         set(state, index, value);
     }
@@ -317,8 +326,7 @@ fn lift(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, b
             set(state, 0, value);
         }
         M::Frndint => {
-            let mode = ctx.ssa.fpu.as_ref().and_then(|stack| stack.modes.get(&ins.ip()).copied());
-            let function = mode.map_or("rintl", Mode::function);
+            let function = mode(ctx, ins).map_or("rintl", Mode::function);
             let value = named(ins, "", &format!("{function}({})", peek(state, 0)), block);
             set(state, 0, value);
         }

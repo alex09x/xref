@@ -13,7 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, InstructionInfoFactory, MemorySize, Mnemonic, OpAccess, OpKind, Register};
 
 use crate::image::Image;
 use crate::ssa_webs::InsnMeta;
@@ -33,6 +33,15 @@ impl Mode {
             0x800 => Some(Self::Up),
             0xc00 => Some(Self::Zero),
             _ => None,
+        }
+    }
+
+    /// What a comment says of a store of a `double` that rounds this way: C has no words for it.
+    pub const fn note(self) -> &'static str {
+        match self {
+            Self::Down => " /* rounds down */",
+            Self::Up => " /* rounds up */",
+            Self::Zero => " /* rounds toward zero */",
         }
     }
 
@@ -157,7 +166,7 @@ pub fn kept_words(insns: &[Instruction], places: &HashMap<u64, i64>, parts: &Has
     named().filter(|(ins, place)| keeps(ins) && !others(**place)).map(|(ins, _)| ins.ip()).collect()
 }
 
-/// The instructions that round to a whole number in another way than to the nearest one, by their address, where
+/// The instructions that round in another way than to the nearest one, by their address, where
 /// every way to them has turned on the same rounding. `succs` are the instructions after each one.
 pub fn modes(image: &Image, insns: &[Instruction], succs: &[Vec<usize>]) -> HashMap<u64, Mode> {
     if !insns.iter().any(|ins| ins.mnemonic() == Mnemonic::Fldcw) {
@@ -180,7 +189,12 @@ pub fn modes(image: &Image, insns: &[Instruction], succs: &[Vec<usize>]) -> Hash
             }
         }
     }
-    let rounds = |ins: &Instruction| matches!(ins.mnemonic(), Mnemonic::Fist | Mnemonic::Fistp | Mnemonic::Frndint);
+    let short = |ins: &Instruction| matches!(ins.memory_size(), MemorySize::Float32 | MemorySize::Float64);
+    let rounds = |ins: &Instruction| match ins.mnemonic() {
+        Mnemonic::Fist | Mnemonic::Fistp | Mnemonic::Frndint => true,
+        Mnemonic::Fst | Mnemonic::Fstp => short(ins),
+        _ => false,
+    };
     let found = insns.iter().zip(before).filter(|(ins, _)| rounds(ins));
     found.filter_map(|(ins, mode)| Some((ins.ip(), mode.flatten()?))).collect()
 }
@@ -219,6 +233,9 @@ mod tests {
         let insns = decoded(&code);
         let row: Vec<Vec<usize>> = vec![vec![1], vec![2], vec![3], vec![4], vec![]];
         assert_eq!(of_store(&insns, &row), Some(Mode::Zero));
+        // fstp qword ptr [esp+4] in place of the last one rounds like that, too.
+        let double = [&code[..16], &[0xdd, 0x5c, 0x24, 0x04]].concat();
+        assert_eq!(of_store(&decoded(&double), &row), Some(Mode::Zero));
         // A way around the `fldcw` leaves the word that was on.
         let around = vec![vec![1], vec![2], vec![3, 4], vec![4], vec![]];
         assert_eq!(of_store(&insns, &around), None);
