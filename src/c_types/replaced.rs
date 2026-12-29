@@ -146,7 +146,7 @@ impl Types {
             return Some(true);
         }
         let names = |text: &str| text.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | ']'));
-        if names(left) && !left.ends_with("return") {
+        if names(left) {
             // The brackets of a call: a parameter of 64 bits takes the sign of a number that had none.
             return Some(sign && !was.long);
         }
@@ -178,6 +178,11 @@ impl Types {
             // Next to a `u32` a value below 0 loses its sign.
             let loses = sign && shorter && self.kind(&place.after).is_some_and(|kind| !kind.long && !kind.signed);
             return (sign && self.is_longer_now(place, was) || loses).then_some(true);
+        }
+        // One of several arguments.
+        let open = &left[..left.len() - back(left, &[])];
+        if (left.ends_with(", ") || right.starts_with(", ")) && open.strip_suffix('(').is_some_and(names) {
+            return Some(sign && !was.long);
         }
         if let (Some(outside), true) = (left.strip_suffix('('), right.starts_with(')')) {
             place.widen(1, 1);
@@ -249,6 +254,9 @@ mod tests {
             ("  u = n < 5 ? 7 : (u);", false),
             ("  f((u));", true),
             ("  f(u);", true),
+            ("  f((u), 5);", true),
+            ("  f(5, (u));", true),
+            ("  f(x[5], (u) + 1, 5);", true),
             ("  n = (u64)(u);", true),
             ("  n = (u8)((u) + 1);", false),
             ("  x = w + ((u) + 1);", true),

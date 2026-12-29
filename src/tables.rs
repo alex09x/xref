@@ -244,7 +244,13 @@ fn moves(ins: &Instruction, base: Register) -> bool {
     let named = ins.op0_kind() == OpKind::Register
         && ins.op0_register().full_register() == base
         && !by_distance::reads_only(ins);
-    named || base == Register::RSP && matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop)
+    let swaps = ins.mnemonic() == Mnemonic::Xchg && ins.op1_register().full_register() == base;
+    let implied = match ins.mnemonic() {
+        Mnemonic::Leave => true,
+        Mnemonic::Push | Mnemonic::Pop => base == Register::RSP,
+        _ => false,
+    };
+    named || swaps || implied
 }
 
 /// Whether a function gives `register` back as it was, in every convention.
