@@ -53,6 +53,21 @@ impl Checks {
         self.compared = self.compared.filter(|&(register, _)| !changes(register));
     }
 
+    /// The bits that masks leave in the registers.
+    pub fn masks(&self) -> &HashMap<Register, u64> {
+        &self.masks
+    }
+
+    /// Goes on where jumps with the `masks` come together, with the code above when that `goes_on` to here: an index has
+    /// a mask when each way has the same.
+    pub fn join(&mut self, masks: HashMap<Register, u64>, goes_on: bool) {
+        if goes_on {
+            self.masks.retain(|register, mask| masks.get(register) == Some(mask));
+        } else {
+            self.masks = masks;
+        }
+    }
+
     /// How many indices of `register` pass a check in front of this instruction.
     pub fn most(&self, register: Register) -> Option<u64> {
         let close = |at: usize| self.count + 1 - at <= CHECK_WINDOW;

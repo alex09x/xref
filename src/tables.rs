@@ -27,7 +27,7 @@ mod ways;
 use by_address::ByAddress;
 use by_distance::{ByDistance, Loaded};
 use checks::Checks;
-use ways::Ways;
+use ways::{Seen, Ways};
 
 /// What the entries of a table hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,33 +94,35 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
     let mut listing: Vec<Instruction> = Vec::new();
     decode(bytes, function.start, |instruction| listing.push(*instruction));
     if !crate::i386::pic::asks(image, &listing) {
-        let read = |known: &[Table]| {
+        let read = |seen: &Seen| {
             let how = (crate::data_access::is_fixed(image), &HashMap::new());
-            read_listing(image, function, (exits, known), how, &listing)
+            read_listing(image, function, (exits, seen), how, &listing)
         };
-        let mut found = read(&[]);
+        let mut found = read(&Seen::default());
         let jumps = listing.iter().filter(|instruction| instruction.flow_control() == FlowControl::IndirectBranch);
         if jumps.count() < 2 {
-            return found;
+            return found.tables;
         }
         // The arms of one table go on with the address of it, and the next `switch` in a loop can take that.
         for _ in 0..ROUNDS {
             let more = read(&found);
             let same = |(one, other): (&Table, &Table)| (one.dispatch, one.base) == (other.dispatch, other.base);
-            let done = more.len() == found.len() && more.iter().zip(&found).all(same);
+            let equal =
+                more.tables.len() == found.tables.len() && (&more.back, &more.left) == (&found.back, &found.left);
+            let done = equal && more.tables.iter().zip(&found.tables).all(same);
             found = more;
             if done {
                 break;
             }
         }
-        return found;
+        return found.tables;
     }
     // The addresses in the arms of a table are known when the table is.
     let mut found: Vec<Table> = Vec::new();
     loop {
         let mut placed = listing.clone();
         let sums = crate::i386::pic::canonical(image, &mut placed, &found);
-        let more = read_listing(image, function, (exits, &[]), (true, &sums), &placed);
+        let more = read_listing(image, function, (exits, &Seen::default()), (true, &sums), &placed).tables;
         if more.len() <= found.len() {
             return found;
         }
@@ -132,22 +134,23 @@ fn read_tables(image: &Image, function: &Range<u64>, exits: bool) -> Vec<Table> 
 const ROUNDS: usize = 3;
 
 /// The jump tables in `listing`, the code of `function`; it can name them by a displacement when it is `fixed`. `sums`
-/// has the addresses that single instructions add an entry to, and `known` the tables that were found before.
+/// has the addresses that single instructions add an entry to, and `seen` is what an earlier round has found.
 fn read_listing(
     image: &Image,
     function: &Range<u64>,
-    (exits, known): (bool, &[Table]),
+    (exits, seen): (bool, &Seen),
     (fixed, sums): (bool, &HashMap<u64, u64>),
     listing: &[Instruction],
-) -> Vec<Table> {
+) -> Seen {
     let mut named: Vec<u64> = Vec::new();
     let mut carriers: Vec<(usize, u64)> = Vec::new();
     let mut dispatches: Vec<Dispatch> = Vec::new();
     let mut by_address = ByAddress::new(fixed, if image.metadata.i386 { 4 } else { 8 }, sums);
     let (mut by_distance, mut checks, mut loaded) = (ByDistance::default(), Checks::default(), Loaded::default());
-    let mut ways = Ways::new(listing, known);
+    let mut ways = Ways::new(listing, seen);
     for (at, instruction) in listing.iter().enumerate() {
-        ways.enter(at, (&mut by_distance, &mut by_address, &mut loaded, &mut checks));
+        let loads = |dispatch: usize| dispatches.get(dispatch).map(|dispatch| dispatch.ip);
+        ways.enter(at, (&mut by_distance, &mut by_address, &mut loaded, &mut checks), &loads);
         let before = dispatches.len();
         named.extend(crate::scan::memory_address(instruction));
         named.extend(by_address.names(instruction));
@@ -157,7 +160,9 @@ fn read_listing(
         if instruction.flow_control() == FlowControl::IndirectBranch {
             // `jmp [rI*8+T]` loads and jumps at once.
             let last = dispatches.len().checked_sub(1).filter(|&last| dispatches[last].ip == instruction.ip());
-            match last.or_else(|| loaded.taken_by(instruction)) {
+            let again = |load: u64| dispatches.iter().position(|dispatch| dispatch.ip == load);
+            let taken = last.or_else(|| loaded.taken_by(instruction));
+            match taken.or_else(|| again(loaded.taken_again(instruction)?)) {
                 Some(dispatch) if dispatches[dispatch].jump.is_some_and(|jump| jump != instruction.ip()) => {
                     let again = Dispatch { jump: Some(instruction.ip()), ..dispatches[dispatch] };
                     for at in 0..carriers.len() {
@@ -180,7 +185,7 @@ fn read_listing(
         }
     }
     if dispatches.is_empty() {
-        return Vec::new();
+        return Seen::default();
     }
     // An entry past the end of a table often leads into the middle of an instruction.
     let starts: Vec<u64> = listing.iter().map(Instruction::ip).collect();
@@ -194,7 +199,7 @@ fn read_listing(
         let apart = dispatch.entry != Entry::Distance && table.jump != Some(dispatch.ip);
         (!apart || table.arms.iter().any(|arm| function.contains(arm))).then_some(table)
     };
-    dispatches.into_iter().enumerate().filter_map(read).collect()
+    ways.seen(dispatches.into_iter().enumerate().filter_map(read).collect())
 }
 
 /// The arm of an index that the code never has: a compiler lets such an entry point behind the function.

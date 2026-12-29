@@ -22,17 +22,34 @@ use super::{Table, is_kept_by_calls};
 /// What the reader of a listing knows: the addresses of tables, the entries by address and by distance, the checks.
 type Known<'r, 'a> = (&'r mut ByDistance, &'r mut ByAddress<'a>, &'r mut Loaded, &'r mut Checks);
 
+/// The addresses in the registers at the jumps to a place.
+type Addresses = HashMap<u64, HashMap<Register, u64>>;
+
+/// What one round over a listing finds.
+#[derive(Default)]
+pub struct Seen {
+    pub tables: Vec<Table>,
+    /// The addresses at the jumps back: a round knows them behind the place that they go to.
+    pub back: Addresses,
+    /// The loads of the entries that registers still have there.
+    pub left: Addresses,
+}
+
 /// Follows the jumps of a listing forward, and the loops.
 pub struct Ways<'l> {
     listing: &'l [Instruction],
-    /// The tables that were found before: their arms are places that the code jumps to.
-    tables: &'l [Table],
+    /// What was found before: the arms of the tables are places that the code jumps to.
+    seen: &'l Seen,
     /// What is loaded in front of a jump forward, for the code there: a loop can start in its middle.
     ahead: HashMap<u64, Vec<(Loaded, Entries)>>,
     /// The registers that the code since the last such jump has changed: it goes on to the same place.
     changed: HashSet<Register>,
-    /// The addresses in the registers at the jumps forward to a place.
-    addresses: HashMap<u64, HashMap<Register, u64>>,
+    /// The addresses at the jumps forward to a place, and at those back.
+    addresses: Addresses,
+    back: Addresses,
+    left: Addresses,
+    /// The masks that all jumps forward to a place agree on.
+    masks: HashMap<u64, HashMap<Register, u64>>,
     /// Whether the code goes on to the next instruction.
     goes_on: bool,
     /// The loops: the place where each starts and the last jump back to it.
@@ -41,20 +58,28 @@ pub struct Ways<'l> {
 }
 
 impl<'l> Ways<'l> {
-    pub fn new(listing: &'l [Instruction], tables: &'l [Table]) -> Self {
+    pub fn new(listing: &'l [Instruction], seen: &'l Seen) -> Self {
         let back = |(at, ins): (usize, &Instruction)| {
             crate::scan::branch_target(ins).filter(|&target| target <= ins.ip()).map(|target| (target, at))
         };
         Self {
             listing,
-            tables,
+            seen,
             ahead: HashMap::new(),
             changed: HashSet::new(),
             addresses: HashMap::new(),
+            back: HashMap::new(),
+            left: HashMap::new(),
+            masks: HashMap::new(),
             goes_on: true,
             loops: listing.iter().enumerate().filter_map(back).collect(),
             factory: InstructionInfoFactory::new(),
         }
+    }
+
+    /// What this round has found with the `tables`.
+    pub fn seen(self, tables: Vec<Table>) -> Seen {
+        Seen { tables, back: self.back, left: self.left }
     }
 
     /// Whether the code between the instructions `first` and `last` gives `register` another value.
@@ -69,14 +94,29 @@ impl<'l> Ways<'l> {
         })
     }
 
-    /// Comes to the instruction `at` with what the jumps to it know, and leaves the same for where it jumps to.
-    pub fn enter(&mut self, at: usize, (by_distance, by_address, loaded, checks): Known<'_, '_>) {
+    /// Comes to the instruction `at` with what the jumps to it know, and leaves the same for where it jumps to. `loads`
+    /// has the address of each dispatch.
+    pub fn enter(
+        &mut self,
+        at: usize,
+        (by_distance, by_address, loaded, checks): Known<'_, '_>,
+        loads: &dyn Fn(usize) -> Option<u64>,
+    ) {
         let instruction = &self.listing[at];
         if let Some(&last) = self.loops.get(&instruction.ip()) {
             checks.enter_loop(&mut |register| self.changes((at, last), register));
         }
+        let back = self.seen.back.get(&instruction.ip()).filter(|_| !self.goes_on);
+        if let Some(addresses) = back {
+            by_distance.enter(addresses.clone(), false);
+        }
+        let left = self.seen.left.get(&instruction.ip()).filter(|_| !self.goes_on);
+        loaded.left.extend(left.into_iter().flatten());
         if let Some(addresses) = self.addresses.remove(&instruction.ip()) {
             by_distance.enter(addresses, self.goes_on);
+        }
+        if let Some(masks) = self.masks.remove(&instruction.ip()) {
+            checks.join(masks, self.goes_on);
         }
         let flow = instruction.flow_control();
         self.goes_on = matches!(
@@ -93,17 +133,24 @@ impl<'l> Ways<'l> {
         } else if instruction.op0_kind() == OpKind::Register && !by_distance::reads_only(instruction) {
             self.changed.insert(instruction.op0_register().full_register());
         }
-        let through = self.tables.iter().filter(|table| table.jump == Some(instruction.ip()));
+        let through = self.seen.tables.iter().filter(|table| table.jump == Some(instruction.ip()));
         let targets = through.flat_map(|table| &table.arms).copied().chain(crate::scan::branch_target(instruction));
-        for target in targets.filter(|&target| target > instruction.ip()) {
-            let known = self.addresses.entry(target).or_default();
+        for target in targets {
+            let ahead = target > instruction.ip();
+            let known = if ahead { &mut self.addresses } else { &mut self.back }.entry(target).or_default();
             for (register, address) in by_distance.addresses() {
                 known.entry(register).or_insert(address);
             }
+            if !ahead {
+                self.left.entry(target).or_default().extend(&loaded.left);
+                continue;
+            }
+            let agreed = self.masks.entry(target).or_insert_with(|| checks.masks().clone());
+            agreed.retain(|register, mask| checks.masks().get(register) == Some(mask));
             if jumps {
                 // A loop can jump through the same entry again.
                 let arm = flow == FlowControl::IndirectBranch;
-                let loaded = if arm { loaded.in_arm() } else { loaded.clone() };
+                let loaded = if arm { loaded.in_arm(loads) } else { loaded.clone() };
                 self.ahead.entry(target).or_default().push((loaded, by_address.leave()));
             }
         }

@@ -111,9 +111,9 @@ impl ByDistance {
 #[derive(Clone, Default)]
 pub struct Loaded {
     registers: HashMap<Register, usize>,
-    /// The registers that a jump through a table has left as they were, in the arms of it. The code of an arm uses
-    /// them for other values, too, so only another jump through one counts.
-    left: HashMap<Register, usize>,
+    /// The registers that a jump through a table has left as they were, in the arms of it, with the address of the load.
+    /// The code of an arm uses them for other values, too, so only another jump through one counts.
+    pub left: HashMap<Register, u64>,
     /// The places on the stack where the code has put one: a loop can jump through `[rsp+0x20]` (#624).
     slots: HashMap<(Register, u64), usize>,
 }
@@ -127,9 +127,17 @@ fn slot(instruction: &Instruction) -> Option<(Register, u64)> {
 }
 
 impl Loaded {
-    /// What an arm of the jump through a table starts with.
-    pub fn in_arm(&self) -> Self {
-        Self { left: self.registers.clone(), ..Self::default() }
+    /// What an arm of the jump through a table starts with; `loads` has the address of each dispatch.
+    pub fn in_arm(&self, loads: &dyn Fn(usize) -> Option<u64>) -> Self {
+        let mut left = self.left.clone();
+        left.extend(self.registers.iter().filter_map(|(&register, &dispatch)| Some((register, loads(dispatch)?))));
+        Self { left, ..Self::default() }
+    }
+
+    /// The load of the entry that `jump` takes again.
+    pub fn taken_again(&self, jump: &Instruction) -> Option<u64> {
+        let register = (jump.op0_kind() == OpKind::Register).then(|| jump.op0_register().full_register())?;
+        self.left.get(&register).copied()
     }
 
     /// Adds what the code in front of a jump to here has loaded, but for the registers that are `changed` on the way
@@ -138,8 +146,8 @@ impl Loaded {
         for (&register, &dispatch) in other.registers.iter().filter(|(register, _)| !changed.contains(register)) {
             self.registers.entry(register).or_insert(dispatch);
         }
-        for (&register, &dispatch) in other.left.iter().filter(|(register, _)| !changed.contains(register)) {
-            self.left.entry(register).or_insert(dispatch);
+        for (&register, &load) in other.left.iter().filter(|(register, _)| !changed.contains(register)) {
+            self.left.entry(register).or_insert(load);
         }
     }
 
@@ -148,7 +156,7 @@ impl Loaded {
             return self.slots.get(&slot(jump)?).copied();
         }
         let register = (jump.op0_kind() == OpKind::Register).then(|| jump.op0_register().full_register())?;
-        self.registers.get(&register).or_else(|| self.left.get(&register)).copied()
+        self.registers.get(&register).copied()
     }
 
     /// The dispatch whose entry `instruction` has just put in another register or added to.
@@ -180,6 +188,19 @@ impl Loaded {
         }
         if instruction.op0_kind() == OpKind::Register && !reads_only(instruction) {
             self.left.remove(&instruction.op0_register().full_register());
+        }
+        // `xchg rbx, rax` and `mul rcx` write other registers, too.
+        match instruction.mnemonic() {
+            Mnemonic::Xchg | Mnemonic::Xadd => {
+                self.left.remove(&instruction.op1_register().full_register());
+            }
+            Mnemonic::Mul | Mnemonic::Imul | Mnemonic::Div | Mnemonic::Idiv if instruction.op_count() == 1 => {
+                self.left.retain(|register, _| !matches!(register, Register::RAX | Register::RDX));
+            }
+            Mnemonic::Cdqe | Mnemonic::Cwde | Mnemonic::Cqo | Mnemonic::Cdq => {
+                self.left.retain(|register, _| !matches!(register, Register::RAX | Register::RDX));
+            }
+            _ => {}
         }
         let held = |register: Register| self.registers.get(&register.full_register()).copied();
         if instruction.op0_kind() == OpKind::Memory && !reads_only(instruction) {

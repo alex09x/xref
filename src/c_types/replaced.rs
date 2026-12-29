@@ -208,7 +208,9 @@ impl Types {
             return true;
         }
         let differs = if other.long { !was.long } else { shorter && !other.signed };
-        sign && (differs || ORDERS.contains(&operator) && other.signed)
+        // An `i64` beside a `u32` keeps its sign.
+        let keeps = other.signed || was.long && !shorter && !other.long;
+        sign && (differs || ORDERS.contains(&operator) && keeps)
     }
 
     /// Whether the cast at the end of `left` makes a number of 64 bits, or a real one, of a value like `was`.
@@ -271,7 +273,13 @@ mod tests {
             assert_eq!(cast, counts.then_some(32), "{line}");
         }
         // The same with 64 bits (#624).
-        for (line, counts) in [("  if (((x) & 3) - 1 < 2) {", true), ("  if (((x) & 3) < 2) {", false)] {
+        for (line, counts) in [
+            ("  if (((x) & 3) - 1 < 2) {", true),
+            ("  if (((x) & 3) < 2) {", false),
+            ("  if (w - (x) * 13 > u) {", true),
+            ("  if (w - (x) * 13 > x) {", false),
+            ("  if (w - (x) * 13 == u) {", false),
+        ] {
             let at = line.find("(x)").unwrap_or_default();
             assert_eq!(types.cast_for(line, at..at + 3, "(w / 7)"), counts.then_some(64), "{line}");
         }
