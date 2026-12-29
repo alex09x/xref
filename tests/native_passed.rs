@@ -1,5 +1,5 @@
 /*
- * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606, #607)
+ * XRef — calls that pass values of several sizes in the same places of the stack, in the listing (#597 to #604, #606 to #609)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -153,6 +153,11 @@ fn a_complement_is_cut_to_the_width_that_the_code_reads() -> Test {
 fn a_result_stays_in_eax_over_a_call_that_does_not_use_it() -> Test {
     has(PUSHED, "count", &["u32 count(", "return v_1;"])?;
     has(PUSHED, "caller", &["+ 2"])
+}
+
+#[test]
+fn a_division_in_one_arm_of_a_switch_does_not_take_the_value_of_another() -> Test {
+    has(PUSHED, "level", &["case 0 (0x0): v_1 = (arg_0 >> 7);", "case 1 (0x1): v_1 = (v_1 / 11);"])
 }
 
 #[test]

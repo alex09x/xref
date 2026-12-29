@@ -1,0 +1,11 @@
+{
+  "version": "0.14.17",
+  "new": [
+    "c: divisions"
+  ],
+  "headline": "A division by a constant",
+  "subline": "An arm of a switch divides its own variable, also when another arm changes it.",
+  "page": "c",
+  "example": "A division by a constant",
+  "keep": "^(\\$|u32|  switch|    case [01]|      v_1 = \\((arg|v_1 /)|})"
+}

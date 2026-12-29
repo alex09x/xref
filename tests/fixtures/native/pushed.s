@@ -259,3 +259,29 @@ function share
  mov [var], eax
  ret
 ends share
+# switch (k) { case 0: v = x >> 7; break; case 1: v /= 11; break; case 2: v += 9; break; case 3: v ^= 77; } return v + k;
+.section .rodata
+.align 8
+arms: .quad 1f, 2f, 3f, 4f
+.text
+function level
+ mov ecx, edx
+ cmp esi, 3
+ ja 5f
+ mov eax, esi
+ jmp qword ptr [rax*8+arms]
+1: mov ecx, edi
+ shr ecx, 7
+ jmp 5f
+2: mov eax, ecx
+ mov edx, 0xba2e8ba3
+ imul rax, rdx
+ shr rax, 35
+ mov ecx, eax
+ jmp 5f
+3: add ecx, 9
+ jmp 5f
+4: xor ecx, 77
+5: lea eax, [rcx+rsi]
+ ret
+ends level

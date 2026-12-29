@@ -70,7 +70,7 @@ class Source:
         def deeper():
             return self.value(names, depth + 1)
 
-        kind = self.random.randrange(14 if depth < 2 else 4)
+        kind = self.random.randrange(16 if depth < 2 else 4)
         if kind < 2:
             return self.pick(*names)
         if kind == 2:
@@ -92,6 +92,13 @@ class Source:
             return f"(u32)(i32){self.real(names, depth + 1)}"
         if kind == 10:
             return f"mix6({deeper()}, {self.long(names, depth + 1)}, {deeper()})"
+        if kind == 11:
+            # Compilers multiply by a magic number.
+            divisor = self.pick(3, 5, 7, 10, 11, 60, 100, 1000, 3600)
+            divided = self.pick(names[-1], deeper())
+            if self.random.random() < 0.3:
+                return f"(u32)((i32){divided} {self.pick('/', '%')} {divisor})"
+            return f"({divided} {self.pick('/', '%')} {divisor})"
         return f"({deeper()} {self.pick('+', '-', '*', '^', '&', '|')} {deeper()})"
 
     def long(self, names, depth):
@@ -125,11 +132,15 @@ class Source:
         return call.format(*(deeper() for _ in range(call.count("{}"))))
 
     def choice(self, names, new):
-        """A `switch` that sets `new`; some arms run on into the next one."""
+        """A `switch` that sets `new`; some arms change another variable or run on into the next one."""
         lines = [f"  u32 {new} = 0;", f"  switch ({self.value(names, 1)} {self.pick('& 7', '% 11')}) {{"]
         for arm in self.random.sample(range(9), self.random.randrange(4, 9)):
             ends = " break;" if self.random.random() < 0.8 else ""
-            lines.append(f"    case {arm}: {new} = {self.value(names)};{ends}")
+            change = ""
+            if names[4:] and self.random.random() < 0.4:
+                shift = f">>= {self.random.randrange(1, 20)}"
+                change = f" {self.pick(*names[4:])} {self.pick(shift, '= ' + self.pick(*names), '+= b')};"
+            lines.append(f"    case {arm}:{change} {new} = {self.value([*names, new])};{ends}")
         return "\n".join([*lines, f"    default: {new} += {self.value(names, 1)};", "  }"])
 
     def statement(self, names):
