@@ -37,6 +37,8 @@ pub enum ReturnKind {
     Single(&'static str),
     /// Scalar `f64`/`f32` in `xmm0`.
     Float(&'static str),
+    /// A number on the x87 stack.
+    Extended,
 }
 
 pub struct TypeFacts {
@@ -83,7 +85,7 @@ fn with_float_return(
         ReturnKind::Single(_) | ReturnKind::Pair => {
             (kind, format!("{note}; xmm0 also holds a scalar {ty} on every return path"), Some(ty))
         }
-        ReturnKind::NoReturn | ReturnKind::Float(_) => (kind, note, None),
+        ReturnKind::NoReturn | ReturnKind::Float(_) | ReturnKind::Extended => (kind, note, None),
     }
 }
 
@@ -318,7 +320,8 @@ impl TypeFacts {
         let (_, parameters) = self.sig_line.split_once('(').unwrap_or_default();
         let parameters = parameters.split([',', ')']).filter_map(|parameter| {
             let (ty, name) = parameter.trim().rsplit_once(' ')?;
-            let known = ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize", "unk32", "unk64"];
+            let known =
+                ["u8", "i8", "u16", "i16", "u32", "i32", "u64", "i64", "usize", "unk32", "unk64", "f32", "f64", "f80"];
             let ty = known.into_iter().find(|known| *known == ty).unwrap_or("");
             Some((name.to_owned(), Declared { ty, bits: 64 }))
         });
@@ -334,6 +337,7 @@ impl TypeFacts {
         sig: &FnSig,
         ssa: &SsaCfg,
     ) -> Self {
+        let fpu = ssa.fpu.as_ref();
         let mut local_types = LocalTypes::analyze(image, locs, runtime, ssa);
         local_types.slot_ty.extend(crate::wide_slots::numbers(image, ssa, &sig.float_params));
         let (fn_name, name_origin) = recover_name(image, runtime, function.start);
@@ -345,10 +349,17 @@ impl TypeFacts {
             with_float_return(ret_kind, ret_note, float_ret, ssa.caller_stats.reads_xmm0_only(), || {
                 runtime.xmm0_result_used(image, function.start)
             });
+        let (ret_kind, ret_note, xmm0_note) = if fpu.is_some_and(|stack| stack.returns) {
+            let note = "f80 in st(0) (one value is on the x87 stack at every return)";
+            (ReturnKind::Extended, note.to_owned(), None)
+        } else {
+            (ret_kind, ret_note, xmm0_note)
+        };
         let ret_ty_str = match ret_kind {
             ReturnKind::NoReturn => "noreturn void",
             ReturnKind::VoidUnused | ReturnKind::Void => "void",
             ReturnKind::Pair => "unk128_pair",
+            ReturnKind::Extended => crate::fpu::F80,
             ReturnKind::Single(t) | ReturnKind::Float(t) => t,
         };
         let mut c_params = Vec::new();
@@ -372,6 +383,11 @@ impl TypeFacts {
             let (name, ty) = (p.name(), p.ty);
             c_params.push(format!("{ty} {name}"));
             param_notes.push(format!(" *     {name} (xmm{}): {ty} — scalar SSE argument read before written", p.index));
+        }
+        for index in 0..fpu.map_or(0, |stack| stack.parameters) {
+            let (name, ty) = (crate::fpu::home(index), crate::fpu::F80);
+            c_params.push(format!("{ty} {name}"));
+            param_notes.push(format!(" *     {name} (x87 stack): {ty} — taken from the stack before it is put there"));
         }
         let nc = ssa.caller_stats.direct_callers;
         let callers_note = format!(", {nc} direct caller{}", plural(nc));

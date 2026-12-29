@@ -81,10 +81,10 @@ fn masks_of_a_comparison_make_a_choice() -> Test {
 
 #[test]
 fn masks_of_the_sign_are_fabs_and_copysign() -> Test {
-    has(X86, "with_sign", &["f64 with_sign(f64 arg_f0, f64 arg_f1) {", "return copysign(fp_"])?;
+    has(X86, "with_sign", &["f64 with_sign(f64 arg_f0, f64 arg_f1) {", "return copysign(fabs(arg_f0), arg_f1);"])?;
     has(X86, "below", &["return (-fabs(arg_f0));"])?;
     // The mask is loaded in front of the loop.
-    has(X86, "sizes", &["= (zmm0 + fabs(fp_"])?;
+    has(X86, "sizes", &["= (zmm0 + fabs(((f64 *)arg_0)[v_1]));"])?;
     has(ARM, "with_sign", &["f64 with_sign(f64 arg_0, f64 arg_1) { return copysign(arg_0, arg_1); }"])
 }
 
@@ -116,7 +116,7 @@ fn a_float_is_computed_as_a_float() -> Test {
 fn a_constant_behind_a_register_is_a_number() -> Test {
     const MASKS: &str = "masks.x86_64.elf";
     has(MASKS, "small", &["= fabs(arg_f0);", " >= 0.5"])?;
-    has(MASKS, "sizes", &["f64 sizes(", " + fabs(fp_"])?;
+    has(MASKS, "sizes", &["f64 sizes(", " + fabs(*(f64 *)("])?;
     has(MASKS, "third", &["return (arg_f0 * 1.25);"])?;
     // In a loop the register goes on.
     has(MASKS, "total", &["*(f64 *)(ptr_1)", "ptr_1 = (ptr_1 + 8);"])?;

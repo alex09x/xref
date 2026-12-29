@@ -21,6 +21,9 @@ use crate::expr::{State, reg_name, stack_name};
 /// How many stack arguments of an unknown number are looked for.
 const MOST: usize = 64;
 
+/// How many bytes `fstp tbyte ptr` stores: a `long double` argument, which has two places.
+const LONG: i64 = 10;
+
 /// What the block has stored at a place of the frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stored {
@@ -107,6 +110,23 @@ pub fn overwrite(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
     }
 }
 
+/// Before `ins` changes a variable that stands in an argument on the stack: the argument gets the old value.
+pub fn keep_passed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, lines: &mut Vec<String>) {
+    if state.pushed.is_empty() && state.outgoing.is_empty() || ins.flow_control() != FlowControl::Next {
+        return;
+    }
+    let meta = &ctx.ssa.metas[ins_idx];
+    for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
+        let name = &ctx.ssa.webs[web].name;
+        if state.passed().any(|text| crate::idents::has_ident(text, name)) {
+            let old = format!("old_{:x}", ins.ip());
+            let ty = if crate::abi::ptr() == 4 { "u32" } else { "u64" };
+            lines.push(format!("{ty} {old} = {name};"));
+            state.passed().for_each(|text| *text = crate::idents::replace_ident(text, name, &old));
+        }
+    }
+}
+
 /// Notes that `ins` stores the value `text`.
 pub fn store(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, text: &str) {
     let Some(at) = place(ctx, state, ins) else { return };
@@ -114,7 +134,7 @@ pub fn store(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, text: &str) 
     let halves = if size == 2 * ptr { halves(ctx, state, text) } else { None };
     let (low, high) = match halves {
         Some([low, high]) => (low, Some(high)),
-        None => ((size <= ptr && is_simple(text)).then(|| text.to_owned()), None),
+        None => (((size <= ptr || size == LONG) && is_simple(text)).then(|| text.to_owned()), None),
     };
     let half = if high.is_some() { ptr } else { size };
     // What is left of a longer value there keeps its length.
@@ -194,11 +214,14 @@ pub fn args(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, (filled, regs): (
         }
         return args;
     }
-    // Nothing tells how many arguments an unknown callee takes. The registers come first.
-    if ptr == 4 || filled < crate::abi::current().register_args() {
+    // Nothing tells how many arguments an unknown callee takes. The registers come first, but a `long double`
+    // never stands in one.
+    let long = |place: i64| state.stores.get(&place).is_some_and(|stored| stored.size == LONG);
+    if ptr == 4 || filled < crate::abi::current().register_args() && !long(first) {
         return Vec::new();
     }
-    (pushed..MOST).map(at).take_while(stored).map(named).collect()
+    let next = |&index: &usize| Some(index + if long(at(index)) { 2 } else { 1 });
+    std::iter::successors(Some(pushed), next).take(MOST).map(at).take_while(stored).map(named).collect()
 }
 
 /// Leaves only the values that code in front of the 64-bit call `ins` has pushed for it. `push rax` in the
@@ -210,7 +233,7 @@ pub fn keep_pushed(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction) {
     if let Some(callee) = crate::call_regs::code_of(ctx.image, ins) {
         let stack = crate::sig::fn_sig(ctx.image, &callee).stack;
         if stack.taken.is_empty() {
-            let count = stack.indexes().last().map_or(0, |last| last + 1);
+            let count = stack.count();
             state.pushed.drain(..state.pushed.len().saturating_sub(count));
             return;
         }

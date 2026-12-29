@@ -62,6 +62,8 @@ pub struct StackFrame {
     pub spill_to_arg: HashMap<i64, String>,
     /// The places of 16 bytes that are two slots of 8 bytes ([`crate::wide_slots`]).
     pub split: BTreeSet<i64>,
+    /// The numbers that the code also moves in parts, with their types ([`crate::stack_numbers`]).
+    pub numbers: BTreeMap<i64, &'static str>,
     pub sp_exact: bool,
     /// The instructions that save registers for the caller or restore them ([`crate::saves`]).
     pub saves: HashSet<u64>,

@@ -89,7 +89,7 @@ impl Changes<'_> {
         if let Some(&mask) = self.known.get(&(f.start, depth)) {
             return mask;
         }
-        let Some(code) = image.code(&f).filter(|_| depth <= 2 && crate::abi::ptr() == 8) else { return u16::MAX };
+        let Some(code) = image.code(&f).filter(|_| depth <= 2) else { return u16::MAX };
         let outer_cut = std::mem::take(&mut self.cut);
         self.path.push(f.start);
         let mask = self.in_code(&f, code);
@@ -153,6 +153,7 @@ pub struct SsaGraph {
     pub call_arg_regs: Vec<Vec<Register>>,
     pub call_rdx_used: Vec<bool>,
     pub call_floats: HashMap<u64, CallFloats>,
+    pub fpu: Option<crate::fpu::Stack>,
     /// Some return path leaves a byte in `al` above which nothing is set: the result is that byte.
     pub returns_byte: bool,
     /// What the function leaves in `xmm0`.
@@ -194,7 +195,10 @@ fn classify_rw(
     if let Some(zr) = zero_idiom_reg(ins)
         && let Some(g) = gpr_idx(zr)
     {
-        return RawRw { writes: 1 << g, write_bytes: 8, is_zero: true, flag_rw: (false, true), ..RawRw::default() };
+        // `xor al, al` leaves the rest of `rax`.
+        let size = u8::try_from(ins.op0_register().size()).unwrap_or(8);
+        let (write_bytes, is_zero) = if size < 4 { (size, false) } else { (8, true) };
+        return RawRw { writes: 1 << g, write_bytes, is_zero, flag_rw: (false, true), ..RawRw::default() };
     }
     let reads_cf = ins.condition_code() != ConditionCode::None || matches!(m, Mnemonic::Sbb | Mnemonic::Adc);
     let keeps_flags = crate::expr::MOVES.contains(&m) || crate::carry_alu::KEEPS_CF.contains(&m);
@@ -230,7 +234,7 @@ fn classify_rw(
             (out.reads | 1, out.read_bytes[0].max(1), out.writes | 1, 2);
     }
     out.is_zero =
-        m == Mnemonic::Mov && ins.op0_kind() == OpKind::Register && crate::scan::immediates(ins).next() == Some(0);
+        m == Mnemonic::Mov && ins.op0_register().size() >= 4 && crate::scan::immediates(ins).next() == Some(0);
     let has_mem = (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory);
     // `mul byte ptr [rdi]` and `push [rdi]` only read their one operand.
     let takes = matches!(
@@ -332,6 +336,7 @@ impl SsaGraph {
             call_arg_regs: vec![Vec::new(); n_ins],
             call_rdx_used: vec![false; n_ins],
             call_floats: HashMap::new(),
+            fpu: None,
             returns_byte: false,
             left: Left::default(),
             rdx_returned,

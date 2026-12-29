@@ -4,8 +4,9 @@
 # Author: https://prod.codes/about/
 # Project: https://github.com/alex09x/xref
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Three kinds of functions: `Integers` mix the widths and the signs of integers, `Memory` works with a
-structure behind a pointer and with copies of it, `Numbers` compute in floating point."""
+"""Four kinds of functions: `Integers` mix the widths and the signs of integers, `Memory` works with a
+structure behind a pointer and with copies of it, `Numbers` compute in floating point, and `Extended` with the
+80 bits that a `long double` has on x86-64."""
 
 import random
 
@@ -28,6 +29,7 @@ __attribute__((noinline)) u64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
     SIGNATURE = ("u64", "u64 a, u64 b")
     ARGUMENTS = {"arg_0": "a", "arg_1": "b"}
     COMPARE = "compare"
+    ARCHS = ("x86_64", "aarch64")
 
     def __init__(self, seed):
         self.random = random.Random(seed)
@@ -182,7 +184,60 @@ __attribute__((noinline)) float least(float x, float y) { return x < y ? x : y; 
         return self.written(number, lines, " + ".join(names[-3:]))
 
 
-KINDS = {"integers": Integers, "memory": Memory, "numbers": Numbers}
+class Extended(Numbers):
+    """Functions of two long doubles and a structure with numbers of each type, which only x86-64 code has."""
+
+    HEAD = """struct numbers { float f; double d; long double e; i16 s; i32 i; i64 l; };
+__attribute__((noinline)) long double third(long double x) { return x / 3.0L; }
+__attribute__((noinline)) long double most(const long double *x, long double y) { return *x > y ? *x : y; }
+"""
+    SIGNATURE = ("long double", "struct numbers *r, long double x, long double y")
+    ARGUMENTS = {"arg_0": "(void *)r", "arg_6": "x", "arg_8": "y"}
+    COMPARE = "compare_extended"
+    ARCHS = ("x86_64",)
+    CONSTANTS = ["0.5", "2.0", "0.1", "1.0", "-3.0", "0.1L", "3.14159265358979323846L", "1e-3L", "0.1f", "1e30L"]
+    FIELDS = ["r->f", "r->d", "r->e", "r->s", "r->i", "r->l"]
+
+    def one(self, names, ty="long double"):
+        kind = self.random.random()
+        return self.random.choice(names if kind < 0.6 else self.CONSTANTS if kind < 0.75 else self.FIELDS)
+
+    def function(self, number):
+        pick, chance = self.random.choice, self.random.random
+        names, lines = ["x", "y"], []
+        orders, compares = ["<", ">", "<=", ">="], ["<", ">", "<=", ">=", "==", "!="]
+        small = lambda value: f"({value} > -1e4L && {value} < 1e4L ? {value} : 7.75L)"
+        for index in range(self.random.randrange(2, 8)):
+            kind, (a, b, c, d) = chance(), (f"(long double){self.one(names)}" for _ in range(4))
+            if kind < 0.4:
+                value = f"{a} {pick(['+', '-', '*', '/'])} {b}"
+            elif kind < 0.5:
+                value = f"{a} {pick(compares)} {b} ? {c} : {d}"
+            elif kind < 0.58:
+                value = pick([f"-({a})", f"__builtin_fabsl({a})", f"__builtin_sqrtl({a})"])
+            elif kind < 0.64:
+                value = pick([f"third({a})", f"most(&r->e, {a})"])
+            elif kind < 0.72:
+                name = pick(names)
+                lines.append(f"{pick(self.FIELDS[:3])} = {name};")
+                continue
+            elif kind < 0.8:
+                lines.append(f"{pick(self.FIELDS[3:])} = {small(pick(names))};")
+                continue
+            elif kind < 0.9 or len(names) < 3:
+                lines.append(f"if ({a} {pick(orders)} {b}) {pick(names)} = {c} {pick(['+', '*'])} {d};")
+                continue
+            else:
+                step = f"{pick(names)} = {pick(names)} * {pick(['0.5L', '1.5', '0.75f'])} + {pick(['n', b])};"
+                lines.append(f"for (i32 n = r->i & 7; n > 0; n--) {step}")
+                continue
+            lines.append(f"long double v{index} = {value};")
+            names.append(f"v{index}")
+        lines.append(f"r->d = {names[-1]};")
+        return self.written(number, lines, " + ".join(names[-3:]))
+
+
+KINDS = {"integers": Integers, "memory": Memory, "numbers": Numbers, "extended": Extended}
 
 
 def source(kind, count, seed):

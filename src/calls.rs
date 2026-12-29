@@ -94,26 +94,6 @@ fn resolve_call_strings(img: &Image, state: &mut State, regs: &[Register], rt_ki
     }
 }
 
-/// The stack arguments of a 32-bit x86 call stored at `[esp]`, `[esp+4]`, ... before it rather than
-/// pushed: as many as the callee reads when it is known, else the slots stored without a gap.
-fn outgoing_args(
-    img: &Image,
-    outgoing: &std::collections::BTreeMap<i64, String>,
-    callee: Option<&std::ops::Range<u64>>,
-) -> Vec<String> {
-    let wanted = callee.map(|f| crate::i386::conv::stack_arg_count(img, f, &fn_sig(img, f)));
-    let ptr = crate::abi::ptr();
-    let mut args = Vec::new();
-    for slot in 0i64.. {
-        if wanted.is_some_and(|n| args.len() >= n) {
-            break;
-        }
-        let Some(value) = outgoing.get(&(slot * ptr)) else { break };
-        args.push(value.clone());
-    }
-    args
-}
-
 pub fn call_expr(
     img: &Image,
     locations: &[Location],
@@ -194,11 +174,17 @@ pub fn call_expr_abi(
     resolve_call_strings(img, state, &regs, rt_kind, &name);
     let places = regs.clone();
     let mut rendered: Vec<String> = regs.into_iter().map(|r| state.reg(r)).collect();
-    let pushes = !state.pushed.is_empty();
-    rendered.extend(state.pushed.drain(..).rev());
-    let outgoing = std::mem::take(&mut state.outgoing);
-    if i386 && !pushes && state.stack_args.is_empty() {
-        rendered.extend(outgoing_args(img, &outgoing, callee.as_ref()));
+    if i386 {
+        rendered.extend(crate::i386::outgoing::arguments(img, state, callee.as_ref()));
+    }
+    let pushed: Vec<String> = state.pushed.drain(..).rev().collect();
+    if !pushed.is_empty() {
+        let sig = callee.as_ref().map(|function| fn_sig(img, function));
+        rendered.extend(crate::stack_numbers::arguments(
+            &pushed,
+            sig.as_ref().map(|sig| &sig.stack.types),
+            &state.numbers,
+        ));
     }
     rendered.append(&mut state.stack_args);
     let floats = state.call_floats.take().unwrap_or_else(|| {

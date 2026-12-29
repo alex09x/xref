@@ -110,20 +110,26 @@ pub struct State {
     /// Variable standing for a non-GPR register between blocks (`arg_f0` for a float parameter in
     /// `xmm0`); registers not listed use their own name.
     pub homes: Vec<(Register, String)>,
-    /// The x87 register stack, `st(0)` last (`crate::float_alu::x87`).
+    /// The x87 register stack, `st(0)` last (`crate::fpu`).
     pub x87: Vec<String>,
+    /// What the last x87 comparison left in the status word.
+    pub fpu_status: Option<crate::fpu::status::Status>,
     /// The number the first stack argument takes, after those in registers
     /// (`crate::abi::stack_arg_first`).
     pub stack_arg_first: usize,
     /// On 32-bit x86, the values stored at `[esp+N]` since `esp` last moved: the outgoing stack
     /// arguments of the next call, by `N`.
     pub outgoing: std::collections::BTreeMap<i64, String>,
+    /// The code has moved `esp` down for them behind the prologue, so what it stores there are arguments.
+    pub allocated: bool,
     /// What x86-64 code has stored in the frame since the start of the block.
     pub stores: crate::outgoing::Stores,
     /// The floating-point side of the call that the current instruction makes, when it is known.
     pub call_floats: Option<crate::call_floats::CallFloats>,
     /// The stack arguments of the call that the current instruction makes.
     pub stack_args: Vec<String>,
+    /// The parameters and slots that are declared as numbers in floating point.
+    pub numbers: std::rc::Rc<std::collections::HashSet<String>>,
     /// The names of single-precision values.
     pub singles: std::collections::HashSet<String>,
     /// The calls whose text waits in an expression that is not printed yet.
@@ -137,6 +143,11 @@ impl State {
         let full = reg.full_register();
         let &(_, web) = self.read_webs.iter().find(|(read, _)| *read == full)?;
         known.get(&web).cloned()
+    }
+
+    /// The arguments that the code has put on the stack for the next call.
+    pub fn passed(&mut self) -> impl Iterator<Item = &mut String> {
+        self.pushed.iter_mut().chain(self.outgoing.values_mut())
     }
 
     pub fn reg(&mut self, reg: Register) -> String {
@@ -220,7 +231,7 @@ pub fn mem_type(size: MemorySize) -> &'static str {
 }
 
 /// The type of the value that `ins` reads or writes in memory: `movsx` and `movsxd` load a signed one.
-fn access_type(ins: &Instruction) -> &'static str {
+pub fn access_type(ins: &Instruction) -> &'static str {
     let ty = mem_type(ins.memory_size());
     if !matches!(ins.mnemonic(), Mnemonic::Movsx | Mnemonic::Movsxd) {
         return ty;

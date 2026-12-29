@@ -12,6 +12,7 @@
 
 use iced_x86::{CodeSize, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, Register};
 
+use crate::c_step::FnCtx;
 use crate::expr::State;
 
 /// How far in front of its use the address is looked for.
@@ -33,13 +34,57 @@ fn sum(place: u64, ins: &Instruction) -> u64 {
     if ins.code_size() == CodeSize::Code32 { address & 0xffff_ffff } else { address }
 }
 
-/// The address that the operand of `ins` in memory has in every run: its own, or one that a register of the
-/// block holds.
-pub fn known(state: &State, ins: &Instruction) -> Option<u64> {
+/// The address that `ins` puts into its register: `lea rdx, [mask]`, or `mov edx, offset mask` (#579).
+fn brought(ins: &Instruction) -> Option<u64> {
+    let register = ins.op0_register();
+    match ins.mnemonic() {
+        Mnemonic::Lea => crate::scan::memory_address(ins),
+        Mnemonic::Mov if register.is_gpr32() || register.is_gpr64() => {
+            let place = crate::scan::immediates(ins).next()?;
+            Some(if register.is_gpr32() { place & 0xffff_ffff } else { place })
+        }
+        _ => None,
+    }
+}
+
+/// The address that the operand of `ins` in memory has in every run: its own, or one that a register holds.
+pub fn known(ctx: &FnCtx<'_>, state: &State, ins: &Instruction) -> Option<u64> {
     crate::scan::memory_address(ins).or_else(|| {
-        let place = state.rodata_ptrs.get(&base(ins)?.full_register())?;
-        Some(sum(*place, ins))
+        let base = base(ins)?.full_register();
+        // One instruction sets the variable, in front of a loop for example.
+        let set = || {
+            let &(_, web) = state.read_webs.iter().find(|(register, _)| *register == base)?;
+            let web = &ctx.ssa.webs[web];
+            let once = web.defs.len() == 1 && web.is_param.is_none() && web.init_from_arg.is_none();
+            once.then(|| brought(&ctx.ssa.insns[web.defs[0]])).flatten()
+        };
+        Some(sum(state.rodata_ptrs.get(&base).copied().or_else(set)?, ins))
     })
+}
+
+/// Whether `ins` writes a part of `register`, a call among them when the convention gives it the register.
+fn writes(factory: &mut InstructionInfoFactory, ins: &Instruction, register: Register) -> bool {
+    if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
+        return crate::abi::VOLATILE.contains(&register);
+    }
+    factory.info(ins).used_registers().iter().any(|used| {
+        used.register().full_register() == register && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
+    })
+}
+
+/// How many instructions a function has at most where [`only`] looks at all of them for one operand.
+const MOST: usize = 4096;
+
+/// The address that the only instruction which writes `register` brings there in front of `insns[at]`.
+fn only(factory: &mut InstructionInfoFactory, insns: &[Instruction], at: usize, register: Register) -> Option<u64> {
+    if insns.len() > MOST {
+        return None;
+    }
+    let mut setters = insns.iter().enumerate().filter(|(_, ins)| writes(factory, ins, register));
+    let (first, set) = setters.next()?;
+    let restores = |ins: &Instruction| ins.mnemonic() == Mnemonic::Pop;
+    let alone = setters.all(|(index, ins)| index > at && restores(ins));
+    (alone && first < at).then(|| brought(set)).flatten()
 }
 
 /// The same for `insns[at]` without the state of the listing: `lea` sets the register shortly before, and no
@@ -54,20 +99,15 @@ pub fn before(insns: &[Instruction], at: usize, is_target: &dyn Fn(usize) -> boo
     for index in (at.saturating_sub(NEAR)..at).rev() {
         let set = &insns[index];
         if is_target(index + 1) || set.flow_control() != FlowControl::Next {
-            return None;
+            break;
         }
-        let writes = factory.info(set).used_registers().iter().any(|used| {
-            used.register().full_register() == base.full_register()
-                && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
-        });
-        if writes {
+        if writes(&mut factory, set, base.full_register()) {
             // `lea edx, [..]` cuts the address in code of 64 bits.
-            let brings = set.mnemonic() == Mnemonic::Lea && set.op0_register() == base;
-            let place = crate::scan::memory_address(set).filter(|_| brings)?;
-            return Some(sum(place, ins));
+            let brings = set.op0_register() == base || set.mnemonic() == Mnemonic::Mov;
+            return Some(sum(brought(set).filter(|_| brings)?, ins));
         }
     }
-    None
+    only(&mut factory, insns, at, base.full_register()).map(|place| sum(place, ins))
 }
 
 /// The address in the text of a load from a fixed place: `*(u64 *)(0x4250f8)`.
@@ -91,8 +131,14 @@ mod tests {
         let code = [0x48, 0x8d, 0x15, 0, 1, 0, 0, 0x66, 0x0f, 0x28, 0xc8, 0x66, 0x0f, 0x54, 0x4a, 0x08];
         let insns = decoded(&code);
         assert_eq!(before(&insns, 2, &|_| false), Some(0x1107 + 8));
-        // A loop that begins behind the `lea` can come with another address.
-        assert_eq!(before(&insns, 2, &|index| index == 1), None);
+        // A loop that begins behind the `lea` has the address too, as nothing else writes the register.
+        assert_eq!(before(&insns, 2, &|index| index == 1), Some(0x1107 + 8));
+        // lea rdx, [rip+0x100]; andpd xmm1, [rdx]; add rdx, 8
+        let steps = [0x48, 0x8d, 0x15, 0, 1, 0, 0, 0x66, 0x0f, 0x54, 0x0a, 0x48, 0x83, 0xc2, 0x08];
+        assert_eq!(before(&decoded(&steps), 1, &|index| index == 1), None);
+        // mov edx, 0x2000; andpd xmm1, [rdx]
+        let moved = [0xba, 0, 0x20, 0, 0, 0x66, 0x0f, 0x54, 0x0a];
+        assert_eq!(before(&decoded(&moved), 1, &|_| false), Some(0x2000));
         // lea edx, [rip+0x100]; andpd xmm1, [rdx], and lea rdx, [rip+0x100]; andpd xmm1, [edx]
         let short = [0x8d, 0x15, 0, 1, 0, 0, 0x66, 0x0f, 0x54, 0x0a];
         assert_eq!(before(&decoded(&short), 1, &|_| false), None);

@@ -80,6 +80,8 @@ pub struct SsaCfg {
     pub rdx_returned: bool,
     /// The floating-point arguments and results of the calls, by the address of the call.
     pub call_floats: HashMap<u64, crate::call_floats::CallFloats>,
+    /// What the x87 stack holds, in a function that has to do with it.
+    pub fpu: Option<crate::fpu::Stack>,
     pub returns_byte: bool,
     pub left: crate::call_floats::Left,
 }
@@ -277,7 +279,7 @@ impl SsaCfg {
     pub fn analyze(image: &Image, runtime: &RuntimeMap, function: &Range<u64>, sig: &FnSig, jt: &[Table]) -> Self {
         let caller_stats = runtime.caller_stats(image, function.start);
         let rax_proven_unused = caller_stats.rax_proven_unused();
-        let stack = StackFrame::analyze(image, function, sig, jt);
+        let mut stack = StackFrame::analyze(image, function, sig, jt);
         let Some(graph) = SsaGraph::build(image, runtime, function, sig, jt, caller_stats, rax_proven_unused) else {
             return Self { stack, caller_stats, rax_proven_unused, ..Self::default() };
         };
@@ -290,6 +292,11 @@ impl SsaCfg {
                 ..InsnMeta::default()
             })
             .collect();
+        stack.numbers = crate::stack_numbers::find(&graph.insns, &stack.norm_by_ip);
+        let mut fpu = graph.fpu;
+        if let Some(fpu) = &mut fpu {
+            fpu.find_words(&graph.insns, &stack.norm_by_ip);
+        }
         let mut out = Self {
             insns: graph.insns,
             metas: Vec::new(),
@@ -300,11 +307,15 @@ impl SsaCfg {
             rax_proven_unused,
             rdx_returned: graph.rdx_returned,
             call_floats: graph.call_floats,
+            fpu,
             returns_byte: graph.returns_byte,
             left: graph.left,
         };
         out.solve_webs(&graph.rws, &graph.block_ranges, &graph.succs, &graph.live_out, sig, &mut metas);
         out.metas = metas;
+        if let Some(fpu) = &mut out.fpu {
+            fpu.find_word_parts(&out.insns, &out.metas);
+        }
         out
     }
 

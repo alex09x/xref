@@ -44,7 +44,8 @@ fn asks_constant(test: &str) -> bool {
 /// Whether `text` is a number such as `-1.25f`.
 pub fn is_constant(text: &str) -> bool {
     let number = text.strip_prefix('-').unwrap_or(text);
-    number.starts_with(|first: char| first.is_ascii_digit()) && number.trim_end_matches('f').parse::<f64>().is_ok()
+    number.starts_with(|first: char| first.is_ascii_digit())
+        && number.trim_end_matches(['f', 'L']).parse::<f64>().is_ok()
 }
 
 /// `(isnan(a) || isnan(a))`, as `ucomisd xmm0, xmm0; jp` prints, is `isnan(a)`, and so is
@@ -137,6 +138,7 @@ mod tests {
         assert_eq!(simplify("x = ((isnan(a) || isnan(a)) || c);"), "x = (isnan(a) || c);");
         assert_eq!(simplify("if (isnan(a) || isnan(0.5)) break;"), "if (isnan(a)) break;");
         assert_eq!(simplify("x = !(isnan(-2.0f) || isnan(b)) && c;"), "x = !isnan(b) && c;");
+        assert_eq!(simplify("if (isnan(a) || isnan(1e30L)) break;"), "if (isnan(a)) break;");
         let two = "if (isnan(a) || isnan(b)) {";
         assert_eq!(simplify(two), two);
     }

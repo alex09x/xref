@@ -85,6 +85,7 @@ pub fn loads(ins: &Instruction) -> bool {
             | Mnemonic::Movupd
             | Mnemonic::Movups
             | Mnemonic::Movq
+            | Mnemonic::Vmovq
             | Mnemonic::Movdqa
             | Mnemonic::Movdqu
     );
@@ -179,7 +180,7 @@ fn instruction_at(ctx: &FnCtx<'_>, ip: u64) -> Option<Instruction> {
 /// whose value pseudo-C named after the load that filled it (`fp_<ip>`), when that load read one.
 fn operand_constant(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index: u32, ty: &str) -> Option<u64> {
     match ins.op_kind(index) {
-        OpKind::Memory => constant(ctx.image, super::address::known(state, ins)?, ty),
+        OpKind::Memory => constant(ctx.image, super::address::known(ctx, state, ins)?, ty),
         OpKind::Register => {
             let register = crate::sig::xmm::xmm_index(ins.op_register(index));
             let held = ctx.xmm_live.zip(register).and_then(|(live, register)| live.masks.at(ins.ip(), register));
@@ -216,6 +217,111 @@ fn is_number(insns: &[Instruction], at: usize, register: Register) -> bool {
         .is_some_and(|ins| super::lifted_type(ins).or_else(|| result_width(ins.mnemonic())).is_some())
 }
 
+/// Whether the operand `index` of `insns[at]` is no constant.
+fn is_value(image: &Image, insns: &[Instruction], at: usize, index: u32) -> bool {
+    let ins = &insns[at];
+    let address = if ins.op_kind(index) == OpKind::Memory {
+        super::address::before(insns, at, &|_| false)
+    } else {
+        let load = super::select::last_write(insns, at, ins.op_register(index).full_register());
+        load.filter(|&load| loads(&insns[load])).and_then(|load| super::address::before(insns, load, &|_| false))
+    };
+    !address.is_some_and(|address| is_mask(image, address))
+}
+
+/// Whether `ins` leaves more than one number in its `xmm` register: a load of 16 bytes, or an operation with all
+/// lanes. What the code puts aside on the stack with all of its register is one number.
+fn is_packed(ins: &Instruction) -> bool {
+    let name = format!("{:?}", ins.mnemonic()).to_ascii_lowercase();
+    let name = name.strip_prefix('v').unwrap_or(&name);
+    let moves = super::legacy(ins.mnemonic());
+    let moves = matches!(
+        moves,
+        Mnemonic::Movaps | Mnemonic::Movapd | Mnemonic::Movups | Mnemonic::Movupd | Mnemonic::Movdqa | Mnemonic::Movdqu
+    );
+    if moves {
+        let stack = matches!(ins.memory_base().full_register(), Register::RSP | Register::RBP);
+        return ins.op1_kind() == OpKind::Memory && !stack && crate::scan::memory_address(ins).is_none();
+    }
+    let lanes =
+        ["add", "sub", "mul", "div", "min", "max", "sqrt", "unpck", "shuf", "hadd", "round", "cvt", "pshuf", "punpck"];
+    let integers = ["padd", "psub", "pmul", "psll", "psrl", "psra", "pcmp"];
+    integers.iter().any(|start| name.starts_with(start))
+        || lanes.iter().any(|start| name.starts_with(start))
+            && (name.ends_with("ps") || name.ends_with("pd") || name.starts_with('p'))
+}
+
+/// Whether the operand `index` of `insns[at]` has more than one number, as far as the code right before says.
+fn has_lanes(insns: &[Instruction], at: usize, index: u32) -> bool {
+    let ins = &insns[at];
+    if ins.op_kind(index) == OpKind::Memory {
+        let stack = matches!(ins.memory_base().full_register(), Register::RSP | Register::RBP);
+        return !stack && ins.memory_size().size() == 16;
+    }
+    let register = ins.op_register(index).full_register();
+    super::select::last_write(insns, at, register).is_some_and(|set| {
+        let copied = crate::sig::xmm::is_reg_copy(&insns[set]) && set > 0;
+        is_packed(&insns[set]) || copied && has_lanes(insns, set, 1)
+    })
+}
+
+/// Whether `text` is a value of 16 bytes.
+fn is_wide(ctx: &FnCtx<'_>, text: &str) -> bool {
+    text.starts_with("*(u128 *)")
+        || text.starts_with("((u128)")
+        || text.starts_with("wide_")
+        || ctx.types.declared_type(text) == Some("u128")
+}
+
+/// The 16 bytes of the constant operand `index`.
+fn whole_constant(ctx: &FnCtx<'_>, state: &State, ins: &Instruction, index: u32) -> Option<u128> {
+    let address = if ins.op_kind(index) == OpKind::Memory {
+        super::address::known(ctx, state, ins)?
+    } else {
+        let register = crate::sig::xmm::xmm_index(ins.op_register(index));
+        let held = ctx.xmm_live.zip(register).and_then(|(live, register)| live.masks.at(ins.ip(), register));
+        held.or_else(|| {
+            let load = super::select::last_write(
+                &ctx.ssa.insns,
+                ctx.ssa.ip_to_idx.get(&ins.ip()).copied()?,
+                ins.op_register(index).full_register(),
+            )?;
+            let load = &ctx.ssa.insns[load];
+            loads(load).then(|| rip_memory_address(load)).flatten()
+        })?
+    };
+    Some(u128::from_le_bytes(ctx.image.read(address, 16)?.try_into().ok()?))
+}
+
+/// Lifts an operation of a mask with a value of 16 bytes: `movups xmm0, [rdi]; andps xmm0, [mask]` takes the sign
+/// from two doubles or from four floats, so it is no `fabs` of one number (#576).
+fn with_lanes(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    ins: &Instruction,
+    (operation, value_index, mask_index): (Operation, u32, u32),
+    block: &mut crate::cfg::Block,
+) -> bool {
+    let value = ctx.op(state, ins, value_index);
+    let Some(bits) = whole_constant(ctx, state, ins, mask_index).filter(|_| is_wide(ctx, &value)) else {
+        // The register has them, and no text says which.
+        crate::bit_ops::comment(ctx, state, ins, block);
+        return true;
+    };
+    let (high, low) = ((bits >> 64) & u128::from(u64::MAX), bits & u128::from(u64::MAX));
+    let mask = format!("((u128){high:#x} << 64 | {low:#x})");
+    let (not, operator) = match operation {
+        Operation::Xor => ("", '^'),
+        Operation::And => ("", '&'),
+        Operation::AndNot => ("~", '&'),
+        Operation::Or => ("", '|'),
+    };
+    let name = format!("wide_{:x}", ins.ip());
+    block.stmts.push(format!("u128 {name} = ({} {operator} {not}{mask});", crate::simplify::grouped(&value)));
+    super::select::hold(state, ins.op0_register(), name);
+    true
+}
+
 fn by_constant(image: &Image, insns: &[Instruction], at: usize) -> Option<&'static str> {
     let ins = &insns[at];
     let (operation, types) = kind(ins.mnemonic())?;
@@ -224,6 +330,9 @@ fn by_constant(image: &Image, insns: &[Instruction], at: usize) -> Option<&'stat
     }
     let (left, right) = sources(ins);
     let mut registers = [right, left].into_iter().filter(|&index| ins.op_kind(index) == OpKind::Register);
+    if (left..=right).any(|index| is_value(image, insns, at, index) && has_lanes(insns, at, index)) {
+        return None;
+    }
     if integer(ins.mnemonic()) && !registers.any(|index| is_number(insns, at, ins.op_register(index).full_register())) {
         return None;
     }
@@ -297,6 +406,10 @@ pub fn step(
     });
     let Some((mask, value_index, ty)) = found else { return false };
     let value = ctx.op(state, ins, value_index);
+    if is_wide(ctx, &value) || !value.starts_with("fp_") && has_lanes(&ctx.ssa.insns, ins_idx, value_index) {
+        let mask_index = if value_index == left { right } else { left };
+        return with_lanes(ctx, state, ins, (operation, value_index, mask_index), block);
+    }
     // Integer vector code flips the top bit too (to compare unsigned with signed compares): the
     // integer forms negate only a value pseudo-C holds as a float.
     let number = || {

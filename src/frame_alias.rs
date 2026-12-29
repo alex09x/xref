@@ -15,10 +15,41 @@
 
 use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
+/// Reads `[rax+N]` as `[rsp+N]` behind `mov rax, rsp`, as far as both stay in a straight run of code: clang
+/// stores the stack arguments of a call this way without optimization.
+fn copies(insns: &mut [Instruction]) {
+    let mut factory = iced_x86::InstructionInfoFactory::new();
+    for set in 0..insns.len() {
+        let copy = insns[set].op0_register();
+        let copies = insns[set].mnemonic() == Mnemonic::Mov
+            && insns[set].op1_register().full_register() == Register::RSP
+            && insns[set].op0_kind() == OpKind::Register
+            && copy.size() == insns[set].op1_register().size()
+            && copy.full_register() != Register::RBP;
+        if !copies {
+            continue;
+        }
+        let stack = insns[set].op1_register();
+        for ins in &mut insns[set + 1..] {
+            if ins.memory_base() == copy && ins.memory_index() != copy {
+                ins.set_memory_base(stack);
+            }
+            let writes = factory.info(ins).used_registers().iter().any(|used| {
+                [copy, stack].iter().any(|reg| reg.full_register() == used.register().full_register())
+                    && !matches!(used.access(), iced_x86::OpAccess::Read | iced_x86::OpAccess::CondRead)
+            });
+            if writes || ins.flow_control() != iced_x86::FlowControl::Next {
+                break;
+            }
+        }
+    }
+}
+
 /// `insns` (a function's, from its start) with `[rbp+N]` read as `[rsp+N]` when the prologue sets
 /// `rbp` from `rsp` right after allocating the frame and nothing after it but the epilogue's `pop`
 /// writes `rbp` or moves `rsp`.
 pub fn canonical(insns: &mut [Instruction]) {
+    copies(insns);
     let Some(set) = frame_set(insns) else { return };
     let mut factory = iced_x86::InstructionInfoFactory::new();
     // Only the epilogue may write rbp (`pop rbp`) or move rsp (`lea rsp, [rbp+N]`, `add rsp, N`,

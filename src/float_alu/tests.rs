@@ -115,10 +115,10 @@ fn a_double_load_from_constant_code_reads_as_a_literal_and_an_integer_load_does_
     let decode = |bytes: &[u8]| iced_x86::Decoder::with_ip(64, bytes, 0x1000, iced_x86::DecoderOptions::NONE).decode();
     let movsd = decode(&[0xf2, 0x0f, 0x10, 0x05, 0xf8, 0x2f, 0, 0]);
     let image = image_with_load_segment(30.0, false, true);
-    assert_eq!(operand(&image, &movsd, 1, "*(u64 *)0x4000".to_owned()), "30.0");
+    assert_eq!(operand(&image, &movsd, 1, "*(u64 *)0x4000".to_owned(), None), "30.0");
     // cvtsi2sd xmm0, qword [rip+...] reads an integer: it stays a load.
     let cvt = decode(&[0xf2, 0x48, 0x0f, 0x2a, 0x05, 0xf7, 0x2f, 0, 0]);
-    assert_eq!(operand(&image, &cvt, 1, "*(u64 *)0x4000".to_owned()), "*(u64 *)0x4000");
+    assert_eq!(operand(&image, &cvt, 1, "*(u64 *)0x4000".to_owned(), None), "*(u64 *)0x4000");
 }
 
 #[test]
@@ -132,7 +132,7 @@ fn integer_conversion_memory_operands_are_not_reinterpreted_as_double_literals()
     .decode();
     let image = image_with_load_segment(1000.0, false, false);
     let integer_operand = "*(u64 *)0x4000".to_owned();
-    assert_eq!(operand(&image, &instruction, 1, integer_operand.clone()), integer_operand);
+    assert_eq!(operand(&image, &instruction, 1, integer_operand.clone(), None), integer_operand);
 }
 
 #[test]

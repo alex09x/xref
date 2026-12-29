@@ -88,6 +88,13 @@ fn number_in(
     crate::float_alu::masked_type(image, insns, set_at).or_else(|| crate::sig::xmm::result_width(set.mnemonic()))
 }
 
+/// Whether `ins` stores the lower 8 bytes of a register, a number or anything else.
+pub fn stores_half(ins: &Instruction) -> bool {
+    use Mnemonic as M;
+    let moves = matches!(ins.mnemonic(), M::Movlps | M::Movlpd | M::Vmovlps | M::Vmovlpd | M::Movq | M::Vmovq);
+    moves && ins.op0_kind() == OpKind::Memory && reg_operand(ins, 1).is_some()
+}
+
 /// Whether `ins` moves 16 bytes between a register and memory.
 fn is_whole_move(ins: &Instruction) -> bool {
     use Mnemonic as M;
@@ -135,6 +142,9 @@ pub fn numbers(
     let mut found: HashMap<i64, Option<&'static str>> = HashMap::new();
     for (index, ins) in ssa.insns.iter().enumerate() {
         let Some(&at) = ssa.stack.norm_by_ip.get(&ins.ip()) else { continue };
+        if ssa.stack.numbers.contains_key(&at) {
+            continue;
+        }
         // 0 has the same bits in every type.
         if ins.mnemonic() == Mnemonic::Mov && crate::scan::immediates(ins).next() == Some(0) {
             continue;
@@ -144,6 +154,8 @@ pub fn numbers(
             if ins.op0_kind() == OpKind::Register || ssa.stack.split.contains(&at) {
                 continue;
             }
+            reg_operand(ins, 1).and_then(|register| number_in(image, &ssa.insns, index, register, params))
+        } else if stores_half(ins) {
             reg_operand(ins, 1).and_then(|register| number_in(image, &ssa.insns, index, register, params))
         } else {
             let ty = crate::float_alu::memory_number(ins)
@@ -157,7 +169,8 @@ pub fn numbers(
         let entry = found.entry(at).or_insert(ty);
         *entry = entry.filter(|&known| Some(known) == ty);
     }
-    found.into_iter().filter_map(|(at, ty)| Some((at, ty?)))
+    let whole: Vec<_> = ssa.stack.numbers.iter().map(|(&at, &ty)| (at, ty)).collect();
+    found.into_iter().filter_map(|(at, ty)| Some((at, ty?))).chain(whole)
 }
 
 /// `address` as the address 8 bytes further on; `number` writes an offset.
@@ -245,7 +258,9 @@ pub fn keep_old(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, name: &st
             .iter()
             .find(|next| next.rflags_read() | next.rflags_modified() != 0)
             .is_some_and(|next| next.rflags_read() != 0);
-    let Some(ty) = ctx.types.declared_type(name).filter(|_| flags || !registers.is_empty()) else { return };
+    let passed = state.passed().any(|text| reads(text));
+    let needed = flags || passed || !registers.is_empty();
+    let Some(ty) = ctx.types.declared_type(name).filter(|_| needed) else { return };
     // A move of 16 bytes can change two slots.
     let first = format!("old_{:x}", ins.ip());
     let taken = lines.iter().any(|line| line.contains(&format!("{first} = ")));
@@ -253,6 +268,12 @@ pub fn keep_old(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, name: &st
     lines.push(format!("{ty} {old} = {name};"));
     if ty == "f32" {
         state.singles.insert(old.clone());
+    }
+    if ty.starts_with('f') {
+        std::rc::Rc::make_mut(&mut state.numbers).insert(old.clone());
+    }
+    for text in state.passed() {
+        *text = crate::idents::replace_ident(text, name, &old);
     }
     for register in registers {
         if let Some(text) = state.regs.get_mut(&register) {

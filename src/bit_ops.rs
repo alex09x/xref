@@ -62,7 +62,7 @@ pub fn sets_known_flags(ins: &Instruction) -> bool {
                 | M::Stc
                 | M::Clc
         )
-        || crate::float_alu::x87::sets_flags(ins.mnemonic())
+        || crate::float_alu::sets_flags(ins.mnemonic())
 }
 
 pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
@@ -72,7 +72,9 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         Mnemonic::Cmpxchg => exchange(ctx, state, ins, ins_idx, block),
         Mnemonic::Rol | Mnemonic::Ror => rotate(ctx, state, ins, ins_idx, block),
         Mnemonic::Shld | Mnemonic::Shrd => double_shift(ctx, state, ins, ins_idx, block),
-        Mnemonic::Xadd | Mnemonic::Xchg => old_value(ctx, state, ins, ins_idx, block),
+        Mnemonic::Xadd | Mnemonic::Xchg => {
+            swap(ctx, state, ins, ins_idx, block) || old_value(ctx, state, ins, ins_idx, block)
+        }
         Mnemonic::Stc | Mnemonic::Clc => {
             // The other flags stay: `test edx, edx; stc; je`.
             let known = if ins.mnemonic() == Mnemonic::Stc { ("1", "0") } else { ("0", "1") };
@@ -318,6 +320,19 @@ fn exchange(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
         (done.clone(), format!("!{done}"))
     };
     state.flags = Some(Flags::known(None, Some((set, clear))));
+    true
+}
+
+/// `xchg rdi, rsi`: each register gets what the other one had (#579).
+fn swap(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) -> bool {
+    let registers = [0, 1].map(|operand| ins.op_register(operand));
+    let whole = registers.iter().all(|register| register.is_gpr32() || register.is_gpr64());
+    if ins.mnemonic() != Mnemonic::Xchg || !whole {
+        return false;
+    }
+    let [one, other] = [0, 1].map(|operand| ctx.exact_op(state, ins, operand));
+    let values = [(registers[0], other), (registers[1], one)].map(|(register, text)| (register.full_register(), text));
+    crate::string_ops::leave(ctx, state, ins, ins_idx, values.into(), block);
     true
 }
 

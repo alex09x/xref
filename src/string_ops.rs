@@ -98,7 +98,7 @@ fn stands_in(ctx: &FnCtx<'_>, web: usize, ins_idx: usize, text: &str) -> bool {
 
 /// `values` for the registers after the instruction, each when the code reads it. `rcx` comes last: the
 /// others are computed with the count from before.
-fn leave(
+pub fn leave(
     ctx: &FnCtx<'_>,
     state: &mut State,
     ins: &Instruction,
@@ -200,13 +200,38 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usiz
     }
     let (known, unknown): (Vec<_>, Vec<_>) = moved.into_iter().partition(|(_, text)| !text.is_empty());
     leave(ctx, state, ins, ins_idx, known, block);
+    let what = crate::scan::format(ins);
+    let what = what.split(" [").next().unwrap_or_default();
     for (register, _) in unknown {
-        let Some(web) = left(ctx, register, ins_idx) else { continue };
-        let name = ctx.ssa.webs[web].name.clone();
-        let what = crate::scan::format(ins);
-        let what = what.split(" [").next().unwrap_or_default();
-        block.stmts.push(format!("{name} = {}; /* after {what} */", reg_name(register)));
-        state.regs.insert(register, name);
+        name_result(ctx, state, (register, ins_idx), what, block);
     }
     true
+}
+
+/// `v_1 = eax; /* after cpuid */`: the variable of `register` has what an instruction left there that is only
+/// a comment in the listing.
+fn name_result(
+    ctx: &FnCtx<'_>,
+    state: &mut State,
+    (register, ins_idx): (Register, usize),
+    what: &str,
+    block: &mut Block,
+) {
+    let Some(web) = left(ctx, register, ins_idx) else { return };
+    let name = ctx.ssa.webs[web].name.clone();
+    block.stmts.push(format!("{name} = {}; /* after {what} */", reg_name(register)));
+    state.inline_regs.remove(&register);
+    state.regs.insert(register, name);
+}
+
+/// Names the general registers that `ins`, a comment in the listing, has changed (#579).
+pub fn name_results(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, ins_idx: usize, block: &mut Block) {
+    let what = format!("{:?}", ins.mnemonic()).to_ascii_lowercase();
+    let webs = ctx.ssa.webs.iter().filter(|web| web.defs.contains(&ins_idx));
+    let mut registers: Vec<Register> = webs.map(|web| web.reg).collect();
+    registers.sort_unstable();
+    registers.dedup();
+    for register in registers {
+        name_result(ctx, state, (register, ins_idx), &what, block);
+    }
 }

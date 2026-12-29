@@ -284,11 +284,14 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A float parameter register reads as its `arg_fN` variable: unwritten at the entry, and every
     // block end of a float-ABI function assigns live xmm values back to it (`XmmLive::flush`).
     let homes: Vec<_> = sig.float_params.iter().map(|p| (p.reg(), p.name())).collect();
+    let numbers = std::rc::Rc::new(ctx.types.numbers());
     let mut state = State {
         in_prologue: from.is_none(),
+        numbers: std::rc::Rc::clone(&numbers),
         uses_fp: sig.uses_fp,
         stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
         stack: ssa.stack.spill_to_arg.clone(),
+        x87: ssa.fpu.as_ref().map(|stack| stack.at_entry(shown.start)).unwrap_or_default(),
         homes: homes.clone(),
         ..State::default()
     };
@@ -322,12 +325,14 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
                 .filter(|(seen, _)| pred_counts.get(&ip).is_some_and(|&tot| *seen == tot))
                 .and_then(|(_, fl)| fl.clone());
             let base = State {
+                numbers: std::rc::Rc::clone(&numbers),
                 const_saved: std::mem::take(&mut old.const_saved),
                 fn_saved: std::mem::take(&mut old.fn_saved),
                 stack: ssa.stack.spill_to_arg.clone(),
                 uses_fp: sig.uses_fp,
                 stack_arg_first: crate::abi::stack_arg_first(&sig.regs),
                 flags: merged_flags,
+                x87: ssa.fpu.as_ref().map(|stack| stack.at_entry(ip)).unwrap_or_default(),
                 homes: homes.clone(),
                 ..State::default()
             };
@@ -390,8 +395,9 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
         };
         crate::const_tests::fold(&mut blocks, &last, f.end, &asked);
     }
-    let fold_floats = float_abi && !partial_slice && only_paths_to.is_none();
-    let text = body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats));
+    let fold_floats = (float_abi || ssa.fpu.is_some()) && !partial_slice && only_paths_to.is_none();
+    let x87_parameters = ssa.fpu.as_ref().map(|stack| stack.parameters);
+    let text = body::finish_c_body(&ssa, &tf, (&f, &shown), blocks, keep_gotos, (&homes, fold_floats, x87_parameters));
     // A parity test before an ordered float comparison adds nothing in C.
     let text = crate::float_alu::truth::simplify(&crate::float_alu::guards::simplify(&text));
     // A multiply by a magic number and shifts that divide by a constant.

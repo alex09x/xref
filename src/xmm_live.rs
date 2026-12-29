@@ -239,11 +239,7 @@ impl XmmLive {
         };
         if let Some(flags) = state.flags.as_mut() {
             for (z, home, _) in &pending {
-                let mut texts: Vec<&mut String> = vec![&mut flags.lhs, &mut flags.rhs];
-                if let Some((a, b)) = flags.ovf.as_mut() {
-                    texts.extend([a, b]);
-                }
-                texts.extend(flags.carry.as_mut());
+                let texts: Vec<&mut String> = flags.texts().collect();
                 if texts.iter().any(|t| mentions(t, home)) {
                     let snap = snapshot(*z, home, lines);
                     for t in texts {

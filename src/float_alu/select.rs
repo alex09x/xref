@@ -183,7 +183,7 @@ fn operand(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, index: u32, ty
     if ins.op_kind(index) != OpKind::Memory {
         return None;
     }
-    let Some(address) = super::address::known(state, ins) else {
+    let Some(address) = super::address::known(ctx, state, ins) else {
         // A number that is on the stack with all of its register.
         let text = ctx.op(state, ins, index);
         return (ctx.types.declared_type(&text) == Some(ty)).then_some(text);
@@ -230,7 +230,7 @@ fn compare(ctx: &FnCtx<'_>, state: &mut State, ins: &Instruction, block: &mut Bl
     let Ok(code) = ins.try_immediate(ins.op_count() - 1) else { return false };
     let a = ctx.op(state, ins, first);
     let b = ctx.op(state, ins, first + 1);
-    let b = super::lift_operand_as(ctx.image, ins, first + 1, b, ty);
+    let b = super::lift_operand_as(ctx.image, ins, first + 1, b, ty, super::address::known(ctx, state, ins));
     let number = |text: String| if text == "0" { zero(ty).to_owned() } else { super::from_bits(ctx, text, ty) };
     if b.contains("u128") {
         return false;

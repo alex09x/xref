@@ -31,6 +31,8 @@ pub struct Place {
     /// The function reads only this many bytes of the argument, always from its start: the name stands
     /// for them.
     pub whole: bool,
+    /// The argument is a number that takes more than one place, and `inside` counts from the start of it.
+    pub number: bool,
 }
 
 impl Place {
@@ -39,7 +41,7 @@ impl Place {
         let ptr = crate::abi::ptr();
         let above = from_entry - ptr - i64::try_from(crate::abi::shadow()).unwrap_or(0);
         let index = usize::try_from(above.div_euclid(ptr)).ok()?;
-        (above < MOST * ptr).then_some(Self { index, inside: above.rem_euclid(ptr), whole: false })
+        (above < MOST * ptr).then_some(Self { index, inside: above.rem_euclid(ptr), ..Self::default() })
     }
 
     /// The distance of the place from `rsp` at the entry.
@@ -56,6 +58,8 @@ pub struct StackArgs {
     pub places: HashMap<u64, Place>,
     /// The type of each argument.
     pub types: BTreeMap<usize, &'static str>,
+    /// Those that take more than one place of the stack.
+    numbers: BTreeMap<usize, &'static str>,
     /// The arguments of which the function only takes the address: a record, or the first of the
     /// arguments that a function with a variable number of them (`printf`) looks for on the stack.
     pub taken: BTreeSet<usize>,
@@ -85,6 +89,27 @@ fn scalar(size: MemorySize) -> Option<&'static str> {
         (_, 2) => Some("u16"),
         (_, 4) => Some("u32"),
         _ => None,
+    }
+}
+
+/// The type of the number that takes more than one place of the stack: a `long double`, and a `double` in 32-bit
+/// code (#578).
+fn wide(size: MemorySize) -> Option<&'static str> {
+    let ty = crate::fpu::lift::memory_type(size).filter(|ty| ty.starts_with('f'))?;
+    (places(ty) > 1).then_some(ty)
+}
+
+/// The number in `numbers` that has the place `index`.
+fn number_at(numbers: &BTreeMap<usize, &'static str>, index: usize) -> Option<usize> {
+    numbers.range(..=index).next_back().filter(|(start, ty)| index < *start + places(ty)).map(|(&start, _)| start)
+}
+
+/// How many places of the stack an argument of the type `ty` takes.
+pub fn places(ty: &str) -> usize {
+    match (ty, crate::abi::ptr()) {
+        ("f80", 4) => 3,
+        ("f80", _) | ("f64", 4) => 2,
+        _ => 1,
     }
 }
 
@@ -165,6 +190,14 @@ fn overwritten(code: Code<'_>, accesses: &BTreeMap<usize, Access>) -> Vec<Option
     entry
 }
 
+/// The instructions that load a whole place, by their index, with the argument there.
+fn whole_reads(accesses: &BTreeMap<usize, Access>) -> Vec<(usize, usize)> {
+    let whole = |access: &Access| {
+        !access.stores && access.place.inside == 0 && i64::try_from(access.size) == Ok(crate::abi::ptr())
+    };
+    accesses.iter().filter(|(_, access)| whole(access)).map(|(&index, access)| (index, access.place.index)).collect()
+}
+
 impl StackArgs {
     pub fn read(image: &Image, code: Code<'_>, function: &Range<u64>, prologue: &Prologue) -> Self {
         let ptr = crate::abi::ptr();
@@ -198,6 +231,7 @@ impl StackArgs {
         let entry = overwritten(code, &accesses);
         let mut parts: BTreeMap<usize, BTreeSet<Part>> = BTreeMap::new();
         let mut replaced = Vec::with_capacity(entry.len());
+        let mut numbers: BTreeMap<usize, &'static str> = BTreeMap::new();
         for (block, entry) in entry.into_iter().enumerate() {
             let mut gone = entry.unwrap_or_default();
             for index in code.block(block) {
@@ -208,6 +242,11 @@ impl StackArgs {
                 if stores {
                     gone.add(access);
                 } else if !gone.has(access) {
+                    let number = wide(code.insns[index].memory_size()).filter(|_| place.inside == 0);
+                    if let Some(ty) = number {
+                        numbers.insert(place.index, ty);
+                        continue;
+                    }
                     let part = if last > place.index {
                         (0, 0, None)
                     } else {
@@ -220,6 +259,14 @@ impl StackArgs {
             }
             replaced.push(gone);
         }
+        for (argument, ty) in crate::stack_numbers::copied(code.insns, &whole_reads(&accesses)) {
+            numbers.entry(argument).or_insert(ty);
+        }
+        // Two numbers do not share a place.
+        let whole: Vec<usize> = numbers.keys().copied().collect();
+        numbers.retain(|&argument, ty| !whole.iter().any(|&other| other > argument && other < argument + places(ty)));
+        // What else reads the places of a number takes a part of it.
+        parts.retain(|&argument, _| number_at(&numbers, argument).is_none());
         let seen = |(&index, access): (&usize, &Access)| (code.insns[index].ip(), access.place, access.size);
         let seen = accesses.iter().map(seen).collect();
         let whole = whole_type();
@@ -229,10 +276,11 @@ impl StackArgs {
         for (&argument, parts) in &parts {
             let mut parts = parts.iter();
             let only = parts.next().filter(|_| parts.next().is_none()).filter(|&&(at, size, _)| at == 0 && size > 0);
-            let ty = only.and_then(|&(_, size, ty)| ty.filter(|ty| size < ptr || *ty == "f64"));
+            let ty = only.and_then(|&(_, size, ty)| ty.filter(|ty| size < ptr || ty.starts_with('f')));
             types.insert(argument, ty.unwrap_or(whole));
         }
-        let mut args = Self { types, taken, seen, replaced, ..Self::default() };
+        types.extend(&numbers);
+        let mut args = Self { types, numbers, taken, seen, replaced, ..Self::default() };
         for argument in args.indexes() {
             args.name_places(argument);
         }
@@ -250,8 +298,47 @@ impl StackArgs {
         }
     }
 
+    /// Two pushes of the function's own argument in front of a call pass the number that the callee takes; `insns`
+    /// end at the call.
+    pub fn push_on(&mut self, insns: &[Instruction], callee: &BTreeMap<usize, &'static str>) {
+        const NEAR: usize = 24;
+        if !callee.values().any(|ty| places(ty) > 1) {
+            return;
+        }
+        let near = insns.iter().rev().take(NEAR);
+        let near = near.take_while(|ins| ins.flow_control() == iced_x86::FlowControl::Next);
+        let own = |ins: &Instruction| {
+            let place = self.seen.iter().find(|(ip, ..)| *ip == ins.ip()).map(|(_, place, _)| place)?;
+            (place.inside == 0).then_some(place.index)
+        };
+        let pushed: Vec<Option<usize>> = near.filter(|ins| ins.mnemonic() == Mnemonic::Push).map(own).collect();
+        for (&index, ty) in callee.iter().filter(|(_, ty)| places(ty) > 1) {
+            let Some(parts) = pushed.get(index..index + places(ty)) else { continue };
+            let Some(first) = parts[0] else { continue };
+            if (first..).zip(parts).any(|(argument, part)| *part != Some(argument)) || self.numbers.contains_key(&first)
+            {
+                continue;
+            }
+            self.types.retain(|argument, _| !(first..first + places(ty)).contains(argument));
+            self.types.insert(first, ty);
+            self.numbers.insert(first, ty);
+            self.name_places(first);
+        }
+    }
+
     /// Each instruction that names a place of `argument` prints the argument.
     fn name_places(&mut self, argument: usize) {
+        if let Some(ty) = self.numbers.get(&argument) {
+            let ptr = crate::abi::ptr();
+            let own = self.seen.iter().filter(|(_, place, _)| (argument..argument + places(ty)).contains(&place.index));
+            let own = own.map(|&(ip, place, size)| {
+                let inside = i64::try_from(place.index - argument).unwrap_or(0) * ptr + place.inside;
+                let whole = inside == 0 && (size == bytes(ty) || size == 0);
+                (ip, Place { index: argument, inside, whole, number: true })
+            });
+            self.places.extend(own);
+            return;
+        }
         let small = self.types.get(&argument).filter(|ty| **ty != whole_type()).map(|ty| bytes(ty));
         let named = self.seen.iter().filter(|(_, place, _)| place.index == argument);
         let whole = |size: usize| small.is_some_and(|bytes| size == 0 || size >= bytes);
@@ -261,6 +348,11 @@ impl StackArgs {
     /// How many bytes the function reads of `argument`.
     pub fn size(&self, argument: usize) -> i64 {
         self.types.get(&argument).map_or(0, |ty| i64::try_from(bytes(ty)).unwrap_or(0))
+    }
+
+    /// How many places of the stack the arguments take.
+    pub fn count(&self) -> usize {
+        self.types.iter().next_back().map_or(0, |(last, ty)| last + places(ty))
     }
 
     /// The numbers of the arguments, counted from 0.
@@ -277,13 +369,16 @@ pub fn address(name: &str, place: Place) -> String {
 /// The argument `name` as the variable that `ins` stores to: the bytes of a part have no name in C.
 pub fn stored(ins: &Instruction, name: &str, place: Place, ty: &str) -> String {
     let size = i64::try_from(ins.memory_size().size()).unwrap_or(0);
-    if place.inside == 0 && (place.whole || size == crate::abi::ptr()) {
+    if place.inside == 0 && (place.whole || !place.number && size == crate::abi::ptr()) {
         return name.to_owned();
     }
     part_in_memory(name, place, ty)
 }
 
 fn part_in_memory(name: &str, place: Place, ty: &str) -> String {
+    if place.number {
+        return crate::stack_numbers::part_of(name, place.inside, ty);
+    }
     let address = address(name, place);
     if place.inside == 0 { format!("*({ty} *){address}") } else { format!("*({ty} *)({address})") }
 }
@@ -291,6 +386,9 @@ fn part_in_memory(name: &str, place: Place, ty: &str) -> String {
 /// What `ins` reads at `place` of the argument `name`, `ty` being the type of the read.
 pub fn read(ins: &Instruction, name: &str, place: Place, ty: &str) -> String {
     let (ptr, size) = (crate::abi::ptr(), i64::try_from(ins.memory_size().size()).unwrap_or(0));
+    if place.number {
+        return if place.whole { name.to_owned() } else { part_in_memory(name, place, ty) };
+    }
     let signed = ty.starts_with('i');
     if place.inside == 0 && (size == ptr || (place.whole && !signed)) {
         return name.to_owned();

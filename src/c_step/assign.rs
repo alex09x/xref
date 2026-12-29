@@ -32,6 +32,24 @@ fn held(ctx: &FnCtx<'_>, instruction: &Instruction, whole: bool, rhs: String) ->
     if cuts { crate::c_types::fit(&rhs, bits) } else { rhs }
 }
 
+/// The variable `name` with `rhs` in its second byte, as `or ah, 0xc` and `mov ah, cl` leave it (#580).
+fn with_high(instruction: &Instruction, name: &str, rhs: &str) -> String {
+    // `(v & ~0xba00)` for `and ah, 0x45`: the other bytes keep their bits.
+    let constant = crate::scan::immediates(instruction).next().map(|bits| bits & 0xff);
+    match (instruction.mnemonic(), constant) {
+        (Mnemonic::Or, Some(bits)) => return format!("({name} | {:#x})", bits << 8),
+        (Mnemonic::Xor, Some(bits)) => return format!("({name} ^ {:#x})", bits << 8),
+        (Mnemonic::And, Some(bits)) => return format!("({name} & ~{:#x})", (!bits & 0xff) << 8),
+        _ => {}
+    }
+    let byte = match crate::carry_cond::parse_const_u64(rhs, 8) {
+        Some(0) => return format!("({name} & ~0xff00)"),
+        Some(bits) => format!("{:#x}", bits << 8),
+        None => format!("((u32)(u8){} << 8)", crate::simplify::grouped(crate::c_types::stored(rhs, 8))),
+    };
+    format!("(({name} & ~0xff00) | {byte})")
+}
+
 pub fn assign(
     ctx: &FnCtx<'_>,
     state: &mut State,
@@ -40,6 +58,9 @@ pub fn assign(
     mut rhs: String,
     lines: &mut Vec<String>,
 ) -> Option<String> {
+    if ctx.ssa.fpu.as_ref().is_some_and(|stack| stack.makes_word(instruction.ip())) {
+        return None;
+    }
     if instruction.op0_kind() == OpKind::Register {
         if instruction.op0_register().size() == 4
             && let Some(v) = rhs
@@ -74,12 +95,20 @@ pub fn assign(
             }
         }
         if let Some(bits) = meta.partial_merge {
+            if crate::widths::is_high(instruction.op0_register()) {
+                lines.push(format!("{} = {};", web.name, with_high(instruction, &web.name, &rhs)));
+                state.regs.insert(full, web.name.clone());
+                return Some(web.name.clone());
+            }
             let (mask_val, mask) = if bits == 8 { (0xffu64, "0xff") } else { (0xffffu64, "0xffff") };
             let wname = &web.name;
+            // A pointer has no bits to cut in C.
+            let pointer = ctx.types.declared_type(wname).is_some_and(|ty| ty.ends_with('*'));
+            let whole = if pointer { format!("(u64){wname}") } else { wname.clone() };
             let rp = crate::simplify::grouped(crate::c_types::stored(&rhs, usize::from(bits)));
             let low = rhs.parse::<u64>().map_or_else(|_| format!("({rp} & {mask})"), |n| format!("{}", n & mask_val));
             let merged =
-                if low == "0" { format!("({wname} & ~{mask})") } else { format!("(({wname} & ~{mask}) | {low})") };
+                if low == "0" { format!("({whole} & ~{mask})") } else { format!("(({whole} & ~{mask}) | {low})") };
             lines.push(format!("{wname} = {merged};"));
             state.regs.insert(full, wname.clone());
             return Some(wname.clone());
@@ -118,6 +147,12 @@ pub fn assign(
         }
         state.regs.insert(full, wname.clone());
         return Some(wname);
+    }
+    if !ctx.ssa.stack.numbers.is_empty()
+        && let Some(line) = crate::stack_numbers::store(ctx, instruction, ins_idx, &rhs)
+    {
+        lines.extend(line);
+        return None;
     }
     store(ctx, state, instruction, rhs, lines)
 }
@@ -159,6 +194,10 @@ fn store(
         let bits = crate::float_alu::memory_number(instruction)
             .or_else(|| number.then_some(ty))
             .filter(|_| ctx.types.declared_type(&sname).is_some_and(|ty| !ty.starts_with('f')));
+        if bits == Some(crate::fpu::F80) {
+            lines.push(format!("*(f80 *)&{sname} = {rhs};"));
+            return Some(sname);
+        }
         let rhs = bits.map_or_else(|| rhs.clone(), |ty| format!("{ty}_bits({})", crate::brackets::trim_parens(&rhs)));
         lines.push(format!("{sname} = {rhs};"));
         return Some(sname);

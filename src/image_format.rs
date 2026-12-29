@@ -90,6 +90,8 @@ pub struct Metadata {
     /// The xmm registers a call to a function may change, by its start, once asked
     /// (`crate::xmm_live::call_clobbers`).
     pub xmm_clobbers: std::sync::Mutex<std::collections::HashMap<u64, u16>>,
+    /// What each function leaves on the x87 stack, by its start, once asked (`crate::fpu`).
+    pub x87_leaves: std::sync::Mutex<std::collections::HashMap<u64, crate::fpu::Leaves>>,
     /// The general registers that a call of each function can change.
     pub gpr_changes: std::sync::Mutex<std::collections::HashMap<u64, u16>>,
     /// The signatures read from the code of the functions, once asked (`crate::sig::fn_sig`).

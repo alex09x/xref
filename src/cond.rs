@@ -42,6 +42,8 @@ pub enum FlagOp {
     UMul,
     Neg,
     FloatCmp,
+    /// `test ah, mask` of the x87 status word behind a comparison of two numbers.
+    Status(u8),
     Adc(u8),
     Sbb(u8),
     /// Only the carry and the zero flag are known: `ovf` and `lhs`, `rhs` hold the conditions that
@@ -77,13 +79,21 @@ pub struct Flags {
     pub carry: Option<String>,
     /// Which of the two operands C would compare with a sign (`crate::c_types`).
     pub signed: (bool, bool),
+    /// An unsigned order needs the first operand cut to `bits`: C extends its sign.
+    pub cuts: bool,
 }
 
 impl Flags {
     /// The carry and the zero flag, each as the condition for set and for clear.
     pub fn known(carry: Option<(String, String)>, zero: Option<(String, String)>) -> Self {
         let (lhs, rhs) = zero.unwrap_or_default();
-        Self { lhs, rhs, op: FlagOp::Known, bits: 64, ovf: carry, carry: None, signed: (false, false) }
+        Self { lhs, rhs, op: FlagOp::Known, bits: 64, ovf: carry, carry: None, signed: (false, false), cuts: false }
+    }
+
+    /// The texts that a condition can take.
+    pub fn texts(&mut self) -> impl Iterator<Item = &mut String> {
+        let overflow = self.ovf.as_mut().map(|(one, other)| [one, other]);
+        [&mut self.lhs, &mut self.rhs].into_iter().chain(overflow.into_iter().flatten()).chain(self.carry.as_mut())
     }
 
     fn known_condition(&self, cc: ConditionCode) -> Option<String> {
@@ -112,6 +122,7 @@ impl Flags {
             bits,
             carry: None,
             signed: (false, false),
+            cuts: false,
         }
     }
 
@@ -125,11 +136,11 @@ impl Flags {
     }
 
     pub const fn other(lhs: String, rhs: String) -> Self {
-        Self { lhs, rhs, op: FlagOp::Other, bits: 64, ovf: None, carry: None, signed: (false, false) }
+        Self { lhs, rhs, op: FlagOp::Other, bits: 64, ovf: None, carry: None, signed: (false, false), cuts: false }
     }
 
     pub const fn float_cmp(lhs: String, rhs: String) -> Self {
-        Self { lhs, rhs, op: FlagOp::FloatCmp, bits: 64, ovf: None, carry: None, signed: (false, false) }
+        Self { lhs, rhs, op: FlagOp::FloatCmp, bits: 64, ovf: None, carry: None, signed: (false, false), cuts: false }
     }
 
     pub fn test_width(tested: String, bits: u8) -> Self {
@@ -141,6 +152,7 @@ impl Flags {
             ovf: None,
             carry: None,
             signed: (false, false),
+            cuts: false,
         }
     }
 
@@ -150,7 +162,16 @@ impl Flags {
 
     pub fn arith_width(op: FlagOp, bits: u8, flag_lhs: String, a: String, b: String) -> Self {
         let ovf = (!matches!(op, FlagOp::Other)).then_some((a, b));
-        Self { lhs: flag_lhs, rhs: "0".to_owned(), op, bits: op.bits(bits), ovf, carry: None, signed: (false, false) }
+        Self {
+            lhs: flag_lhs,
+            rhs: "0".to_owned(),
+            op,
+            bits: op.bits(bits),
+            ovf,
+            carry: None,
+            signed: (false, false),
+            cuts: false,
+        }
     }
 
     pub fn arith(op: FlagOp, flag_lhs: String, a: String, b: String) -> Self {
@@ -166,6 +187,7 @@ impl Flags {
             ovf: Some((a, b)),
             carry: Some(cf_in),
             signed: (false, false),
+            cuts: false,
         }
     }
 
@@ -179,6 +201,7 @@ impl Flags {
             ovf: Some((raw_val, "1".to_owned())),
             carry: Some(prev_cf),
             signed: (false, false),
+            cuts: false,
         }
     }
 
@@ -189,7 +212,7 @@ impl Flags {
             Mnemonic::Neg => (FlagOp::Neg, Some((raw_val, String::new()))),
             _ => (FlagOp::Other, None),
         };
-        Self { lhs: expr, rhs: "0".to_owned(), op, bits, ovf, carry: None, signed: (false, false) }
+        Self { lhs: expr, rhs: "0".to_owned(), op, bits, ovf, carry: None, signed: (false, false), cuts: false }
     }
 }
 
@@ -221,7 +244,7 @@ fn overflow_expr(negated: bool, flags: &Flags) -> String {
             FlagOp::Mul => return format!("{bang}mul_overflow({}, {})", i_term(a, flags.bits), i_term(b, flags.bits)),
             FlagOp::UMul => return format!("{bang}umul_overflow({a}, {b})"),
             FlagOp::Neg => return format!("{bang}neg_overflow({})", i_term(a, flags.bits)),
-            FlagOp::Other | FlagOp::Adc(_) | FlagOp::Sbb(_) | FlagOp::FloatCmp | FlagOp::Known => {}
+            FlagOp::Other | FlagOp::Adc(_) | FlagOp::Sbb(_) | FlagOp::FloatCmp | FlagOp::Status(_) | FlagOp::Known => {}
         }
     }
     if flags.rhs == "0" {
@@ -237,6 +260,9 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     };
     if f.op == FlagOp::FloatCmp {
         return crate::float_alu::condition(cc, f);
+    }
+    if let FlagOp::Status(mask) = f.op {
+        return crate::fpu::status::condition(cc, mask, f).unwrap_or_else(|| cond_expr(cc, None));
     }
     if f.op == FlagOp::Known {
         return f.known_condition(cc).unwrap_or_else(|| cond_expr(cc, None));
@@ -296,6 +322,7 @@ pub fn cond_expr(cc: ConditionCode, flags: Option<&Flags>) -> String {
     } else {
         let ordered = !matches!(*op, "==" | "!=");
         let term = |text: &str, signed: bool| {
+            let signed = signed || ordered && f.cuts && (text == f.lhs || text.starts_with('-'));
             let casts = (ordered || f.bits < 32) && signed || f.bits < 32 && crate::c_types::is_sum(text);
             // The operand is a comparison itself.
             let grouped =

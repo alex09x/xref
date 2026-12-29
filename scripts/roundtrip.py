@@ -5,13 +5,14 @@
 # Author: https://prod.codes/about/
 # Project: https://github.com/alex09x/xref
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""roundtrip.py [--memory|--numbers] XREF COUNT SEED [ARCH...]   list COUNT random functions and compare what they
-                                                              compute
-roundtrip.py [--memory|--numbers] --source COUNT SEED         print the source alone (tests/fixtures/native: mixed.c,
-                                                              memory.c and numbers.c)
+"""roundtrip.py [KIND] XREF COUNT SEED [ARCH...]   list COUNT random functions and compare what they compute
+roundtrip.py [KIND] --source COUNT SEED         print the source alone (tests/fixtures/native: mixed.c, memory.c,
+                                                numbers.c and extended.c)
 
-The functions mix the widths and the signs of integers; with `--memory` they work with a structure behind a
-pointer, with `--numbers` they compute in floating point.
+The functions mix the widths and the signs of integers. KIND is one of
+  --memory      they work with a structure behind a pointer
+  --numbers     they compute in floating point
+  --extended    they compute with the 80 bits of a `long double`: x86-64 code only, which also has to run here
 
 Needs clang and ld.lld. A function that differs prints with its first pair of arguments, the result of the
 source and that of the listing, and then as C and as its listing. The exit status says whether one does; a
@@ -21,6 +22,7 @@ A result of `--numbers` that differs only in the sign of a zero can come from th
 clang compiles it with -O1, and its -O0 code can give the other zero for the same function."""
 
 import collections
+import platform
 import re
 import struct
 import subprocess
@@ -36,6 +38,10 @@ FLAGS += ["-ffp-contract=off"]
 # A listing assigns addresses and numbers to each other as the code does.
 COMPILE = "-O0 -w -fwrapv -fno-strict-aliasing -ffp-contract=off -Wno-int-conversion".split()
 COMPILE += ["-Wno-incompatible-pointer-types"]
+
+# The code of the listings runs as x86-64 code when only that has the type they compute with.
+HOST = ["-arch", "x86_64"] if (sys.platform, platform.machine()) == ("darwin", "arm64") else []
+
 
 def run(command, folder, check=True):
     done = subprocess.run(command, cwd=folder, check=False, capture_output=True, text=True)
@@ -54,6 +60,8 @@ def wrapper(kind, number, listing, arch):
     names = re.findall(r"\b(arg_\w+)\b", body[: body.index("{")])
     given = ", ".join(kind.ARGUMENTS.get(name, "0") for name in names)
     call = f"return ({returned}){low}x_{number}({given});"
+    if kind.ARCHS == ("x86_64",) and ty == "void":
+        call = f"x_{number}({given}); return 0;"
     if ty == "void" and arch == "aarch64":
         # `ret` alone returns the first argument, which has the register of the result.
         call = f"x_{number}({given}); return {kind.ARGUMENTS['arg_0']};"
@@ -77,6 +85,7 @@ def constants(program):
 
 
 def compare(xref, folder, kind, count, arch, level):
+    host = HOST if len(kind.ARCHS) == 1 else []
     name = f"{arch}{level}"
     triple = f"--target={arch}-unknown-linux-gnu"
     run(["clang", triple, level, *FLAGS, "-fasynchronous-unwind-tables", "-c", "f.c", "-o", f"{name}.o"], folder)
@@ -95,9 +104,9 @@ def compare(xref, folder, kind, count, arch, level):
         pages = set(re.findall(r"\*\)\((\w+) \+", listing))
         page = lambda at: f"{at[1]} = {placed(at)[len(at[1]) :]}" if at[1] in pages and int(at[2], 16) in addresses else at[0]
         listing = re.sub(r"\b(v_\d+) = (0x[0-9a-f]+)(?=;)", page, listing)
-        listing = re.sub(r"(\*\)\((?:\w+ \+ )?|\*\)|\bptr_\d+ = )(0x[0-9a-f]+)\b", in_data, listing)
+        listing = re.sub(r"(\*\)\((?:\w+ \+ |\(.*? (?:<< \d|\* \d+)\)? \+ )?|\*\)|\bptr_\d+ = )(0x[0-9a-f]+)\b", in_data, listing)
         (folder / "one.c").write_text(f"{include}extern const u8 image[];\n{listing}")
-        errors = run(["clang", "-fsyntax-only", *COMPILE, "one.c"], folder, check=False).stderr
+        errors = run(["clang", *host, "-fsyntax-only", *COMPILE, "one.c"], folder, check=False).stderr
         left = re.search(r"/\* (?!callers|table|truncates|rounds|after)([a-z][a-z0-9.]+) [^*]*(?:,|\[)[^*]*\*/", listing)
         if errors:
             refused[(re.findall(r"error: ([^\n]*)", errors) or ["?"])[0][:70]].append(f"t{number}")
@@ -109,7 +118,7 @@ def compare(xref, folder, kind, count, arch, level):
     calls = "".join(f"  {kind.COMPARE}({n}, t{n}, w_{n});\n" for n in good)
     declared = "".join(f"{returned} t{n}({parameters});\n" for n in good)
     (folder / "all.c").write_text(f"{include}{image}{declared}{''.join(good.values())}int main(void) {{\n{calls}}}\n")
-    run(["clang", *COMPILE, "all.c", "truth.o", "-lm", "-o", "all"], folder)
+    run(["clang", *host, *COMPILE, "all.c", "truth.o", "-lm", "-o", "all"], folder)
     wrong = run(["./all"], folder).stdout.splitlines()
     print(f"{arch} {level}: {len(good)} of {count} listings compile, {len(wrong)} compute something else")
     for reason, names in refused.items():
@@ -124,7 +133,7 @@ def compare(xref, folder, kind, count, arch, level):
 
 def main():
     given = sys.argv[1:]
-    name = given.pop(0)[2:] if given[:1] in (["--memory"], ["--numbers"]) else "integers"
+    name = given.pop(0)[2:] if given and given[0][2:] in KINDS else "integers"
     if len(given) < 3:
         sys.exit(__doc__)
     count, seed = int(given[1]), int(given[2])
@@ -135,9 +144,11 @@ def main():
     with tempfile.TemporaryDirectory() as made:
         folder = Path(made)
         (folder / "f.c").write_text(source(name, count, seed))
-        run(["clang", "-O1", *FLAGS, "-c", "f.c", "-o", "truth.o"], folder)
-        archs = given[3:] or ["x86_64", "aarch64"]
-        wrong = [compare(xref, folder, KINDS[name], count, arch, level) for arch in archs for level in ("-O0", "-O1", "-O2")]
+        kind = KINDS[name]
+        host = HOST if len(kind.ARCHS) == 1 else []
+        run(["clang", *host, "-O1", *FLAGS, "-c", "f.c", "-o", "truth.o"], folder)
+        archs = given[3:] or kind.ARCHS
+        wrong = [compare(xref, folder, kind, count, arch, level) for arch in archs for level in ("-O0", "-O1", "-O2")]
     return 1 if any(wrong) else 0
 
 

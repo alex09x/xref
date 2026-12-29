@@ -136,6 +136,11 @@ impl Types {
         lines.filter_map(declared).collect()
     }
 
+    /// The variables that hold a number in floating point.
+    pub fn numbers(&self) -> std::collections::HashSet<String> {
+        self.0.iter().filter(|(_, declared)| declared.ty.starts_with('f')).map(|(name, _)| name.clone()).collect()
+    }
+
     /// Adds the variable `name`.
     pub fn declare(&mut self, name: String, ty: &'static str) {
         self.0.insert(name, Declared { ty, bits: bits_of(ty) });

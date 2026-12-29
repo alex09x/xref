@@ -20,6 +20,8 @@ use iced_x86::{Instruction, OpKind, Register};
 pub enum Place {
     Register(u8),
     Slot(Register, i64),
+    /// A general register, by its place in `GPRS`: `movq rbx, xmm0` keeps a parameter over a call.
+    General(u8),
 }
 
 impl Place {
@@ -39,8 +41,10 @@ pub struct Copies {
     changed: BTreeMap<Place, Option<Place>>,
     /// Whether `rsp` has moved: `[rsp+16]` is another place then.
     moved: bool,
-    /// Whether a call has changed all the registers that `changed` does not name.
-    called: bool,
+    /// The `xmm` registers that calls have changed, of those that `changed` does not name.
+    called: u16,
+    /// The general registers that have another value than on entry, when `changed` does not say which.
+    general: u16,
     /// The width of the first use of each value as a number.
     uses: BTreeMap<Place, &'static str>,
     /// What `xmm0`..`xmm7` hold at each call, by its address.
@@ -50,7 +54,8 @@ pub struct Copies {
 impl Copies {
     fn holds(&self, place: Place) -> Option<Place> {
         let kept = match place {
-            Place::Register(_) => !self.called,
+            Place::Register(register) => self.called & 1 << register == 0,
+            Place::General(register) => self.general & 1 << register == 0,
             Place::Slot(base, _) => !self.moved || base != Register::RSP,
         };
         self.changed.get(&place).copied().unwrap_or_else(|| kept.then_some(place))
@@ -81,9 +86,22 @@ impl Copies {
         self.passed.insert(ip, std::array::from_fn(|register| self.holds(Place::Register(index(register)))));
     }
 
-    pub fn call(&mut self) {
-        self.called = true;
-        self.changed.retain(|place, _| matches!(place, Place::Slot(..)));
+    /// A call changes the `xmm` registers in `registers`, and the general ones that the convention gives it.
+    pub fn call(&mut self, registers: u16) {
+        let general = crate::ssa_cfg::scratch_mask();
+        self.called |= registers;
+        self.general |= general;
+        self.changed.retain(|place, _| match place {
+            Place::Slot(..) => true,
+            Place::Register(register) => registers & 1 << register == 0,
+            Place::General(register) => general & 1 << register == 0,
+        });
+    }
+
+    /// An instruction writes the general registers in `registers`.
+    pub fn set_general(&mut self, registers: u16) {
+        self.general |= registers;
+        self.changed.retain(|place, _| !matches!(place, Place::General(register) if registers & 1 << register != 0));
     }
 }
 
@@ -167,7 +185,7 @@ mod tests {
         let slot = Place::Slot(Register::RSP, 16);
         let spilled = copies(|block| {
             block.write(slot, Some(xmm(1)));
-            block.call();
+            block.call(u16::MAX);
             block.read(xmm(0), "f64");
             block.read(slot, "f32");
         });
@@ -184,7 +202,7 @@ mod tests {
         // One way around the write is enough.
         let found = uses(&[&copies_first, &writes_new, &reads], &[vec![1, 2], vec![2], vec![]]);
         assert_eq!(found[0], Some("f32"));
-        let calls = copies(Copies::call);
+        let calls = copies(|block| block.call(u16::MAX));
         assert_eq!(uses(&[&copies_first, &calls, &reads], &[vec![1], vec![2], vec![]]), [None; 8]);
     }
 }

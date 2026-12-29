@@ -150,6 +150,11 @@ pub fn is_reg_copy(ins: &Instruction) -> bool {
     is_full_width_move(ins) && ins.op0_kind() == OpKind::Register && ins.op1_kind() == OpKind::Register
 }
 
+/// The place of a general register among the copies.
+fn general(register: Register) -> Option<Place> {
+    crate::ssa_cfg::gpr_idx(register).and_then(|at| u8::try_from(at).ok()).map(Place::General)
+}
+
 /// `xorps x, x` / `pxor x, x` (and VEX forms): writes zero without reading.
 pub fn xmm_zero_idiom(ins: &Instruction) -> Option<u8> {
     let zeroing = matches!(
@@ -245,7 +250,14 @@ fn float_read_evidence(ins: &Instruction) -> bool {
 
 impl XmmBlock {
     /// `masked` is the type of a value whose sign `ins` flips or clears with a constant mask.
-    pub fn step(&mut self, factory: &mut InstructionInfoFactory, ins: &Instruction, masked: Option<&'static str>) {
+    /// `changes` are the `xmm` registers that a call changes.
+    pub fn step(
+        &mut self,
+        factory: &mut InstructionInfoFactory,
+        ins: &Instruction,
+        masked: Option<&'static str>,
+        changes: u16,
+    ) {
         let (r, w) = xmm_rw(factory, ins);
         let r = if is_packed_spill(ins) || !float_read_evidence(ins) { 0 } else { r };
         // A full-width move (`movapd`, `movups`) copies bits; it is not a float operation even
@@ -269,6 +281,7 @@ impl XmmBlock {
             self.copies.read(slot, ty);
         }
         self.copy(ins, slot, w);
+        self.copy_general(factory, ins);
         if ins.stack_pointer_increment() != 0
             && !matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
             || ins.op0_kind() == OpKind::Register
@@ -281,7 +294,7 @@ impl XmmBlock {
             self.copies.pass(ins.ip());
         }
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
-            self.copies.call();
+            self.copies.call(changes);
         }
         self.use_regs(r.to_le_bytes()[0], written, ins.ip(), width.is_some(), |_| width);
         self.written |= w.to_le_bytes()[0];
@@ -295,12 +308,32 @@ impl XmmBlock {
             OpKind::Memory => slot,
             _ => None,
         };
-        let from = is_full_width_move(ins).then(|| place(1)).flatten();
+        let from = is_full_width_move(ins).then(|| place(1)).flatten().or_else(|| {
+            let moves = matches!(ins.mnemonic(), Mnemonic::Movq | Mnemonic::Vmovq) && ins.op1_register().is_gpr64();
+            moves.then(|| general(ins.op1_register())).flatten()
+        });
         if let (Some(slot), OpKind::Memory) = (slot, ins.op0_kind()) {
             self.copies.write(slot, from);
         }
         for register in (0..16).filter(|register| written & (1 << register) != 0) {
             self.copies.write(Place::Register(register), from);
+        }
+    }
+
+    /// Follows a value that `movq rbx, xmm0` puts into a general register.
+    fn copy_general(&mut self, factory: &mut InstructionInfoFactory, ins: &Instruction) {
+        let changed =
+            factory.info(ins).used_registers().iter().filter(|used| {
+                used.register().is_gpr() && !matches!(used.access(), OpAccess::Read | OpAccess::CondRead)
+            });
+        let changed =
+            changed.filter_map(|used| crate::ssa_cfg::gpr_idx(used.register())).fold(0, |all, at| all | 1 << at);
+        if changed != 0 {
+            self.copies.set_general(changed);
+        }
+        let moves = matches!(ins.mnemonic(), Mnemonic::Movq | Mnemonic::Vmovq) && ins.op0_register().is_gpr64();
+        if let (true, Some(to), Some(from)) = (moves, general(ins.op0_register()), reg_operand(ins, 1)) {
+            self.copies.write(to, Some(Place::Register(from)));
         }
     }
 

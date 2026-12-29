@@ -16,6 +16,15 @@ typedef signed char i8; typedef short i16; typedef int i32; typedef long i64;
 typedef u64 unk64; typedef u64 usize; typedef u32 unk32;
 typedef unsigned __int128 u128; typedef __int128 i128;
 typedef double f64; typedef float f32;
+#if __LDBL_MANT_DIG__ == 64
+typedef long double f80;
+#undef M_PIl
+#undef M_LN2l
+#undef M_LOG2El
+#define M_PIl 3.141592653589793238462643383279502884L
+#define M_LN2l 0.693147180559945309417232121458176568L
+#define M_LOG2El 1.442695040888963407359924681001892137L
+#endif
 
 /* A number and its bits. */
 static inline u64 f64_bits(f64 x) { union { f64 f; u64 u; } v = { x }; return v.u; }
@@ -43,6 +52,12 @@ static float least(float x, float y) { return x < y ? x : y; }
 static u64 mix(u64 a, u64 b) { return a * 3 + (b ^ a >> 7); }
 static u32 low(u32 a, i32 b) { return a / 3 - b; }
 static u64 sign(i64 a) { return a < 0 ? -a : a >> 1; }
+
+#if __LDBL_MANT_DIG__ == 64
+struct numbers { float f; double d; long double e; i16 s; i32 i; i64 l; };
+static long double third(long double x) { return x / 3.0L; }
+static long double most(const long double *x, long double y) { return *x > y ? *x : y; }
+#endif
 
 static sigjmp_buf late;
 static void rang(int number) { siglongjmp(late, number); }
@@ -99,6 +114,34 @@ static void compare_numbers(int number, double (*source)(double, double), double
     }
     alarm(0);
 }
+
+#if __LDBL_MANT_DIG__ == 64
+/* The same with the 80 bits of a `long double`, and a structure with numbers of each type. */
+static void compare_extended(int number, long double (*source)(struct numbers *, long double, long double),
+                             long double (*listing)(struct numbers *, long double, long double)) {
+    const int count = sizeof NUMBERS / sizeof *NUMBERS;
+    WATCH(number);
+    for (int i = 0; i < count * count; i++) {
+        const long double a = NUMBERS[i / count] / 3.0L, b = NUMBERS[i % count];
+        struct numbers one, other;
+        memset(&one, 0, sizeof one);
+        one.f = NUMBERS[(i + 3) % count], one.d = NUMBERS[i * 5 % count], one.e = b * 0.7L;
+        one.s = i * 77 - 9000, one.i = i * 99991 - 3000000, one.l = (i - 60l) * 0x123456789abcdl;
+        other = one;
+        const long double wanted = source(&one, a, b), found = listing(&other, a, b);
+        /* The compiler chooses the sign of a NaN. */
+        if (isnan(one.f) && isnan(other.f)) other.f = one.f;
+        if (isnan(one.d) && isnan(other.d)) other.d = one.d;
+        if (isnan(one.e) && isnan(other.e)) memcpy(&other.e, &one.e, 10);
+        const int differs = memcmp(&one, &other, sizeof one);
+        if ((memcmp(&wanted, &found, 10) && !(isnan(wanted) && isnan(found))) || differs) {
+            printf("%d %d %Lg %Lg %.21Lg %.21Lg%s\n", number, i, a, b, wanted, found, differs ? " memory" : "");
+            break;
+        }
+    }
+    alarm(0);
+}
+#endif
 
 /* The same with a structure, whose content afterwards counts, too. */
 static void compare_memory(int number, u64 (*source)(struct record *, u64), u64 (*listing)(struct record *, u64)) {

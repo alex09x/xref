@@ -129,16 +129,43 @@ pub(super) fn finish_c_body(
     (f, shown): (&Range<u64>, &Range<u64>),
     blocks: Vec<Block>,
     keep_gotos: bool,
-    (homes, fold_floats): (&[(iced_x86::Register, String)], bool),
+    (homes, fold_floats, x87_parameters): (&[(iced_x86::Register, String)], bool, Option<usize>),
 ) -> String {
     let mut lines = if keep_gotos { crate::cfg::structure_with_gotos(blocks, true) } else { structure(blocks) };
+    if x87_parameters.is_some() && fold_floats {
+        crate::fpu::text::drop_unread(&mut lines);
+    }
     if fold_floats {
         crate::float_inline::inline_float_temps(&mut lines);
+    }
+    crate::float_inline::declare_once(&mut lines);
+    let number = |name: &str| {
+        let slot = ssa.stack.numbers.iter().find(|&(&at, _)| stack_name(at) == name).map(|(_, &ty)| ty);
+        let parameter = |ty: &&str| tf.sig_line.contains(&format!("{ty} {name}"));
+        slot.or_else(|| ["f64", "f80"].into_iter().find(parameter))
+    };
+    if !ssa.stack.numbers.is_empty() {
+        crate::stack_numbers::join_copies(&mut lines, &number);
     }
     super::arg_objects::annotate_passed_objects(&ssa.stack, &mut lines);
     note_missing_labels(&mut lines);
     let mut decls = format_local_decls(ssa, tf, &mut lines);
     crate::float_alu::merge_declarations(ssa, homes, (&tf.sig_line, &lines), &mut decls);
+    let declared = |name: &str| {
+        let is = |ty: &&str| {
+            let named =
+                |line: &String| line.contains(&format!("{ty} {name};")) || line.contains(&format!("{ty} {name} ="));
+            decls.iter().any(named) || tf.sig_line.contains(&format!("{ty} {name}"))
+        };
+        ["f64", "f32"].into_iter().find(is)
+    };
+    if lines.iter().any(|line| line.contains("low64(") || line.contains("low32(")) {
+        crate::float_alu::name_bits(&mut lines, &declared);
+    }
+    if let Some(parameters) = x87_parameters {
+        decls.extend(crate::fpu::declarations(&lines, parameters));
+        crate::fpu::text::drop_casts(&mut lines, decls.iter().chain([&tf.sig_line]));
+    }
     if !decls.is_empty() {
         decls.push(String::new());
         decls.extend(lines);

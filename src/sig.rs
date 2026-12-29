@@ -189,7 +189,9 @@ struct Callee {
 }
 
 fn import_floats(image: &Image, ct: u64) -> (Vec<FloatParam>, Option<&'static str>) {
-    crate::runtime::plt_import(image, ct).and_then(xmm::import_float_sig).map_or_else(
+    // 32-bit code has numbers on the stack, and the result in `st(0)`.
+    let name = crate::runtime::plt_import(image, ct).filter(|_| crate::abi::ptr() == 8);
+    name.and_then(xmm::import_float_sig).map_or_else(
         || (Vec::new(), None),
         |(n, ty)| ((0..n).map(|index| FloatParam { index, ty }).collect(), Some(ty)),
     )
@@ -326,11 +328,15 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
             if !prologue.saves.contains(&ins.ip()) {
                 step_abi_rw(&mut factory, ins, &mut moves, &mut w, &mut r);
             }
-            xb.step(&mut factory, ins, crate::float_alu::masked_type(image, &insns, at));
+            let comes_back = matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+            // GCC keeps a value in a register that the callee leaves alone (#581).
+            let changes = if comes_back { crate::xmm_live::call_clobbers(image, call_target(image, ins)) } else { 0 };
+            xb.step(&mut factory, ins, crate::float_alu::masked_type(image, &insns, at), changes);
             match ins.flow_control() {
                 FlowControl::Call | FlowControl::IndirectCall => {
                     calls.push((b, call_target(image, ins), w, xb.written, at));
-                    (w, xb.written) = (w | changed_args(image, call_target(image, ins)), ALL_XMM);
+                    w |= changed_args(image, call_target(image, ins));
+                    xb.written |= changes.to_le_bytes()[0];
                 }
                 FlowControl::ConditionalBranch => {
                     if is_conditional_tail_call(ins, function) {
@@ -388,6 +394,9 @@ fn fn_sig_depth(image: &Image, function: &Range<u64>, depth: usize) -> FnSig {
             if depth < 2 {
                 let callee = callee_info(image, function.start, ct, depth);
                 let jumps = !matches!(insns[at].flow_control(), FlowControl::Call | FlowControl::IndirectCall);
+                if !jumps {
+                    stack.push_on(&insns[..at], &callee.stack);
+                }
                 if jumps && !callee.stack.is_empty() {
                     let track = Track::new(image, code, &prologue);
                     if track.balanced(image, code, function) {

@@ -68,6 +68,22 @@ ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/floats.o" -o "$here/fl
 clang -target aarch64-unknown-linux-gnu -c "$here/joined.s" -o "$work/joined.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/joined.o" -o "$here/joined.aarch64.elf"
 
+# The x87 unit: a `long double` on x86-64, and every number of 32-bit code without SSE.
+for level in 1 0; do
+  clang $target -O$level -w -ffreestanding -fwrapv -fno-pic -fno-vectorize -fno-slp-vectorize -fno-unroll-loops \
+    -fno-math-errno -ffp-contract=off -fasynchronous-unwind-tables -c "$here/extended.c" -o "$work/extended.o"
+  ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/extended.o" -o "$here/extended$([ $level = 0 ] && echo 0).x86_64.elf"
+done
+clang -target i386-unknown-linux-gnu -fno-ident -O2 -w -mno-sse -ffreestanding -fno-pic -fno-math-errno -fno-unroll-loops \
+  -fasynchronous-unwind-tables -c "$here/x87.c" -o "$work/x87.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/x87.o" -o "$here/x87.i386.elf"
+clang -target i386-unknown-linux-gnu -c "$here/status.s" -o "$work/status.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/status.o" -o "$here/status.i386.elf"
+clang $target -c "$here/swaps.s" -o "$work/swaps.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/swaps.o" -o "$here/swaps.x86_64.elf"
+clang $target -O2 -ffreestanding -fno-pic -fasynchronous-unwind-tables -c "$here/lanes.c" -o "$work/lanes.o"
+ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/lanes.o" -o "$here/lanes.x86_64.elf"
+
 clang $target -O2 -fno-inline -fno-pic -c "$here/args.c" -o "$work/args.o"
 ld.lld -static --eh-frame-hdr --build-id=none -e 0 "$work/args.o" -o "$here/args.x86_64.elf"
 clang $target -O2 -fno-inline -fno-pic -fno-omit-frame-pointer -c "$here/args.c" -o "$work/framed.o"

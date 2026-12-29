@@ -22,6 +22,8 @@ use crate::c::{find_comment_outside_str, line_idents};
 
 struct Def<'a> {
     indent: usize,
+    /// The value has 80 bits, the parts of the expression can have less.
+    long: bool,
     name: &'a str,
     rhs: &'a str,
 }
@@ -29,22 +31,28 @@ struct Def<'a> {
 fn parse_def(line: &str) -> Option<Def<'_>> {
     let body = line.trim_start();
     let indent = line.len() - body.len();
-    let rest = body.strip_prefix("f64 ").or_else(|| body.strip_prefix("f32 "))?;
+    let long = body.strip_prefix("f80 ");
+    let rest = long.or_else(|| body.strip_prefix("f64 ")).or_else(|| body.strip_prefix("f32 "))?;
     let (name, rhs) = rest.split_once(" = ")?;
     let rhs = rhs.strip_suffix(';')?;
     let valid_name = name.starts_with("fp_") && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    (valid_name && find_comment_outside_str(line).is_none() && !rhs.contains('"')).then_some(Def { indent, name, rhs })
+    (valid_name && find_comment_outside_str(line).is_none() && !rhs.contains('"')).then_some(Def {
+        indent,
+        long: long.is_some(),
+        name,
+        rhs,
+    })
 }
 
 /// An identifier directly followed by `(`, other than the pure math builtins the lifter emits.
-fn has_call(code: &str) -> bool {
+pub fn has_call(code: &str) -> bool {
     let bytes = code.as_bytes();
     (0..bytes.len()).any(|i| {
         if bytes[i] != b'(' || i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_') {
             return false;
         }
         let start = code[..i].rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map_or(0, |p| p + 1);
-        !matches!(&code[start..i], "sqrt" | "sqrtf" | "isnan")
+        !matches!(&code[start..i], "sqrt" | "sqrtf" | "isnan") && !crate::fpu::text::is_function(&code[start..i])
     })
 }
 
@@ -52,8 +60,12 @@ fn reads_memory(code: &str) -> bool {
     code.contains("*(") || code.contains('[') || code.contains("->") || code.contains("slot_")
 }
 
-fn is_plain_statement(line: &str) -> bool {
+/// Whether `line` runs once and as a whole; `tests` says that the head of an `if` counts.
+fn is_plain_statement(line: &str, tests: bool) -> bool {
     let code = find_comment_outside_str(line).map_or(line, |idx| &line[..idx]).trim();
+    if tests && code.starts_with("if (") && code.ends_with('{') {
+        return true;
+    }
     let control = ["if ", "if(", "while", "for ", "for(", "do ", "do{", "switch", "case ", "default", "else", "goto "];
     code.ends_with(';') && !code.starts_with('}') && !control.iter().any(|kw| code.starts_with(kw))
 }
@@ -88,7 +100,8 @@ pub fn inline_float_temps(lines: &mut Vec<String>) {
     let mut removed = vec![false; lines.len()];
     for i in (0..lines.len()).rev() {
         let Some(def) = parse_def(&lines[i]) else { continue };
-        let (name, rhs) = (def.name.to_owned(), def.rhs.to_owned());
+        let (name, long) = (def.name.to_owned(), def.long);
+        let rhs = if long { crate::fpu::text::converted(def.rhs) } else { def.rhs.to_owned() };
         let Some(&[j]) =
             uses.get(&name).map(|ls| ls.iter().copied().filter(|&l| l != i).collect::<Vec<_>>()).as_deref()
         else {
@@ -96,7 +109,7 @@ pub fn inline_float_temps(lines: &mut Vec<String>) {
         };
         let use_line = &lines[j];
         let use_indent = use_line.len() - use_line.trim_start().len();
-        if j <= i || j - i > 64 || use_indent != def.indent || !is_plain_statement(use_line) {
+        if j <= i || j - i > 64 || use_indent != def.indent || !is_plain_statement(use_line, long) {
             continue;
         }
         let between: Vec<usize> = (i + 1..j).filter(|&l| !removed[l]).collect();
@@ -131,9 +144,32 @@ pub fn inline_float_temps(lines: &mut Vec<String>) {
     lines.retain(|_| keep.next().unwrap_or(true));
 }
 
+/// Drops the type of a temporary where the name is declared already: a block that the listing repeats behind a
+/// `goto` can stand twice in the same braces.
+pub fn declare_once(lines: &mut [String]) {
+    let mut scopes: Vec<Vec<String>> = vec![Vec::new()];
+    for line in lines {
+        let body = line.trim_start();
+        if body.starts_with('}') && scopes.len() > 1 {
+            scopes.pop();
+        }
+        if let Some(name) = parse_def(line).map(|def| def.name.to_owned()) {
+            if scopes.iter().flatten().any(|known| *known == name) {
+                let indent = line.len() - line.trim_start().len();
+                line.replace_range(indent..indent + 4, "");
+            } else if let Some(scope) = scopes.last_mut() {
+                scope.push(name);
+            }
+        }
+        if line.trim_end().ends_with('{') {
+            scopes.push(Vec::new());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::inline_float_temps;
+    use super::{declare_once, inline_float_temps};
 
     fn run(src: &[&str]) -> Vec<String> {
         let mut lines: Vec<String> = src.iter().map(|s| (*s).to_owned()).collect();
@@ -150,6 +186,16 @@ mod tests {
             "  return fp_35;",
         ]);
         assert_eq!(out, vec!["  return ((f64)(u64)(arg_0) / arg_f0);".to_owned()]);
+    }
+
+    #[test]
+    fn a_repeated_block_declares_its_values_once() {
+        let lines =
+            ["  f80 fp_1 = a;", "  if (x) {", "    f80 fp_1 = b;", "    f80 fp_2 = b;", "  }", "  f80 fp_2 = c;"];
+        let mut lines = lines.map(str::to_owned);
+        declare_once(&mut lines);
+        assert_eq!(lines[2], "    fp_1 = b;");
+        assert_eq!((&*lines[3], &*lines[5]), ("    f80 fp_2 = b;", "  f80 fp_2 = c;"));
     }
 
     #[test]

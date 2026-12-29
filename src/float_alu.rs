@@ -304,15 +304,22 @@ fn constant_width(mnemonic: Mnemonic) -> Option<&'static str> {
     }
 }
 
-fn operand(image: &Image, ins: &Instruction, index: u32, operand: String) -> String {
+fn operand(image: &Image, ins: &Instruction, index: u32, operand: String, address: Option<u64>) -> String {
     match constant_width(ins.mnemonic()).filter(|_| index == constant_source(ins)) {
-        Some(width) => lift_operand_as(image, ins, index, operand, width),
+        Some(width) => lift_operand_as(image, ins, index, operand, width, address),
         None => operand,
     }
 }
 
 /// The operand in memory as a number of the type `width`: a constant, or a load with that type.
-fn lift_operand_as(image: &Image, ins: &Instruction, index: u32, operand: String, width: &'static str) -> String {
+fn lift_operand_as(
+    image: &Image,
+    ins: &Instruction,
+    index: u32,
+    operand: String,
+    width: &'static str,
+    known: Option<u64>,
+) -> String {
     if ins.op_kind(index) != OpKind::Memory {
         return operand;
     }
@@ -321,7 +328,7 @@ fn lift_operand_as(image: &Image, ins: &Instruction, index: u32, operand: String
     } else if ins.memory_base() == Register::None && ins.memory_index() == Register::None {
         Some(ins.memory_displacement64())
     } else {
-        address::in_text(&operand)
+        address::in_text(&operand).or(known)
     };
     // A load that is not a constant reads a float from memory: `*(f32 *)`, `*(f64 *)`.
     let typed = |ty: &str| {
@@ -341,6 +348,7 @@ pub fn memory_number(ins: &Instruction) -> Option<&'static str> {
     match ins.memory_size() {
         iced_x86::MemorySize::Float64 => Some(F64),
         iced_x86::MemorySize::Float32 => Some(F32),
+        iced_x86::MemorySize::Float80 => Some(crate::fpu::F80),
         _ => None,
     }
 }
@@ -395,12 +403,23 @@ pub fn is_single(text: &str, single: &dyn Fn(&str) -> bool) -> bool {
 /// its bits.
 pub fn slot_number(ctx: &FnCtx<'_>, ins: &Instruction, text: String) -> String {
     let Some(ty) = memory_number(ins) else { return text };
-    let integer = ctx.types.declared_type(&text).is_some_and(|declared| !matches!(declared, F64 | F32));
-    if integer { format!("{ty}_from_bits({text})") } else { text }
+    let integer = ctx.types.declared_type(&text).is_some_and(|declared| !declared.starts_with('f'));
+    match (integer, ty) {
+        (false, _) => text,
+        // No integer in C has 80 bits.
+        (true, crate::fpu::F80) => format!("*({ty} *)&{text}"),
+        (true, _) => format!("{ty}_from_bits({text})"),
+    }
 }
 
-pub fn lift_operand(image: &Image, ins: &Instruction, index: u32, expression: String) -> String {
-    operand(image, ins, index, expression)
+/// Whether the lifter keeps the comparison `mnemonic` makes as the flags.
+pub const fn sets_flags(mnemonic: Mnemonic) -> bool {
+    matches!(legacy(mnemonic), Mnemonic::Ucomisd | Mnemonic::Comisd | Mnemonic::Ucomiss | Mnemonic::Comiss)
+        || crate::fpu::lift::sets_flags(mnemonic)
+}
+
+pub fn lift_operand(image: &Image, ins: &Instruction, index: u32, expression: String, address: Option<u64>) -> String {
+    operand(image, ins, index, expression, address)
 }
 
 pub fn step(
@@ -413,7 +432,7 @@ pub fn step(
     let mnemonic = legacy(ins.mnemonic());
     if mask::step(ctx, state, ins, ins_idx, block)
         || select::step(ctx, state, ins, ins_idx, block)
-        || x87::step(ctx, state, ins, ins_idx, block)
+        || crate::fpu::lift::step(ctx, state, ins, ins_idx, block)
         || bits::step(ctx, state, ins, ins_idx, block)
     {
         return true;
@@ -498,7 +517,7 @@ mod mask;
 mod select;
 pub mod truth;
 mod u64_idiom;
-pub mod x87;
+pub use bits::name_bits;
 pub use mask::{is_mask, is_masked, joins, loads, masked_type};
 pub use u64_idiom::step_u64_conversion_idiom;
 
@@ -562,6 +581,18 @@ pub fn merge_declarations(
     for (name, _) in others.into_iter().filter(|&(_, number)| number) {
         registers.entry(name.to_owned()).or_insert(true);
     }
+    // What gets nothing but values of 16 bytes has that type.
+    let wide = |value: &str| ["*(u128 *)", "((u128)", "wide_"].iter().any(|start| value.starts_with(start));
+    let mut wides: HashMap<&str, bool> = HashMap::new();
+    for line in lines {
+        let parts = line.trim().strip_suffix(';').and_then(|line| line.split_once(" = "));
+        let Some((name, value)) = parts.filter(|(name, _)| name.starts_with("zmm")) else { continue };
+        *wides.entry(name).or_insert(true) &= wide(value);
+    }
+    let wides = wides.into_iter().filter(|&(name, wide)| wide && name.len() <= 5 && !registers.contains_key(name));
+    let mut wides: Vec<String> = wides.map(|(name, _)| format!("  u128 {name};")).collect();
+    wides.sort_unstable();
+    decls.extend(wides);
     keep_doubles(&mut registers, header, lines, decls);
     // A value that the listing folds or carries under another name needs no variable.
     for (name, single) in registers.into_iter().filter(|(name, _)| used.contains(name)) {

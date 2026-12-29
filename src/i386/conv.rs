@@ -70,7 +70,7 @@ pub fn classify(regs: &[Register], pops: u64) -> Convention {
 
 /// How many stack arguments `function` takes: the slots it reads, or as many as its `ret N` pops.
 pub fn stack_arg_count(image: &Image, function: &Range<u64>, sig: &FnSig) -> usize {
-    let read = sig.stack.types.keys().last().map_or(0, |k| k + 1);
+    let read = sig.stack.count();
     let popped = callee_pops(image, function) / crate::abi::ptr_u64();
     read.max(usize::try_from(popped).unwrap_or(0))
 }

@@ -151,6 +151,28 @@ impl SsaGraph {
         succs
     }
 
+    /// The calls that leave nothing in `rax`: those that return their result in `xmm0` or `st(0)`.
+    fn leave_no_rax(
+        &self,
+        blocks: Blocks<'_>,
+        call_floats: &std::collections::HashMap<u64, crate::call_floats::CallFloats>,
+        fpu: Option<&crate::fpu::Stack>,
+    ) -> Vec<bool> {
+        let returns_float = |at: usize| {
+            let ins = &self.insns[at];
+            matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall)
+                && (call_floats.get(&ins.ip()).is_some_and(|call| call.result.is_some())
+                    || fpu.is_some_and(|stack| stack.has_result(ins.ip())))
+        };
+        let mut no_rax = vec![false; self.insns.len()];
+        for (b, range) in self.block_ranges.iter().enumerate() {
+            for at in range.clone().filter(|&at| returns_float(at)) {
+                no_rax[at] = !blocks.reads_rax(b, at);
+            }
+        }
+        no_rax
+    }
+
     pub(super) fn wire_calls_and_succs(
         &mut self,
         (image, runtime): (&Image, &RuntimeMap),
@@ -172,16 +194,12 @@ impl SsaGraph {
         let imports = Imports::new(image, &self.insns);
         let blocks = Blocks { insns: &self.insns, ranges: &self.block_ranges, succs: &self.succs };
         let call_floats = crate::call_floats::read((image, runtime), blocks, &sig.float_params, &leaves);
-        // A call that returns its result in `xmm0` leaves nothing in `rax`.
-        let returns_float = |at: usize| call_floats.get(&self.insns[at].ip()).is_some_and(|call| call.result.is_some());
-        let mut no_rax: Vec<bool> = vec![false; self.insns.len()];
-        for (b, range) in self.block_ranges.iter().enumerate() {
-            for at in range.clone().filter(|&at| calls(&self.insns[at]) && returns_float(at)) {
-                no_rax[at] = !blocks.reads_rax(b, at);
-            }
-        }
+        let fpu = crate::fpu::stack(image, function, &self.insns, jt);
+        let no_rax = self.leave_no_rax(blocks, &call_floats, fpu.as_ref());
         self.returns_byte = crate::byte_result::is_left_in_al(blocks, &no_rax);
-        self.left = crate::call_floats::left(blocks, &call_floats);
+        self.left = crate::call_floats::left(blocks, &call_floats, fpu.as_ref());
+        let rax_unused = rax_unused || fpu.as_ref().is_some_and(|stack| stack.returns);
+        self.fpu = fpu;
         let ret_rax_bytes = if self.returns_byte { 1 } else { ret_rax_bytes };
         let mut at_calls = crate::call_regs::at_calls(&self.insns, &self.block_ranges, &self.succs, &all);
         for (at, passed) in crate::pascal::handed_on::args(image, function, &self.insns, 0) {

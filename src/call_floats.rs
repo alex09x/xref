@@ -105,12 +105,12 @@ pub enum Left {
 }
 
 /// What stands in `xmm0`, or on the x87 stack, when the function returns, as far as nothing has read it.
-pub fn left(blocks: Blocks<'_>, calls_of: &HashMap<u64, CallFloats>) -> Left {
+pub fn left(blocks: Blocks<'_>, calls_of: &HashMap<u64, CallFloats>, fpu: Option<&crate::fpu::Stack>) -> Left {
     const NOTHING: u8 = 1;
     const VALUE: u8 = 2;
     const DOUBLE: u8 = 4;
     const FLOAT: u8 = 8;
-    if blocks.insns.iter().any(|ins| ins.fpu_stack_increment_info().writes_top()) {
+    if fpu.is_some_and(|stack| stack.returns || !stack.known) {
         return Left::Something;
     }
     let mut factory = InstructionInfoFactory::new();

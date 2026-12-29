@@ -71,6 +71,12 @@ pub struct FnCtx<'a> {
 
 impl FnCtx<'_> {
     pub fn op(&self, state: &mut State, instruction: &Instruction, idx: u32) -> String {
+        if instruction.op_kind(idx) == OpKind::Memory
+            && !self.ssa.stack.numbers.is_empty()
+            && let Some(part) = crate::stack_numbers::part(&self.ssa.stack, instruction)
+        {
+            return part;
+        }
         let text = op_expr(self.image, self.locations, state, instruction, idx);
         if instruction.op_kind(idx) == OpKind::Register && crate::widths::is_high(instruction.op_register(idx)) {
             // `ah` is the second byte of `rax`.
@@ -84,7 +90,8 @@ impl FnCtx<'_> {
         {
             return crate::wide_slots::load(&self.types, state, at);
         }
-        let text = crate::float_alu::lift_operand(self.image, instruction, idx, text);
+        let address = memory.then(|| crate::float_alu::address::known(self, state, instruction)).flatten();
+        let text = crate::float_alu::lift_operand(self.image, instruction, idx, text, address);
         if memory && idx > 0 { crate::float_alu::slot_number(self, instruction, text) } else { text }
     }
 
@@ -154,6 +161,9 @@ pub fn flush_block_end(ctx: &FnCtx<'_>, state: &mut State, ip: Option<u64>, line
         Some(live) => live.flush(state, ip.map_or(0, |ip| live.after(ip)), ip.unwrap_or(0), lines),
         None => flush_non_gpr_dirty(state, lines),
     }
+    if let (Some(stack), Some(ip)) = (&ctx.ssa.fpu, ip) {
+        crate::fpu::flush(stack, state, ip, lines);
+    }
 }
 
 /// `ret` as a `return` statement.
@@ -179,6 +189,7 @@ fn step_return(ctx: &FnCtx<'_>, state: &mut State, block: &mut Block) {
         }
         ReturnKind::NoReturn => format!("return {};", state.reg(Register::RAX)),
         ReturnKind::Float(_) => format!("return {};", xmm0.clone().unwrap_or_default()),
+        ReturnKind::Extended => format!("return {};", crate::fpu::lift::peek(state, 0)),
     };
     if let (Some(ty), Some(value), false) = (ctx.xmm0_note, xmm0, float_ret) {
         let _ = write!(ret, " /* xmm0 = {value} ({ty}) */");
@@ -201,6 +212,10 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
             crate::outgoing::keep_pushed(ctx, state, instruction);
             state.stack_args = crate::outgoing::args(ctx, state, instruction, (regs.len(), meta.call_arg_regs.len()));
             let stack_args = state.stack_args.len();
+            if let Some(stack) = &ctx.ssa.fpu {
+                let values = stack.arguments(instruction.ip(), state);
+                state.stack_args.extend(values);
+            }
             let (target, call, float_ret) =
                 call_expr_abi(ctx.image, ctx.locations, ctx.runtime, state, instruction, Some(regs));
             push_callee_note(ctx, state, target, &mut block.stmts);
@@ -212,6 +227,10 @@ fn step_flow(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_
             if !ctx.partial_slice && target.is_some_and(|t| is_target_noreturn(ctx.image, ctx.runtime, t)) {
                 flush_block_end(ctx, state, None, &mut block.stmts);
                 block.term = Term::Return(format!("{call};"));
+            } else if ctx.ssa.fpu.as_ref().is_some_and(|stack| stack.has_result(instruction.ip())) {
+                let name = format!("fp_{:x}", instruction.ip());
+                block.stmts.push(format!("{} {name} = {call};", crate::fpu::F80));
+                state.x87.push(name);
             } else if let Some(ty) = float_ret {
                 // The callee returns a scalar float in xmm0: name it like a lifted float result.
                 let name = format!("fp_{:x}", instruction.ip());
@@ -289,6 +308,7 @@ pub fn step(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instruction, ins_i
     let note = if ctx.chrono.found.is_empty() { None } else { crate::chrono_ms::before(ctx, state, instruction) };
     let from = block.stmts.len();
     crate::outgoing::overwrite(ctx, state, instruction);
+    crate::outgoing::keep_passed(ctx, state, instruction, ins_idx, &mut block.stmts);
     step_instruction(ctx, state, instruction, ins_idx, block);
     let meta = &ctx.ssa.metas[ins_idx];
     for web in [meta.def_web, meta.rdx_def_web].into_iter().flatten() {
@@ -346,18 +366,20 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
         let bits = u8::try_from(crate::wide_alu::op_byte_width(instruction) * 8).unwrap_or(64);
         let (lhs, rhs) = (tested(ctx, state, instruction, 0), ctx.exact_op(state, instruction, 1));
         let (lhs, mut rhs) = ctx.types.sides(&lhs, &rhs, u32::from(bits));
-        let mut signed = ctx.types.signed(&lhs, &rhs, bits);
+        let (mut signed, mut cuts) = (ctx.types.signed(&lhs, &rhs, bits), false);
         // The constant of `cmp si, 0xffff` is -1 only for a variable that can be below 0 (#544).
         if let Some(value) = crate::carry_cond::parse_const_u64(&rhs, bits).filter(|_| bits < 64) {
             if bits < 32 {
                 signed = (false, false);
+                // `movsx si, sil; cmp si, 0xff; ja` compares 16 bits without a sign (#582).
+                cuts = ctx.types.is_negative(&lhs);
             }
             // One of 32 bits has no upper half.
             if bits < 32 && !ctx.types.is_negative(&lhs) || bits == 32 && !rhs.starts_with('-') {
                 rhs = crate::expr::num(value);
             }
         }
-        state.flags = Some(Flags { signed, ..Flags::from_cmp_width(mnemonic, lhs, rhs, bits) });
+        state.flags = Some(Flags { signed, cuts, ..Flags::from_cmp_width(mnemonic, lhs, rhs, bits) });
         return;
     }
     if mnemonic == Mnemonic::Test {
@@ -424,5 +446,6 @@ fn step_instruction(ctx: &FnCtx<'_>, state: &mut State, instruction: &Instructio
     }
     if !crate::string_ops::step(ctx, state, instruction, ins_idx, block) {
         crate::bit_ops::comment(ctx, state, instruction, block);
+        crate::string_ops::name_results(ctx, state, instruction, ins_idx, block);
     }
 }

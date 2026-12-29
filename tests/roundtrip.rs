@@ -1,5 +1,5 @@
 /*
- * XRef — listings compute what the functions compute (#539 to #547, #562 to #571)
+ * XRef — listings compute what the functions compute (#539 to #547, #562 to #585)
  * Copyright (c) 2026 Alexander Panasenko
  * Contact: alex@prod.codes
  * Author: https://prod.codes/about/
@@ -8,8 +8,9 @@
  */
 
 //! Functions that scripts/roundtrip.py has made: tests/fixtures/native/mixed.c mixes the widths and the signs of
-//! integers, memory.c works with a structure behind a pointer, and numbers.c computes in floating point. The C
-//! compiler of the host compiles their listings, and both sides run with the same arguments.
+//! integers, memory.c works with a structure behind a pointer, numbers.c computes in floating point, and
+//! extended.c with the 80 bits of a `long double`. The C compiler of the host compiles their listings, and both
+//! sides run with the same arguments.
 
 #![cfg(unix)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -52,6 +53,17 @@ const NUMBERS: Kind = Kind {
     // On arm64 the parameters count from the first one, on x86-64 those in `xmm` registers on their own.
     arguments: &[("arg_0", "x"), ("arg_1", "y"), ("arg_f0", "x"), ("arg_f1", "y")],
     compare: "compare_numbers",
+};
+
+/// Only x86-64 has this type, so the check runs there.
+#[cfg(target_arch = "x86_64")]
+const EXTENDED: Kind = Kind {
+    source: "extended",
+    count: 50,
+    returned: "long double",
+    parameters: "struct numbers *r, long double x, long double y",
+    arguments: &[("arg_0", "(void *)r"), ("arg_6", "x"), ("arg_8", "y")],
+    compare: "compare_extended",
 };
 
 fn output(command: &mut Command) -> Result<String, Box<dyn Error>> {
@@ -149,6 +161,15 @@ fn listings_with_integers_compute_what_the_functions_compute() -> Result<(), Box
 #[test]
 fn listings_with_a_structure_compute_what_the_functions_compute() -> Result<(), Box<dyn Error>> {
     all_agree(&MEMORY)
+}
+
+#[test]
+#[cfg(target_arch = "x86_64")]
+fn listings_with_a_long_double_compute_what_the_functions_compute() -> Result<(), Box<dyn Error>> {
+    for level in ["", "0"] {
+        assert_eq!(differences(&EXTENDED, level, "x86_64")?, "", "extended{level}");
+    }
+    Ok(())
 }
 
 #[test]

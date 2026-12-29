@@ -251,6 +251,12 @@ fn step_mem_and_calls(
             ev[web].flags |= EV_NON_8B_MEM | if ins.memory_size().size() == 1 { 0 } else { EV_NON_1B_MEM };
         }
     }
+    if m == Mnemonic::Mov
+        && ins.op1_register().full_register() == Register::RSP
+        && let Some(dw) = meta.def_web
+    {
+        ev[dw].flags |= EV_STACK_REF;
+    }
     if (0..ins.op_count()).any(|k| ins.op_kind(k) == OpKind::Memory) && !ins.is_ip_rel_memory_operand() {
         let breg = ins.memory_base().full_register();
         if m == Mnemonic::Lea && matches!(breg, Register::RSP | Register::RBP) {
@@ -409,6 +415,9 @@ fn sets_whole(ins: &Instruction) -> bool {
 
 /// Whether a variable of which the code reads `bytes` bytes can have the type `ty` (#540).
 fn holds(ty: &str, bytes: u8) -> bool {
+    if crate::abi::ptr() == 4 && (ty == "usize" || ty.ends_with('*')) {
+        return bytes <= 4;
+    }
     let bits = ty.strip_prefix(['u', 'i']).and_then(|bits| bits.parse::<u8>().ok());
     bits.is_none_or(|bits| bits >= bytes.saturating_mul(8))
 }
