@@ -1,0 +1,11 @@
+{
+  "version": "0.14.14",
+  "new": [
+    "c: 32-bit code"
+  ],
+  "headline": "The x87 unit",
+  "subline": "Numbers on the x87 stack have names, types and a place in calls and results.",
+  "page": "c",
+  "example": "The x87 unit",
+  "keep": "^(\\$|void|f80|  |})"
+}

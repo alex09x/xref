@@ -960,6 +960,18 @@ xref: load 502.0µs, total 1.8ms
 ```
 <!-- /xref -->
 
+### The x87 unit
+
+32-bit code without SSE computes on the stack of the x87 unit, and on x86-64 a `long double` does.
+`both` in `tests/fixtures/native/x87.c` is `third(x) + third(y) * z` with a `double`, a `float` and
+an `int`, and `sum` adds up an array. A number has the type `f80` while it is on that stack:
+
+<!-- xref:run max=70 -->
+```console
+$ xref -b x87.i386.elf c 0x401330 0x401460
+```
+<!-- /xref -->
+
 ### A string instruction
 
 `append` in `tests/fixtures/native/strings.c` copies bytes with `rep movsb` and writes a 0
@@ -1036,7 +1048,27 @@ Other forms that a listing can have:
   or with `vblendvpd`. `fabs(x)`, `-x` and `copysign(x, y)` stand for masks of the sign, also when
   the mask is loaded in front of a loop. `f64_from_bits(-(u64)(a < b))` is such a mask itself
   (v0.14.12). The mask and other constants are found through a register too, as Free Pascal reads
-  them: `lea rdx, [mask]; andpd xmm1, [rdx]` (v0.14.13).
+  them: `lea rdx, [mask]; andpd xmm1, [rdx]` (v0.14.13). The `lea` can stand in front of a loop, and
+  the address can come as a number, `mov edx, offset mask` (v0.14.14).
+- `f80` is a `long double` of 80 bits, and `x87_0`, `x87_1` are the places of the x87 stack from the
+  bottom, for values that live over the end of a block. `(f80)*(f64 *)(p) * *(f64 *)(q)` has the cast
+  because C would compute it with 53 bits of precision and the unit does it with 64. Constants have
+  as many digits as they need, `3.1415926535897932385L`, and `fldpi` is `M_PIl` (v0.14.14).
+- `(i32)x` for an `fistp` is a cast from C: the code sets the rounding of the control word around
+  the store, and the listing leaves the control word out. With another rounding it is
+  `llrintl(x)`, `floorl(x)` or `ceill(x)` (v0.14.14).
+- `(a > b ? 0 : a < b ? 0x100 : a == b ? 0x4000 : 0x4500)` is the x87 status word after a
+  comparison. It prints only where the code does more with it than `sahf` or `test ah, 0x41` in
+  front of a jump, which read as `a > b` (v0.14.14).
+- `u128 wide_201223 = (*(u128 *)(arg_0) & ((u128)0x7fff... << 64 | 0x7fff...))` is a mask for the sign
+  of two doubles or four floats at once. For one number the same instruction is `fabs(x)`
+  (v0.14.14).
+- `*(u32 *)((u8 *)&slot_18 + 4)` is a part of a number on the stack that the code moves in halves
+  (v0.14.14).
+- `v_1 = (v_1 | 0xc00);` is `or ah, 0xc`: the second byte of a register is a part of its variable
+  (v0.14.14).
+- `v_1 = rcx; /* after cpuid */` names what an instruction without pseudo-C has left in a register
+  (v0.14.14).
 - `(f64)(i32)(x)` is a double that `cvttpd2dq` or `cvttsd2si` has cut to a whole number. For a
   NaN and for what does not fit, the processor gives `i32_min`, and C leaves it open.
 - `(f32)(x)` in front of an operand keeps the operation in single precision: the variable of the
@@ -1079,9 +1111,11 @@ needs clang and `ld.lld`:
 python3 scripts/roundtrip.py target/release/xref 200 7
 python3 scripts/roundtrip.py --memory target/release/xref 200 7
 python3 scripts/roundtrip.py --numbers target/release/xref 200 7
+python3 scripts/roundtrip.py --extended target/release/xref 200 7
 ```
 
-`200` is the number of functions and `7` the seed. There are three kinds (v0.14.12):
+`200` is the number of functions and `7` the seed. There are four kinds, the last one starting with
+v0.14.14:
 
 - Without an option the functions mix the widths and the signs of integers, with loops, divisions
   and calls, and run with 1024 pairs of arguments.
@@ -1089,6 +1123,9 @@ python3 scripts/roundtrip.py --numbers target/release/xref 200 7
   copies of two fields. What the structure has afterwards counts, too.
 - With `--numbers` they compute with `double` and `float`: comparisons, choices, conversions to
   integers and back, and calls. The arguments include 0.0 and -0.0, infinities and a NaN.
+- With `--extended` they compute with a `long double` and with fields of every numeric type, and all
+  80 bits of the result count. Only x86-64 has this type, so the check needs a host that runs such
+  code: Linux on x86-64, or macOS with Rosetta.
 
 Not in these functions: packed vectors, `switch`, recursion, structures passed by value, and
 fields shorter than 8 bytes in a structure on the stack.
