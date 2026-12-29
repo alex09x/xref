@@ -1,7 +1,7 @@
-<!-- translation-source: c31e3a55b5fadac956b6a49407ae5bc83f62de9f -->
+<!-- translation-source: 67e4e2797ea092a3161eefc80d40340e5ef7c8d5 -->
 
 > [!NOTE]
-> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit c31e3a5](https://github.com/alex09x/xref/blob/c31e3a55b5fadac956b6a49407ae5bc83f62de9f/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
+> Dies ist eine Übersetzung der englischen Originaldokumentation für [Commit 67e4e27](https://github.com/alex09x/xref/blob/67e4e2797ea092a3161eefc80d40340e5ef7c8d5/README.md). Die kanonische und aktuellste Version ist stets auf [Englisch](https://github.com/alex09x/xref/blob/main/README.md) verfügbar.
 
 <div align="center">
 
