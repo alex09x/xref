@@ -453,7 +453,12 @@ pub fn c_one_options(img: &Image, locs: &[Location], rt: &RuntimeMap, addr: u64,
     // A parity test before an ordered float comparison adds nothing in C.
     let text = crate::float_alu::truth::simplify(&crate::float_alu::guards::simplify(&text));
     // A multiply by a magic number and shifts that divide by a constant.
-    let number = |name: &str, signed, bits| ctx.types.as_number(name, signed, bits);
+    let number = |name: &str, signed, bits| {
+        // C divides no pointer.
+        let number = ctx.types.as_number(name, signed, bits);
+        let pointer = number == name && ctx.types.declared_type(name).is_some_and(|ty| ty.ends_with('*'));
+        if pointer { format!("(usize){name}") } else { number }
+    };
     let bits = |name: &str| {
         let float = name.starts_with("fp_")
             || name.starts_with("x87_")

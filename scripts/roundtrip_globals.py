@@ -18,7 +18,7 @@ that differ and ends with a line `9999`.
   --goto          listings with the labels of the code, `xref c --goto`
   --objects DIR   DIR/SEED/f-O2.o and so on are another compiler's objects for the source of that seed
 
-Needs clang, ld.lld, llvm-nm, llvm-readelf and llvm-objcopy."""
+Needs clang, ld.lld, llvm-nm and llvm-objcopy."""
 
 import argparse
 import collections
@@ -147,8 +147,6 @@ class Program:
         self.places = {symbol: at for at, _, symbol in self.symbols}
         self.variables = {symbol: at for at, kind, symbol in self.symbols if kind in "dDbBrR"}
         self.first, self.image = loaded((folder / name).read_bytes(), options.bits)
-        table = re.search(r" \.got +PROGBITS +(\w+) \w+ (\w+)", run(["llvm-readelf", "-SW", name], folder).stdout)
-        self.table = (int(table[1], 16) - self.first, int(table[2], 16)) if table else (0, 0)
 
     def at(self, address):
         return f"((usize)image + {address - self.first})"
@@ -219,11 +217,10 @@ class Program:
         code += HARNESS.replace("WRITE(text + at, 40 - at);", f"long r, n = 40 - at; char *t = text + at; {system['WRITE']};")
         code += "".join(f"u32 t{number}(u32, u32, u32 *);\n" for number in good) + "".join(good.values())
         calls = "".join(f"    check({number}, t{number}, w_{number});\n" for number in good)
-        # The addresses in the global offset table are those of the copy.
-        start, size = self.table
+        # The addresses in tables, also in the global offset table, are those of the copy.
         last = self.first + len(self.image)
         moved = f"if (*p >= {self.first} && *p < {last}) *p += (usize)image - {self.first};"
-        code += f"static void move(void) {{ for (usize *p = (usize *)(image + {start}); p < (usize *)(image + {start + size}); p++) {moved} }}\n"
+        code += f"static void move(void) {{ for (usize *p = (usize *)image; p < (usize *)(image + {len(self.image) // 8 * 8}); p++) {moved} }}\n"
         code += f"void run_all(void) {{\n    move();\n{calls}    put(9999, 0, 0);\n    {system['EXIT']};\n}}\n"
         code += f"__attribute__((naked)) void _start(void) {{ {system['START']}; }}\n"
         code += "".join(f"/* {4 * index}: {symbol} */\n" for index, (symbol, *_) in enumerate(state, 1))

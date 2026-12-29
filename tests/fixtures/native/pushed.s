@@ -12,6 +12,7 @@
 var: .long 5
 .section .rodata
 three: .float 3
+bytes: .byte 9, 8, 7, 6, 5, 4, 3, 0
 .text
 .macro function name
 .globl \name
@@ -332,6 +333,22 @@ function doubled
  mov rax, rcx
  ret
 ends doubled
+# table[n % 7] with n in the register of the address
+function wrapped
+ mov ecx, edi
+ mov eax, ecx
+ imul rax, rax, 0x24924925
+ shr rax, 32
+ mov edx, ecx
+ sub edx, eax
+ shr edx, 1
+ add edx, eax
+ shr edx, 2
+ imul eax, edx, 7
+ neg rax
+ movzx eax, byte ptr [rcx+rax+bytes]
+ ret
+ends wrapped
 # The bits of a float, in a block behind a call that returns a double.
 function far
  push rbx
