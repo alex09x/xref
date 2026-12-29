@@ -383,6 +383,9 @@ impl Facts {
             written |= line.writes;
         }
         returned.wide |= gives_back && !matches!(ty_of(params[0], 0), "u32" | "i32");
+        // `mov w0, #1; b f` returns what `f` does.
+        let leaves = |line: &super::Line| matches!(line.kind, Kind::Jump(to) if !function.range.contains(&to));
+        returned.wide |= function.result_bits > 32 && function.lines.iter().any(leaves);
         split(&mut slots);
         Self { regs, params, whole, returned, slots }
     }

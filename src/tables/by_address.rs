@@ -133,15 +133,17 @@ impl<'a> ByAddress<'a> {
         }
         // The next instruction belongs to another block, or a call changed the registers.
         match ins.flow_control() {
-            FlowControl::Next => {}
             // The code behind a check goes on with the index and the entry.
-            FlowControl::ConditionalBranch => self.aside.clear(),
+            FlowControl::Next | FlowControl::ConditionalBranch => {}
             flow => {
                 let calls = matches!(flow, FlowControl::Call | FlowControl::IndirectCall);
                 self.loaded.retain(|&register, _| calls && super::is_kept_by_calls(register));
-                self.aside.clear();
                 self.scaled.clear();
             }
+        }
+        // The places are other ones when the stack pointer moves.
+        if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop) || written(ins) == Some(Register::RSP) {
+            self.aside.retain(|(base, _), _| base.full_register() != Register::RSP);
         }
         if matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
             for register in [Register::RAX, Register::RCX, Register::RDX] {
@@ -183,6 +185,18 @@ impl<'a> ByAddress<'a> {
     fn jump(&mut self, ins: &Instruction) -> Option<Dispatch> {
         if ins.flow_control() != FlowControl::IndirectBranch {
             return None;
+        }
+        // `jmp [rsp+0x20]` in a loop, with the entry from in front of it (#624).
+        if ins.op0_kind() == OpKind::Memory
+            && let Some((load, carriers)) = self.aside.get(&(ins.memory_base(), ins.memory_displacement32()))
+            && ins.memory_index() == Register::None
+            && load.entry != Entry::Distance
+        {
+            self.taken.clone_from(carriers);
+            let load = *load;
+            self.loaded.clear();
+            self.scaled.clear();
+            return Some(Dispatch { jump: Some(ins.ip()), ..load });
         }
         let through = written(ins).and_then(|register| Some((register, *self.loaded.get(&register)?)));
         if let Some((register, load)) = through.filter(|(_, load)| load.entry != Entry::Distance) {

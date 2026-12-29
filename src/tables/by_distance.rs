@@ -101,60 +101,90 @@ impl ByDistance {
 /// The registers that hold an entry loaded from a table, or a sum with it, up to the end of the
 /// straight-line code, each with the number of its dispatch: only a jump to one goes through a table.
 #[derive(Clone, Default)]
-pub struct Loaded(HashMap<Register, usize>);
+pub struct Loaded {
+    registers: HashMap<Register, usize>,
+    /// The places on the stack where the code has put one: a loop can jump through `[rsp+0x20]` (#624).
+    slots: HashMap<(Register, u64), usize>,
+}
+
+/// The place on the stack that `instruction` names.
+fn slot(instruction: &Instruction) -> Option<(Register, u64)> {
+    let named = (0..instruction.op_count()).any(|index| instruction.op_kind(index) == OpKind::Memory);
+    let base = instruction.memory_base().full_register();
+    let plain = named && instruction.memory_index() == Register::None && matches!(base, Register::RSP | Register::RBP);
+    plain.then(|| (base, instruction.memory_displacement64()))
+}
 
 impl Loaded {
     /// Adds what the code in front of a jump to here has loaded, but for the registers that are `changed` on the way
     /// from the code above.
     pub fn enter(&mut self, other: &Self, changed: &HashSet<Register>) {
-        for (&register, &dispatch) in other.0.iter().filter(|(register, _)| !changed.contains(register)) {
-            self.0.entry(register).or_insert(dispatch);
+        for (&register, &dispatch) in other.registers.iter().filter(|(register, _)| !changed.contains(register)) {
+            self.registers.entry(register).or_insert(dispatch);
         }
     }
 
     pub fn taken_by(&self, jump: &Instruction) -> Option<usize> {
+        if jump.op0_kind() == OpKind::Memory {
+            return self.slots.get(&slot(jump)?).copied();
+        }
         let register = (jump.op0_kind() == OpKind::Register).then(|| jump.op0_register().full_register())?;
-        self.0.get(&register).copied()
+        self.registers.get(&register).copied()
     }
 
     /// The dispatch whose entry `instruction` has just put in another register or added to.
     pub fn written_by(&self, instruction: &Instruction) -> Option<usize> {
+        if instruction.mnemonic() == Mnemonic::Mov && instruction.op0_kind() == OpKind::Memory {
+            return self.slots.get(&slot(instruction)?).copied();
+        }
         let named = instruction.op_count() > 0 && instruction.op0_kind() == OpKind::Register;
         let written = match instruction.mnemonic() {
             Mnemonic::Cdqe => Register::RAX,
             _ => named.then(|| instruction.op0_register().full_register())?,
         };
-        self.0.get(&written).copied().filter(|_| !reads_only(instruction))
+        self.registers.get(&written).copied().filter(|_| !reads_only(instruction))
     }
 
     /// Follows `instruction`, which loads the entry of the dispatch `loads` when it is one.
     pub fn step(&mut self, instruction: &Instruction, loads: Option<usize>) {
         // Behind a conditional jump the code runs on with what was loaded, and behind a call with what that gives back.
         if matches!(instruction.flow_control(), FlowControl::Call | FlowControl::IndirectCall) {
-            self.0.retain(|&register, _| super::is_kept_by_calls(register));
+            self.registers.retain(|&register, _| super::is_kept_by_calls(register));
             return;
         }
         if !matches!(instruction.flow_control(), FlowControl::Next | FlowControl::ConditionalBranch) {
-            self.0.clear();
+            self.registers.clear();
+            return;
+        }
+        let held = |register: Register| self.registers.get(&register.full_register()).copied();
+        if instruction.op0_kind() == OpKind::Memory && !reads_only(instruction) {
+            let whole = instruction.mnemonic() == Mnemonic::Mov && instruction.op1_kind() == OpKind::Register;
+            let stored = held(instruction.op1_register()).filter(|_| whole);
+            if let Some(place) = slot(instruction) {
+                match stored {
+                    Some(dispatch) => self.slots.insert(place, dispatch),
+                    None => self.slots.remove(&place),
+                };
+            }
             return;
         }
         if instruction.op0_kind() != OpKind::Register || reads_only(instruction) {
             return;
         }
         let written = instruction.op0_register().full_register();
-        let held = |register: Register| self.0.get(&register.full_register()).copied();
         let kept = match instruction.mnemonic() {
             Mnemonic::Add if instruction.op1_kind() == OpKind::Register => {
                 held(written).or_else(|| held(instruction.op1_register()))
             }
             Mnemonic::Add => held(written),
             Mnemonic::Mov if instruction.op1_kind() == OpKind::Register => held(instruction.op1_register()),
+            Mnemonic::Mov => slot(instruction).and_then(|place| self.slots.get(&place).copied()),
             Mnemonic::Lea => held(instruction.memory_base()).or_else(|| held(instruction.memory_index())),
             _ => None,
         };
         match loads.or(kept) {
-            Some(dispatch) => self.0.insert(written, dispatch),
-            None => self.0.remove(&written),
+            Some(dispatch) => self.registers.insert(written, dispatch),
+            None => self.registers.remove(&written),
         };
     }
 }

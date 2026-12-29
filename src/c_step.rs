@@ -378,7 +378,7 @@ fn step_table(
     lines: &mut Vec<String>,
 ) -> bool {
     let meta = &ctx.ssa.metas[ins_idx];
-    let mut leave = |state: &mut State| {
+    let leave = |state: &mut State, lines: &mut Vec<String>| {
         let Some(web) = meta.def_web.filter(|_| instruction.op0_kind() == OpKind::Register) else { return };
         let register = instruction.op0_register().full_register();
         let mut own = ctx
@@ -413,7 +413,16 @@ fn step_table(
             let operands = [instruction.op0_register(), instruction.op1_register(), instruction.memory_base()];
             state.switch_idx = operands.into_iter().chain([instruction.memory_index()]).find_map(loaded);
         }
-        leave(state);
+        if instruction.mnemonic() == Mnemonic::Mov && instruction.op1_kind() == OpKind::Memory {
+            // The place on the stack has the index, as the store below leaves it.
+            state.switch_idx = Some(ctx.op(state, instruction, 1));
+        } else if instruction.op0_kind() == OpKind::Memory
+            && let Some(index) = state.switch_idx.take()
+        {
+            let place = ctx.op(state, instruction, 0);
+            lines.push(format!("{place} = {index};"));
+        }
+        leave(state, lines);
         return true;
     }
     let Some(table) = ctx.tables.iter().find(|t| t.loads_at(instruction.ip())) else { return false };
@@ -431,7 +440,7 @@ fn step_table(
     if instruction.flow_control() == FlowControl::IndirectBranch {
         return false;
     }
-    leave(state);
+    leave(state, lines);
     true
 }
 

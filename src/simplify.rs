@@ -251,7 +251,11 @@ fn render_linear(lin: &Lin) -> String {
         return format_const(lin.constant);
     }
     let mut out = String::new();
-    for (idx, (sym, coef)) in lin.terms.iter().enumerate() {
+    // `b - a` and not `-a + b`: the opposite of a `u32` is one of 32 bits, whatever stands beside it.
+    let first = lin.terms.iter().position(|(_, coef)| *coef > 0).unwrap_or(0);
+    let (before, behind) = lin.terms.split_at(first);
+    let terms = behind.iter().take(1).chain(before).chain(behind.iter().skip(1));
+    for (idx, (sym, coef)) in terms.enumerate() {
         let abs = coef.unsigned_abs();
         let piece = if abs == 1 { sym.clone() } else { format!("{sym} * {abs}") };
         if idx == 0 {
@@ -359,6 +363,7 @@ mod tests {
         assert_eq!(simplify_linear("(rdi - rdi * 3) + 8"), "-rdi * 2 + 8");
         assert_eq!(simplify_linear("rax - (-v_27 * 7 + rax)"), "v_27 * 7");
         assert_eq!(simplify_linear("(-v_1 - (v_1 * 6))"), "(-v_1 * 7)");
+        assert_eq!(simplify_linear("rsi - ((v_5 * v_2) + (rsi - v_17 * 2))"), "v_17 * 2 - (v_5 * v_2)");
         assert_eq!(simplify_linear("rdi + rsi - rsi - 0x200"), "rdi - 512");
         assert_eq!(simplify_linear("0xffffffffffffef58 + 840"), "-0xd60");
         assert_eq!(simplify_linear("-0x100 + 16"), "-0xf0");

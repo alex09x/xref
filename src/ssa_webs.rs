@@ -401,7 +401,7 @@ impl SsaCfg {
             &rd.ins_defs,
             &read_sites,
             rws,
-            block_ranges,
+            (block_ranges, succs),
             live_out,
             sig,
             metas,

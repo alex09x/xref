@@ -61,7 +61,7 @@ pub fn finalize_webs_and_inlining(
     ins_defs: &[Vec<(usize, usize)>],
     read_sites: &[(usize, usize, usize)],
     rws: &[RawRw],
-    block_ranges: &[Range<usize>],
+    (block_ranges, succs): (&[Range<usize>], &[Vec<usize>]),
     live_out: &[u16],
     sig: &FnSig,
     metas: &mut [InsnMeta],
@@ -133,7 +133,7 @@ pub fn finalize_webs_and_inlining(
         }
     }
     assign_param_webs(ssa, uf, &root_to_web, sig, metas);
-    mark_inlinable(ssa, defs, ins_defs, rws, block_ranges, live_out, metas);
+    mark_inlinable(ssa, defs, ins_defs, rws, (block_ranges, succs), live_out, metas);
     assign_local_names(ssa, metas);
 }
 
@@ -225,12 +225,30 @@ fn assign_local_names(ssa: &mut SsaCfg, metas: &[InsnMeta]) {
     }
 }
 
+/// The instructions that leave the flags for the start of each block that reads them.
+fn flags_before(rws: &[RawRw], block_ranges: &[Range<usize>], succs: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    let last = |block: usize| block_ranges[block].clone().rev().find(|&at| rws[at].flag_rw.1);
+    let mut found = vec![Vec::new(); block_ranges.len()];
+    let mut open: Vec<(usize, usize)> = (0..block_ranges.len()).filter_map(|b| Some((b, last(b)?))).collect();
+    while let Some((block, sets)) = open.pop() {
+        for &next in &succs[block] {
+            if !found[next].contains(&sets) {
+                found[next].push(sets);
+                if last(next).is_none() {
+                    open.push((next, sets));
+                }
+            }
+        }
+    }
+    found
+}
+
 fn mark_inlinable(
     ssa: &SsaCfg,
     defs: &[DefNode],
     ins_defs: &[Vec<(usize, usize)>],
     rws: &[RawRw],
-    block_ranges: &[Range<usize>],
+    (block_ranges, succs): (&[Range<usize>], &[Vec<usize>]),
     live_out: &[u16],
     metas: &mut [InsnMeta],
 ) {
@@ -241,13 +259,17 @@ fn mark_inlinable(
         .iter()
         .map(|ins| matches!(ins.flow_control(), FlowControl::Call | FlowControl::IndirectCall))
         .collect();
+    let flags = flags_before(rws, block_ranges, succs);
     for i in 0..ssa.insns.len() {
         // The text of `setb al` names what the comparison in front of it has read, also through the values
-        // that stand in it.
-        let before = if rws[i].flag_rw.0 { block_ranges[metas[i].block].start..i } else { 0..0 };
-        if let Some(sets) = before.rev().find(|&k| rws[k].flag_rw.1) {
-            dep_reads[i] |= dep_reads[sets] | rws[sets].writes;
-            dep_mem[i] |= dep_mem[sets];
+        // that stand in it. That can be the end of another block.
+        if rws[i].flag_rw.0 {
+            let block = metas[i].block;
+            let own = (block_ranges[block].start..i).rev().find(|&k| rws[k].flag_rw.1);
+            for &sets in own.as_ref().map_or(&flags[block][..], std::slice::from_ref) {
+                dep_reads[i] |= dep_reads[sets] | rws[sets].writes;
+                dep_mem[i] |= dep_mem[sets];
+            }
         }
         if metas[i].elide_def || metas[i].partial_merge.is_some() || (ins_defs[i].len() > 1 && !has_call[i]) {
             continue;
