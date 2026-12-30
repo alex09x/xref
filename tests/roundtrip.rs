@@ -37,7 +37,7 @@ const MIXED: Kind = Kind {
     arguments: &[("arg_0", "a"), ("arg_1", "b")],
     compare: "compare",
 };
-const FLOW: Kind = Kind { source: "flow", count: 79, ..MIXED };
+const FLOW: Kind = Kind { source: "flow", count: 80, ..MIXED };
 const MEMORY: Kind = Kind {
     source: "memory",
     count: 80,

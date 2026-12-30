@@ -1394,8 +1394,9 @@ Other forms that a listing can have:
   A compiler can leave its upper bits in the register of a byte (v0.14.17).
 - `*(u8 *)&slot_8 = (slot_8 ^ 20);` changes one byte of a longer number on the stack, and a later line reads
   all of it (v0.14.18).
-- An AArch64 function that reads only the lower half of its first parameter and gives it back is `u32 f(u32 arg_0)`.
-  The code is the same when its source takes and returns a `u64`.
+- On AArch64, if one path returns the first argument in `x0` unchanged and another writes `w0`, XRef keeps
+  all 64 bits of the argument and result. A comparison on `w0` still reads only the low half. The same
+  instructions can come from a function declared with `u32` in the source.
 - `f64_from_bits(0xfffffffd00000000)` is a constant whose bits are those of a NaN. `NAN` stands for
   `0x7ff8000000000000` alone (v0.14.18).
 - `(a > b ? 0 : a < b ? 0x100 : a == b ? 0x4000 : 0x4500)` is the x87 status word after a

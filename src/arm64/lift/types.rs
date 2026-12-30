@@ -16,11 +16,11 @@ use std::collections::BTreeMap;
 
 use yaxpeax_arm::armv8::a64::{Instruction, Opcode, Operand, SIMDSizeCode, SizeCode};
 
-use super::Function;
 use super::access::{Regs, is_pair_load};
 use super::insn::{memory_type, width};
-use crate::arm64::decode::Kind;
 use crate::c_types::Declared;
+
+mod infer;
 
 /// How the instructions use one register.
 #[derive(Clone, Copy, Default)]
@@ -248,156 +248,7 @@ fn split(slots: &mut BTreeMap<i64, Slot>) {
     }
 }
 
-/// For each block, the registers that can still hold what the caller has put there.
-fn passed_on(function: &Function) -> Vec<Regs> {
-    let writes = |block: usize| function.lines[function.blocks[block].clone()].iter().fold(0, |set, l| set | l.writes);
-    let mut held = vec![0; function.blocks.len()];
-    let mut queue = Vec::new();
-    if let Some(entry) = held.first_mut() {
-        *entry = Regs::MAX;
-        queue.push(0);
-    }
-    while let Some(block) = queue.pop() {
-        let behind = held[block] & !writes(block);
-        for next in super::successors(&function.lines, &function.blocks, block, &function.range) {
-            if behind & !held[next] != 0 {
-                held[next] |= behind;
-                queue.push(next);
-            }
-        }
-    }
-    held
-}
-
 impl Facts {
-    #[allow(clippy::too_many_lines)] // One pass over the lines.
-    pub fn of(function: &Function) -> Self {
-        let mut regs = [Use::default(); 64];
-        let mut params = [Use::default(); 64];
-        let mut written: u64 = 0;
-        let passed = passed_on(function);
-        let mut starts = function.blocks.iter().zip(&passed).peekable();
-        let mut whole = function.live_in.first().copied().unwrap_or(0);
-        let mut returned = Use::default();
-        let mut slots: BTreeMap<i64, Slot> = BTreeMap::new();
-        let mut last_compare: Vec<usize> = Vec::new();
-        // Whether some way comes to a `ret` with the first parameter in `x0`.
-        let mut gives_back = false;
-        let live = whole;
-        let integer = function.returned == super::Returned::Integer;
-        for (index, line) in function.lines.iter().enumerate() {
-            if let Some((_, &held)) = starts.next_if(|(block, _)| block.start == index) {
-                written = !held;
-            }
-            gives_back |= integer && line.kind == Kind::Return && live & !written & 1 != 0;
-            let Some(instruction) = &line.instruction else { continue };
-            let ops = &instruction.operands;
-            let opcode = instruction.opcode;
-            // A parameter that goes on to a callee as it is.
-            for register in (0..8).filter(|n| line.whole & !written & (1 << n) != 0) {
-                params[register].wide = true;
-            }
-            let mut here = [Use::default(); 64];
-            // `movi v0.2d, #0` clears a register for any type.
-            for operand in ops.iter().filter(|_| !super::vectors::is_scalar(opcode) || opcode == Opcode::FMOV) {
-                note(&mut here, operand);
-            }
-            let joined = super::vectors::joined(&function.lines, index);
-            if let Some(ty) = joined {
-                note_numbers(&mut here, instruction, ty);
-            }
-            for n in numbers(instruction) {
-                here[n].number = true;
-            }
-            if let Some((base, offset)) = ops.iter().find_map(memory) {
-                let (sp, fp) = function.frame[index];
-                let frame = match base {
-                    31 => sp,
-                    29 => fp,
-                    _ => None,
-                };
-                if let Some(frame) = frame {
-                    if !function.bookkeeping[index] {
-                        note_slots(&mut slots, instruction, frame + offset);
-                    }
-                } else if base < 31 && base != 29 {
-                    here[usize::from(base)].pointer = true;
-                }
-            }
-            match opcode {
-                Opcode::SUBS | Opcode::ADDS => last_compare = ops[1..3].iter().filter_map(compared).collect(),
-                Opcode::CCMP | Opcode::CCMN => last_compare = ops[0..2].iter().filter_map(compared).collect(),
-                Opcode::Bcc(code) if (10..=13).contains(&code) => {
-                    for &n in &last_compare {
-                        here[n].signed = true;
-                    }
-                }
-                Opcode::CSEL | Opcode::CSINC | Opcode::CSINV | Opcode::CSNEG => {
-                    if let Operand::ConditionCode(code) = ops[3]
-                        && (10..=13).contains(&code)
-                    {
-                        for &n in &last_compare {
-                            here[n].signed = true;
-                        }
-                    }
-                }
-                Opcode::SDIV | Opcode::ASRV => {
-                    for n in ops[..3].iter().filter_map(compared) {
-                        here[n].signed = true;
-                    }
-                }
-                Opcode::LDRSB | Opcode::LDRSH | Opcode::LDRSW | Opcode::LDURSB | Opcode::LDURSH | Opcode::LDURSW => {
-                    if let Some(n) = compared(&ops[0]) {
-                        here[n].signed = true;
-                    }
-                }
-                _ => {}
-            }
-            // A parameter's type comes from the reads that no write to the register stands in front of on
-            // some way from the entry: other values in the register are other variables. The operands read
-            // count, without a destination's width.
-            let mut read = [Use::default(); 64];
-            let mut destination = [Use::default(); 64];
-            if let Some(ty) = joined {
-                note_numbers(&mut read, instruction, ty);
-            }
-            for (position, operand) in ops.iter().enumerate().filter(|_| joined.is_none()) {
-                let written_here = operand_register(operand).is_some_and(|n| line.writes & (1 << n) != 0);
-                note(if position == 0 && written_here { &mut destination } else { &mut read }, operand);
-            }
-            if !super::is_call(line) {
-                returned.merge(destination[0], line.writes & 1 != 0);
-            }
-            for (register, entry) in here.iter().enumerate() {
-                regs[register].merge(*entry, true);
-                if written & (1 << register) == 0 {
-                    read[register].pointer |= entry.pointer;
-                    read[register].signed |= entry.signed;
-                    read[register].number |= entry.number;
-                    params[register].merge(read[register], line.reads & (1 << register) != 0);
-                }
-            }
-            let narrow = !super::is_call(line)
-                && ops.iter().all(|operand| !matches!(operand, Operand::Register(SizeCode::X, _)))
-                && matches!(ops[0], Operand::Register(SizeCode::W, _) | Operand::RegisterOrSP(SizeCode::W, _));
-            if !narrow {
-                whole |= line.writes;
-            }
-            written |= line.writes;
-        }
-        returned.wide |= gives_back && !matches!(ty_of(params[0], 0), "u32" | "i32");
-        // `mov w0, #1; b f` returns what `f` does, and so does a call behind which nothing changes `x0`. A parameter
-        // that goes back counts with 64 bits there, whatever it has.
-        let called = |line: &super::Line| {
-            super::is_call(line) || matches!(line.kind, Kind::Jump(to) if !function.range.contains(&to))
-        };
-        returned.wide |= function.result_bits > 32 && (!gives_back || function.lines.iter().any(called));
-        // The caller gets all of what it has passed, also when the code in between reads the low half.
-        params[0].wide |= gives_back && returned.wide;
-        split(&mut slots);
-        Self { regs, params, whole, returned, slots }
-    }
-
     /// The same with `registers` that hold numbers, too.
     pub fn with_numbers(mut self, registers: Regs) -> Self {
         for register in (0..31).filter(|register| registers & (1 << register) != 0) {

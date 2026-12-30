@@ -1,4 +1,4 @@
-/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 579; each of
+/* xref - functions with nested control flow: scripts/roundtrip.py --flow --source 250 with the seeds 1 to 583; each of
    these functions showed a fault of a listing (#617 to #622, #624)
    Copyright (c) 2026 Alexander Panasenko
    Contact: alex@prod.codes
@@ -6980,4 +6980,26 @@ u64 t78(u64 a, u64 b) {
 out:
     z = sign(y);
     return z / 10;
+}
+u64 t79(u64 a, u64 b) {
+    u64 x = a;
+    i32 y = a;
+    u32 z = a;
+    if (11 > z) {
+        switch (y & 3) {
+        case 0:
+            x = z + x;
+            z ^= (i16)b * y;
+        case 4:
+            z ^= (z + 7) / 86400;
+        case 3:
+            x = z >> 4;
+        default:
+            z = z * 255;
+            z += mix(3, y);
+        }
+        y /= 11;
+    }
+    z = (low(z, x) > y) ? z : y;
+    return x;
 }
