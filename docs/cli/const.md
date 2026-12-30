@@ -50,7 +50,7 @@ data 0x492fc0  5 users
 ```
 
 ```stderr
-xref: load 2.7ms, total 11.2ms
+xref: load 2.9ms, total 11.9ms
 ```
 <!-- /xref -->
 
@@ -104,7 +104,7 @@ no copy of the value or of its pieces is named by code
 ```
 
 ```stderr
-xref: load 64.1µs, total 868.0µs
+xref: load 89.9µs, total 993.9µs
 ```
 <!-- /xref -->
 
@@ -118,5 +118,5 @@ Pass the base to [`data`](data.md) to read the table, or follow its user with [`
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of 4d7c2486, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `byte_table` = tests/fixtures/byte_table.c built with `cc -O2`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of be36cdaf, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release); `byte_table` = tests/fixtures/byte_table.c built with `cc -O2`. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

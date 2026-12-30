@@ -50,20 +50,20 @@ The target is ripgrep 14.1.1 (`rg`) filtering an endless input stream, as on
 
 <!-- xref:run max=30 -->
 ```console
-$ sudo xref -b rg live trace --pid 1482555 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
+$ sudo xref -b rg live trace --pid 807226 --start 0x430060 --stop-return 0x430060 --callees-of 0x430060 --max-windows 2 --duration-ms 1000
 ```
 
 ```text output
-pid 1482555  match verified_sha256  slide +0x78ebe3e00000  backend tracefs  return_mode mixed_uretprobe_best_effort
+pid 807226  match verified_sha256  slide +0x71ba9f600000  backend tracefs  return_mode mixed_uretprobe_best_effort
 warning: uretprobe_returns_are_best_effort_under_unwind
-window 1  tid 1482555  start 0x430060  status complete  stop 0x430060
+window 1  tid 807226  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
    1    > 0x4302b0 @0x430087
    1    < 0x4302b0
    0  < 0x430060
-window 2  tid 1482555  start 0x430060  status complete  stop 0x430060
+window 2  tid 807226  start 0x430060  status complete  stop 0x430060
    0  > 0x430060 @0x138f62
    1    > 0x4307b0 @0x430070
    1    < 0x4307b0
@@ -74,7 +74,7 @@ summary: windows=2 events=12 lost=0 stop=max_windows elapsed_ms=8
 ```
 
 ```stderr
-xref: probe_ready {"backend":"tracefs","pid":1482555,"attached_tids":[1482555],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_1482555_0016b7f06c1d7c2b","uprobe_events":["xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_0","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_1","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_2","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_3","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_4","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_5","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_6","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_7","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_8","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_9","xt_0016b7f06c1d7c2b/xt_0016b7f06c1d7c2b_10"]}
+xref: probe_ready {"backend":"tracefs","pid":807226,"attached_tids":[807226],"probes":["0x430060","0x430070","0x430076","0x430087","0x43008d","0x4300c1","0x4300c7","0x4300de","0x4300e3","0x4300e6","0x430060"],"tracefs_instance":"xref_trace_807226_000c6a60deb04b1e","uprobe_events":["xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_0","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_1","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_2","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_3","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_4","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_5","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_6","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_7","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_8","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_9","xt_000c6a60deb04b1e/xt_000c6a60deb04b1e_10"]}
 ```
 <!-- /xref -->
 
@@ -98,5 +98,5 @@ xref: probe_ready {"backend":"tracefs","pid":1482555,"attached_tids":[1482555],"
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of 4d7c2486, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of be36cdaf, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Live examples ran against one ripgrep process filtering an endless input stream; commands shown with `sudo` ran as root. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

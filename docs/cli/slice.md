@@ -67,7 +67,7 @@ unk64 drain(const void *arg_0) {
 ```
 
 ```stderr
-xref: load 84.0µs, total 1.1ms
+xref: load 76.9µs, total 1.1ms
 ```
 <!-- /xref -->
 
@@ -121,7 +121,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 678.6µs, total 10.2ms
+xref: load 658.1µs, total 10.4ms
 ```
 <!-- /xref -->
 
@@ -175,7 +175,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 614.8µs, total 9.9ms
+xref: load 667.9µs, total 10.4ms
 ```
 <!-- /xref -->
 
@@ -211,7 +211,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
 ```
 
 ```stderr
-xref: load 540.0µs, total 9.8ms
+xref: load 645.8µs, total 10.4ms
 ```
 <!-- /xref -->
 
@@ -249,7 +249,7 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
 ```
 
 ```stderr
-xref: load 569.9µs, total 3.4ms
+xref: load 637.6µs, total 3.5ms
 ```
 <!-- /xref -->
 
@@ -272,5 +272,5 @@ xref: load 569.9µs, total 3.4ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of 4d7c2486, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of be36cdaf, made with the flags of scripts/package-release.sh) on Linux x86-64, on `xref.stripped` = a stripped xref build (the binary of the home-page examples); `queue.x86_64.elf` = tests/fixtures/native/queue.x86_64.elf, `queue.c` built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

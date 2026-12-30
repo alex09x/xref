@@ -48,14 +48,13 @@ $ xref -b rg profile annotate rg.xprof 0x10b0c0 --min-samples 1
 ```
 
 ```text output
-   0.10% function    0.01% profile        1 0x10b0d7  mov rax, [rax+0xa8]
    0.10% function    0.01% profile        1 0x10b0fc  jne short 0x10b13d
-   0.10% function    0.01% profile        1 0x10b1d3  je 0x10b29b
-  99.69% function   11.99% profile      959 0x10b1fa  mov [rbx+0x10], rax
+  99.79% function   12.06% profile      966 0x10b1fa  mov [rbx+0x10], rax
+   0.10% function    0.01% profile        1 0x10b206  add rsp, 0x70
 ```
 
 ```stderr
-xref: load 2.6ms, total 119.6ms
+xref: load 2.5ms, total 122.5ms
 ```
 <!-- /xref -->
 
@@ -69,5 +68,5 @@ xref: load 2.6ms, total 119.6ms
 ## Provenance
 
 <!-- xref:provenance -->
-Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of 4d7c2486, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
+Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of be36cdaf, made with the flags of scripts/package-release.sh) on Linux x86-64, on `rg` = ripgrep 14.1.1 (official stripped release). Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.
 <!-- /xref -->

@@ -282,7 +282,7 @@ unk64 drain(const void *arg_0) {
       }
     }
   }
-}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 84.0µs, total 1.1ms</pre></div></div>
+}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 76.9µs, total 1.1ms</pre></div></div>
 <h3 id="to-fn_160bb0">To fn_160bb0</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped slice <span class="tok-num">0xc7d60</span> <span class="tok-flag">--to</span> fn_160bb0</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">/* slice of 0xc7d60..0xc7fbf -&gt; fn_160bb0 (37/131 lines) */
 /* objects that its calls get: &amp;slot_28 up to slot_40 */
@@ -322,7 +322,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
     }
     ptr_1 = (ptr_1 + 24);
   } while (ptr_1 != v_2);
-}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 678.6µs, total 10.2ms</pre></div></div>
+}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 658.1µs, total 10.4ms</pre></div></div>
 <h3 id="to-fn_160bb0---fields">To fn_160bb0 --fields</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped slice <span class="tok-num">0xc7d60</span> <span class="tok-flag">--to</span> fn_160bb0 <span class="tok-flag">--fields</span></pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">/* slice of 0xc7d60..0xc7fbf -&gt; fn_160bb0 (37/132 lines) */
 /* objects that its calls get: &amp;slot_28 up to slot_40 */
@@ -362,7 +362,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
     }
     ptr_1 = (ptr_1 + 24);
   } while (ptr_1 != v_2);
-}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 614.8µs, total 9.9ms</pre></div></div>
+}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 667.9µs, total 10.4ms</pre></div></div>
 <h3 id="to-fn_124d50">To fn_124d50</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped slice <span class="tok-num">0xc7d60</span> <span class="tok-flag">--to</span> fn_124d50</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">/* slice of 0xc7d60..0xc7fbf -&gt; fn_124d50 (19/131 lines) */
 /* objects that its calls get: &amp;slot_28 up to slot_40 */
@@ -384,7 +384,7 @@ void fn_c7d60(void *arg_0, const void *arg_1, usize arg_2) {
     fn_124d50(&amp;slot_28, v_4);
     ptr_1 = (ptr_1 + 24);
   } while (ptr_1 != v_2);
-}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 540.0µs, total 9.8ms</pre></div></div>
+}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 645.8µs, total 10.4ms</pre></div></div>
 <h3 id="to-fn_fb8e0">To fn_fb8e0</h3>
 <div class="doc-session"><div class="doc-block doc-block-command"><div class="doc-block-label">Command</div><pre class="code-view doc-code" data-lang="console"><span class="tok-prompt">$ </span><span class="tok-cmd">xref</span> <span class="tok-flag">-b</span> xref.stripped slice <span class="tok-num">0x9a8a0</span> <span class="tok-flag">--to</span> fn_fb8e0</pre></div><div class="doc-block doc-block-output"><div class="doc-block-label">Output</div><pre class="code-view doc-code" data-lang="text">/* slice of 0x9a8a0..0x9a97a -&gt; fn_fb8e0 (22/64 lines) */
 u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
@@ -408,13 +408,13 @@ u8 fn_9a8a0(const void *arg_0, unk64 arg_1, unk64 arg_2) {
     /* &amp;slot_0 passes the object stored above: slot_0 = 1, slot_8 = arg_2 */
     ptr_9 = fn_fb8e0(v_8, &amp;slot_0);
   }
-}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 569.9µs, total 3.4ms</pre></div></div>
+}</pre></div><div class="doc-block doc-block-stderr"><div class="doc-block-label">stderr</div><pre class="code-view doc-code" data-lang="stderr">xref: load 637.6µs, total 3.5ms</pre></div></div>
 <h2 id="reading-the-output">Reading the output</h2>
 <ul><li>The header gives the function, the target and how many of the function's pseudo-C lines the slice keeps (<code>37/130 lines</code>).</li><li>The slice has the statements and conditions that decide whether the target runs, and those that set a value it reads.</li><li>A declaration such as <code>u32 v_5;</code> can stand for a line that also sets the variable in the full listing. Nothing in the slice reads the value set there.</li><li><code>return /* v_7 */;</code> ends the run. The target does not depend on the value, so the slice does not say where it comes from.</li><li><code>v_5 = slot_8;</code> is left out when <code>v_5</code> and <code>slot_8</code> hold the same value already. Compilers save a register on the stack before a call and load it back.</li><li><code>/* objects that its calls get: &amp;slot_28 up to slot_40 */</code> says how much of an object on the stack the slice counts. It is there only when the listing has another slot behind that place, so check that the object does not go on (v0.14.8).</li><li><code>--fields</code> adds field-offset hints as in <a href="/docs/cli/c"><code>c --fields</code></a>.</li></ul>
 <h2 id="limits">Limits</h2>
 <ul><li>The slice is static and stays in one function. A call that gets the address of a stack object is taken to read and change it up to the next address that the function takes on the stack, or to the end of its locals (24 bytes before v0.14.8).</li><li>Writes through other pointers are not followed. Use <code>--to-field</code> to slice to the accesses of a field.</li><li>A call that never returns, such as a panic, is an ordinary call to the slice: the check in front of it is left out when it only guards the target.</li></ul>
 <h2 id="provenance">Provenance</h2>
-<p>Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of 4d7c2486, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples); <code>queue.x86_64.elf</code> = tests/fixtures/native/queue.x86_64.elf, <code>queue.c</code> built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
+<p>Recorded with xref 0.14.19 (the remapped Linux x86-64 release build of be36cdaf, made with the flags of scripts/package-release.sh) on Linux x86-64, on <code>xref.stripped</code> = a stripped xref build (the binary of the home-page examples); <code>queue.x86_64.elf</code> = tests/fixtures/native/queue.x86_64.elf, <code>queue.c</code> built for Linux x86-64 with clang and lld. Output is unchanged except that whitespace at the end of each line and empty lines at the end of the output are removed; long outputs are cut where marked.</p>
         <p class="doc-source">Source: <a href="https://github.com/alex09x/xref/blob/main/docs/cli/slice.md" rel="noopener">docs/cli/slice.md</a> · generated for the site; edit the Markdown, not this page.</p>
       </article>
     </main>
